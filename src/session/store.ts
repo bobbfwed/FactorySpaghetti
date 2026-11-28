@@ -1,9 +1,11 @@
-// Where automatic saves live on a device. Saves are stored under `fs.save.<code>`.
+// Where automatic saves live on a device. Saves are stored under `fs.save.<code>`, move journals
+// under `fs.journal.<code>`; in the browser both are packed (see packedStore below).
 
 import type { Room } from './room';
 import { MAX_SAVE_BYTES, parseSaveFile, saveSummary, serializeSaveFile, toSave } from './save';
 import type { JournalData } from './journal';
 import { journalSeed, parseJournal } from './journal';
+import { isPackedText, packText, unpackText } from './textPack';
 
 export interface SaveStore {
   get(key: string): string | null;
@@ -44,11 +46,93 @@ export function memoryStore(): SaveStore {
   };
 }
 
+// --- Packed entries -------------------------------------------------------------------
+// Saves and move journals are stored packed (textPack.ts): a fifth to a tenth of the characters
+// of their JSON text. Packing happens here only, between the store's users (who always see the
+// JSON text) and the storage itself. Entries written before packing existed are plain JSON and
+// stay readable; an entry becomes packed the next time the game writes it.
+
+/** How text is packed for the store; replaceable in tests (a packer that misbehaves). */
+export interface StoreCodec {
+  pack(text: string): string;
+  /** The text inside a packed entry, or null when it is damaged or longer than `maxLength`. */
+  unpack(packed: string, maxLength: number): string | null;
+}
+
+export const textPackCodec: StoreCodec = { pack: packText, unpack: unpackText };
+
 /**
- * The browser's localStorage. When it is missing or refuses (private windows, blocked
- * site data, a full quota), saves fall back to memory for this page instead of failing.
+ * Counters of the packed store since the page loaded. `verifyFailed` counts writes whose packed
+ * form did not unpack to the text (it is then stored plain); it should stay 0. `damaged` counts
+ * packed entries read that did not unpack (they are then treated as unreadable entries).
+ */
+export const packStats = { verifyFailed: 0, damaged: 0 };
+
+/** The longest text a stored entry may unpack to: the limits the readers apply to plain text. */
+function unpackLimit(key: string): number {
+  return key.startsWith(JOURNAL_KEY_PREFIX) ? MAX_SAVE_BYTES * 2 : MAX_SAVE_BYTES;
+}
+
+const isPackedKey = (key: string): boolean => key.startsWith(SAVE_KEY_PREFIX) || key.startsWith(JOURNAL_KEY_PREFIX);
+
+/**
+ * A store that keeps saves and move journals packed in `inner`; other entries (the device's
+ * settings) pass through untouched. Reading gives the text as it was written, from packed and
+ * plain entries alike. A packed entry that does not unpack is given back as it is stored: no JSON
+ * text starts like it, so every reader treats it as an unreadable entry.
+ */
+export function packedStore(inner: SaveStore, codec: StoreCodec = textPackCodec): SaveStore {
+  // The last text packed and its packed form: writeSave tries the same text again when full.
+  let lastText: string | null = null;
+  let lastStored = '';
+  const stored = (key: string, text: string): string => {
+    if (!isPackedKey(key)) return text;
+    if (text === lastText) return lastStored;
+    let out = text;
+    try {
+      const packed = codec.pack(text);
+      // Verify before writing: the packed form must give back exactly this text.
+      if (typeof packed === 'string' && isPackedText(packed) && codec.unpack(packed, text.length) === text) {
+        // Packed when shorter; and always when the text itself starts like packed text.
+        if (packed.length < text.length || isPackedText(text)) out = packed;
+      } else {
+        packStats.verifyFailed++;
+      }
+    } catch {
+      packStats.verifyFailed++;
+    }
+    lastText = text;
+    lastStored = out;
+    return out;
+  };
+  const store: SaveStore = {
+    get(k): string | null {
+      const raw = inner.get(k);
+      if (raw === null || !isPackedKey(k) || !isPackedText(raw)) return raw;
+      let text: string | null = null;
+      try { text = codec.unpack(raw, unpackLimit(k)); } catch { text = null; }
+      if (text === null) { packStats.damaged++; return raw; }
+      return text;
+    },
+    set(k, v): void { inner.set(k, stored(k, v)); },
+    remove(k): void { inner.remove(k); },
+    keys(): string[] { return inner.keys(); },
+  };
+  const tryPersist = inner.tryPersist?.bind(inner);
+  if (tryPersist) store.tryPersist = (k, v): boolean => tryPersist(k, stored(k, v));
+  return store;
+}
+
+/**
+ * The browser's localStorage, with saves and journals packed (see packedStore). When it is
+ * missing or refuses (private windows, blocked site data, a full quota), saves fall back to
+ * memory for this page instead of failing.
  */
 export function localStorageStore(): SaveStore {
+  return packedStore(plainLocalStorageStore());
+}
+
+function plainLocalStorageStore(): SaveStore {
   const fallback = memoryStore();
   const ls = (): Storage | null => {
     try {
@@ -193,13 +277,15 @@ export type SaveListing = ReturnType<typeof saveSummary> & { key: string; hasMov
 /** Every readable save in the store, newest first. Damaged entries are skipped. */
 export function listSaves(store: SaveStore): SaveListing[] {
   const out: SaveListing[] = [];
-  for (const key of store.keys()) {
+  const keys = store.keys();
+  const present = new Set(keys); // whether a journal is kept, without unpacking it
+  for (const key of keys) {
     if (!key.startsWith(SAVE_KEY_PREFIX)) continue;
     const text = store.get(key);
     if (text === null) continue;
     try {
       const summary = saveSummary(parseSaveFile(text));
-      out.push({ ...summary, key, hasMoves: store.get(journalKey(summary.code)) !== null });
+      out.push({ ...summary, key, hasMoves: present.has(journalKey(summary.code)) });
     } catch {
       // skip unreadable saves
     }
