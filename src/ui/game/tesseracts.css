@@ -133,7 +133,7 @@
 .tg-tfx { position: absolute; inset: 0; pointer-events: none; z-index: 46; overflow: hidden; }
 .tg-tfx * { pointer-events: none !important; }
 .tg-tbanner {
-  position: absolute; left: 50%; top: 104px; transform: translateX(-50%); opacity: 0;
+  position: absolute; left: 0; right: 0; margin: 0 auto; width: fit-content; top: 104px; opacity: 0;
   display: flex; align-items: center; gap: 9px; max-width: calc(100% - 24px); padding: 9px 16px 9px 12px; border-radius: 12px;
   background: rgba(16, 16, 18, 0.94); box-shadow: 0 0 0 1.5px var(--gold), 0 0 24px rgba(232, 183, 48, 0.35), 0 12px 30px rgba(0, 0, 0, 0.55);
   color: var(--text); font-weight: 800; font-size: 15px; white-space: nowrap;
@@ -143,7 +143,8 @@
 .tg-tbanner .tx { overflow: hidden; text-overflow: ellipsis; }
 .tg-tbanner.quiet { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18), 0 12px 30px rgba(0, 0, 0, 0.55); color: var(--text-2); }
 .tg-tbanner.quiet .tg-pip { opacity: 0.45; }
-.tg.phone .tg-tbanner { top: 112px; font-size: 13.5px; white-space: normal; text-align: left; line-height: 1.3; }
+/* Phone: clear of the column of camera buttons on the right. */
+.tg.phone .tg-tbanner { top: 112px; left: 8px; right: 60px; max-width: none; font-size: 13.5px; white-space: normal; text-align: left; line-height: 1.3; }
 .tg-tcard {
   position: absolute; left: 0; top: 0; width: 132px; height: 184px; border-radius: 12px; overflow: hidden; opacity: 0;
   display: flex; flex-direction: column; background: #f6f3ec; color: #1d1b18; will-change: transform, opacity;

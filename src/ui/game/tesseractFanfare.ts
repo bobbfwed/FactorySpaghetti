@@ -290,10 +290,10 @@ export class Fanfare {
     this.el.append(el);
     const reduced = this.host.reduced();
     this.animate(el, reduced ? [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }] : [
-      { transform: 'translate(-50%, -12px)', opacity: 0 },
-      { transform: 'translate(-50%, 0)', opacity: 1, offset: 0.1 },
-      { transform: 'translate(-50%, 0)', opacity: 1, offset: 0.85 },
-      { transform: 'translate(-50%, -6px)', opacity: 0 },
+      { transform: 'translateY(-12px)', opacity: 0 },
+      { transform: 'translateY(0)', opacity: 1, offset: 0.1 },
+      { transform: 'translateY(0)', opacity: 1, offset: 0.85 },
+      { transform: 'translateY(-6px)', opacity: 0 },
     ], { duration: Math.max(1200, dur), easing: 'ease-out', fill: 'forwards' }, () => el.remove());
   }
 
