@@ -86,7 +86,12 @@ function fail(kind: SaveErrorKind, detail?: string): never {
   throw new SaveError(kind, detail && kind !== 'shared-building' && kind !== 'old-version' ? `${SAVE_ERROR_TEXT[kind]} (${detail})` : SAVE_ERROR_TEXT[kind]);
 }
 
-/** Longest save link text accepted (characters after any '#save=' part). */
+/**
+ * Longest save link text accepted (characters after any '#save=' part): a limit for damaged or
+ * made-up links. Links made by the game are far shorter: a compact (v2) link of the heaviest
+ * 4-player game the rules allow is under 2,800 characters (heavyLink.test.ts); CLAUDE.md asks
+ * for under 6,000. The old v1 form needed over 7,000 for a heavy game of legal play.
+ */
 export const MAX_LINK_CHARS = 64_000;
 /** Largest save text accepted, from a file or after inflating a link. */
 export const MAX_SAVE_BYTES = 2 * 1024 * 1024;
@@ -214,7 +219,7 @@ export function sameRules(save: SaveEnvelope): boolean {
   return save.rules === rulesFingerprint();
 }
 
-// --- Link form: 'v1.' + base64url(deflate-raw(JSON)) ---------------------------
+// --- Old link form: 'v1.' + base64url(deflate-raw(JSON)) -----------------------
 
 const LINK_PREFIX = 'v1.';
 const JSON_PREFIX = `{"format":"${SAVE_FORMAT}"`;

@@ -132,18 +132,22 @@ Default: every client receives the full state, and the interface simply does not
 A game with several people can run for hours, so stopping and continuing another day, possibly from a different device, is a requirement and not an extra. Because the whole room is one plain JSON object with its random seeds inside, a save is simply a copy of that object. There are three ways to carry it, from least to most effort for the players:
 
 1. **Automatic, on every player's device.** The host saves after every accepted move, and every client also stores the latest room it received. Anyone who was in the game can open the menu later and see it listed ("Room KQMTV · round 12 · Brandon, Alex, Sam · saved Tuesday") and press Resume to host it. The usual case — the same people continuing next week — needs no link and no file.
-2. **Save link.** "Copy save link" packs the room into the part of the address after `#` (`…/#save=v1.<text>`). Opening the link on any device offers to resume that game. The part after `#` is never sent to GitHub or any other server; it stays in the browser.
+2. **Save link.** "Copy save link" packs the room into the part of the address after `#` (`…/#save=v2.<text>`). Opening the link on any device offers to resume that game. The part after `#` is never sent to GitHub or any other server; it stays in the browser.
 3. **Save file.** "Download save" writes a small `.fsgame` file, and on Android "Share" hands it to the share sheet (Drive, email, messages). "Load a save" on the menu reads it back. This is the fallback that always works.
 
-**Measured sizes** (bot games on the current engine, state compressed with the browser's built-in deflate and written as URL-safe text):
+**How a link is packed.** The first links (`v1.`) held the save as JSON text, compressed with the browser's built-in deflate. That reached 5,500 to 7,100 characters for a heavy but legal 4-player game (30 to 60 belts per player), over the 6,000-character limit. Links are now written in a compact form (`v2.`, `src/session/linkCodec.ts`): the save field by field as packed bits. Pieces are numbered (setup names each piece by its stack and a running number, so the number gives the id and the type), a belt is its owner, piece and two points (17 bits), coordinates use only the bits the board's width needs, and cards, phases and colours are small numbers. A length and a checksum let the game tell a cut-off link from a damaged one. A save is written this way only when it reads back as exactly the same save; anything the compact form cannot hold is written as a `v1.` link, and `v1.` links still open.
 
-| Game | Moment | Save link length |
+**Measured sizes** (characters after `#save=`; the page address adds about 50):
+
+| Game | Old `v1.` link | `v2.` link |
 |---|---|---|
-| 4 players, smart bots | round 5 / round 20 / end | 2,232 / 2,668 / 2,719 characters |
-| 4 players, random bots (41 belts, cards in play) | round 5 / round 20 / end | 2,670 / 3,636 / 3,719 characters |
-| 2 players, mixed bots | round 5 / end | 1,959 / 2,423 characters |
+| 4 players, new game | 2,515 | 523 |
+| 4 players, round 6 (Smart Bots) | 2,861 | 650 |
+| 2 / 3 players, round 6 (Smart Bots) | 2,338 / 2,603 | 438 / 533 |
+| 4 players, late game, 30 / 40 / 60 belts per player, all Teleporters, cards, full buffers | 5,523 / 6,077 / 7,134 | 1,267 / 1,381 / 1,607 |
+| 4 players, the heaviest game the rules allow (upper bound, see below) | 11,762 | 2,797 |
 
-So a save link stays under about 4,000 characters, plus a little for seat names and settings. Browsers handle that easily, and so do email, WhatsApp and most messengers. Two limits to design around: Discord's 2,000-character message limit, and SMS, which may split a long link. The interface therefore offers the link first and the file beside it, and says which to use if a link gets cut off.
+The upper bound (`src/session/__tests__/heavyLink.test.ts`) has all 99 pieces on the board in the widest layout, a belt on every belt point (439 belts: the bank's belts are unlimited, so the board's points are the limit), all 16 Teleporters, all 62 Leverage cards in hand, every building claimed three times and waiting for a decision, every buffer full, 20-character names in 3-byte characters and the largest counters; several of these go beyond what legal play can reach. Its link is 2,797 characters, so every 4-player link stays well under 6,000. Browsers, email, WhatsApp and most messengers handle that easily. Two limits to design around: Discord's 2,000-character message limit (only a board carrying several hundred belts could pass it now), and SMS, which may split a long link. The interface therefore offers the link first and the file beside it, and says which to use if a link gets cut off.
 
 The save is a snapshot of the state, not a list of moves. A list of moves grows with the game (up to about 15,000 characters in the measured games) and stops working if a rule changes between saving and resuming; a snapshot does neither. The move list is still kept for the replay tool (milestone N11).
 
@@ -330,4 +334,4 @@ Each has a default the work will follow unless changed.
 | D7 | Rules values that differ between `RULES.md` and the card-text spreadsheet | Follow `RULES.md` and the engine: mines cost 6 and 18, Investor ≥10, Factory Empire ≥6, no "draw a card" step. | The spreadsheet lists 5 and 15, Investor 14+, Factory Empire 8+, and a card-draw step each turn. |
 | D8 | Rules questions in `RULES_CHANGES.md` (OQ-1 to OQ-9) | Closed: the designer answered all of them on 2026-11-24; the engine follows the answers (`RULES_CHANGES.md` #35–#43). | — |
 | D9 | Spectators | Not in the first version. | Read-only joiners beyond four. |
-| D10 | How a save travels between devices | Save link first (about 2,000–4,000 characters), save file beside it, and automatic saves on every player's device. | Link only; or a short code backed by a small paid storage service, which would make links short but adds a server. |
+| D10 | How a save travels between devices | Save link first (about 400–1,700 characters, never more than about 2,800), save file beside it, and automatic saves on every player's device. | Link only; or a short code backed by a small paid storage service, which would make links short but adds a server. |
