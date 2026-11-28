@@ -29,12 +29,55 @@ export interface SmartConfig extends Style {
   readonly weaveBudget: number;
   /** Measurement only: turn one feature off to see what it is worth (never set in play). */
   readonly ablate?: { readonly dice?: boolean; readonly supply?: boolean; readonly power?: boolean };
+
+  // ── Level switches (Medium and Easy Bots; docs/SMART_BOT_LOG.md "Hard, Medium and Easy"). With
+  // the Hard Bot's values (HARD_LEVEL below) they change nothing.
+
+  /**
+   * The Investor climb: worth something on the way up to Control Module 18 even before it leads
+   * (true), or only while it holds the highest module (false: it races the leader by one, but
+   * does not climb towards 18 for its own sake).
+   */
+  readonly investorClimb: boolean;
+  /**
+   * A narrow view of the board: buildings farther than `radius` (hex distance) from its two
+   * starting buildings count `outside` times their worth (claims, belts, Teleporters). null = the
+   * whole board.
+   */
+  readonly home: { readonly radius: number; readonly outside: number } | null;
+  /**
+   * Imperfect choices: at this rate a choice among scored options (where to place, what to draw,
+   * what to claim or upgrade, where the meeple goes) takes a good-but-not-best option instead, one
+   * within `mistakeMargin` × the best score. Decided by a hash of the state, never Math.random.
+   */
+  readonly mistakeRate: number;
+  readonly mistakeMargin: number;
+  /** At this rate an optional purchase or play is overlooked for now (a Mine, a Teleporter, a belt, a card). */
+  readonly forgetRate: number;
+  /** How sharply Control Modules are judged by the dice odds: 1 = the true odds, 0 = every reachable sum equally likely. */
+  readonly diceSharpness: number;
+  /** Plan recipes: keep the materials of the next recipe back and value its inputs fully (false: neither). */
+  readonly saveForRecipes: boolean;
+  /** At this rate a roll of its Plate or Sphere Factory or Power Plant on another player's turn is let pass (never a Tesseract run). */
+  readonly missRunRate: number;
 }
+
+/** The level switches at the Hard Bot's values: the procedure exactly as measured in the log. */
+export const HARD_LEVEL = {
+  investorClimb: true,
+  home: null,
+  mistakeRate: 0,
+  mistakeMargin: 0,
+  forgetRate: 0,
+  diceSharpness: 1,
+  saveForRecipes: true,
+  missRunRate: 0,
+} as const satisfies Partial<SmartConfig>;
 
 export const SMART_STYLE: SmartConfig = {
   ...BASE_STYLE,
   id: 'greedy',
-  label: 'Smart Bot',
+  label: 'Hard Bot',
   // Go for the Bonus Tesseracts: each is weighed above a real Tesseract (attempt 3e took the Bonus
   // Hunter's weights; 5a raised The Investor to 2.0 and Factory Empire to 1.7 Tesseracts; the
   // sweep brought Factory Empire back to 1.4 in 11e). Belt Weaver at 1.2 (≥ 1) means the bot lays
@@ -61,4 +104,55 @@ export const SMART_STYLE: SmartConfig = {
   closer: true, // attempt 4d (kept)
   lockBonus: 0,
   weaveBudget: 1500, // attempt 5e (kept for speed: no measurable loss, worst decision far lower)
+  ...HARD_LEVEL,
+};
+
+/**
+ * The Medium Bot: the same procedure, a steady all-round player. Values the Bonus Tesseracts a
+ * little below a real one and does not chase them (no long Belt Weaver chain, no climb towards
+ * Control Module 18), looks mostly at the buildings around its start, plans shorter belt
+ * routes, and now and then takes a good-but-not-best move or overlooks a purchase. Every value
+ * was set by measurement (docs/SMART_BOT_LOG.md, "Hard, Medium and Easy").
+ */
+export const MEDIUM_STYLE: SmartConfig = {
+  ...SMART_STYLE,
+  id: 'medium',
+  label: 'Medium Bot',
+  // A real Tesseract is worth 37 + 6 per Tesseract held to the bot (23 points + its plan
+  // premium); a Bonus Tesseract at weight w is worth 23 × w: The Investor 34.5, Factory Empire
+  // 32 — a little below a real one. Belt Weaver below 1: no deliberate long chain.
+  bonusWeight: { investor: 1.5, beltWeaver: 0.6, factoryEmpire: 1.4 },
+  investorClimb: false,
+  maxRouteBelts: 3,
+  diceSharpness: 0.9,
+  home: { radius: 6, outside: 0.8 },
+  mistakeRate: 0.1,
+  mistakeMargin: 0.15,
+  forgetRate: 0.05,
+};
+
+/**
+ * The Easy Bot: the same procedure with a casual player's shortcomings. It plays a small corner
+ * of the board (its starting buildings and the few near them), mostly ignores the Bonus
+ * Tesseracts, lays only short belt routes, judges Control Modules by the dice only roughly,
+ * does not save up for the last Tesseract run, and often takes a slightly worse move or
+ * overlooks a Mine, a Teleporter, a belt or a card.
+ */
+export const EASY_STYLE: SmartConfig = {
+  ...SMART_STYLE,
+  id: 'easy',
+  label: 'Easy Bot',
+  bonusWeight: { investor: 0.25, beltWeaver: 0.2, factoryEmpire: 0.25 },
+  investorClimb: false,
+  breadth: 1.5,
+  maxRouteBelts: 2,
+  lookAheadDice: 0,
+  diceSharpness: 0.4,
+  closer: false,
+  home: { radius: 2, outside: 0.25 },
+  mistakeRate: 0.65,
+  mistakeMargin: 0.7,
+  forgetRate: 0.2,
+  saveForRecipes: false,
+  missRunRate: 0.3,
 };

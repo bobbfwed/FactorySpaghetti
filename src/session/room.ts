@@ -92,8 +92,11 @@ export const RECENT_PER_SEAT = 4;
 /** Longest player name (after trimming). */
 export const NAME_MAX = 20;
 export const DEFAULT_PLAYER_COUNT = 4;
-/** The bot that stands in for an away human. */
-export const STAND_IN_BOT = 'greedy';
+/**
+ * The bot that stands in for an away human or one removed by the host (a bots/registry id). The
+ * Medium Bot since 2026-11-28 (the Hard Bot, 'greedy', before); change it here only.
+ */
+export const STAND_IN_BOT = 'medium';
 
 export function defaultSettings(): RoomSettings {
   return {
