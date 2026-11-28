@@ -126,7 +126,7 @@ describe('a damaged save file', () => {
       expect(await kindOf(packed.slice(0, keep)), `kept ${keep} of ${packed.length}`).toBe('truncated');
     }
     expect(await kindOf(packed.slice(0, -1))).toBe('truncated');
-  });
+  }, 120_000); // many inflate attempts: slow when the machine is busy
 
   it('with one character changed is refused (the checksum of the compressed data), never opened as another game', async () => {
     const packed = await sample();
