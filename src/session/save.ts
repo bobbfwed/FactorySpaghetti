@@ -458,7 +458,7 @@ export function parseSaveFile(text: string): SaveEnvelope {
 
 export const SAVE_FILE_HEADER = 'fsgame.';
 export const SAVE_FILE_FORMAT = 2;
-const FILE_FORMAT_RE = /^fsgame\.(\d{1,9})\./;
+const FILE_FORMAT_RE = /^fsgame\.(\d+)\./;
 
 /** True when the text starts like a compressed save file (whatever its format number). */
 export function isCompressedSaveText(text: string): boolean {
@@ -482,8 +482,10 @@ export async function compressedSaveJson(text: string): Promise<string> {
   const t = text.trim();
   const m = FILE_FORMAT_RE.exec(t);
   if (!m) fail(t.length > 0 && SAVE_FILE_HEADER.startsWith(t) ? 'truncated' : 'corrupt', 'no file header');
+  // A number of any length: one above the known format is from a newer version (Number() of a
+  // very long one is Infinity, still above it).
   const format = Number(m[1]);
-  if (format > SAVE_FILE_FORMAT) fail('unsupported-version', `save file format ${format}`);
+  if (format > SAVE_FILE_FORMAT) fail('unsupported-version', `save file format ${(m[1] ?? '').slice(0, 20)}`);
   if (format !== SAVE_FILE_FORMAT) fail('corrupt', `save file format ${format}`);
   const body = t.slice(m[0].length).replace(/\s+/g, '');
   if (!/^[A-Za-z0-9_-]*$/.test(body)) fail('corrupt', 'unexpected characters');
@@ -491,10 +493,15 @@ export async function compressedSaveJson(text: string): Promise<string> {
   try { bytes = fromBase64Url(body); } catch { fail('corrupt', 'bad encoding'); }
   if (bytes.length < 4) fail('truncated', 'no length');
   const length = new DataView(bytes.buffer).getUint32(0);
-  if (bytes.length - 4 < length) fail('truncated');
+  // A length no save file can have, or data longer than it: the length itself is damaged.
+  if (length > MAX_SAVE_BYTES) fail('corrupt', 'impossible length');
   if (bytes.length - 4 > length) fail('corrupt', 'data after the save');
+  const short = bytes.length - 4 < length;
   const { bytes: out, error, overflow } = await pipeAll(bytes.slice(4), new DecompressionStream('deflate'), MAX_SAVE_BYTES);
   if (overflow) fail('invalid', 'save too large');
+  // Shorter than its length: cut off when the data really ends early (it does not inflate to its
+  // end and checksum); data that is all there means a damaged length.
+  if (short) fail(error ? 'truncated' : 'corrupt', error ? 'cut off' : 'wrong length');
   if (error) fail('corrupt', 'cannot decompress');
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(out);
