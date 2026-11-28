@@ -28,7 +28,8 @@
 /* ---- card-shaped bonus labels: under a player's chip (hang) or in a panel (inline) ---- */
 .tg-seats > .tg-li, .tg-chips > .tg-li { position: relative; }
 .tg-blabels { display: flex; gap: 4px; }
-.tg-blabels.hang { position: absolute; top: calc(100% - 4px); right: 10px; z-index: 1; pointer-events: none; }
+.tg-blabels.hang { position: absolute; top: calc(100% - 4px); left: 14px; z-index: 1; pointer-events: none; }
+.tg .tg-blabel, .tg .tg-bscard { min-height: 0; min-width: 0; }
 .tg-blabels.inline { flex-wrap: wrap; justify-content: flex-end; }
 .tg-blabel {
   position: relative; pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 7px 0 4px;
@@ -44,10 +45,21 @@
 .tg-blabel.on { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 2px rgba(232, 183, 48, 0.55), 0 3px 8px rgba(0, 0, 0, 0.55); }
 .tg-blabel:hover { background: #fffaf0; }
 /* Crowded phone chips: just the first letter, on a small upright card; the touch area reaches a little round it. */
-.tg-blabels.letter .tg-blabel { width: 17px; height: 21px; padding: 0; justify-content: center; font-size: 11px; font-weight: 900; }
-.tg-blabels.letter .tg-blabel .cd { display: none; }
-.tg-blabels.hang .tg-blabel::after { content: ""; position: absolute; inset: -4px -3px -8px; }
-.tg-hud.phone .tg-blabels.hang { right: 6px; top: calc(100% - 6px); }
+.tg-blabel .lt { display: none; }
+.tg-blabels.letter .tg-blabel { width: 15px; height: 19px; padding: 0; justify-content: center; font-size: 11px; font-weight: 900; }
+.tg-blabels.letter .tg-blabel .cd, .tg-blabels.letter .tg-blabel .nm { display: none; }
+.tg-blabels.letter .tg-blabel .lt { display: inline; }
+/* Desktop with three opponents and no room for names: letters too (the right-hand plate's labels would reach the bank). */
+@media (max-width: 1500px) {
+  .tg-seats:has(> .tg-li:nth-child(3)) .tg-blabels.hang .tg-blabel { width: 17px; height: 21px; padding: 0; justify-content: center; font-weight: 900; }
+  .tg-seats:has(> .tg-li:nth-child(3)) .tg-blabels.hang .tg-blabel .cd,
+  .tg-seats:has(> .tg-li:nth-child(3)) .tg-blabels.hang .tg-blabel .nm { display: none; }
+  .tg-seats:has(> .tg-li:nth-child(3)) .tg-blabels.hang .tg-blabel .lt { display: inline; }
+}
+.tg-blabels.hang .tg-blabel::after { content: ""; position: absolute; inset: -4px -4px -6px; }
+/* Phone: under the pips at the chip's right end, tucked half under the chip, clear of the turn order below. */
+.tg-hud.phone .tg-blabels.hang { left: auto; right: 6px; top: calc(100% - 9px); }
+.tg-hud.phone .tg-blabels.hang:not(.letter) .tg-blabel { height: 19px; font-size: 10.5px; }
 .tg-hud.phone .tg-blabels.inline .tg-blabel { height: 34px; padding: 0 10px 0 6px; font-size: 12.5px; }
 .tg-hud.phone .tg-blabels.inline .tg-blabel::after { content: ""; position: absolute; inset: -5px 0; }
 .tg-sec.who .tg-blabels.inline { justify-content: flex-start; }
@@ -74,11 +86,19 @@
 .tg-bscard.free .who { color: var(--text-2); font-weight: 600; }
 .tg-bscard.on { box-shadow: 0 0 0 2px var(--gold), 0 8px 18px rgba(0, 0, 0, 0.5); }
 .tg-bscard:hover { filter: brightness(1.05); }
+/* Narrow windows, or three opponents below 1500 px: the cards show the first letter (the name is in the details). */
 @media (max-width: 1180px) {
   .tg-bscard { width: 40px; }
   .tg-bscard .nm { display: none; }
   .tg-bscard .lt { display: grid; }
   .tg-hud.desk:has(.tg-bstrip) .tg-seats { left: 220px; }
+}
+@media (max-width: 1500px) {
+  .tg-hud.desk:has(.tg-seats > .tg-li:nth-child(3)) .tg-bscard { width: 40px; }
+  .tg-hud.desk:has(.tg-seats > .tg-li:nth-child(3)) .tg-bscard .nm { display: none; }
+  .tg-hud.desk:has(.tg-seats > .tg-li:nth-child(3)) .tg-bscard .lt { display: grid; }
+  .tg-hud.desk:has(.tg-bstrip):has(.tg-seats > .tg-li:nth-child(3)) .tg-seats { left: 220px; }
+  .tg-hud.desk:has(.tg-bstrip):has(.tg-seats > .tg-li:nth-child(3)) .tg-plate .tg-counts { column-gap: 9px; }
 }
 
 /* ---- the bonus details pop-over ---- */

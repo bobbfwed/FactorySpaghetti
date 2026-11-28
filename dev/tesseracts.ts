@@ -14,11 +14,12 @@ const kind = params.get('case') as Case | null;
 const players = Number(params.get('players') ?? (kind === 'bonus' ? 2 : 4));
 
 async function main(): Promise<void> {
-  if (kind !== 'mixed' && kind !== 'bonus' && kind !== 'made') return;
+  if (kind !== 'mixed' && kind !== 'bonus' && kind !== 'made' && kind !== 'last') return;
   status.textContent = `Looking for the "${kind}" state…`;
   await new Promise(r => setTimeout(r, 30));
   const pc = (players === 2 || players === 3 || players === 4 ? players : 4) as 2 | 3 | 4;
-  const f = find(kind, pc, Number(params.get('seed') ?? 1));
+  // Most Smart Bot games end with 4 Tesseracts; the first 4-player game that runs out of pieces is seed 3.
+  const f = find(kind, pc, Number(params.get('seed') ?? (kind === 'last' ? 3 : 1)));
   if (!f) { status.textContent = 'No such state found in 40 seeds.'; return; }
   const room = soloRoom(f);
   const save = toSave(room, { savedAt: Date.now(), app: String(__APP_VERSION__).split('+')[0] ?? '0.0.0' }, { forLink: true });

@@ -6,6 +6,7 @@
 //   mixed  4 players holding different mixes of real Tesseracts and Bonus Tesseracts
 //   bonus  one move before a Bonus Tesseract changes hands (your move takes it from another player)
 //   made   one move before a real Tesseract is made (your move collects it)
+//   last   one move before the last piece is placed (your move starts the last round)
 //
 // The state is wrapped in a solo room (you plus bots) so the game screen can resume it.
 
@@ -14,11 +15,12 @@ import type { Action } from '../src/engine/actions';
 import type { GameState, PlayerId } from '../src/engine/state';
 import { chooseAction as greedy } from '../src/bots/greedyBot';
 import { tesseractCount } from '../src/engine/rules/scoring';
+import { piecesExhausted } from '../src/engine/rules/pieces';
 import { diceRngFromSeed, rollDice } from '../src/session/dice';
 import type { Room, Seat } from '../src/session/room';
 import { SEAT_COLORS, defaultSettings, newLobbyRoom, openSeat } from '../src/session/room';
 
-export type Case = 'mixed' | 'bonus' | 'made';
+export type Case = 'mixed' | 'bonus' | 'made' | 'last';
 type Key = 'investor' | 'beltWeaver' | 'factoryEmpire';
 const KEYS: readonly Key[] = ['investor', 'beltWeaver', 'factoryEmpire'];
 
@@ -82,6 +84,15 @@ export function find(kind: Case, players: 2 | 3 | 4 = 4, firstSeed = 1): Found |
       }
       const actor = actorOf(s);
       if (actor === undefined || s.phase === 'roll') continue;
+      if (kind === 'last') {
+        if (piecesExhausted(s)) continue;
+        // Only near the end is it worth trying every move.
+        const left = s.stacks.reduce((n, st) => n + st.pieces.length, 0) + s.pendingMineIds.length + s.overstockPieces.length;
+        if (left > 2) continue;
+        const move = moveWhere(s, (_a, b) => piecesExhausted(b));
+        if (move) return { state: s, seat: actor, move, seed };
+        continue;
+      }
       if (kind === 'bonus') {
         // Only worth trying when another player holds a bonus the actor could take.
         if (!KEYS.some(k => { const x = holder(s, k); return x !== null && x !== actor; })) continue;

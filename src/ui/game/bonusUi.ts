@@ -66,7 +66,8 @@ export function bonusLabels(ctx: Ctx, seat: number, opts: { letter?: boolean; pl
         'aria-expanded': String(!!ctx.ui.bonus?.includes(k)),
       },
       onclick: (e) => { e.stopPropagation(); openBonus(ctx, [k], e.currentTarget); },
-    }, h('span', { class: 'cd', attrs: { 'aria-hidden': 'true' } }), h('span', { class: 'nm', text: opts.letter ? BONUS_LETTER[k] : BONUS_NAME[k] }))));
+    // Both the name and the letter are drawn; the layout shows one (tesseracts.css).
+    }, h('span', { class: 'cd', attrs: { 'aria-hidden': 'true' } }), h('span', { class: 'nm', text: BONUS_NAME[k] }), h('span', { class: 'lt', text: BONUS_LETTER[k] }))));
 }
 
 /**
@@ -90,7 +91,7 @@ export function bonusStrip(ctx: Ctx): HTMLElement | null {
   return h('div', { class: 'tg-bstrip', attrs: { role: 'group', 'aria-label': 'Bonus Tesseracts' } }, BONUS_KEYS.map((k) => {
     const holder = bonusHolder(ctx.game, k);
     const open = !!ctx.ui.bonus?.includes(k);
-    const holderText = holder === null ? 'not held' : holder === ctx.me ? 'You' : seatName(ctx.room, holder);
+    const holderText = holder === null ? 'none' : holder === ctx.me ? 'You' : seatName(ctx.room, holder);
     return h('button', {
       class: `tg-bscard${holder === null ? ' free' : ''}${open ? ' on' : ''}`,
       style: holder === null ? '' : `--seat:${seatHex(ctx.room, holder)}`,
