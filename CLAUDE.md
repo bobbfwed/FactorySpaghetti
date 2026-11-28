@@ -50,7 +50,7 @@ factory-spaghetti/
       rules/           # setup, pieces, production, flow, buildings, cards, scoring, recipes, ...
       index.ts         # public API: createGame, applyAction, legalActions
       __tests__/       # one spec file per rules/ module
-    bots/              # randomBot (the fuzzer), greedyBot ("Smart Bot"), evaluateState
+    bots/              # greedyBot ("Hard Bot"), levelBots (Medium, Easy), smart/ (their procedure), styles/, classic/, randomBot (the fuzzer)
     sim/               # headless N-game runner -> stats
     session/           # NEW host + client sessions, lobby, protocol, dice, save format
     net/               # NEW transports (PeerJS, same-browser tabs, in-memory), chunking, room codes

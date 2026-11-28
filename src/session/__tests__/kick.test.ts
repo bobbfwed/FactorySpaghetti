@@ -6,7 +6,7 @@ import type { GameState } from '../../engine/state';
 import { HostSession } from '../hostSession';
 import { ClientSession } from '../clientSession';
 import type { RoomSettings } from '../room';
-import { activeSeat } from '../room';
+import { STAND_IN_BOT, activeSeat } from '../room';
 import { driveHumans, join, newLobby, rejoin, settle } from './helpers';
 import type { Joined, Lobby } from './helpers';
 
@@ -49,13 +49,13 @@ describe('removing a player during a game', () => {
     expect(away.awaySince).not.toBeNull();
 
     expect(await me.kick(1)).toEqual({ ok: true });
-    expect(host.room.seats[1]).toMatchObject({ connected: false, awaySince: away.awaySince, autopilot: true, botId: 'greedy' });
+    expect(host.room.seats[1]).toMatchObject({ connected: false, awaySince: away.awaySince, autopilot: true, botId: STAND_IN_BOT });
     expect(host.room.log.some(e => e.text === removedNote)).toBe(true);
 
     // The countdown that was running is gone: nothing more happens to the seat when it would end.
     await sched.advance(60_000);
     expect(host.room.log.some(e => e.text.startsWith('A bot plays for Bea'))).toBe(false);
-    expect(host.room.seats[1]).toMatchObject({ autopilot: true, botId: 'greedy' });
+    expect(host.room.seats[1]).toMatchObject({ autopilot: true, botId: STAND_IN_BOT });
 
     // Bea's device was only disconnected (it never heard it was removed): it reconnects and plays again.
     const back = rejoin(host, bea);
@@ -77,7 +77,7 @@ describe('removing a player during a game', () => {
     expect(bea.client.status).toBe('closed');
     expect(bea.client.closedWhy).toBe('kicked');
     expect(bea.clientEnd.open).toBe(false);
-    expect(host.room.seats[1]).toMatchObject({ connected: false, autopilot: true, botId: 'greedy' });
+    expect(host.room.seats[1]).toMatchObject({ connected: false, autopilot: true, botId: STAND_IN_BOT });
     expect(host.room.seats[1]!.awaySince).not.toBeNull();
     // The stand-in played Bea's turn: moves were made for seat 1 and the turn moved on.
     expect(host.room.seq).toBeGreaterThan(seq);
@@ -122,7 +122,7 @@ describe('removing a player during a game', () => {
 
     expect(await me.kick(1)).toEqual({ ok: true });
     await sched.flushDue();
-    expect(host.room.seats[1]).toMatchObject({ connected: false, autopilot: true, botId: 'greedy' });
+    expect(host.room.seats[1]).toMatchObject({ connected: false, autopilot: true, botId: STAND_IN_BOT });
     // The game no longer waits on Bea: whatever is owed now is owed by Ann.
     expect(waitingOn(host.room.game!)).toBe(0);
     host.dispose();

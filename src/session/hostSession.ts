@@ -6,7 +6,7 @@ import type { Conn } from '../net/conn';
 import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { applyAction, createGame, isListedMove, legalActions } from '../engine';
-import { BOT_TYPES, botById } from '../bots/registry';
+import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, botById } from '../bots/registry';
 import type { LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
 import {
   NAME_MAX, STAND_IN_BOT, activeSeat, appendLog, cleanName, clipName, isBotControlled,
@@ -649,7 +649,7 @@ export class HostSession {
         const seat = r.seats[msg.index];
         if (!seat) return err('BAD_SEAT', 'There is no such seat.');
         if (seat.kind === 'human' && seat.connected) return err('SEAT_OCCUPIED', 'That player is still connected.');
-        const bot = botById(msg.botId ?? STAND_IN_BOT);
+        const bot = botById(msg.botId ?? DEFAULT_BOT_ID);
         if (r.phase === 'lobby') {
           this.forgetSeatTokens(seat.index);
           const next: Seat = msg.kind === 'open'
@@ -662,7 +662,7 @@ export class HostSession {
         if (msg.kind === 'open') return err('BAD_SEAT', 'A seat cannot be emptied once the game has started.');
         this.forgetSeatTokens(seat.index);
         this.clearAway(seat.index);
-        // A bot seat that still has the name it was given automatically ("Smart Bot", "Smart Bot 2")
+        // A bot seat that still has the name it was given automatically ("Hard Bot", "Hard Bot 2")
         // is renamed after its new kind, by the same rule; a name a person chose is kept.
         const rename = seat.kind === 'bot' && isAutoBotName(seat.name) && botById(seat.botId ?? STAND_IN_BOT).id !== bot.id;
         const name = rename ? dedupeName(bot.label, namesInUse(r, seat.index)) : seat.name;
@@ -1211,13 +1211,14 @@ function mergeSettings(cur: RoomSettings, patch: Partial<RoomSettings>): RoomSet
 
 /**
  * A name the host gave a bot seat automatically: a bot kind's label, or that label with the
- * number dedupeName adds ("Smart Bot", "Random Bot 2"). Any other name was chosen by a person
+ * number dedupeName adds ("Medium Bot", "Hard Bot 2"), also of the bots older rooms and saves
+ * name ("Smart Bot", "Random Bot 2"). Any other name was chosen by a person
  * (a player's seat handed to a bot keeps the player's name) and is never replaced.
  */
 export function isAutoBotName(name: string): boolean {
   const t = name.trim().toLowerCase();
-  return BOT_TYPES.some(b => {
-    const l = b.label.trim().toLowerCase();
+  return [...BOT_TYPES.map(b => b.label), ...SIM_ONLY_BOTS.map(b => b.label), ...LEGACY_BOT_LABELS].some(label => {
+    const l = label.trim().toLowerCase();
     return t === l || (t.startsWith(`${l} `) && /^[1-9]\d*$/.test(t.slice(l.length + 1)));
   });
 }

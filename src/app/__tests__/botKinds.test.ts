@@ -1,4 +1,4 @@
-// Choosing which kind of bot plays a seat: through the app controller over the in-memory hub
+// Choosing which kind of bot (since 2026-11-28: which level) plays a seat: through the app controller over the in-memory hub
 // (lobby, solo set-up, save and resume), plus the lobby's pure helpers. No DOM.
 
 import { describe, expect, it } from 'vitest';
@@ -42,12 +42,20 @@ const run = <T>(w: World, p: Promise<T>): Promise<T> => settled(w, p);
 const until = (w: World, cond: () => boolean): Promise<void> => pump(w.hub, w.clock, cond);
 
 describe('lobby bot helpers', () => {
-  it('lists every registry bot in order and marks the seat\'s kind; Smart Bot is the default', () => {
-    expect(BOT_TYPES.some(b => b.id === DEFAULT_BOT_ID)).toBe(true);
-    expect(BOT_TYPES.find(b => b.id === DEFAULT_BOT_ID)!.label).toBe('Smart Bot');
-    const seat = { ...openSeat(1, 'red'), kind: 'bot' as const, name: 'Random Bot', botId: 'random' };
+  it('offers exactly the three levels, easiest first, each with a line in plain words; Medium is the default', () => {
+    expect(BOT_TYPES.map(b => [b.id, b.label])).toEqual([['easy', 'Easy Bot'], ['medium', 'Medium Bot'], ['greedy', 'Hard Bot']]);
+    for (const b of BOT_TYPES) expect(b.description, b.id).toMatch(/^[A-Z].{10,80}[^.]$/);
+    expect(DEFAULT_BOT_ID).toBe('medium');
+    const seat = { ...openSeat(1, 'red'), kind: 'bot' as const, name: 'Hard Bot', botId: 'greedy' };
     const choices = botChoices(seat);
     expect(choices.map(c => c.id)).toEqual(BOT_TYPES.map(b => b.id));
+    expect(choices.filter(c => c.current).map(c => c.id)).toEqual(['greedy']);
+  });
+
+  it('a seat of an older save that names a bot no longer offered keeps it, listed after the levels as the current one', () => {
+    const seat = { ...openSeat(1, 'red'), kind: 'bot' as const, name: 'Random Bot', botId: 'random' };
+    const choices = botChoices(seat);
+    expect(choices.map(c => c.id)).toEqual([...BOT_TYPES.map(b => b.id), 'random']);
     expect(choices.filter(c => c.current).map(c => c.id)).toEqual(['random']);
     expect(botKindOf(seat).label).toBe('Random Bot');
   });
@@ -62,7 +70,7 @@ describe('lobby bot helpers', () => {
 });
 
 describe('choosing the kind of bot', () => {
-  it('the host sets a bot seat to every kind in the registry; everyone in the room sees it', async () => {
+  it('the host sets a bot seat to every level; everyone in the room sees it', async () => {
     const w = world();
     const ann = device(w, 'Ann');
     const bea = device(w, 'Bea');
@@ -71,9 +79,9 @@ describe('choosing the kind of bot', () => {
     await run(w, bea.join(ann.state.online!.code));
     await until(w, () => ann.room!.seats[1]!.kind === 'human');
 
-    // "Add bot" puts a Smart Bot in the open seat.
+    // "Add bot" puts a Medium Bot in the open seat.
     expect(await run(w, ann.seatToBot(2))).toBe(true);
-    expect(ann.room!.seats[2]).toMatchObject({ kind: 'bot', botId: DEFAULT_BOT_ID, name: 'Smart Bot' });
+    expect(ann.room!.seats[2]).toMatchObject({ kind: 'bot', botId: DEFAULT_BOT_ID, name: 'Medium Bot' });
 
     for (const kind of [...BOT_TYPES].reverse()) {
       if (ann.room!.seats[2]!.botId !== kind.id) expect(await run(w, ann.setBotKind(2, kind.id))).toBe(true);
@@ -93,15 +101,15 @@ describe('choosing the kind of bot', () => {
     expect(ann.room!.seats[1]!.kind).toBe('human');
   }, 30_000);
 
-  it('an unknown bot id falls back to Smart Bot', async () => {
+  it('an unknown bot id falls back to the Medium Bot', async () => {
     const w = world();
     const ann = device(w, 'Ann');
     await run(w, ann.host());
     expect(await run(w, ann.seatToBot(1, 'no-such-bot'))).toBe(true);
-    expect(ann.room!.seats[1]).toMatchObject({ kind: 'bot', botId: DEFAULT_BOT_ID, name: 'Smart Bot' });
+    expect(ann.room!.seats[1]).toMatchObject({ kind: 'bot', botId: DEFAULT_BOT_ID, name: 'Medium Bot' });
     expect(await run(w, ann.setBotKind(1, 'random'))).toBe(true);
     expect(await run(w, ann.setBotKind(1, 'also-not-a-bot'))).toBe(true);
-    expect(ann.room!.seats[1]).toMatchObject({ botId: DEFAULT_BOT_ID, name: 'Smart Bot' });
+    expect(ann.room!.seats[1]).toMatchObject({ botId: DEFAULT_BOT_ID, name: 'Medium Bot' });
   }, 30_000);
 
   it('solo: the set-up chooses each opponent\'s kind, which survives a player-count change and a save and resume', async () => {
@@ -113,7 +121,7 @@ describe('choosing the kind of bot', () => {
 
     expect(await run(w, ann.setBotKind(1, 'random'))).toBe(true);
     expect(ann.room!.seats[1]).toMatchObject({ kind: 'bot', botId: 'random', name: 'Random Bot' });
-    // Fewer players: the chosen bot keeps its kind; more again: new seats get Smart Bots.
+    // Fewer players: the chosen bot keeps its kind; more again: new seats get Medium Bots.
     await run(w, ann.configure({ playerCount: 2, botDelayMs: 0, factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0 }));
     await run(w, ann.configure({ playerCount: 3 }));
     await until(w, () => lobbyInfo(ann.room!, 0).canStart);

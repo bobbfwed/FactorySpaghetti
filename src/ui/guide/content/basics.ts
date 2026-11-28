@@ -167,14 +167,14 @@ export const starting: Topic = {
     { k: 'h', t: 'The lobby' },
     {
       k: 'list', items: [
-        'The host chooses the number of players (2, 3 or 4) and fills empty seats with bots (**Add bot**). Each bot seat has a drop-down for the kind of bot that plays it; everyone sees the kind on the seat. See [[online#bots|Bots]].',
-        'A bot seat is named after its kind ("Smart Bot", "Smart Bot 2"), and is renamed when the host changes its kind. A player\'s seat handed to a bot keeps the player\'s name.',
+        'The host chooses the number of players (2, 3 or 4) and fills empty seats with bots (**Add bot**). Each bot seat has buttons for its level (**Easy**, **Medium** or **Hard**); everyone sees the level on the seat. See [[online#bots|Bots]].',
+        'A bot seat is named after its level ("Medium Bot", "Medium Bot 2"), and is renamed when the host changes its level. A player\'s seat handed to a bot keeps the player\'s name.',
         'Everyone picks a colour.',
         'Players press **Ready**; the host presses **Start** once everyone is ready.',
         'The host also sets the bot speed and the timers. See [[online#timers|Timers]].',
       ],
     },
-    { k: 'p', t: 'A solo game opens on its **Game set-up** screen instead: the number of players, the bot speed, your colour, and the kind of bot for each opponent, then **Start**.' },
+    { k: 'p', t: 'A solo game opens on its **Game set-up** screen instead: the number of players, the bot speed, your colour, and the level of each opponent (Easy, Medium or Hard; Medium to begin with), then **Start**.' },
     { k: 'h', t: 'What the game sets up for you', id: 'setup' },
     {
       k: 'steps', items: [

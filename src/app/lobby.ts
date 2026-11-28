@@ -2,7 +2,7 @@
 // still needed, in plain words. Mirrors the host session's own start checks.
 
 import type { BotType } from '../bots/registry';
-import { BOT_TYPES, botById } from '../bots/registry';
+import { BOT_TYPES, DEFAULT_BOT_ID, botById } from '../bots/registry';
 import type { Room, Seat, SeatColor } from '../session/room';
 import { SEAT_COLORS } from '../session/room';
 
@@ -96,18 +96,24 @@ function capitalise(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** The kind of bot a new bot seat gets: Smart Bot. */
-export const DEFAULT_BOT_ID = 'greedy';
+/** The kind of bot a new bot seat gets: the Medium Bot (bots/registry.ts). */
+export { DEFAULT_BOT_ID };
 
 /** The kind of bot playing a seat, as the host runs it (an unknown id plays as the default). */
 export function botKindOf(seat: Seat): BotType {
   return botById(seat.botId ?? DEFAULT_BOT_ID);
 }
 
-/** Every kind of bot the host may choose for a bot seat, in registry order, marking the current one. */
-export function botChoices(seat: Seat): { id: string; label: string; current: boolean }[] {
-  const cur = botKindOf(seat).id;
-  return BOT_TYPES.map(b => ({ id: b.id, label: b.label, current: b.id === cur }));
+/**
+ * The levels the host may choose for a bot seat (Easy, Medium, Hard), marking the current one.
+ * A seat of an older room or save that names a bot the lobby no longer offers (a play style,
+ * Random Bot) keeps that bot: it is listed last, as the current choice, until the host picks a level.
+ */
+export function botChoices(seat: Seat): { id: string; label: string; description: string; current: boolean }[] {
+  const cur = botKindOf(seat);
+  const list = BOT_TYPES.map(b => ({ id: b.id, label: b.label, description: b.description ?? '', current: b.id === cur.id }));
+  if (!list.some(c => c.current)) list.push({ id: cur.id, label: cur.label, description: 'An older kind of bot, kept for this game', current: true });
+  return list;
 }
 
 /** Colours this seat may switch to: free, or held only by an open or bot seat (they swap). */

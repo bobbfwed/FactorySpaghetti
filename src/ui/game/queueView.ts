@@ -17,7 +17,7 @@ export function nextSeat(ctx: Ctx): number | null {
 
 /**
  * Short labels for the phone's compact row that tell every seat apart: the first letter, plus the
- * number at the end of the name ("Smart Bot 2" → "S2"); seats still alike get their seat number.
+ * number at the end of the name ("Hard Bot 2" → "H2"); seats still alike get their seat number.
  */
 export function shortLabels(names: readonly string[]): string[] {
   const base = names.map((n) => {

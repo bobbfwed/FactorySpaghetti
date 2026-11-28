@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { chooseAction as greedy } from '../../bots/greedyBot';
 import type { PlayerId } from '../../engine/state';
 import type { Room } from '../../session/room';
-import { activeSeat, isHumanControlled } from '../../session/room';
+import { STAND_IN_BOT, activeSeat, isHumanControlled } from '../../session/room';
 import { toSave } from '../../session/save';
 import { JoinError } from '../../net/conn';
 import { OnlineRoom } from '../onlineRoom';
@@ -255,7 +255,7 @@ describe('online room edges', () => {
     await pump(w.hub, w.clock, () => cy.status === 'closed');
     expect(cy.closedWhy).toBe('kicked');
     // Even under the "wait" rule a bot plays the seat at once.
-    expect(ann.hostSession!.room.seats[2]).toMatchObject({ connected: false, autopilot: true, botId: 'greedy' });
+    expect(ann.hostSession!.room.seats[2]).toMatchObject({ connected: false, autopilot: true, botId: STAND_IN_BOT });
     await pump(w.hub, w.clock, () => w.clock.pending === 0 && w.hub.inFlight === 0);
     expect(h).toEqual(['online', 'closed']);
   });

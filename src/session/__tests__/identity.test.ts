@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { HostSession, SessionError } from '../hostSession';
 import { ClientSession, chooseSuccessor, promoteToHost } from '../clientSession';
 import type { RoomSettings } from '../room';
+import { STAND_IN_BOT } from '../room';
 import { memoryPair } from '../memoryConn';
 import { ManualScheduler, join, newLobby, rejoin, settle } from './helpers';
 import type { Joined, Lobby } from './helpers';
@@ -157,7 +158,7 @@ describe('connections and seats', () => {
     expect(await me.kick(1)).toEqual({ ok: true });
     await sched.advance(50);
     expect(bea.client.closedWhy).toBe('kicked');
-    expect(host.room.seats[1]).toMatchObject({ connected: false, autopilot: true, botId: 'greedy' });
+    expect(host.room.seats[1]).toMatchObject({ connected: false, autopilot: true, botId: STAND_IN_BOT });
 
     // A newcomer under another name waits (an away seat exists), and the host may seat them there.
     cy.clientEnd.close();
