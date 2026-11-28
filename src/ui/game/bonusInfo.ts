@@ -23,7 +23,7 @@ export const BONUS_LETTER: Record<BonusKey, string> = { investor: 'I', beltWeave
 export function bonusEarns(k: BonusKey): string {
   switch (k) {
     case 'investor': return `Highest Control Module on a claimed building, at least ${BONUS_THRESHOLDS.investor}.`;
-    case 'beltWeaver': return `Longest unbroken chain of your belts, at least ${BONUS_THRESHOLDS.beltWeaver}. It runs from a Mine or the output of a building you have claimed to the input of a building you have claimed, and on from that building's output. Belts that do not reach such an input yet do not count.`;
+    case 'beltWeaver': return `Longest unbroken chain of your belts, at least ${BONUS_THRESHOLDS.beltWeaver}. It runs from a Mine or the output of a building you have claimed to the input of a building you have claimed, and on from that building's output. Belts that do not reach such an input yet do not count, nor do belts into or out of a teleported input or output.`;
     case 'factoryEmpire': return `Most buildings claimed (several claims on one count once), at least ${BONUS_THRESHOLDS.factoryEmpire}.`;
   }
 }

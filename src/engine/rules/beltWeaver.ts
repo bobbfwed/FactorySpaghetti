@@ -16,8 +16,10 @@
 //     Mine. A building is passed at most once.
 //   - The chain's length is the number of belts in its links; it always ends with a link, so
 //     buildings touching at its very end add nothing.
-// Teleporters play no part: they are not belts, and a buffer carrying one is an input or output
-// like any other here.
+// A Teleporter breaks the chain where it sits, as it cuts its buffer off from belts and direct contact
+// in the flow (#53, per input #55; teleporterCutsOff): a run out of an output carrying one, or into
+// an input carrying one, is no link, and such an output passes nothing on. A building whose inputs
+// are all teleported still starts a chain at its output. Material must be able to travel along it.
 //
 // Implementation: each belt end is classified by what faces it; belts of one player join only
 // end to end (one belt per connection point), so runs are paths (or loops, which have no ends).
@@ -25,7 +27,7 @@
 
 import type { BoardPiece, GameState, PlayerId } from '../state';
 import { pieceTemplate } from '../config';
-import { adjAt, directFlowAllowed, getRole } from './flow';
+import { adjAt, directFlowAllowed, getRole, inputIndexAt, teleporterCutsOff } from './flow';
 
 const MAX_DFS_STEPS = 200_000; // safety cap for pathological belt graphs
 
@@ -46,6 +48,8 @@ export function longestBeltChain(state: GameState, playerId: PlayerId): number {
   const pieceById = new Map(state.board.map(p => [p.id, p]));
   const mine = (p: BoardPiece): boolean =>
     p.type !== 'mine' && p.type !== 'blank' && p.claims.some(c => c.ownerId === playerId);
+  // An input carrying a Teleporter takes nothing from a belt or a touching output (#53, #55).
+  const inputCut = (piece: BoardPiece, pos: number): boolean => teleporterCutsOff(piece, 'input', inputIndexAt(piece, pos));
   const key = (pieceId: string, pos: number): string => `${pieceId}:${pos}`;
   const beltAt = new Map<string, number>(); // connection point → index of the belt lying there
   belts.forEach((b, i) => { beltAt.set(key(b.pieceId, b.fromPoint), i); beltAt.set(key(b.pieceId, b.toPoint), i); });
@@ -59,9 +63,8 @@ export function longestBeltChain(state: GameState, playerId: PlayerId): number {
       return other === undefined ? { kind: 'none' } : { kind: 'belt', belt: other };
     }
     if (role === 'ore_output') return { kind: 'source', pieceId: adj.piece.id };
-    if ((role === 'input_buffer' || role === 'output_buffer') && mine(adj.piece)) {
-      return role === 'input_buffer' ? { kind: 'input', pieceId: adj.piece.id } : { kind: 'source', pieceId: adj.piece.id };
-    }
+    if (role === 'input_buffer' && mine(adj.piece) && !inputCut(adj.piece, adj.pos)) return { kind: 'input', pieceId: adj.piece.id };
+    if (role === 'output_buffer' && mine(adj.piece) && !teleporterCutsOff(adj.piece, 'output')) return { kind: 'source', pieceId: adj.piece.id };
     return { kind: 'none' };
   };
 
@@ -94,11 +97,14 @@ export function longestBeltChain(state: GameState, playerId: PlayerId): number {
   if (links.length === 0) return 0;
 
   // The building of the player's whose input `piece`'s output touches directly, if any (flow.ts's direct contact).
+  // A Teleporter on that output, or on the input it touches, passes nothing on.
   const touchedByOutput = (piece: BoardPiece): BoardPiece | null => {
+    if (teleporterCutsOff(piece, 'output')) return null;
     for (const pt of pieceTemplate(piece).points) {
       if (pt.role !== 'output_buffer') continue;
       const adj = adjAt(piece.coord, piece.rotation ?? 0, pt.position, state.board);
-      if (adj && getRole(adj.piece, adj.pos) === 'input_buffer' && mine(adj.piece) && directFlowAllowed(piece, adj.piece)) return adj.piece;
+      if (adj && getRole(adj.piece, adj.pos) === 'input_buffer' && mine(adj.piece) && !inputCut(adj.piece, adj.pos)
+        && directFlowAllowed(piece, adj.piece)) return adj.piece;
     }
     return null;
   };

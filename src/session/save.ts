@@ -167,7 +167,8 @@ function stable(x: unknown): unknown {
  *      its owner forfeiting its material to the bank (#58). Released with 0.1.06.
  *   5: Belt Weaver counts the longest chain the way material travels (#60): a link runs from a
  *      Mine or an output of the player's to an input of the player's, a chain passes through the
- *      player's buildings (and buildings of theirs that touch directly), loose belts count nothing.
+ *      player's buildings (and buildings of theirs that touch directly), loose belts count nothing,
+ *      and a Teleporter breaks the chain at the input or output it sits on. Not released yet.
  */
 export const RULES_REVISION = 5;
 
