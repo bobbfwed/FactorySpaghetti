@@ -115,6 +115,11 @@ export interface PlayView {
    * own = from the supply, buy = can be bought now, cant = not yet. null when no route is planned.
    */
   route: { pieceId: string; from: number; to: number; tier: 'own' | 'buy' | 'cant' }[] | null;
+  /**
+   * "Back to actions" in my meeple step, right after Done with actions (UNDO_END_ACTIONS, #59;
+   * chosen with choose(id)); absent when the engine does not list it.
+   */
+  back?: Item | null;
   /** The spot chosen for my meeple, awaiting confirmation (a building: slot null; a Mine point: 0 or 1). */
   meeplePick: { pieceId: string; slot: 0 | 1 | null } | null;
   /** Short "why not" after touching something unlit, or the last refusal. */

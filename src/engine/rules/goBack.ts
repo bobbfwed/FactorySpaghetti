@@ -73,15 +73,16 @@ export function goBackRecord(before: GameState, after: GameState): ActionsUndo |
 /** `state` without its going-back record (the same object when it has none). */
 export function withoutGoBack<T extends GameState>(state: T): T {
   if (!('actionsUndo' in state)) return state;
-  const { actionsUndo: _dropped, ...rest } = state;
-  return rest as T;
+  const rest = { ...state };
+  delete (rest as { actionsUndo?: unknown }).actionsUndo;
+  return rest;
 }
 
 /** Why going back is refused now, or null when it is allowed (the active player's own meeple step, right after Done with actions). */
 export function goBackError(state: GameState, enabled: boolean): RulesError | null {
   if (!enabled) return { code: 'GO_BACK_OFF', message: 'Going back to the actions is switched off' };
   if (state.phase !== 'placeMeeple') return { code: 'WRONG_PHASE', message: `Expected placeMeeple phase, got ${state.phase}` };
-  if (!state.actionsUndo) return { code: 'NOTHING_TO_UNDO', message: 'There is no Done with actions to go back from' };
+  if (!state.actionsUndo) return { code: 'NO_GO_BACK', message: 'There is no Done with actions to go back from' };
   const activeId = state.turnOrder[state.activePlayerIndex];
   const me = activeId === undefined ? undefined : state.players[activeId];
   if (!me) return { code: 'INTERNAL', message: 'No active player' };

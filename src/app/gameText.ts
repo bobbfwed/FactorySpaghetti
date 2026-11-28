@@ -404,6 +404,8 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   MINE_SLOT_OCCUPIED: 'Another meeple is already on that spot of the Mine.',
   MEEPLE_ALREADY_PLACED: 'Your meeple is already placed this turn.',
   MEEPLE_REQUIRED: 'Place your meeple before ending your turn.',
+  NO_GO_BACK: 'You can go back to your actions only right after Done with actions, before your meeple is placed.',
+  GO_BACK_OFF: 'Going back to your actions is switched off in this game.',
   // Engine: belts and teleporters
   NO_BELTS: 'You have no belts left.',
   BELT_NOT_FOUND: 'That belt is no longer on the board.',

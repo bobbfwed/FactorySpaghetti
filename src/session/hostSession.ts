@@ -6,6 +6,7 @@ import type { Conn } from '../net/conn';
 import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { applyAction, createGame, isListedMove, legalActions } from '../engine';
+import { withoutGoBack } from '../engine/rules/goBack';
 import { BOT_TYPES, botById } from '../bots/registry';
 import type { LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
 import {
@@ -155,7 +156,10 @@ export class HostSession {
       return;
     }
 
-    const base = opts.room;
+    // A room from a save or taken over from another host never brings the record for going back
+    // to the actions (#59): it would restore a state this host never checked.
+    const given = opts.room;
+    const base = given.game?.actionsUndo ? { ...given, game: withoutGoBack(given.game) } : given;
     const now = this.sched.now();
     if (mode === 'resume') {
       let seats = base.seats.map(s => ({

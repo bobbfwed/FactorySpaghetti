@@ -13,6 +13,7 @@
 import type { Action } from '../engine/actions';
 import type { GameState } from '../engine/state';
 import { applyAction, createGame } from '../engine';
+import { withoutGoBack } from '../engine/rules/goBack';
 import { asGameState } from './save';
 
 /** Where a journal (or a replay) begins: a new game from its seed, or a snapshot at move `seq`. */
@@ -146,7 +147,16 @@ export function journalMatches(j: JournalData, game: GameState, seq: number): Jo
   if (journalSeed(j) !== game.seed || journalFrom(j) > seq || journalEnd(j) < seq) return null;
   const cut: JournalData = { start: j.start, moves: j.moves.slice(0, seq - journalFrom(j)) };
   const s = replayTo(cut, seq);
-  return s && JSON.stringify(s) === JSON.stringify(game) ? cut : null;
+  return s && sameGame(s, game) ? cut : null;
+}
+
+/**
+ * The same game position: equal as JSON text, leaving out the record for going back to the actions
+ * (#59), which a save or a new host drops while the journal's replay still makes it.
+ */
+export function sameGame(a: GameState | null, b: GameState | null): boolean {
+  const text = (s: GameState | null): string => JSON.stringify(s && withoutGoBack(s));
+  return text(a) === text(b);
 }
 
 // ── Checking a journal from a file or another browser ───────────────────────────

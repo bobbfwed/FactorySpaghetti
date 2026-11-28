@@ -13,6 +13,7 @@ import { PlayController } from '../controller';
 import { pieceTemplate } from '../../engine/config';
 import { adjAt } from '../../engine/rules/flow';
 import { refusalText } from '../../app/gameText';
+import { withoutGoBack } from '../../engine/rules/goBack';
 import { active, allItems, atActions, findState, gesturesFor, harness, isLit } from './helpers';
 
 function patchPlayer(s: GameState, p: PlayerId, patch: Partial<Player>): GameState {
@@ -518,11 +519,12 @@ describe('The meeple ends the turn', () => {
 
   it('with nowhere to place the meeple, one explicit button ends the turn', () => {
     const { state, player } = findState((s, p) => s.phase === 'placeMeeple' && active(s) === p && s.players[p]!.meepleOnPieceId === null);
-    // No building of mine and no free Mine point: the engine offers only END_TURN.
-    const s2 = {
+    // No building of mine and no free Mine point: the engine offers only END_TURN (and no going
+    // back to the actions here: #59, play/__tests__/goBack.test.ts).
+    const s2 = withoutGoBack({
       ...state,
       board: state.board.filter(x => x.type !== 'mine').map(x => ({ ...x, claims: x.claims.filter(cl => cl.ownerId !== player) })),
-    };
+    });
     expect(legalActions(s2, player)).toEqual([{ type: 'END_TURN' }]);
     const { c, sent } = harness(s2, player);
     expect(c.view.primary).toMatchObject({ label: W.noMeepleSpotEnd, enabled: true });

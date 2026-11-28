@@ -149,6 +149,9 @@ export const W = {
   meepleDoneCards: 'Your meeple is placed. You may still play a Leverage card; then end your turn.',
   endTurn: 'End turn',
   noMeepleSpot: 'There is nowhere to place your meeple. End your turn.',
+  /** Going back from the meeple step (#59). */
+  backToActions: 'Back to actions',
+  backToActionsDetail: 'Forgot something? Go back to your actions as they were before Done with actions; the material that moved goes back too.',
 
   // Round end
   roundEndIdle: "End of the round: you may use your free upgrades (one per Mine, on one building), Mine credits, and your meeple's building. Nothing to do? Finish the round-end turn.",
