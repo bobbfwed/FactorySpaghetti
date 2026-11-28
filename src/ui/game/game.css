@@ -953,3 +953,20 @@ button.tg-mat { width: 100%; text-align: left; }
 .tg-place.phone.big .tg-place-pic .ic { width: 44px; height: 44px; }
 @keyframes tg-place-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tg-place { animation: none; } }
+/* The dice of the turn's roll (desktop), in the same panel: dice faces and the total, large. The small
+   "Rolled" chip is hidden meanwhile, and the open outcome line drops its own dice, so the roll is not
+   shown twice. */
+button.tg-place.dice { color: var(--text); cursor: pointer; }
+.tg-dicepic { background: #1b1b1e; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.tg-dicepic .dice { display: flex; gap: 10px; }
+.tg-dicepic .tg-die { width: 40px; height: 40px; border-radius: 8px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22); }
+.tg-dicepic .tg-die i { width: 8px; height: 8px; margin: -4px 0 0 -4px; }
+.tg-dicepic.n3 .dice { gap: 8px; }
+.tg-dicepic .total { font-size: 44px; line-height: 1; font-weight: 900; color: var(--gold); font-variant-numeric: tabular-nums; }
+.tg-place-txt .k .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; background: var(--seat); }
+@media (max-height: 720px) {
+  .tg-dicepic .tg-die { width: 32px; height: 32px; }
+  .tg-dicepic .total { font-size: 36px; }
+}
+.tg-hud.desk:has(.tg-place.dice) .tg-roll:not(.has-line) { display: none; }
+.tg-hud.desk:has(.tg-place.dice) .tg-roll.has-line .top > :not(.shrink) { display: none; }

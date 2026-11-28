@@ -10,7 +10,7 @@ import { applyAction, legalActions } from '../../../engine';
 import type { PlayView } from '../../../play';
 import { active, atActions, findState, harness } from '../../../play/__tests__/helpers';
 import type { FigureJob, Rendered } from '../../guide/figures/jobs';
-import { PIC_W, PIC_H, PreviewPictures, freeSpot, placeSpot, placingInfo, previewJob, turnOf, type Box } from '../placePreview';
+import { PIC_W, PIC_H, PreviewPictures, diceInfo, freeSpot, placeSpot, placingInfo, previewJob, turnOf, type Box } from '../placePreview';
 
 function apply(s: GameState, a: Action): GameState {
   const r = applyAction(s, a);
@@ -194,6 +194,65 @@ describe('the picture', () => {
     expect(thrown.pics.request(job)).toEqual({ k: 'loading' });
     await Promise.resolve(); await Promise.resolve();
     expect(thrown.pics.request(job)).toEqual({ k: 'failed' });
+  });
+});
+
+describe('the dice of the turn\'s roll', () => {
+  const name = (seat: number): string => `P${seat}`;
+  const desk = (me: number | null) => ({ me, phone: false, rolling: false, name });
+
+  it('from the roll to the end of the turn, on my turn and as seen by the others; cleared at the next turn', () => {
+    const { state, player } = findState((s, p) => s.phase === 'roll' && active(s) === p && s.round >= 2);
+    const other = state.turnOrder.find(x => x !== player)!;
+    expect(diceInfo(state, desk(player))).toBeNull(); // before the roll
+    let s = apply(state, { type: 'ROLL_DICE', rolls: Array.from({ length: state.mineCount }, () => 3) });
+    let steps = 0;
+    while (active(s) === player && !s.gameOver && steps++ < 80) {
+      const mine = diceInfo(s, desk(player))!;
+      expect(mine.dice).toEqual(s.lastRoll);
+      expect(mine.total).toBe(3 * state.mineCount);
+      expect(mine.who).toBe('You rolled');
+      const theirs = diceInfo(s, desk(other))!;
+      expect(theirs.who).toBe(`P${player} rolled`);
+      expect(theirs.label).toMatch(new RegExp(`, rolled by P${player}$`));
+      // Next move: decisions first (skip), then end the step / place the meeple.
+      const actor = s.pendingFactoryOps[0]?.ownerId ?? player;
+      const legal = legalActions(s, actor);
+      const pick = legal.find(a => a.type === 'SKIP_FACTORY_ROLL') ?? legal.find(a => a.type === 'END_ACTIONS')
+        ?? legal.find(a => a.type === 'PLACE_MEEPLE') ?? legal.find(a => a.type === 'END_TURN') ?? legal[0]!;
+      s = apply(s, pick);
+    }
+    expect(active(s)).not.toBe(player);
+    expect(diceInfo(s, desk(player))).toBeNull();
+    expect(diceInfo(s, desk(other))).toBeNull();
+  });
+
+  it('while a factory decision from the roll waits on another player', () => {
+    const { state } = findState(s => s.pendingFactoryOps.some(e => e.ownerId !== active(s)) && !!s.lastRoll);
+    const owner = state.pendingFactoryOps.find(e => e.ownerId !== active(state))!.ownerId;
+    expect(diceInfo(state, desk(owner))?.dice).toEqual(state.lastRoll);
+  });
+
+  it('one, two or three dice, with the total and the accessible name', () => {
+    const { state, player } = findState((s, p) => s.phase === 'actions' && active(s) === p);
+    const at = (roll: number[]): ReturnType<typeof diceInfo> => diceInfo({ ...state, lastRoll: roll }, desk(player));
+    expect(at([4])).toMatchObject({ dice: [4], total: 4, label: 'Dice rolled: 4, total 4' });
+    expect(at([3, 5])).toMatchObject({ dice: [3, 5], total: 8, label: 'Dice rolled: 3 and 5, total 8' });
+    expect(at([6, 6, 6])).toMatchObject({ dice: [6, 6, 6], total: 18, label: 'Dice rolled: 6, 6 and 6, total 18' });
+  });
+
+  it('not on a phone (the "Rolled" chip shows it there), nor while the dice still tumble, nor at the end of the game', () => {
+    const { state, player } = findState((s, p) => s.phase === 'actions' && active(s) === p && !!s.lastRoll);
+    expect(diceInfo(state, desk(player))).not.toBeNull();
+    expect(diceInfo(state, { ...desk(player), phone: true })).toBeNull();
+    expect(diceInfo(state, { ...desk(player), rolling: true })).toBeNull();
+    expect(diceInfo({ ...state, gameOver: true }, desk(player))).toBeNull();
+  });
+
+  it('never at the same time as the piece to place (the piece comes before the roll)', () => {
+    const { s, p } = onePile();
+    expect(placingInfo(harness(s, p).c.view, s)).not.toBeNull();
+    expect(diceInfo(s, desk(p))).toBeNull();
   });
 });
 

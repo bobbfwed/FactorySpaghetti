@@ -9,6 +9,10 @@
 // context made on demand, see guide/figures/jobs.ts) and kept; until it is ready, or when it cannot be
 // drawn, the panel shows the piece's icon. Information only: nothing here makes a move.
 //
+// The same panel, on desktop, shows the dice of the turn's roll from the roll to the end of that
+// turn, on every player's turn (the piece is always placed before the roll, so the two never need
+// the corner at once). On a phone the "Rolled" chip at the top already shows the roll all turn.
+//
 // Placement: the panel goes as near the bottom-right corner of the screen as it can without covering
 // another panel or button (the turn bar, the side panel and its tabs, the bank, the camera buttons,
 // the confirm bar, ...) and, where it can, without covering a lit space the player may tap. On a phone
@@ -16,7 +20,7 @@
 
 import type { GameState, PieceType } from '../../engine/state';
 import type { PlayView } from '../../play';
-import { pieceName } from '../../play/words';
+import { andList, pieceName } from '../../play/words';
 import type { Target } from '../../table/types';
 import { h } from '../dom';
 import type { IconName } from '../icons';
@@ -25,6 +29,8 @@ import type { FigureJob, Rendered } from '../guide/figures/jobs';
 import { jobKey } from '../guide/figures/jobs';
 import { figureCache } from '../guide/figures/mount';
 import type { Ctx } from './context';
+import { seatHex, seatName } from './context';
+import { die } from './pieces';
 
 /** Size of the drawn picture (CSS pixels; drawn at up to twice that on sharp screens). */
 export const PIC_W = 176;
@@ -90,6 +96,40 @@ export function previewJob(info: PlacingInfo, turn: number): FigureJob {
   return {
     t: 'scene', w: PIC_W, h: PIC_H,
     scene: { pieces: [{ id, type: info.type, q: 0, r: 0, rot: info.rotation }], frame: { pieces: [id], pad: 3 }, aspect: PIC_W / PIC_H, turn },
+  };
+}
+
+// ── The dice ────────────────────────────────────────────────────────────────
+
+export interface DiceInfo {
+  /** One die per Mine in play, as rolled. */
+  readonly dice: readonly number[];
+  readonly total: number;
+  /** Whose turn (and roll) it is. */
+  readonly roller: number | null;
+  /** "You rolled", "Blue rolled". */
+  readonly who: string;
+  /** "Dice rolled: 3 and 5, total 8" (", rolled by Blue" when it is another player's roll). */
+  readonly label: string;
+}
+
+/**
+ * The dice of the current turn's roll, from the engine state (`lastRoll`: set by the roll, cleared
+ * when the turn ends), on every player's turn. Null before the roll, while the dice still tumble on
+ * the table, at the end of the game, and on a phone, where the "Rolled" chip at the top already
+ * shows the roll for the whole turn (it is not shown twice).
+ */
+export function diceInfo(game: GameState, o: { me: number | null; phone: boolean; rolling: boolean; name: (seat: number) => string }): DiceInfo | null {
+  const roll = game.lastRoll;
+  if (o.phone || o.rolling || game.gameOver || !roll || roll.length === 0) return null;
+  const roller = game.turnOrder[game.activePlayerIndex] ?? null;
+  const total = roll.reduce((a, b) => a + b, 0);
+  const mine = roller !== null && roller === o.me;
+  const name = roller === null ? '' : o.name(roller);
+  return {
+    dice: [...roll], total, roller,
+    who: roller === null ? 'Rolled' : mine ? 'You rolled' : `${name} rolled`,
+    label: `Dice rolled: ${andList(roll.map(String))}, total ${total}${mine || roller === null ? '' : `, rolled by ${name}`}`,
   };
 }
 
@@ -211,17 +251,20 @@ export class PlacePreview {
   /** Pictures asked for so far (checks). */
   get asked(): readonly FigureJob[] { return this.pics.asked; }
 
-  /** The panel for this drawing, or null when nothing is being placed. */
+  /** The panel for this drawing: the piece to place, else the dice of this turn's roll, else null. */
   view(ctx: Ctx): HTMLElement | null {
     // Phone: the pulled-up sheet covers the table; the panel waits until it is put away.
     const covered = ctx.phone && !ctx.landscape && ctx.ui.sheetOpen;
     const info = covered ? null : placingInfo(ctx.view, ctx.game);
+    this.shownTurn = null;
     if (!info) {
       this.big = false;
-      this.shownTurn = null;
-      this.pos = null;
       this.targets = [];
-      return null;
+      const dice = covered ? null : diceInfo(ctx.game, {
+        me: ctx.me, phone: ctx.phone, rolling: ctx.ui.diceRolling, name: (seat) => seatName(ctx.room, seat),
+      });
+      if (!dice) { this.pos = null; return null; }
+      return this.diceView(ctx, dice);
     }
     this.targets = ctx.view.targets;
     const turn = turnOf(this.host.azimuth());
@@ -246,6 +289,27 @@ export class PlacePreview {
       attrs: { 'aria-label': info.label, 'aria-expanded': String(this.big) },
       onclick: () => { this.big = !this.big; ctx.redraw(); },
     }, pic, txt);
+  }
+
+  /**
+   * Desktop: the dice of this turn's roll, the same size and in the same place as the piece. A tap
+   * opens (or closes) the line that says what the roll did, which the small "Rolled" chip opens
+   * otherwise (the chip itself is hidden while this panel shows the dice: game.css).
+   */
+  private diceView(ctx: Ctx, d: DiceInfo): HTMLElement {
+    const style = this.pos ? `transform: translate(${this.pos.x}px, ${this.pos.y}px)` : 'visibility: hidden';
+    const outcome = !!ctx.ui.rollOutcome;
+    return h('button', {
+      class: 'tg-place desk dice tray', style: `${style};--seat:${seatHex(ctx.room, d.roller)}`,
+      title: outcome ? (ctx.ui.rollOpen ? 'Hide what the roll did' : 'Show what the roll did') : d.label,
+      attrs: { 'aria-label': d.label, 'data-dice': d.dice.join(','), ...(outcome ? { 'aria-expanded': String(ctx.ui.rollOpen) } : {}) },
+      onclick: () => { if (ctx.ui.rollOutcome) { ctx.ui.rollOpen = !ctx.ui.rollOpen; ctx.redraw(); } },
+    },
+    h('div', { class: `tg-place-pic tg-dicepic n${d.dice.length}`, attrs: { 'aria-hidden': 'true' } },
+      h('div', { class: 'dice' }, d.dice.map(n => die(n))),
+      h('b', { class: 'total num', text: String(d.total) })),
+    h('div', { class: 'tg-place-txt', attrs: { 'aria-hidden': 'true' } },
+      h('span', { class: 'k' }, h('span', { class: 'sw' }), d.who), h('b', { text: `Control Module ${d.total} activated` })));
   }
 
   /** After the interface is laid out: move the panel to its spot (reads every box first, then writes once). */
