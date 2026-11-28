@@ -14,6 +14,7 @@ import { icon } from '../icons';
 import { setTutorCardFolded, setTutorMode, tutorCardFolded, tutorMode } from '../tutorPref';
 import type { Ctx } from './context';
 import { activePlayer, seatName } from './context';
+import { freeSpot, panelBoxes, placeSpot, type Box } from './placePreview';
 
 export interface TutorNow {
   /** Tutorial mode is on and this device has a seat in a running game. */
@@ -100,6 +101,56 @@ export function tutorCard(ctx: Ctx, t: TutorNow): HTMLElement | null {
   ]);
 }
 
+/**
+ * Desktop: the Tip card goes to the free spot nearest the bottom-right corner, clear of every other
+ * panel and button (the edge tabs, the side panel when it is open, the bank, the turn bar, your area,
+ * the bonus cards, the player chips and their labels, the camera buttons) and, where it can, of the
+ * lit spaces and the marked spot. The same search as the piece/dice panel (placePreview.ts), which is
+ * placed after the card and keeps clear of it, so the two never take the same spot. On a phone the
+ * card keeps its place above the bottom sheet (tutor.css).
+ */
+export function placeTutorCard(hud: HTMLElement, phone: boolean, lit: readonly Box[] = []): void {
+  const el = hud.querySelector<HTMLElement>('.tg-tutor');
+  if (!el || phone) return;
+  const hr = hud.getBoundingClientRect();
+  const area: Box = { left: hr.left + 16, top: hr.top + 16, right: hr.right - 16, bottom: hr.bottom - 16 };
+  const place = hud.querySelector('.tg-place');
+  const panels = panelBoxes(hud, el, place ? [place] : []);
+  const rings = [...hud.querySelectorAll<HTMLElement>('.tg-tipmark .ring')].flatMap((r): Box[] => {
+    const b = r.getBoundingClientRect();
+    return b.width > 0 ? [{ left: b.left, top: b.top, right: b.right, bottom: b.bottom }] : [];
+  });
+  const size = (w: number, mh: number): { w: number; h: number } => {
+    el.style.width = w ? `${w}px` : '';
+    el.style.maxHeight = mh ? `${mh}px` : '';
+    return { w: el.offsetWidth, h: el.offsetHeight };
+  };
+  const spot = tutorCardSpot(size, area, panels, [...lit, ...rings]);
+  size(spot.w, spot.mh);
+  el.style.transform = `translate(${Math.round(spot.x - hr.left)}px, ${Math.round(spot.y - hr.top)}px)`;
+}
+
+/** The Tip card's sizes to try, in order: [width, max height] in px (0: as the stylesheet says). */
+export const TUTOR_CARD_SIZES: readonly (readonly [number, number])[] = [[0, 0], [280, 0], [240, 0], [240, 150]];
+
+/**
+ * Where the Tip card goes and at which size: the first size of TUTOR_CARD_SIZES with a free spot
+ * (clear of every panel), at the spot nearest the bottom-right corner (keeping clear of the lit
+ * spaces where that is not much further); with no room at any size, the smallest size in the corner.
+ * `size` sets a size on the card and says how big it then is.
+ */
+export function tutorCardSpot(
+  size: (w: number, mh: number) => { w: number; h: number }, area: Box, panels: readonly Box[], lit: readonly Box[],
+): { x: number; y: number; w: number; mh: number } {
+  for (const [w, mh] of TUTOR_CARD_SIZES) {
+    const s = size(w, mh);
+    if (freeSpot(s.w, s.h, area, panels)) return { ...placeSpot(s.w, s.h, area, panels, lit), w, mh };
+  }
+  const [w, mh] = TUTOR_CARD_SIZES[TUTOR_CARD_SIZES.length - 1]!;
+  const s = size(w, mh);
+  return { ...placeSpot(s.w, s.h, area, panels, []), w, mh };
+}
+
 /** Markers on the table things to tap (placed by the screen's anchor code, like the roll markers). */
 export function tutorMarkers(t: TutorNow): HTMLElement[] {
   const m = t.marks;
@@ -110,6 +161,14 @@ export function tutorMarkers(t: TutorNow): HTMLElement[] {
   }, h('span', { class: 'ring' }), h('span', { class: 'lbl' }, bulb(), 'Tip'),
   // Shown instead when the marked thing is off the screen: an arrow at the edge pointing to it.
   h('span', { class: 'edge', hidden: true }, h('span', { class: 'arr' }), h('span', { class: 'elbl' }, bulb(), 'Drag the table'))));
+}
+
+/** Offset of the "Tip" label above a mark's centre (tutor.css: top -54 px, -42 px for small rings). */
+export const TIP_LABEL_ABOVE = { ring: 54, small: 42 } as const;
+
+/** The "Tip" label above a mark at height `y` would reach above `topLimit` (the table area's top): put it below. */
+export function tipLabelFlips(y: number, small: boolean, topLimit: number): boolean {
+  return y - (small ? TIP_LABEL_ABOVE.small : TIP_LABEL_ABOVE.ring) < topLimit + 4;
 }
 
 /**
@@ -123,10 +182,18 @@ export function placeTipEdges(hud: HTMLElement): void {
   const hr = hud.getBoundingClientRect();
   const bottomH = parseFloat(getComputedStyle(hud).getPropertyValue('--bottom-h')) || 0;
   const minX = 80, maxX = hr.width - 80, minY = 120, maxY = Math.max(minY + 40, hr.height - bottomH - 40);
+  // The top of the table area: below the players at the top and, on a phone, the turn order strip.
+  let topLimit = 0;
+  for (const el of hud.querySelectorAll<HTMLElement>('.tg-toprow, .tg-queue.phone, .tg-seats')) {
+    const r = el.getBoundingClientRect();
+    if (r.height > 0) topLimit = Math.max(topLimit, r.bottom - hr.top);
+  }
   for (const m of marks) {
     const edge = m.querySelector<HTMLElement>(':scope > .edge');
     if (!edge) continue;
     const t = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(m.style.transform);
+    // The "Tip" label goes below the ring when there is no room for it above (inside the table area).
+    if (t) m.classList.toggle('flip', tipLabelFlips(Number(t[2]), m.classList.contains('k-point') || m.classList.contains('k-buffer') || m.classList.contains('k-mineSlot'), topLimit));
     if (m.style.visibility !== 'hidden' || !t) { edge.hidden = true; continue; }
     const x = Number(t[1]), y = Number(t[2]);
     const cx = Math.min(maxX, Math.max(minX, x)), cy = Math.min(maxY, Math.max(minY, y));
