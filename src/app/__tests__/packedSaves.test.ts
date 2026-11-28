@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryHub } from '../../net/memory';
 import type { SaveStore } from '../../session/store';
-import { journalKey, memoryStore, packStats, packedStore, saveKey } from '../../session/store';
+import { isJournalKey, journalKey, memoryStore, oldJournalKey, packStats, packedStore, saveKey } from '../../session/store';
 import { PACK_MARKER } from '../../session/textPack';
 import { VirtualClock, pump, settled } from '../../online/__tests__/helpers';
 import type { AppDeps } from '../controller';
@@ -55,7 +55,10 @@ describe('saved games on a device with plain and packed entries', () => {
     const old = device(w, inner);
     const oldCode = await soloGame(w, old, () => (old.room?.seq ?? 0) >= 40);
     expect(inner.get(saveKey(oldCode))!.startsWith('{')).toBe(true);
-    expect(inner.get(journalKey(oldCode))!.startsWith('{')).toBe(true);
+    // That version kept the journal under the old key.
+    inner.set(oldJournalKey(oldCode), inner.get(journalKey(oldCode))!);
+    inner.remove(journalKey(oldCode));
+    expect(inner.get(oldJournalKey(oldCode))!.startsWith('{')).toBe(true);
 
     // This version reads it, and plays a game to the end that it stores packed.
     const c = device(w, packedStore(inner));
@@ -70,6 +73,7 @@ describe('saved games on a device with plain and packed entries', () => {
     expect(inner.get(saveKey(code))!.startsWith(PACK_MARKER)).toBe(true);
     expect(inner.get(journalKey(code))!.startsWith(PACK_MARKER)).toBe(true);
     expect(inner.get(saveKey(oldCode))!.startsWith('{')).toBe(true); // not rewritten in bulk
+    expect(inner.get(oldJournalKey(oldCode))!.startsWith('{')).toBe(true);
     c.refreshSaves();
     const listed = c.state.saves;
     expect(listed.map(s => s.code).sort()).toEqual([oldCode, code].sort());
@@ -97,7 +101,7 @@ describe('saved games on a device with plain and packed entries', () => {
     c.deleteSave(saveKey(code));
     c.deleteSave(saveKey('DAMGD'));
     expect(c.state.saves).toEqual([]);
-    expect(inner.keys().filter(k => k.startsWith('fs.save.') || k.startsWith('fs.journal.'))).toEqual([]);
+    expect(inner.keys().filter(k => k.startsWith('fs.save.') || isJournalKey(k))).toEqual([]);
     expect(packStats.verifyFailed).toBe(verifyBefore);
   }, 120_000);
 });

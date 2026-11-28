@@ -18,7 +18,7 @@ import { memoryPair } from '../memoryConn';
 import { normalizeAction } from '../normalize';
 import { acceptHostRoom, parseSaveFile, serializeSaveFile, toSave } from '../save';
 import type { SaveStore } from '../store';
-import { JOURNALS_KEPT, journalKey, memoryStore, saveKey, writeSave } from '../store';
+import { JOURNALS_KEPT, isJournalKey, journalKey, memoryStore, saveKey, writeSave } from '../store';
 import { diceRngFromSeed, rollDice } from '../dice';
 import type { JournalData } from '../journal';
 import { fullJournal, journalFrom, replayTo } from '../journal';
@@ -229,7 +229,7 @@ describe('storage that fills up', () => {
     for (let i = 0; i < 4; i++) store.set(journalKey(`OLD${i}X`), 'j'.repeat(4000));
     expect(writeSave(store, room, { savedAt: 1, app: 't' })).toBe(true);
     expect(store.get(saveKey(room.code))).not.toBeNull();
-    expect(store.keys().filter(k => k.startsWith('fs.journal.')).length).toBeLessThan(4);
+    expect(store.keys().filter(isJournalKey).length).toBeLessThan(4);
     // Too small for the save itself: false, and the save is kept for this page only.
     const tiny = quotaStore(100);
     expect(writeSave(tiny, room, { savedAt: 1, app: 't' })).toBe(false);
@@ -256,7 +256,7 @@ describe('storage that fills up', () => {
     await settle();
     await playUntil(host, [me, watcher.client], g => g.round >= 2);
     watcher.client.flushJournal();
-    const journals = store.keys().filter(k => k.startsWith('fs.journal.'));
+    const journals = store.keys().filter(isJournalKey);
     expect(journals).toContain(journalKey(host.room.code));
     expect(journals.length).toBeLessThanOrEqual(JOURNALS_KEPT + 1);
     void bea;

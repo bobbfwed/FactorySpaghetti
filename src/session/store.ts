@@ -1,5 +1,6 @@
 // Where automatic saves live on a device. Saves are stored under `fs.save.<code>`, move journals
-// under `fs.journal.<code>`; in the browser both are packed (see packedStore below).
+// under `fs.journal2.<code>` (older ones under `fs.journal.<code>`, see below); in the browser
+// saves and new journals are packed (see packedStore below).
 
 import type { Room } from './room';
 import { MAX_SAVE_BYTES, parseSaveFile, saveSummary, serializeSaveFile, toSave } from './save';
@@ -187,6 +188,8 @@ export function writeSave(store: SaveStore, room: Room, meta: { savedAt: number;
   try {
     const key = saveKey(room.code);
     const text = serializeSaveFile(toSave(room, meta));
+    // First the room's journal, if an earlier version left it under the old key (see below).
+    moveOldJournal(store, room.code);
     if (persist(store, key, text)) return true;
     for (const jk of journalKeysOldestFirst(store, room.code)) {
       store.remove(jk);
@@ -199,34 +202,61 @@ export function writeSave(store: SaveStore, room: Room, meta: { savedAt: number;
   }
 }
 
-/** Journal keys, those of the oldest saved games first and this room's own last. */
+/** Journal keys (both kinds), those of the oldest saved games first and this room's own last. */
 function journalKeysOldestFirst(store: SaveStore, code: string): string[] {
-  const savedAt = new Map(listSaves(store).map(s => [journalKey(s.code), s.savedAt]));
+  const savedAt = new Map(listSaves(store).map(s => [s.code, s.savedAt]));
   return store.keys()
-    .filter(k => k.startsWith(JOURNAL_KEY_PREFIX))
+    .filter(isJournalKey)
     .sort((a, b) => {
-      const own = Number(a === journalKey(code)) - Number(b === journalKey(code));
-      return own || (savedAt.get(a) ?? -Infinity) - (savedAt.get(b) ?? -Infinity);
+      const ca = journalKeyCode(a);
+      const cb = journalKeyCode(b);
+      const own = Number(ca === code) - Number(cb === code);
+      return own || (savedAt.get(ca) ?? -Infinity) - (savedAt.get(cb) ?? -Infinity);
     });
 }
 
 /** Keep the journals of the JOURNALS_KEPT newest saved games (and of `code`); remove the rest. */
 export function pruneJournals(store: SaveStore, code: string): void {
   try {
-    const keep = new Set([journalKey(code), ...listSaves(store).slice(0, JOURNALS_KEPT).map(s => journalKey(s.code))]);
-    for (const k of store.keys()) if (k.startsWith(JOURNAL_KEY_PREFIX) && !keep.has(k)) store.remove(k);
+    const keep = new Set([code, ...listSaves(store).slice(0, JOURNALS_KEPT).map(s => s.code)]);
+    for (const k of store.keys()) if (isJournalKey(k) && !keep.has(journalKeyCode(k))) store.remove(k);
   } catch {
     // ignore: pruning is housekeeping
   }
 }
 
 // --- The move journal, kept beside the automatic save --------------------------------
-// It lives under its own key (`fs.journal.<code>`) so listing the saved games stays quick.
+// It lives under its own key so listing the saved games stays quick: `fs.journal2.<code>`, packed.
+//
+// Versions up to 0.1.05 kept it plain under `fs.journal.<code>`, and such a version may still be
+// open in another tab of the same browser. Its clean-up keeps a `fs.journal.` journal only when it
+// can read the game's save, and it cannot read a packed save: a journal left under the old key
+// beside a packed save would be removed by it. So journals are written under the new key, which
+// that clean-up does not look at (it matches keys starting with "fs.journal.", dot included);
+// journals under the old key are still read, and are moved to the new key before the game's save
+// is first written packed. Saves keep their key: an older version must keep finding them.
 
-export const JOURNAL_KEY_PREFIX = 'fs.journal.';
+export const JOURNAL_KEY_PREFIX = 'fs.journal2.';
+/** Where versions up to 0.1.05 kept journals (plain JSON); read, moved, never written. */
+export const OLD_JOURNAL_KEY_PREFIX = 'fs.journal.';
 
 export function journalKey(code: string): string {
   return JOURNAL_KEY_PREFIX + code;
+}
+
+/** The key under which versions up to 0.1.05 kept a room's journal. */
+export function oldJournalKey(code: string): string {
+  return OLD_JOURNAL_KEY_PREFIX + code;
+}
+
+/** True for the key of a stored journal, of either kind. */
+export function isJournalKey(key: string): boolean {
+  return key.startsWith(JOURNAL_KEY_PREFIX) || key.startsWith(OLD_JOURNAL_KEY_PREFIX);
+}
+
+/** The room code a journal key (of either kind) belongs to. */
+function journalKeyCode(key: string): string {
+  return key.slice(key.startsWith(JOURNAL_KEY_PREFIX) ? JOURNAL_KEY_PREFIX.length : OLD_JOURNAL_KEY_PREFIX.length);
 }
 
 /** The journal key that belongs to a save key. */
@@ -235,20 +265,41 @@ export function journalKeyForSave(saveKeyText: string): string {
 }
 
 /**
+ * Move a room's journal from the old key to the new one. The old one is removed only once the
+ * new one is stored (a full store keeps it where it was); when both exist, the new one is kept
+ * and the old one left alone. Cheap when there is nothing to move: one read of a missing key.
+ */
+function moveOldJournal(store: SaveStore, code: string): void {
+  const old = oldJournalKey(code);
+  const text = store.get(old);
+  if (text === null || store.keys().includes(journalKey(code))) return;
+  if (persist(store, journalKey(code), text)) store.remove(old);
+}
+
+/**
  * Store this device's journal for a room. A full store loses the journal, never the game: the
- * journal is never kept at a save's expense. Returns whether it was stored.
+ * journal is never kept at a save's expense. Returns whether it was stored. Once it is, a journal
+ * of the room under the old key is removed (in that order, so a failed write loses nothing).
  */
 export function writeJournal(store: SaveStore, code: string, journal: JournalData): boolean {
   try {
-    return persist(store, journalKey(code), JSON.stringify(journal));
+    if (!persist(store, journalKey(code), JSON.stringify(journal))) return false;
+    store.remove(oldJournalKey(code));
+    return true;
   } catch {
     return false; // ignore: the journal is a playtest aid
   }
 }
 
+/** Remove a room's journal, under either key. */
+export function removeJournals(store: SaveStore, code: string): void {
+  store.remove(journalKey(code));
+  store.remove(oldJournalKey(code));
+}
+
 /** This device's journal for a room, checked; null when there is none or it is unreadable. */
 export function readJournal(store: SaveStore, code: string): JournalData | null {
-  return parseStoredJournal(store.get(journalKey(code)));
+  return parseStoredJournal(store.get(journalKey(code))) ?? parseStoredJournal(store.get(oldJournalKey(code)));
 }
 
 function parseStoredJournal(text: string | null): JournalData | null {
@@ -264,7 +315,7 @@ function parseStoredJournal(text: string | null): JournalData | null {
 export function findJournals(store: SaveStore, seed: number): JournalData[] {
   const out: JournalData[] = [];
   for (const key of store.keys()) {
-    if (!key.startsWith(JOURNAL_KEY_PREFIX)) continue;
+    if (!isJournalKey(key)) continue;
     const j = parseStoredJournal(store.get(key));
     if (j && journalSeed(j) === seed) out.push(j);
   }
@@ -285,7 +336,7 @@ export function listSaves(store: SaveStore): SaveListing[] {
     if (text === null) continue;
     try {
       const summary = saveSummary(parseSaveFile(text));
-      out.push({ ...summary, key, hasMoves: present.has(journalKey(summary.code)) });
+      out.push({ ...summary, key, hasMoves: present.has(journalKey(summary.code)) || present.has(oldJournalKey(summary.code)) });
     } catch {
       // skip unreadable saves
     }
