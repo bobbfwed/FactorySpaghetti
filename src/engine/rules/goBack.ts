@@ -29,7 +29,7 @@ export interface ActionsUndo {
 }
 
 /** Fields that hold chance or hidden information: a change to any of them means no going back. */
-const HIDDEN: readonly string[] = [
+export const HIDDEN: readonly string[] = [
   'seed', 'rng', 'stacks', 'unplacedMines', 'pendingMineIds', 'cardDeck', 'cardDiscard', 'overstockPieces',
   'drawnStackIndex', 'lastRoll', 'gameOver', 'winner', 'tiedWinners', 'gameOverReason',
 ];
@@ -90,7 +90,13 @@ export function goBackError(state: GameState, enabled: boolean): RulesError | nu
   return null;
 }
 
-/** The state from before END_ACTIONS: `state` with its record put back, and without the record. */
+/**
+ * The state from before END_ACTIONS: `state` with its record put back, and without the record.
+ * The record is trusted as it is: only a record this engine made (in this browser, or in a replay
+ * of a journal this browser checked) may be put back. A client must never apply UNDO_END_ACTIONS
+ * on its own from the record in a host's room broadcast (session/save.ts goBackChecked checks
+ * only its shape, for the interface's list of moves); the host applies it and sends the result.
+ */
 export function restoreActions(state: GameState): GameState {
   const rec = state.actionsUndo!;
   const out = { ...withoutGoBack(state) } as unknown as Record<string, unknown>;

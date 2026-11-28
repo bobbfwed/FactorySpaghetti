@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
 import type { BoardPiece, GameState, Material, PlayerId } from '../../engine/state';
 import { applyAction, legalActions } from '../../engine';
-import { BONUS_THRESHOLDS, FACTORY_POWER_COST, MATERIAL_VALUES, POWER_TOKEN_CAP } from '../../engine/config';
+import { BELT_COST, BONUS_THRESHOLDS, FACTORY_POWER_COST, MATERIAL_VALUES, POWER_TOKEN_CAP } from '../../engine/config';
+import { chooseAction as hardBot } from '../../bots/greedyBot';
 import { adjAt, getRole, inputIndexAt } from '../../engine/rules/flow';
 import { teleporterOn } from '../../engine/rules/teleporters';
 import { cappedAmount, mineSlotReward } from '../../engine/rules/mineRewards';
@@ -27,6 +28,16 @@ const PRODUCT: Partial<Record<string, Material>> = { plateFact: 'plate', sphereF
 const accepts = (type: BoardPiece['type'], m: Material): boolean => (type === 'powerPlant' ? m !== 'tesseract'
   : canLoadMaterial(type, new Array<Material | null>(type === 'sphereFact' ? 2 : type === 'tesseractFact' ? 3 : 1).fill(null), m));
 const text = (a: { reasons: readonly string[]; plan: string | null }): string => [...a.reasons, a.plan ?? ''].join(' ');
+
+/** Every input of one of `p`'s buildings that something reaches with a material it can use. */
+function fedKeys(st: GameState, p: PlayerId): Set<string> {
+  const out = new Set<string>();
+  for (const b of st.board) {
+    if (!isBuilding(b) || !owns(b, p)) continue;
+    for (const pos of pointsWithRole(b, 'input_buffer')) { const f = feedAt(st, b, pos, p); if (f && accepts(b.type, f.material)) out.add(`${b.id}:${pos}`); }
+  }
+  return out;
+}
 
 /** Visit seeded random games; `visit` returns true to stop that game. */
 function sweep(games: ReadonlyArray<readonly [number, 2 | 3 | 4]>, steps: number, visit: (s: GameState, p: PlayerId) => void): void {
@@ -183,7 +194,7 @@ describe('placing a piece', () => {
         if (fromMine) seen.building++;
         if (toMine) seen.out++;
         if (adv.tags.includes('nothing-special')) {
-          // "No space lets it touch …": then no listed space does.
+          // "On no space would this … take in material …": then no listed space does.
           seen.nothing++;
         }
       }
@@ -314,6 +325,39 @@ describe('drawing, the meeple, running a factory, collecting', () => {
   }, 120_000);
 });
 
+describe('an upgrade that does not raise the odds with the Mines in play', () => {
+  it('(the same odds before and after, or worse) says what it is good for: the next Mine\'s odds, The Investor, or that the upgrade costs nothing', () => {
+    let n = 0, costsNothing = 0, same = 0;
+    sweep(GAMES, 2500, (s, p) => {
+      for (const a of offered(s, p)) {
+        if (a.type !== 'UPGRADE_BUILDING') continue;
+        const m = s.mineCount;
+        if (countRolls(a.newModule, m) > countRolls(a.oldModule, m)) continue; // no better odds now (the same, or worse)
+        if (countRolls(a.newModule, m) === countRolls(a.oldModule, m)) same++;
+        const adv = adviceFor(s, p, a)!;
+        const t = adv.reasons.join(' ');
+        const good = adv.reasons.slice(0, 3).some(r => /^With the next Mine everyone rolls|The Investor|^It costs nothing: /.test(r));
+        expect(good, t).toBe(true);
+        const next = /^With the next Mine everyone rolls .+: then (\d+) comes up on .+ and (\d+) on /.exec(adv.reasons.find(r => r.startsWith('With the next Mine')) ?? '');
+        if (next) expect(countRolls(a.newModule, m + 1), t).toBeGreaterThan(countRolls(a.oldModule, m + 1));
+        if (/climbs towards The Investor|keeps your highest Control Module ahead/.test(t)) {
+          const top = Math.max(0, ...s.board.flatMap(b => b.claims.filter(c => c.ownerId === p).map(c => c.controlModule)));
+          expect(a.newModule, t).toBeGreaterThan(top); // it really raises the player's highest
+        }
+        const free = adv.reasons.find(r => r.startsWith('It costs nothing: '));
+        if (free) {
+          expect(free, t).toMatch(a.fromMineCredit ? /Mine credits not spent now are lost/ : a.fromProductionIncrease ? /Production Increase upgrades not spent this turn are lost/ : /end-of-round upgrades not spent now are lost/);
+          costsNothing++;
+        }
+        n++;
+      }
+    });
+    expect(n).toBeGreaterThan(5);
+    expect(same).toBeGreaterThan(3); // the case of equal odds before and after is among them
+    expect(costsNothing).toBeGreaterThan(0);
+  }, 240_000);
+});
+
 describe('belts and ending a step', () => {
   it('"This belt carries … to the input of your …, which nothing fed before" only when the belt really feeds a new input', () => {
     let yes = 0, no = 0;
@@ -344,8 +388,58 @@ describe('belts and ending a step', () => {
     expect(no).toBeGreaterThan(10);
   }, 240_000);
 
+  it('a belt route: the player lays the belts; how many, and the ones to buy at the belt price, as the tutor\'s plan has them', () => {
+    let routes = 0, buying = 0;
+    sweep([...GAMES, [5, 2], [6, 3]], 2000, (s, p) => {
+      if (s.phase !== 'actions' || active(s) !== p || s.pendingFactoryOps.length > 0) return;
+      const pick = hardBot(s, p);
+      if (pick.type !== 'PLACE_BELT' && pick.type !== 'BUY_BELT') return;
+      const adv = adviceFor(s, p, pick)!;
+      const t = adv.reasons.join(' ');
+      expect(t).not.toMatch(/tutor (brings|is laying|lays)|tutor's next belt/);
+      const said = adv.reasons.find(r => /^With (this belt|the belt you buy)\b.*, which nothing feeds yet\./.test(r));
+      // Independently: the tutor's plan (the Hard Bot's next belts this turn) up to the first input of
+      // mine newly fed; the belts laid until then, this one included.
+      const before = fedKeys(s, p);
+      let st = s, a: Action = pick, laid = 0, reached = false;
+      for (let i = 0; i < 10; i++) {
+        const r = applyAction(st, a);
+        if (!r.ok) break;
+        st = r.state;
+        if (a.type === 'PLACE_BELT') laid++;
+        if ([...fedKeys(st, p)].some(k => !before.has(k))) { reached = true; break; }
+        if (st.phase !== 'actions' || active(st) !== p) break;
+        a = hardBot(st, p);
+        if (a.type !== 'PLACE_BELT' && a.type !== 'BUY_BELT') break;
+      }
+      const feedsNow = pick.type === 'PLACE_BELT' && reached && laid === 1;
+      if (!said) {
+        if (reached && !feedsNow) expect(adv.tags, t).not.toContain('belt:route');
+        return;
+      }
+      expect(reached && !feedsNow, said).toBe(true);
+      const m = /^With (?:this belt|the belt you buy)(?: and (\d+) more)?, .+, which nothing feeds yet\.$/.exec(said);
+      expect(m, said).not.toBeNull();
+      expect(1 + Number(m![1] ?? 0), said).toBe(laid);
+      // The next reason, one short sentence: they can all be laid this turn, buying what is missing.
+      const next = adv.reasons[adv.reasons.indexOf(said) + 1];
+      const which = laid === 1 ? 'it' : laid === 2 ? 'both' : `all ${laid}`;
+      const own = s.players[p]!.beltsRemaining;
+      if (laid > own) {
+        const more = laid - own;
+        const buy = `buy ${more}${own === 0 ? '' : ' more'} ${more === 1 ? `for ${BELT_COST} Ore` : `at ${BELT_COST} Ore each`}`;
+        expect(next, t).toBe(`You have ${own === 0 ? 'no belts' : `${own} belt${own === 1 ? '' : 's'}`} of your own: ${buy} to lay ${which} this turn.`);
+        buying++;
+      } else expect(next, t).toBe(`You can lay ${which} this turn.`);
+      routes++;
+    });
+    expect(routes).toBeGreaterThan(3);
+    // eslint-disable-next-line no-console
+    console.log(`belt routes checked: ${routes}, with belts to buy: ${buying}`);
+  }, 240_000);
+
   it('"Keep your materials": the recipe really can be completed, or is one material short', () => {
-    let n = 0;
+    let n = 0, noBelt = 0;
     sweep(GAMES, 1500, (s, p) => {
       for (const a of offered(s, p)) {
         if (a.type !== 'END_ACTIONS') continue;
@@ -367,6 +461,17 @@ describe('belts and ending a step', () => {
           expect(mine.some(b => b.type === type && findInputCompletion(b.type, b.input!.slots, inv) !== null), t).toBe(true);
           n++;
         }
+        // "No single belt you can lay now brings material …": no listed belt feeds a new input by itself.
+        if (/No single belt you can lay now/.test(t)) {
+          const before = fedKeys(s, p);
+          for (const b of legalActions(s, p)) {
+            if (b.type !== 'PLACE_BELT') continue;
+            const r = applyAction(s, b);
+            if (r.ok) expect([...fedKeys(r.state, p)].some(k => !before.has(k)), t).toBe(false);
+          }
+          noBelt++;
+        }
+        expect(t).not.toMatch(/tutor finds no useful route|Nothing else you can do this step would help/);
         // "You could still buy …": each is a move the engine lists now.
         const buy = /You could still buy (.+), but/.exec(t);
         if (buy) {
@@ -378,5 +483,6 @@ describe('belts and ending a step', () => {
       }
     });
     expect(n).toBeGreaterThan(5);
+    expect(noBelt).toBeGreaterThan(0);
   }, 120_000);
 });

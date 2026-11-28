@@ -31,6 +31,7 @@ import { PREVIEW_INTERVAL_MS, mayPreview } from './preview';
 import type { JournalData } from './journal';
 import {
   capJournal, copyJournal, fullJournal, journalEnd, journalFrom, journalMatches, journalSeed, movesAfter, partialJournal,
+  replayedGoBack,
 } from './journal';
 
 export interface HostOptions {
@@ -161,7 +162,8 @@ export class HostSession {
     }
 
     // A room from a save or taken over from another host never brings the record for going back
-    // to the actions (#59): it would restore a state this host never checked.
+    // to the actions (#59): it would restore a state this host never checked. (A host taking over
+    // makes it again itself from its own journal: goBackFromJournal.)
     const given = opts.room;
     const base = given.game?.actionsUndo ? { ...given, game: withoutGoBack(given.game) } : given;
     const now = this.sched.now();
@@ -207,6 +209,7 @@ export class HostSession {
       for (const s of seats) if (s.kind === 'human' && !s.connected) this.armAway(s.index);
     }
     this.moveJournal = this.initialJournal(opts.journal ?? null);
+    if (mode === 'takeover') this.goBackFromJournal();
     this.broadcastSeq = this.moveJournal ? journalEnd(this.moveJournal) : null;
     this.afterChange();
   }
@@ -220,6 +223,21 @@ export class HostSession {
     const fits = given && journalSeed(given) === g.seed && journalEnd(given) === this.room.seq ? journalMatches(given, g, this.room.seq) : null;
     if (fits) return copyJournal(fits);
     return partialJournal(g, this.room.seq);
+  }
+
+  /**
+   * A host taking over in the meeple step right after Done with actions: the record for going back
+   * (#59), dropped from the room it was handed, is made again from this host's own journal, which
+   * leads to this very game (replayedGoBack: the engine makes it in the replay; a record from outside
+   * is never used). Without it, a go-back the old host applied but this host never received could
+   * not be made again, and the moves after it would be lost. Not done for a game loaded from a save.
+   */
+  private goBackFromJournal(): void {
+    const g = this.room.game;
+    const j = this.moveJournal;
+    if (!g || !j) return;
+    const rec = replayedGoBack(j, g, this.room.seq);
+    if (rec) this.room = { ...this.room, game: { ...g, actionsUndo: rec } };
   }
 
   /** A copy of the host's journal (for tests and for a host that is also a player). */
