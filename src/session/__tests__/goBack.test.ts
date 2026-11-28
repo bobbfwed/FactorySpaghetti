@@ -6,8 +6,10 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
-import type { GameState } from '../../engine/state';
-import { applyAction, legalActions } from '../../engine';
+import type { GameState, PlayerId } from '../../engine/state';
+import { applyAction, createGame, legalActions } from '../../engine';
+import { chooseAction as randomBot } from '../../bots/randomBot';
+import { diceRngFromSeed, rollDice } from '../dice';
 import { HostSession } from '../hostSession';
 import { ClientSession, promoteToHost } from '../clientSession';
 import { activeSeat } from '../room';
@@ -121,6 +123,67 @@ describe('saves and rooms from outside never bring the record in', () => {
     expect(acceptHostRoom(wire)!.game!.actionsUndo).toEqual(JSON.parse(JSON.stringify(afterEnd.state.actionsUndo)));
     const bad = { ...wire, game: { ...wire.game!, actionsUndo: { fields: 3 } } };
     expect(acceptHostRoom(bad)!.game!.actionsUndo).toBeUndefined();
+  });
+
+  it('a record whose parts are not of the right kinds is dropped from the broadcast', () => {
+    const afterEnd = applyAction(START, END);
+    if (!afterEnd.ok) throw new Error('END');
+    const room = playingRoom(afterEnd.state, [{ kind: 'human', name: 'Ann' }, { kind: 'human', name: 'Bea' }], 0, NO_TIMERS);
+    const wire = JSON.parse(JSON.stringify(room)) as Room;
+    const rec = JSON.parse(JSON.stringify(afterEnd.state.actionsUndo)) as Record<string, unknown>;
+    const p0 = wire.game!.players[0]!;
+    const piece = wire.game!.board[0]!;
+    const records: [string, unknown][] = [
+      ['a board that is not a board, a player that is not one', { fields: { board: 'boom' }, pieces: [], players: [{}] }],
+      ['a hidden field added', { ...rec, added: ['seed'] }],
+      ['a hidden field changed', { ...rec, fields: { ...(rec.fields as object), seed: 1 } }],
+      ['an unknown field', { ...rec, fields: { ...(rec.fields as object), cheat: true } }],
+      ['an unknown field added', { ...rec, added: ['cheat'] }],
+      ['an added name that is not text', { ...rec, added: [7] }],
+      ['an unknown part', { ...rec, extra: 1 }],
+      ['a player without materials', { ...rec, players: [{ ...p0, inventory: 'lots' }] }],
+      ['a player who is not in the game', { ...rec, players: [{ ...p0, id: 7 }] }],
+      ['a piece without a place', { ...rec, pieces: [{ ...piece, coord: null }] }],
+      ['a piece that is not on the board', { ...rec, pieces: [{ ...piece, id: 'nowhere' }] }],
+      ['a piece of no known type', { ...rec, pieces: [{ ...piece, type: 'castle' }] }],
+      ['a going back that leads to no actions step', { ...rec, fields: { ...(rec.fields as object), phase: 'roll' } }],
+      ['a phase that is not one', { ...rec, fields: { ...(rec.fields as object), phase: 'boom' } }],
+    ];
+    for (const [what, actionsUndo] of records) {
+      const sent = { ...wire, game: { ...wire.game!, actionsUndo } };
+      const got = acceptHostRoom(sent);
+      expect(got, what).not.toBeNull();
+      expect(got!.game!.actionsUndo, what).toBeUndefined();
+      expect(legalActions(got!.game!, 1), what).not.toContainEqual(BACK);
+    }
+    // The engine's own record still passes.
+    expect(acceptHostRoom({ ...wire, game: { ...wire.game!, actionsUndo: rec } })!.game!.actionsUndo).toEqual(rec);
+  });
+
+  it("every record the engine makes in seeded random games passes the broadcast's check", { timeout: 120_000 }, () => {
+    let checked = 0;
+    for (const [seed, pc] of [[21, 2], [22, 3], [23, 4]] as const) {
+      let s = createGame(seed, pc);
+      let dice = diceRngFromSeed(seed);
+      for (let n = 0; n < 2500 && !s.gameOver; n++) {
+        const me = (s.pendingFactoryOps[0]?.ownerId ?? activeSeat(s)) as PlayerId;
+        let a = randomBot(s, me);
+        if (a.type === 'ROLL_DICE') {
+          const [rolls, next] = rollDice(dice, s.mineCount);
+          dice = next;
+          a = { type: 'ROLL_DICE', rolls };
+        }
+        const res = applyAction(s, a);
+        if (!res.ok) throw new Error(res.error.code);
+        s = res.state;
+        if (!s.actionsUndo) continue;
+        const names = ['Ann', 'Bea', 'Cy', 'Dee'].slice(0, pc).map(name => ({ kind: 'human' as const, name }));
+        const wire = JSON.parse(JSON.stringify(playingRoom(s, names, 0, NO_TIMERS))) as Room;
+        expect(acceptHostRoom(wire)!.game!.actionsUndo, `seed ${seed} move ${n}`).toEqual(wire.game!.actionsUndo);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(30);
   });
 
   it('a new host taking over the room drops the record', () => {
