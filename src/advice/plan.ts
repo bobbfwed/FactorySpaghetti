@@ -68,7 +68,7 @@ export function planLines(state: GameState, me: PlayerId, names: Names): PlanLin
   if (weave !== null && chain >= 3 && weave - chain <= 3) {
     out.push({
       tag: 'plan:beltWeaver',
-      text: `Your longest belt chain is ${count(chain, 'belt', 'belts')}; ${weave - chain} more in that chain make ${weave}: ${BONUS_NAME.beltWeaver}.`,
+      text: `Your longest belt chain is ${count(chain, 'belt', 'belts')}; ${weave - chain} more in that chain, reaching the input of a building you have claimed, make ${weave}: ${BONUS_NAME.beltWeaver}.`,
     });
   }
 

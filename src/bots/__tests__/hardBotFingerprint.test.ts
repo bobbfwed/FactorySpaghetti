@@ -4,6 +4,10 @@
 // runner's seeded dice and every move is hashed; the expected hashes were taken from the bot
 // before that change (commit 1e70cf0). A change to the shared procedure that alters any Hard Bot
 // move fails here.
+// Updated once on purpose since (2026-11-28): the bot no longer puts its meeple on a lower Mine's
+// upgrade point while a higher one's is free (mineUpgradePoint.test.ts); in these games 21 decisions
+// changed, every one of them that choice and nothing else (the previous hashes: 0ddab13aee052612,
+// 36c45f59a1826412, 7b5f06e0ec7cc1c9, 3d3d255591e78792, 7c8bdb4c5689239d, 633a6e42b96c63b5).
 
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -40,12 +44,12 @@ function gameFingerprint(seed: number, seats: readonly string[], maxActions = 12
 }
 
 const GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
-  { seed: 11, seats: ['greedy', 'bonusHunter'], hash: '0ddab13aee052612' },
-  { seed: 12, seats: ['planner', 'greedy', 'teleporter'], hash: '36c45f59a1826412' },
-  { seed: 13, seats: ['cardShark', 'hoarder', 'mineRusher', 'greedy'], hash: '7b5f06e0ec7cc1c9' },
-  { seed: 14, seats: ['greedy', 'greedy', 'greedy', 'greedy'], hash: '3d3d255591e78792' },
-  { seed: 15, seats: ['greedy', 'greedy'], hash: '7c8bdb4c5689239d' },
-  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: '633a6e42b96c63b5' },
+  { seed: 11, seats: ['greedy', 'bonusHunter'], hash: 'f4310a21a145a524' },
+  { seed: 12, seats: ['planner', 'greedy', 'teleporter'], hash: 'c9eee6732d1a2789' },
+  { seed: 13, seats: ['cardShark', 'hoarder', 'mineRusher', 'greedy'], hash: 'dcc3ec580e7975bc' },
+  { seed: 14, seats: ['greedy', 'greedy', 'greedy', 'greedy'], hash: '5af2a0b69f79f7fb' },
+  { seed: 15, seats: ['greedy', 'greedy'], hash: '28e77d6fe9ecaa81' },
+  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: 'a1db2dacf015119d' },
 ];
 
 describe('the Hard Bot plays exactly as the Smart Bot did before the levels', () => {

@@ -46,7 +46,9 @@ function linkSave(game: GameState, room: Partial<Room> = {}, names = NAMES, meta
 }
 
 describe('heavy 4-player late games from legal play', () => {
-  for (const [beltsEach, v1Length] of [[30, 5523], [40, 6077], [60, 7134]] as const) {
+  // The lengths move by a character or two when the rules fingerprint in the save changes
+  // (RULES_REVISION 5: 5523, 6077, 7134 before).
+  for (const [beltsEach, v1Length] of [[30, 5522], [40, 6075], [60, 7133]] as const) {
     it(`${beltsEach} belts per player: the link is far under ${LIMIT} characters, and it round-trips`, async () => {
       const s = heavyGame(beltsEach);
       // The room's timers as they were when these lengths were measured (8 s and 20 s then).

@@ -164,9 +164,12 @@ function stable(x: unknown): unknown {
  *      input of a building and cuts off and supplies only that input (#55; also room format 2),
  *      and the belts Sink Hole removes go back to the bank (#56); one owner per building, with
  *      saves holding a building shared by two players refused (#57), and a building that loses
- *      its owner forfeiting its material to the bank (#58). Not released yet, so still 4.
+ *      its owner forfeiting its material to the bank (#58). Released with 0.1.06.
+ *   5: Belt Weaver counts the longest chain the way material travels (#60): a link runs from a
+ *      Mine or an output of the player's to an input of the player's, a chain passes through the
+ *      player's buildings (and buildings of theirs that touch directly), loose belts count nothing.
  */
-export const RULES_REVISION = 4;
+export const RULES_REVISION = 5;
 
 let fingerprint: string | null = null;
 

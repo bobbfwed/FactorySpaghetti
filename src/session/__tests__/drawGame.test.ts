@@ -13,8 +13,9 @@ import type { ManualScheduler } from './helpers';
 import { join, newLobby, settle } from './helpers';
 
 // The stand-in bots (Medium Bots since 2026-11-28) open a second stack while the first still has
-// pieces with this seed (1 for Medium Bots; it was 7 for the Smart Bot and 2 for the classic one).
-const SEED = 1;
+// pieces with this seed (4 since the bots stopped taking a lower Mine's upgrade point, 2026-11-28; it
+// was 1 for Medium Bots before that, 7 for the Smart Bot and 2 for the classic one).
+const SEED = 4;
 
 async function quick(): Promise<void> {
   for (let i = 0; i < 3; i++) await new Promise<void>(r => setImmediate(r));

@@ -69,7 +69,7 @@ export const bonuses: Topic = {
     {
       k: 'table', head: ['Bonus', 'Who holds it'], rows: [
         ['The Investor', `The player with the highest Control Module on any building, if it is at least ${BONUS_THRESHOLDS.investor}.`],
-        ['Belt Weaver', `The player with the longest continuous chain of their own belts linking two buildings, or a Mine and a building — at least ${BONUS_THRESHOLDS.beltWeaver} belts.`],
+        ['Belt Weaver', `The player with the longest unbroken chain of their own belts, from a Mine or the output of a building they have claimed to the input of a building they have claimed — at least ${BONUS_THRESHOLDS.beltWeaver} belts.`],
         ['Factory Empire', `The player with the most buildings claimed (several modules on one building count once) — at least ${BONUS_THRESHOLDS.factoryEmpire}.`],
       ],
     },
@@ -79,8 +79,8 @@ export const bonuses: Topic = {
     {
       k: 'details', blocks: [
         { k: 'p', t: 'Ties: the holder keeps the card. If nobody held it yet and several players qualify at once, the player in the earliest seat (the order of the seats in the lobby) gets it.' },
-        { k: 'p', t: 'Belt Weaver counts your belts along one path that never doubles back. The path may pass through a factory you own, from the belt at its input to the belt at its output; the factory itself does not count. Its two ends must reach two different buildings, or a Mine and a building.' },
-        { k: 'note', tone: 'example', t: 'Eight of your belts run from a Mine into your Plate Factory, and one more from its output into a Tesseract Factory: a chain of 9 belts.' },
+        { k: 'p', t: 'Belt Weaver follows the way material travels. A chain runs from a Mine or the output of a building you have claimed to the input of a building you have claimed, and may continue through that building, from its input on to its output; the building itself does not count. Buildings of yours that touch directly (an output against an input) pass the chain on to the next. A chain ends only at the input of a building you have claimed: belts that do not reach one yet count for nothing, and so do belts from one input to another.' },
+        { k: 'note', tone: 'example', t: 'Eight of your belts run from a Mine into your Plate Factory, and one more from its output into your Tesseract Factory: a chain of 9 belts. Four more belts from a Mine into your Tesseract Factory\'s second input are a chain of their own (4): a chain never goes from one input of a building out through another input.' },
         { k: 'p', t: 'The Investor counts any Control Module on a building, even one whose number cannot be rolled yet.' },
         { k: 'p', t: 'A bonus counts only while you hold it. Losing the lead loses the card at once.' },
       ],
