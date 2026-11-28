@@ -14,7 +14,8 @@ import { lobbyInfo } from '../lobby';
 import { optionGroups } from '../gameText';
 import { chooseAction as greedy } from '../../bots/greedyBot';
 import { activeSeat } from '../../session/room';
-import { compressedSaveJson } from '../../session/save';
+import type { SaveEnvelope } from '../../session/save';
+import { compressedSaveJson, packLinkV1 } from '../../session/save';
 import type { Preview } from '../../session/preview';
 
 interface World { hub: MemoryHub; clock: VirtualClock }
@@ -400,6 +401,33 @@ describe('saving and resuming', () => {
     await d.ctrl.loadSaveText(JSON.stringify(different), 'file');
     expect(d.ctrl.screen).toBe('resume-setup');
     expect(d.ctrl.state.resume!.sameRules).toBe(false);
+  }, 30_000);
+
+  it('a save file opens whether it holds plain JSON, the compressed text or a save link', async () => {
+    const w = world();
+    const [a] = await twoPlayerGame(w);
+    const link = (await a.ctrl.saveLink())!;
+    const packed = (await a.ctrl.saveFile())!.text;
+    const plain = await compressedSaveJson(packed);
+    const bare = link.slice(link.indexOf('#save=') + '#save='.length);
+    const v1 = await packLinkV1(JSON.parse(plain) as SaveEnvelope);
+    const d = device(w, { name: 'Dee' });
+    for (const [what, text] of [
+      ['plain JSON', plain], ['compressed', packed], ['a whole link', `${link}\n`], ['the #save= part', link.slice(link.indexOf('#'))],
+      ['bare v2 link text', bare], ['bare v1 link text', v1], ['a v1 link', `https://example.test/fs/#save=${v1}`],
+    ] as const) {
+      d.ctrl.cancelResume();
+      await d.ctrl.loadSaveText(text, 'file');
+      expect(d.ctrl.state.error, what).toBeNull();
+      expect(d.ctrl.screen, what).toBe('resume-setup');
+      expect(d.ctrl.state.resume!.source, what).toBe('file');
+      expect(d.ctrl.state.resume!.save.room.code, what).toBe(a.ctrl.room!.code);
+    }
+    d.ctrl.cancelResume();
+    // Anything else in a file keeps the error it had.
+    await d.ctrl.loadSaveText('hello there', 'file');
+    expect(d.ctrl.screen).toBe('menu');
+    expect(d.ctrl.state.error).toBe('This is not a Factory Spaghetti save.');
   }, 30_000);
 
   it('lists this device\'s saves newest first; resume and delete from the list', async () => {

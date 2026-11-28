@@ -17,6 +17,7 @@ import type { Action } from '../../engine/actions';
 import type { BoardPiece, CardType, GameState, HexCoord, Material, PieceType, Player, PlayerId } from '../../engine/state';
 import type { BotFn } from '../botInterface';
 import { applyAction, legalActions } from '../../engine/reducer';
+import { botMay, botMoves } from '../botInterface';
 import {
   BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, MATERIAL_VALUES, MINE_COSTS, POWER_TOKEN_CAP,
   cardCost, pieceTemplate, teleporterCost,
@@ -356,9 +357,12 @@ function decide(state: GameState, me: PlayerId, style: Style): Action {
   return fallback(state, me);
 }
 
-/** A safe listed move: end the step when possible, else the first one listed. */
-function fallback(state: GameState, me: PlayerId): Action {
-  const acts = legalActions(state, me);
+/**
+ * A safe listed move: end the step when possible, else the first one listed, leaving out the moves
+ * a bot never makes (botMay). `listed`: the engine's list (given by tests).
+ */
+export function fallback(state: GameState, me: PlayerId, listed: readonly Action[] = legalActions(state, me)): Action {
+  const acts = listed.filter(botMay);
   const end = acts.find(x => x.type === 'END_ACTIONS' || x.type === 'END_TURN' || x.type === 'SKIP_FACTORY_ROLL');
   const a = end ?? acts[0];
   if (!a) throw new Error(`Smart Bot: no legal move for player ${me} in phase "${state.phase}"`);
@@ -372,7 +376,7 @@ function decidePending(ctx: Ctx): Action | null {
   // supply); weigh each against what is handed over and take the best, else skip. A Power Plant
   // with the bot's teleporter must run (no skip is listed), so the best run is taken anyway —
   // usually with nothing supplied.
-  const acts = legalActions(ctx.state, ctx.me);
+  const acts = botMoves(ctx.state, ctx.me);
   const first = acts.find(a => a.type === 'OPERATE_BUILDING' || a.type === 'SKIP_FACTORY_ROLL');
   const pieceId = first && (first.type === 'OPERATE_BUILDING' || first.type === 'SKIP_FACTORY_ROLL') ? first.pieceId : null;
   const mine = acts.filter(a => (a.type === 'OPERATE_BUILDING' || a.type === 'SKIP_FACTORY_ROLL') && a.pieceId === pieceId);
@@ -389,7 +393,7 @@ function decidePending(ctx: Ctx): Action | null {
 // ── Setup claims ──────────────────────────────────────────────────────────────
 
 function decideSetup(ctx: Ctx): Action | null {
-  const acts = legalActions(ctx.state, ctx.me);
+  const acts = botMoves(ctx.state, ctx.me);
   const best = choose(ctx, acts, a => {
     if (a.type !== 'SETUP_CLAIM') return -Infinity;
     const piece = ctx.state.board.find(b => b.id === a.pieceId);
@@ -558,7 +562,7 @@ function mineSpotScore(ctx: Ctx, mineId: string, coord: { q: number; r: number }
 
 function decidePlacePiece(ctx: Ctx): Action | null {
   const state = ctx.state;
-  const acts = stepMoves(legalActions(state, ctx.me));
+  const acts = stepMoves(botMoves(state, ctx.me));
   if (acts.length === 0) return null;
   if (acts[0]!.type === 'DRAW_PIECE') return decideDraw(ctx, acts);
   if (acts[0]!.type === 'PLACE_MINE') {
@@ -784,7 +788,7 @@ function harvestWorth(ctx: Ctx, b: BoardPiece): number {
 
 function decideMeeple(ctx: Ctx): Action | null {
   const { state } = ctx;
-  const acts = stepMoves(legalActions(state, ctx.me));
+  const acts = stepMoves(botMoves(state, ctx.me));
   if (acts.length === 1) return acts[0]!;
   const creditCache = new Map<number, number>();
   const best = choose(ctx, acts, a => {
@@ -812,7 +816,7 @@ function decideMeeple(ctx: Ctx): Action | null {
 
 function decideRoundEnd(ctx: Ctx): Action | null {
   const { state, me } = ctx;
-  const acts = legalActions(state, me);
+  const acts = botMoves(state, me);
   const base = claimSetWorth(ctx, new Map());
 
   // 1. Claims (the Mine's free claim), then upgrades (Mine credits, then the free upgrades).
@@ -850,7 +854,7 @@ function planCreditSpend(ctx: Ctx, acts: readonly Action[], base: number): Actio
     const c2 = makeCtx(s, ctx.me, ctx.style);
     const b2 = claimSetWorth(c2, new Map());
     let best = 0;
-    for (const u of legalActions(s, ctx.me)) {
+    for (const u of botMoves(s, ctx.me)) {
       if (u.type !== 'UPGRADE_BUILDING' || u.fromMineCredit !== true) continue;
       best = Math.max(best, claimChangeGain(c2, u, b2));
     }
@@ -920,7 +924,7 @@ function decideActions(ctx: Ctx): Action | null {
   if (state.overstockPieces.length > 0) {
     const piece = state.overstockPieces[0]!;
     const score = spotScorer(ctx, piece.type);
-    const acts = legalActions(state, me).filter(a => a.type === 'PLACE_OVERSTOCK_PIECE');
+    const acts = botMoves(state, me).filter(a => a.type === 'PLACE_OVERSTOCK_PIECE');
     return choose(ctx, acts, a => a.type === 'PLACE_OVERSTOCK_PIECE' ? score(a.coord, a.rotation ?? 0) : -Infinity, 10)?.item ?? null;
   }
   // A level that overlooks things (Medium, Easy) may pass over a card play, the next Mine, a
@@ -937,7 +941,7 @@ function decideActions(ctx: Ctx): Action | null {
 
 function spendProductionIncrease(ctx: Ctx): Action | null {
   if (ctx.state.productionIncreaseBudget <= 0) return null;
-  const acts = legalActions(ctx.state, ctx.me).filter(a =>
+  const acts = botMoves(ctx.state, ctx.me).filter(a =>
     (a.type === 'CLAIM_BUILDING' || a.type === 'UPGRADE_BUILDING') && a.fromProductionIncrease === true);
   const base = claimSetWorth(ctx, new Map());
   const best = pickBest(acts, a => claimChangeGain(ctx, a, base));
@@ -975,7 +979,7 @@ function buyMine(ctx: Ctx): Action | null {
   const score = swing + access + style.mineAppetite * 14 - cost * (1.2 - 0.6 * style.mineAppetite);
   if (score <= 0) return null;
   const id = state.unplacedMines[0]!.id;
-  const acts = legalActions(state, me).filter(a => a.type === 'BUY_MINE');
+  const acts = botMoves(state, me).filter(a => a.type === 'BUY_MINE');
   return pickBest(acts, a => a.type === 'BUY_MINE' ? mineSpotScore(ctx, id, a.coord, a.rotation ?? 0) : -Infinity)?.item ?? null;
 }
 
@@ -1131,7 +1135,7 @@ function buyCard(ctx: Ctx): Action | null {
 function playCard(ctx: Ctx): Action | null {
   const { state, me, style } = ctx;
   if (state.cardsPlayedThisTurn >= 2 || ctx.p.hand.length === 0) return null;
-  const acts = legalActions(state, me).filter(a => a.type === 'PLAY_CARD');
+  const acts = botMoves(state, me).filter(a => a.type === 'PLAY_CARD');
   if (acts.length === 0) return null;
   const base = claimSetWorth(ctx, new Map());
   const econBase = econ(ctx, state);

@@ -172,7 +172,32 @@ describe('a damaged save file', () => {
     const packed = await sample();
     expect(await kindOf(packed.replace(/^fsgame\.2\./, 'fsgame.3.'))).toBe('unsupported-version');
     expect(await kindOf(packed.replace(/^fsgame\.2\./, 'fsgame.12345.'))).toBe('unsupported-version');
+    expect(await kindOf(packed.replace(/^fsgame\.2\./, 'fsgame.9999999999.'))).toBe('unsupported-version');
+    expect(await kindOf(packed.replace(/^fsgame\.2\./, `fsgame.${'9'.repeat(400)}.`))).toBe('unsupported-version');
     expect(await kindOf(packed.replace(/^fsgame\.2\./, 'fsgame.1.'))).toBe('corrupt');
+    expect(await kindOf(packed.replace(/^fsgame\.2\./, 'fsgame.0.'))).toBe('corrupt');
+  });
+
+  it('with a damaged length says it is damaged, not incomplete, when all the data is there', async () => {
+    const packed = await sample();
+    const bytes = Uint8Array.from(atob(packed.slice('fsgame.2.'.length).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const data = bytes.subarray(4);
+    const withLength = (n: number, body: Uint8Array = data): string => {
+      const out = new Uint8Array(4 + body.length);
+      new DataView(out.buffer).setUint32(0, n);
+      out.set(body, 4);
+      return `fsgame.2.${toB64(out)}`;
+    };
+    expect(await kindOf(withLength(data.length))).toBe('opened');
+    expect(await kindOf(withLength(data.length + 1))).toBe('corrupt');     // complete data, longer length
+    expect(await kindOf(withLength(data.length + 5000))).toBe('corrupt');
+    expect(await kindOf(withLength(0xffffffff))).toBe('corrupt');           // an absurd length
+    expect(await kindOf(withLength(MAX_SAVE_BYTES + 1))).toBe('corrupt');
+    expect(await kindOf(withLength(data.length - 1))).toBe('corrupt');     // data after the save
+    // Really cut off: the data is shorter than its (right) length and does not inflate to the end.
+    expect(await kindOf(withLength(data.length, data.subarray(0, data.length - 1)))).toBe('truncated');
+    expect(await kindOf(withLength(data.length, data.subarray(0, 20)))).toBe('truncated');
+    expect(await kindOf(withLength(data.length).slice(0, -3))).toBe('truncated');
   });
 
   it('that inflates past the size limit, or is too large itself, is refused without reading it all', async () => {

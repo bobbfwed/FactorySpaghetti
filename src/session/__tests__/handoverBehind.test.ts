@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
-import { legalActions } from '../../engine';
+import { applyAction, legalActions } from '../../engine';
 import { chooseAction as greedy } from '../../bots/greedyBot';
 import type { RoomSettings } from '../room';
 import { activeSeat } from '../room';
@@ -265,6 +265,37 @@ describe('moves a new host never received', () => {
     await sched.advance(1);
     expect(t.cy.client.takeRollback()).toEqual({ at: s, lost: 1 });
     expect(t.cy.client.pending).toBeNull();
+    next.dispose();
+  }, 60_000);
+
+  it('a go-back the new host never saw is made again, and so is the move after it (#59)', async () => {
+    const t = await table();
+    const END: Action = { type: 'END_ACTIONS' };
+    const BACK: Action = { type: 'UNDO_END_ACTIONS' };
+    // Cy's actions step, where Done with actions leads to the meeple step with a way back.
+    await playUntil(t, g => {
+      if (activeSeat(g) !== CY || g.phase !== 'actions' || g.pendingFactoryOps.length > 0) return false;
+      const r = applyAction(g, END);
+      return r.ok && r.state.actionsUndo !== undefined;
+    });
+    const s = t.host.room.seq;
+    await playOne(t, () => END);                     // everyone sees Done with actions
+    expect(t.bea.client.room!.game!.actionsUndo).toBeDefined();
+    const lost = await lose(t, 2, (g, seat) => {     // Bea hears neither of these
+      if (g.phase === 'placeMeeple') return BACK;
+      // An actions-step move other than Done with actions, if there is one.
+      return legalActions(g, seat as PlayerId).find(a => a.type !== 'END_ACTIONS' && a.type !== 'UNDO_END_ACTIONS') ?? END;
+    });
+    expect(lost.map(m => m.seat)).toEqual([CY, CY]);
+    expect(lost[0]!.action).toEqual(BACK);
+    const original = t.cy.client.journal!.moves.slice(s, s + 3);
+    const { next } = await handOver(t, [t.cy, t.dee]);
+    for (let i = 0; i < 3; i++) await settle();
+    expect(next.room.seq).toBe(s + 3);
+    expect(next.journal!.moves.slice(s, s + 3)).toEqual(original);
+    expect(t.cy.client.takeRollback()).toBeNull();
+    expect(t.cy.client.pending).toBeNull();
+    expectSameGame(next, [t.bea.client, t.cy.client, t.dee.client]);
     next.dispose();
   }, 60_000);
 

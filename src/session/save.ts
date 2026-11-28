@@ -6,7 +6,8 @@ import * as config from '../engine/config';
 import type { GameState, PieceType } from '../engine/state';
 import { makeBuffers } from '../engine/rules/pieces';
 import { settleLostClaims } from '../engine/rules/ownership';
-import { withoutGoBack } from '../engine/rules/goBack';
+import { HIDDEN as GO_BACK_HIDDEN, restoreActions, withoutGoBack } from '../engine/rules/goBack';
+import { createGame } from '../engine';
 import type { Room, SeatColor } from './room';
 import { LOG_TEXT_MAX, NAME_MAX, SEAT_COLORS, cleanName } from './room';
 import { shownRound } from './rounds';
@@ -457,7 +458,7 @@ export function parseSaveFile(text: string): SaveEnvelope {
 
 export const SAVE_FILE_HEADER = 'fsgame.';
 export const SAVE_FILE_FORMAT = 2;
-const FILE_FORMAT_RE = /^fsgame\.(\d{1,9})\./;
+const FILE_FORMAT_RE = /^fsgame\.(\d+)\./;
 
 /** True when the text starts like a compressed save file (whatever its format number). */
 export function isCompressedSaveText(text: string): boolean {
@@ -481,8 +482,10 @@ export async function compressedSaveJson(text: string): Promise<string> {
   const t = text.trim();
   const m = FILE_FORMAT_RE.exec(t);
   if (!m) fail(t.length > 0 && SAVE_FILE_HEADER.startsWith(t) ? 'truncated' : 'corrupt', 'no file header');
+  // A number of any length: one above the known format is from a newer version (Number() of a
+  // very long one is Infinity, still above it).
   const format = Number(m[1]);
-  if (format > SAVE_FILE_FORMAT) fail('unsupported-version', `save file format ${format}`);
+  if (format > SAVE_FILE_FORMAT) fail('unsupported-version', `save file format ${(m[1] ?? '').slice(0, 20)}`);
   if (format !== SAVE_FILE_FORMAT) fail('corrupt', `save file format ${format}`);
   const body = t.slice(m[0].length).replace(/\s+/g, '');
   if (!/^[A-Za-z0-9_-]*$/.test(body)) fail('corrupt', 'unexpected characters');
@@ -490,10 +493,15 @@ export async function compressedSaveJson(text: string): Promise<string> {
   try { bytes = fromBase64Url(body); } catch { fail('corrupt', 'bad encoding'); }
   if (bytes.length < 4) fail('truncated', 'no length');
   const length = new DataView(bytes.buffer).getUint32(0);
-  if (bytes.length - 4 < length) fail('truncated');
+  // A length no save file can have, or data longer than it: the length itself is damaged.
+  if (length > MAX_SAVE_BYTES) fail('corrupt', 'impossible length');
   if (bytes.length - 4 > length) fail('corrupt', 'data after the save');
+  const short = bytes.length - 4 < length;
   const { bytes: out, error, overflow } = await pipeAll(bytes.slice(4), new DecompressionStream('deflate'), MAX_SAVE_BYTES);
   if (overflow) fail('invalid', 'save too large');
+  // Shorter than its length: cut off when the data really ends early (it does not inflate to its
+  // end and checksum); data that is all there means a damaged length.
+  if (short) fail(error ? 'truncated' : 'corrupt', error ? 'cut off' : 'wrong length');
   if (error) fail('corrupt', 'cannot decompress');
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(out);
@@ -655,7 +663,7 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
     check(isObj(room.game), 'game');
     check(!seats.some(s => (s as Obj).kind === 'open'), 'open seat in a game');
     checkGame(room.game, pc, room.v === 1);
-    const game = settled(withUsableDraw(withTeleporterSlots(goBackChecked(room.game, keepGoBack))));
+    const game = settled(withUsableDraw(withTeleporterSlots(goBackChecked(room.game, keepGoBack, pc))));
     if (game !== room.game) return { ...current, game } as unknown as Room;
   }
   return current as unknown as Room;
@@ -704,13 +712,50 @@ const isCanonicalBuffer = (b: unknown): boolean => {
  * The game without its record for going back to the actions (#59), which a save or a room from
  * outside never brings in (it would restore a state nobody checked); kept, when well formed, only
  * in a room the host sends during play (`keep`), whose moves the host alone applies.
+ *
+ * Kept only so the interface can list the move (legalActions): a client must NEVER apply
+ * UNDO_END_ACTIONS itself from this record (engine/rules/goBack.ts restoreActions trusts its
+ * record); it sends the move and the host applies it. The check below only makes sure a record of
+ * the wrong shape is not listed: its parts must be of the right kinds (known, non-hidden game
+ * fields; board pieces and players of this game in their shapes) and putting it back must give a
+ * game that passes the save checks, in its actions step.
  */
-function goBackChecked(g: Obj, keep: boolean): Obj {
+function goBackChecked(g: Obj, keep: boolean, pc: 2 | 3 | 4): Obj {
   const rec = g.actionsUndo;
   if (rec === undefined) return g;
-  const wellFormed = isObj(rec) && isObj(rec.fields) && Array.isArray(rec.pieces) && rec.pieces.every(isPiece)
-    && Array.isArray(rec.players) && rec.players.every(isObj) && (rec.added === undefined || Array.isArray(rec.added));
-  return keep && wellFormed ? g : withoutGoBack(g as unknown as GameState) as unknown as Obj;
+  return keep && goBackWellFormed(g, rec, pc) ? g : withoutGoBack(g as unknown as GameState) as unknown as Obj;
+}
+
+/** The top-level fields of a game state that a going-back record may hold (not the hidden ones). */
+let recordFields: ReadonlySet<string> | null = null;
+function goBackFields(): ReadonlySet<string> {
+  recordFields ??= new Set([...Object.keys(createGame(1, 2)), 'drawnStackIndex'].filter(k => !GO_BACK_HIDDEN.includes(k) && k !== 'actionsUndo'));
+  return recordFields;
+}
+
+function goBackWellFormed(g: Obj, rec: unknown, pc: 2 | 3 | 4): boolean {
+  if (!isObj(rec) || !Object.keys(rec).every(k => k === 'fields' || k === 'added' || k === 'pieces' || k === 'players')) return false;
+  const known = goBackFields();
+  const { fields, added, pieces, players } = rec;
+  if (!isObj(fields) || !Object.keys(fields).every(k => known.has(k))) return false;
+  if (added !== undefined && !(Array.isArray(added) && added.length <= known.size && added.every(k => typeof k === 'string' && known.has(k)))) return false;
+  const pid = isPlayerId(pc);
+  const boardIds = new Set((g.board as Obj[]).map(p => p.id));
+  const playerIds = new Set((g.players as Obj[]).map(p => p.id));
+  const unique = (list: unknown[]): boolean => new Set(list.map(x => (x as Obj).id)).size === list.length;
+  if (!Array.isArray(pieces) || pieces.length > boardIds.size || !unique(pieces)
+    || !pieces.every(p => isBoardPiece(p, pid) && boardIds.has((p as Obj).id))) return false;
+  if (!Array.isArray(players) || players.length > pc || !unique(players)
+    || !players.every(p => isPlayerShape(p) && isInt((p as Obj).id) && playerIds.has((p as Obj).id))) return false;
+  // Put back, it must be a game that passes the checks of a save, in its actions step.
+  try {
+    const before = restoreActions(g as unknown as GameState) as unknown as Obj;
+    if (before.phase !== 'actions') return false;
+    checkGame(before, pc);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** A room from outside, checked the same way as a save's room. Throws SaveError('invalid'). `keepGoBack`: see goBackChecked. */
@@ -858,6 +903,21 @@ export function sharedBuildingIn(x: unknown): boolean {
 const isPiece = (p: unknown): boolean => isObj(p) && isStr(p.id, MAX_ID) && PIECE_TYPES.has(p.type as string);
 const isPlayerId = (pc: number) => (p: unknown): boolean => isInt(p) && p >= 0 && p < pc;
 
+/** A piece in the shape of a piece on the board: a place, claims, and its buffers. */
+const isBoardPiece = (p: unknown, pid: (p: unknown) => boolean): boolean => isPiece(p)
+  && isObj((p as Obj).coord) && isInt(((p as Obj).coord as Obj).q) && isInt(((p as Obj).coord as Obj).r)
+  && Array.isArray((p as Obj).claims) && ((p as Obj).claims as unknown[]).length <= 12
+  && ((p as Obj).claims as unknown[]).every(c => isObj(c) && pid(c.ownerId) && isInt(c.controlModule))
+  && isBuffer((p as Obj).input, pid) && isBuffer((p as Obj).output, pid);
+
+/** A player in the shape of a player in the game. */
+const isPlayerShape = (p: unknown): boolean => isObj(p)
+  && isObj(p.inventory) && [...MATERIALS].every(m => isInt((p.inventory as Obj)[m]))
+  && Array.isArray(p.controlModules) && p.controlModules.length <= 18 && p.controlModules.every(isInt)
+  && Array.isArray(p.hand) && p.hand.length <= 100 && p.hand.every(c => CARD_TYPES.has(c as string))
+  && isInt(p.powerTokens) && isInt(p.beltsRemaining) && isInt(p.teleportersRemaining)
+  && isObj(p.bonusTesseracts) && isObj(p.stats);
+
 /**
  * A buffer: its slots, and its teleporters — an owner (or null) per slot (`teleporters`, #55), or
  * in a save from before #55 one owner for the whole buffer (`teleporterOwner`, see
@@ -913,19 +973,10 @@ function checkGame(g: Obj, pc: 2 | 3 | 4, old = false): void {
   check((g.turnOrder as unknown[]).length === pc && new Set(g.turnOrder as unknown[]).size === pc, 'turn order');
   check(g.lastRoll === null || (Array.isArray(g.lastRoll) && g.lastRoll.length <= 3 && g.lastRoll.every(isInt)), 'last roll');
 
-  checkList(g.players, pc, 'players', p => isObj(p)
-    && isObj(p.inventory) && [...MATERIALS].every(m => isInt((p.inventory as Obj)[m]))
-    && Array.isArray(p.controlModules) && p.controlModules.length <= 18 && p.controlModules.every(isInt)
-    && Array.isArray(p.hand) && p.hand.length <= 100 && p.hand.every(c => CARD_TYPES.has(c as string))
-    && isInt(p.powerTokens) && isInt(p.beltsRemaining) && isInt(p.teleportersRemaining)
-    && isObj(p.bonusTesseracts) && isObj(p.stats));
+  checkList(g.players, pc, 'players', isPlayerShape);
   check((g.players as unknown[]).length === pc, 'players');
 
-  const board = checkList(g.board, 200, 'board', p => isPiece(p)
-    && isObj((p as Obj).coord) && isInt(((p as Obj).coord as Obj).q) && isInt(((p as Obj).coord as Obj).r)
-    && Array.isArray((p as Obj).claims) && ((p as Obj).claims as unknown[]).length <= 12
-    && ((p as Obj).claims as unknown[]).every(c => isObj(c) && pid(c.ownerId) && isInt(c.controlModule))
-    && isBuffer((p as Obj).input, pid) && isBuffer((p as Obj).output, pid)) as Obj[];
+  const board = checkList(g.board, 200, 'board', p => isBoardPiece(p, pid)) as Obj[];
   // One owner per building (RULES_CHANGES.md #57): a building shared by two players, which a save
   // from before #46 could hold, is refused with its own message; more claims than one player may
   // place on a building is damage.
