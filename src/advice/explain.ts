@@ -431,7 +431,7 @@ function savingFor(x: X): string | null {
         if (bestMissing === null || missing.length < bestMissing.length) bestMissing = missing;
       }
       if (bestMissing && bestMissing.length === 1) {
-        return `Keep your materials: with ${someOf(1, bestMissing[0]!)} more, your ${nameOf(b.type)} can run.`;
+        return `Keep your materials: with one more ${MATERIAL_NAME[bestMissing[0]!]}, your ${nameOf(b.type)} can run.`;
       }
     }
   }
@@ -579,7 +579,8 @@ function upgrade(x: X, pieceId: string, oldM: number, newM: number, src: 'mine' 
   const reasons: string[] = [];
   const tags: string[] = ['upgrade', 'odds'];
   const oldWays = waysToRoll(oldM, s.mineCount);
-  reasons.push(`${moduleOdds(newM, s.mineCount)}; your ${oldM} ${oldWays === 0 ? `can never be rolled with ${mineWords(s.mineCount)}` : `runs on ${oddsWords(oldM, s.mineCount)}`}.`);
+  if (oldWays === 0 && waysToRoll(newM, s.mineCount) === 0) reasons.push(`Neither ${oldM} nor ${newM} can be rolled with ${mineWords(s.mineCount)} (${diceWords(s.mineCount)}).`);
+  else reasons.push(`${moduleOdds(newM, s.mineCount)}; your ${oldM} ${oldWays === 0 ? `can never be rolled with ${mineWords(s.mineCount)}` : `runs on ${oddsWords(oldM, s.mineCount)}`}.`);
   if (oldWays === 0) tags.push('odds:dead');
   const m = s.mineCount;
   const newWays = waysToRoll(newM, m);
