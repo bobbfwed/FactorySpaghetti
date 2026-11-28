@@ -16,6 +16,7 @@ import { connectionBanner, messageStrip, topBar } from './common';
 import { askConfirm } from './confirmDialog';
 import { removePlayerButton } from './removePlayer';
 import type { View } from './menuView';
+import { tutorSwitch } from './tutorSwitch';
 
 export function lobbyView(ctrl: AppController): View {
   const el = h('main', { class: 'screen lobby' });
@@ -89,6 +90,7 @@ function render(ctrl: AppController, room: Room): Child[] {
         h('div', { class: 'seats' }, room.seats.map(s => seatCard(ctrl, room, s, info.isHost, resuming))),
         info.isHost && room.seats.some(s => s.kind === 'bot') ? levelLegend() : null,
         resuming ? waitingList(ctrl, room, info.isHost) : settingsBlock(ctrl, room.settings, info.isHost),
+        tutorSwitch('lobby'),
         // A saved game keeps its own timers; the host may change them before it continues.
         resuming ? h('div', { class: `settings${info.isHost ? '' : ' readonly'}` }, timerSteppers(ctrl, room.settings, info.isHost && room.hold)) : null,
         footer(ctrl, room, info))),
@@ -286,6 +288,7 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
     h('section', { class: 'tray panel solo-setup' },
       h('h1', { text: 'Game set-up' }),
       messageStrip(ctrl),
+      tutorSwitch('lobby'),
       h('div', { class: 'settings' },
         h('div', { class: 'set' },
           h('div', { class: 'k' }, 'Players', h('small', { text: 'You and the bots' })),

@@ -16,7 +16,7 @@
 //   anything else listed in view.choices
 
 export { PlayController, targetKey } from './controller';
-export type { PlayControllerOptions } from './controller';
+export type { PlayControllerOptions, PlayGesture } from './controller';
 export type { Item, PlayView, Prompt, Selection, SupplyView, TrayEntry } from './types';
 export { turnQueue } from './queue';
 export { reshuffledBy } from './info';

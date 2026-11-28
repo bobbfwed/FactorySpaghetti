@@ -24,6 +24,7 @@ import { versionTag } from './version';
 import { openGuide } from './guide/open';
 import { canRemovePlayer } from '../app/lobby';
 import { removePlayerButton } from './removePlayer';
+import { tutorTextBlock } from './tutorText';
 
 const LOG_LINES = 15;
 
@@ -100,6 +101,7 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
       h('div', { class: 'col-main' },
         g.gameOver ? gameOverPanel(ctrl, room) : null,
         live ? promptsBlock(ctrl, room) : null,
+        live ? tutorTextBlock(ctrl, room, redraw) : null,
         live ? optionsBlock(ctrl, room, ui, redraw) : null),
       h('div', { class: 'col-side' },
         seatsBlock(ctrl, room),

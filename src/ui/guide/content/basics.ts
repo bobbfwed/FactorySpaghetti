@@ -117,7 +117,7 @@ export const screen: Topic = {
       k: 'list', items: [
         '**The turn bar** shows whose turn it is, the four steps of a turn with the current one marked, the round number, and any countdown.',
         '**Other players**: a chip for each opponent with their materials, Power Tokens, cards and belts. Tap one for everything about that player.',
-        '**The round buttons** at the top right: **Turn the table 60°**, **Re-centre**, **Top-down view** (a view from straight above), and the book, which opens this **Game guide**. Turning the table keeps the board in the part of the screen your panels leave free.',
+        '**The round buttons** at the top right: the bulb, which turns [[screen#tutorial|Tutorial mode]] on and off, **Turn the table 60°**, **Re-centre**, **Top-down view** (a view from straight above), and the book, which opens this **Game guide**. Turning the table keeps the board in the part of the screen your panels leave free.',
         '**The game menu** (the ☰ button): **Copy save link**, **Download save file**, **Share save…**, **Save replay**, **Watch this game again**, **Report a rules problem**, **Autoplay my seat** (a bot plays for you), **Switch to the text view**, **Game guide**, the animation, sound and vibration settings, and **Leave game**. The version of the game is shown at its foot.',
       ],
     },
@@ -145,6 +145,9 @@ export const screen: Topic = {
       ],
     },
     { k: 'note', tone: 'tip', t: 'Prefer a list to a 3D table? **Switch to the text view** in the game menu shows every move you can make as a button. It has its own menu, with this guide in it too.' },
+    { k: 'h', t: 'Tutorial mode', id: 'tutorial' },
+    { k: 'p', t: '**Tutorial mode** suggests a good move whenever you have a decision to make, and says why: the dice odds of a Control Module, what a building makes and what reaches it, a Bonus Tesseract within reach, or what you are saving your materials for. The **Tip** card shows the suggestion, and the next thing to tap for it carries a **Tip** label with a dashed ring, unlike the glow of everything you may tap. You still make every move yourself, and you may do something else: the tip then follows the new situation. The fold button shrinks the card to one line.' },
+    { k: 'p', t: 'Turn it on or off on the start menu, in the lobby, or at any time during a game with the bulb button at the top right. It is a setting of your own device: the other players do not see it, and it is not part of the saved game. The suggestions come from the Hard Bot, the strongest computer player.' },
   ],
   see: ['turn', 'online'],
 };
