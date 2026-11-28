@@ -29,7 +29,7 @@ export function gameMenu(ctx: Ctx): HTMLElement | null {
   const seat = ctx.me === null ? undefined : ctx.room.seats[ctx.me];
   const items: Child[] = [
     actionButton([icon('link'), 'Copy save link'], 'item', async () => { await c.copySaveLink(); close(); }),
-    h('button', { class: 'item', onclick: () => { c.downloadSave(); close(); } }, icon('download'), 'Download save file'),
+    h('button', { class: 'item', onclick: () => { void c.downloadSave(); close(); } }, icon('download'), 'Download save file'),
     c.canShare ? actionButton([icon('share'), 'Share save…'], 'item', async () => { await c.shareSave(); close(); }) : null,
     h('hr'),
     ...playtestItems(c, close),

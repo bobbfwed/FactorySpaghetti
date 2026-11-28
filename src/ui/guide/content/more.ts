@@ -4,7 +4,7 @@ import {
   BONUS_THRESHOLDS, FACTORY_OP_TIMEOUT_MS, MATERIAL_VALUES, MINE_COSTS, ROUND_END_TIMEOUT_MS, TESSERACTS_TO_WIN,
   bonusesEnabled,
 } from '../../../engine/config';
-import { defaultSettings } from '../../../session/room';
+import { defaultSettings, roundEndFollowUpMs } from '../../../session/room';
 import { BOT_TYPES } from '../../../bots/registry';
 import type { Topic } from '../types';
 import { minePointRows } from './turn';
@@ -144,16 +144,17 @@ export const online: Topic = {
     {
       k: 'table', head: ['Timer', 'Normally', 'What it does'], rows: [
         ['Operate timer', secs(FACTORY_OP_TIMEOUT_MS), 'Time to answer for a building of yours activated on someone else\'s turn. When it runs out, the building runs only if it can without your materials, and is skipped otherwise; nothing is taken from your inventory.'],
-        ['Round-end timer', secs(ROUND_END_TIMEOUT_MS), 'A round-end turn with no move for this long ends by itself. Every move starts the countdown again.'],
+        ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, 'A round-end turn ends by itself if you make no move in time. You have this long for your first move; each move starts the countdown again, a little shorter.'],
         ['If a player drops', `A bot takes over after ${secs(st.awayGraceMs)}`, 'Or the game waits for the player to come back.'],
       ],
     },
-    { k: 'p', t: 'The host sets these in the lobby, and can switch the first two off. Steps 1 to 4 of your own turn have no timer.' },
+    { k: 'p', t: 'The host sets these in the lobby, and can switch the first two off. A saved game keeps its own timers; the host can change them in the lobby of the resumed game, before pressing **Continue game**. Steps 1 to 4 of your own turn have no timer.' },
     { k: 'note', tone: 'warn', t: 'Timers keep counting while this guide is open, and the game carries on underneath it. If the game is waiting for you, close the guide to answer.' },
     { k: 'h', t: 'Bots', id: 'bots' },
-    { k: 'p', t: 'Bots follow the same rules and choose from the same legal moves as you. In the lobby (and on the solo **Game set-up** screen) the host chooses which kind of bot plays each bot seat, from the drop-down on the seat:' },
-    { k: 'list', items: BOT_TYPES.map(b => `**${b.label}**`) },
-    { k: 'p', t: 'A bot seat is named after its kind, numbered when there are several of a kind. **Bot speed** (Instant, Fast or Normal) sets how quickly bots move; on Normal you see each of their moves on the table.' },
+    { k: 'p', t: 'Bots follow the same rules and choose from the same legal moves as you. In the lobby (and on the solo **Game set-up** screen) the host chooses the level of each bot seat with the **Easy**, **Medium** and **Hard** buttons on the seat:' },
+    { k: 'list', items: BOT_TYPES.map(b => `**${b.label}**: ${b.description ?? ''}.`) },
+    { k: 'p', t: 'A new bot seat gets a **Medium Bot**, and a Medium Bot also plays for a player who drops out or is removed by the host. A saved game from an earlier version keeps the bots it was saved with.' },
+    { k: 'p', t: 'A bot seat is named after its level ("Hard Bot", "Hard Bot 2"), numbered when there are several of a level. **Bot speed** (Instant, Fast or Normal) sets how quickly bots move; on Normal you see each of their moves on the table.' },
     { k: 'h', t: 'Replays and rules problems', id: 'replays' },
     { k: 'p', t: 'The game menu can **Save replay** and **Watch this game again**; **Watch a replay** on the start menu opens a saved replay. If you think the game applied a rule wrongly, **Report a rules problem** writes a file with the game and your note. It sends nothing anywhere; pass the file to the game\'s designer.' },
     { k: 'h', t: 'Installing', id: 'install' },

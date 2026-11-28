@@ -59,7 +59,7 @@ describe('save envelope', () => {
   it('round-trips exactly through a link and through a file', async () => {
     const save = toSave(midGameRoom(), { savedAt: 1000, app: 'v-test' }, { forLink: true });
     const link = await packLink(save);
-    expect(link).toMatch(/^v1\.[A-Za-z0-9_-]+$/);
+    expect(link).toMatch(/^v2\.[A-Za-z0-9_-]+$/);
     expect(await unpackLink(link)).toEqual(save);
     expect(await unpackLink(`#save=${link}`)).toEqual(save);
     expect(parseSaveFile(serializeSaveFile(save))).toEqual(save);
@@ -81,7 +81,8 @@ describe('save envelope', () => {
       return 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x % 64];
     }).join('');
     await expectSaveError(unpackLink(`v1.${junk}`), 'corrupt');
-    await expectSaveError(unpackLink(`v2.${junk}`), 'unsupported-version');
+    await expectSaveError(unpackLink(`v2.${junk}`), 'corrupt');
+    await expectSaveError(unpackLink(`v3.${junk}`), 'unsupported-version');
 
     const file = serializeSaveFile(save);
     await expectSaveError(() => parseSaveFile(file.slice(0, file.length - 40)), 'truncated');
@@ -200,7 +201,7 @@ describe('save envelope', () => {
     await expectSaveError(unpackLink(`https://x.test/fs/#save=${link.slice(0, Math.floor(link.length / 2))}`), 'truncated');
     await expectSaveError(unpackLink(`https://x.test/fs/#save=v1.${'A'.repeat(64_001)}`), 'invalid');
     await expectSaveError(unpackLink('https://x.test/fs/#join=ABCDE'), 'corrupt');
-    await expectSaveError(unpackLink('https://x.test/fs/#save=v2.abc'), 'unsupported-version');
+    await expectSaveError(unpackLink('https://x.test/fs/#save=v3.abc'), 'unsupported-version');
   });
 });
 

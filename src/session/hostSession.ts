@@ -6,11 +6,11 @@ import type { Conn } from '../net/conn';
 import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { applyAction, createGame, isListedMove, legalActions } from '../engine';
-import { BOT_TYPES, botById } from '../bots/registry';
+import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, botById } from '../bots/registry';
 import type { LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
 import {
   NAME_MAX, STAND_IN_BOT, activeSeat, appendLog, cleanName, clipName, isBotControlled,
-  isHumanControlled, newLobbyRoom, openSeat, recordRecent, sameName,
+  isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndFollowUpMs, sameName,
 } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, WireError } from './protocol';
 import { PROTOCOL, parseClientMsg } from './protocol';
@@ -101,6 +101,8 @@ const SETTING_RANGES = {
   awayGraceMs: [0, 3_600_000],
   botDelayMs: [0, 5_000],
 } as const;
+/** Settings the host may change while a game is on hold (a resumed game before it continues). */
+const HELD_SETTINGS: readonly string[] = ['botSpeed', 'factoryOpTimeoutMs', 'roundEndTimeoutMs'];
 
 const err = (code: string, message: string): WireError => ({ code, message });
 
@@ -123,6 +125,8 @@ export class HostSession {
   private opTimer: unknown = null;
   private roundEndTimer: unknown = null;
   private roundEndKey: string | null = null;
+  /** The round-end turn (round:player index) in which its player last made a move. */
+  private roundEndMovedKey: string | null = null;
   private botTimer: unknown = null;
   private readonly awayTimers = new Map<number, unknown>();
   /** Previews being passed on, by the connection they came from (see preview.ts). */
@@ -569,7 +573,12 @@ export class HostSession {
     this.moveJournal.moves.push(action);
     this.moveJournal = capJournal(this.moveJournal, after, seq);
     this.burst = true;
-    if (source === 'human') this.clearTimer('roundEnd'); // any move by the player restarts their idle clock
+    // A move by the player in their own round-end turn restarts their countdown, at the
+    // follow-up length (updateTimers re-arms it).
+    if (source === 'human' && game.phase === 'roundEnd' && activeSeat(game) === seat) {
+      this.roundEndMovedKey = roundEndTurnKey(game);
+      this.clearTimer('roundEnd');
+    }
     return { ok: true };
   }
 
@@ -625,8 +634,10 @@ export class HostSession {
         const next = mergeSettings(r.settings, msg.settings);
         if (!next) return err('BAD_SETTINGS', 'Those settings are not valid.');
         if (r.phase !== 'lobby') {
-          // During a game only the bot speed may change; it applies from the next bot move.
-          if (Object.keys(msg.settings).some(k => k !== 'botSpeed')) return err('NOT_IN_LOBBY', 'Settings can only change in the lobby.');
+          // During a game only the bot speed may change; it applies from the next bot move. While a
+          // resumed game waits for the host (on hold, no timer runs), the two timers may change too.
+          const changeable = r.hold ? HELD_SETTINGS : ['botSpeed'];
+          if (Object.keys(msg.settings).some(k => !changeable.includes(k))) return err('NOT_IN_LOBBY', 'Settings can only change in the lobby.');
           this.room = { ...r, settings: next };
           this.clearTimer('bot');
           return done();
@@ -649,7 +660,7 @@ export class HostSession {
         const seat = r.seats[msg.index];
         if (!seat) return err('BAD_SEAT', 'There is no such seat.');
         if (seat.kind === 'human' && seat.connected) return err('SEAT_OCCUPIED', 'That player is still connected.');
-        const bot = botById(msg.botId ?? STAND_IN_BOT);
+        const bot = botById(msg.botId ?? DEFAULT_BOT_ID);
         if (r.phase === 'lobby') {
           this.forgetSeatTokens(seat.index);
           const next: Seat = msg.kind === 'open'
@@ -662,7 +673,7 @@ export class HostSession {
         if (msg.kind === 'open') return err('BAD_SEAT', 'A seat cannot be emptied once the game has started.');
         this.forgetSeatTokens(seat.index);
         this.clearAway(seat.index);
-        // A bot seat that still has the name it was given automatically ("Smart Bot", "Smart Bot 2")
+        // A bot seat that still has the name it was given automatically ("Hard Bot", "Hard Bot 2")
         // is renamed after its new kind, by the same rule; a name a person chose is kept.
         const rename = seat.kind === 'bot' && isAutoBotName(seat.name) && botById(seat.botId ?? STAND_IN_BOT).id !== bot.id;
         const name = rename ? dedupeName(bot.label, namesInUse(r, seat.index)) : seat.name;
@@ -690,6 +701,7 @@ export class HostSession {
           ],
         };
         this.moveJournal = fullJournal(seed, r.settings.playerCount);
+        this.roundEndMovedKey = null;
         return done();
       }
 
@@ -1028,16 +1040,18 @@ export class HostSession {
       opDeadline = null;
     }
 
-    // Idle round-end turn of a person.
+    // Idle round-end turn of a person: the setting before their first move, the shorter
+    // follow-up length after each move (roundEndFollowUpMs).
     const reMs = r.settings.roundEndTimeoutMs;
     const key = live && g!.phase === 'roundEnd' && active !== null && isHumanControlled(r.seats[active]) && reMs > 0
-      ? `${g!.round}:${g!.activePlayerIndex}` : null;
+      ? roundEndTurnKey(g!) : null;
     if (key !== null) {
       if (this.roundEndTimer === null || this.roundEndKey !== key) {
         this.clearTimer('roundEnd');
         this.roundEndKey = key;
-        roundEndDeadline = now + reMs;
-        this.roundEndTimer = this.timer(() => this.onRoundEndTimeout(), reMs);
+        const ms = this.roundEndMovedKey === key ? roundEndFollowUpMs(reMs) : reMs;
+        roundEndDeadline = now + ms;
+        this.roundEndTimer = this.timer(() => this.onRoundEndTimeout(), ms);
       }
     } else {
       this.clearTimer('roundEnd');
@@ -1181,6 +1195,11 @@ export function firstPlayerText(game: GameState, seats: readonly Seat[]): string
   return `${name} goes first: a roll of the dice decided the order of play.`;
 }
 
+/** Names one round-end turn: the round and the player whose turn it is. */
+function roundEndTurnKey(game: GameState): string {
+  return `${game.round}:${game.activePlayerIndex}`;
+}
+
 /** Apply a partial settings change, clamped to sensible ranges; null if a value is not usable. */
 function mergeSettings(cur: RoomSettings, patch: Partial<RoomSettings>): RoomSettings | null {
   const next: RoomSettings = { ...cur };
@@ -1211,13 +1230,14 @@ function mergeSettings(cur: RoomSettings, patch: Partial<RoomSettings>): RoomSet
 
 /**
  * A name the host gave a bot seat automatically: a bot kind's label, or that label with the
- * number dedupeName adds ("Smart Bot", "Random Bot 2"). Any other name was chosen by a person
+ * number dedupeName adds ("Medium Bot", "Hard Bot 2"), also of the bots older rooms and saves
+ * name ("Smart Bot", "Random Bot 2"). Any other name was chosen by a person
  * (a player's seat handed to a bot keeps the player's name) and is never replaced.
  */
 export function isAutoBotName(name: string): boolean {
   const t = name.trim().toLowerCase();
-  return BOT_TYPES.some(b => {
-    const l = b.label.trim().toLowerCase();
+  return [...BOT_TYPES.map(b => b.label), ...SIM_ONLY_BOTS.map(b => b.label), ...LEGACY_BOT_LABELS].some(label => {
+    const l = label.trim().toLowerCase();
     return t === l || (t.startsWith(`${l} `) && /^[1-9]\d*$/.test(t.slice(l.length + 1)));
   });
 }

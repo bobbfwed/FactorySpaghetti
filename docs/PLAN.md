@@ -98,7 +98,7 @@ After every accepted move the host sends the **whole room** (cut into parts, sin
 
 **Decisions that are not the active player's.** When a roll activates another player's factory, that owner must choose operate or skip. These arrive in any order, so the host does not demand a strict sequence number; the engine's own legality check is the gate.
 
-**Timers** stay outside the engine, on the host's clock, as today: 8 seconds to answer an operate-or-skip prompt off-turn (defaults to operate when affordable), 20 seconds idle on a round-end turn. Both are host-adjustable. Broadcasts carry "time remaining" so clients count down without clock differences.
+**Timers** stay outside the engine, on the host's clock, as today: 16 seconds to answer an operate-or-skip prompt off-turn, for every kind of building (defaults to operate when affordable); on a round-end turn, 40 seconds before the player's first move, then 35 seconds after each move (the setting less `ROUND_END_FOLLOW_UP_CUT_MS`). Both are host-adjustable, in the lobby and, for a saved game, in its lobby before it continues. Broadcasts carry "time remaining" so clients count down without clock differences.
 
 ### 4.3 Hidden information
 
@@ -107,7 +107,7 @@ Default: every client receives the full state, and the interface simply does not
 ### 4.4 Lobby and joining
 
 - **Menu:** Host a game, Join a game, Play solo against bots, Resume (saved games on this device), Load a save (link or file). A version label built from the commit is shown, so players can tell whether they have the newest build.
-- **Host:** gets a room code and a "Copy invite link" button (`?join=ABCDE`). Picks player count (2–4), fills empty seats with bots or leaves them open, sets bonuses on or off and the timers.
+- **Host:** gets a room code and a "Copy invite link" button (`?join=ABCDE`). Picks player count (2–4), fills empty seats with bots (Easy, Medium or Hard Bot; a new bot seat is a Medium Bot) or leaves them open, sets bonuses on or off and the timers.
 - **Join:** enter name and code. Messages go `hello {name, token}` → `welcome {seat, room}`.
 - **Seats and colours:** each player picks a seat colour from the colours of the printed set (blue, red, orange, green).
 - **Ready:** each human marks ready; the game starts when every connected human is ready. Changing a setting clears the ready flags.
@@ -119,8 +119,8 @@ Default: every client receives the full state, and the interface simply does not
 
 **A client leaves.** The host marks the seat away and tells everyone.
 
-- If the away player owes an off-turn operate-or-skip decision, the normal 8-second default applies.
-- If it is their turn, the game waits for a grace period (default 90 seconds, host-adjustable) with a visible banner. After that a bot plays the seat until the player returns. The host can also skip the wait with **Remove player** beside the countdown, or keep waiting. See open decision D2.
+- If the away player owes an off-turn operate-or-skip decision, the normal operate timer (16 seconds by default) applies.
+- If it is their turn, the game waits for a grace period (default 90 seconds, host-adjustable) with a visible banner. After that a bot (the Medium Bot) plays the seat until the player returns. The host can also skip the wait with **Remove player** beside the countdown, or keep waiting. See open decision D2.
 - A returning player takes the seat back at the next move boundary.
 
 **The host removes a player.** At any time during a game (also while a resumed game is on hold) the host can press **Remove player** for any other player: beside an away player's countdown, or in a player's details for one still connected. The seat then looks exactly like an away seat whose grace period has run out (a bot plays it at once, whatever the away rule), and a connected player's device is closed with a "removed" message and does not reconnect by itself. It is not a ban: the player may join again with the room code, from the same device or under the same name, and gets the seat back like any returning player. In the lobby, removing a player opens their seat instead. Nothing about it is stored in the room or in saves.
@@ -132,18 +132,22 @@ Default: every client receives the full state, and the interface simply does not
 A game with several people can run for hours, so stopping and continuing another day, possibly from a different device, is a requirement and not an extra. Because the whole room is one plain JSON object with its random seeds inside, a save is simply a copy of that object. There are three ways to carry it, from least to most effort for the players:
 
 1. **Automatic, on every player's device.** The host saves after every accepted move, and every client also stores the latest room it received. Anyone who was in the game can open the menu later and see it listed ("Room KQMTV · round 12 · Brandon, Alex, Sam · saved Tuesday") and press Resume to host it. The usual case — the same people continuing next week — needs no link and no file.
-2. **Save link.** "Copy save link" packs the room into the part of the address after `#` (`…/#save=v1.<text>`). Opening the link on any device offers to resume that game. The part after `#` is never sent to GitHub or any other server; it stays in the browser.
-3. **Save file.** "Download save" writes a small `.fsgame` file, and on Android "Share" hands it to the share sheet (Drive, email, messages). "Load a save" on the menu reads it back. This is the fallback that always works.
+2. **Save link.** "Copy save link" packs the room into the part of the address after `#` (`…/#save=v2.<text>`). Opening the link on any device offers to resume that game. The part after `#` is never sent to GitHub or any other server; it stays in the browser.
+3. **Save file.** "Download save" writes a small `.fsgame` file, and on Android "Share" hands it to the share sheet (Drive, email, messages). "Load a save" on the menu reads it back. This is the fallback that always works. Since app 0.1.6 the file is compressed: plain text `fsgame.2.` followed by the save's JSON (room, log and the journal of every move) deflated and written as URL-safe text, about a quarter to an eighth of the plain JSON (a finished 4-player game 54 KB → 6.5 KB). Being text, it downloads, shares and opens exactly as before, and when downloading is not available the same text can be copied by hand or pasted into "Load a save". Files of plain JSON (all files up to 0.1.05) still open; the reader tells the two apart by the text, not the file name. Replays and rules-problem reports stay plain JSON, to be readable in a text editor.
 
-**Measured sizes** (bot games on the current engine, state compressed with the browser's built-in deflate and written as URL-safe text):
+**How a link is packed.** The first links (`v1.`) held the save as JSON text, compressed with the browser's built-in deflate. That reached 5,500 to 7,100 characters for a heavy but legal 4-player game (30 to 60 belts per player), over the 6,000-character limit. Links are now written in a compact form (`v2.`, `src/session/linkCodec.ts`): the save field by field as packed bits. Pieces are numbered (setup names each piece by its stack and a running number, so the number gives the id and the type), a belt is its owner, piece and two points (17 bits), coordinates use only the bits the board's width needs, and cards, phases and colours are small numbers. A length and a checksum let the game tell a cut-off link from a damaged one. The first field of the packed bits is a layout revision: any change to the order or width of the fields raises it, so an older build refuses a newer link as "made by a newer version" instead of misreading it (a link stored as text in `linkCodec.test.ts` pins the current layout). A save is written this way only when it reads back as exactly the same save; anything the compact form cannot hold is written as a `v1.` link, and `v1.` links still open.
 
-| Game | Moment | Save link length |
+**Measured sizes** (characters after `#save=`; the page address adds about 50):
+
+| Game | Old `v1.` link | `v2.` link |
 |---|---|---|
-| 4 players, smart bots | round 5 / round 20 / end | 2,232 / 2,668 / 2,719 characters |
-| 4 players, random bots (41 belts, cards in play) | round 5 / round 20 / end | 2,670 / 3,636 / 3,719 characters |
-| 2 players, mixed bots | round 5 / end | 1,959 / 2,423 characters |
+| 4 players, new game | 2,515 | 523 |
+| 4 players, round 6 (Smart Bots) | 2,861 | 650 |
+| 2 / 3 players, round 6 (Smart Bots) | 2,338 / 2,603 | 438 / 533 |
+| 4 players, late game, 30 / 40 / 60 belts per player, all Teleporters, cards, full buffers | 5,523 / 6,077 / 7,134 | 1,267 / 1,381 / 1,607 |
+| 4 players, the heaviest game the rules allow (upper bound, see below) | 11,761 | 2,789 (3,447) |
 
-So a save link stays under about 4,000 characters, plus a little for seat names and settings. Browsers handle that easily, and so do email, WhatsApp and most messengers. Two limits to design around: Discord's 2,000-character message limit, and SMS, which may split a long link. The interface therefore offers the link first and the file beside it, and says which to use if a link gets cut off.
+The upper bound (`src/session/__tests__/heavyLink.test.ts`) has all 99 pieces on the board in the widest layout, a belt on every belt point (439 belts: the bank's belts are unlimited, so the board's points are the limit), all 16 Teleporters, all 62 Leverage cards in hand, every building claimed three times and waiting for a decision, every buffer full, 20-character names in 3-byte characters and the largest counters; several of these go beyond what legal play can reach. Its link is 2,789 characters, or 3,447 if every belt is listed one by one as laid this turn (legal play only ever needs a count there), so every 4-player link stays well under 6,000. Browsers, email, WhatsApp and most messengers handle that easily. Two limits to design around: Discord's 2,000-character message limit (only a board carrying several hundred belts could pass it now), and SMS, which may split a long link. The interface therefore offers the link first and the file beside it, and says which to use if a link gets cut off.
 
 The save is a snapshot of the state, not a list of moves. A list of moves grows with the game (up to about 15,000 characters in the measured games) and stops working if a rule changes between saving and resuming; a snapshot does neither. The move list is still kept for the replay tool (milestone N11).
 
@@ -330,4 +334,4 @@ Each has a default the work will follow unless changed.
 | D7 | Rules values that differ between `RULES.md` and the card-text spreadsheet | Follow `RULES.md` and the engine: mines cost 6 and 18, Investor ≥10, Factory Empire ≥6, no "draw a card" step. | The spreadsheet lists 5 and 15, Investor 14+, Factory Empire 8+, and a card-draw step each turn. |
 | D8 | Rules questions in `RULES_CHANGES.md` (OQ-1 to OQ-9) | Closed: the designer answered all of them on 2026-11-24; the engine follows the answers (`RULES_CHANGES.md` #35–#43). | — |
 | D9 | Spectators | Not in the first version. | Read-only joiners beyond four. |
-| D10 | How a save travels between devices | Save link first (about 2,000–4,000 characters), save file beside it, and automatic saves on every player's device. | Link only; or a short code backed by a small paid storage service, which would make links short but adds a server. |
+| D10 | How a save travels between devices | Save link first (about 400–1,700 characters, never more than about 2,800), save file beside it, and automatic saves on every player's device. | Link only; or a short code backed by a small paid storage service, which would make links short but adds a server. |

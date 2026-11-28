@@ -14,6 +14,7 @@ import { lobbyInfo } from '../lobby';
 import { optionGroups } from '../gameText';
 import { chooseAction as greedy } from '../../bots/greedyBot';
 import { activeSeat } from '../../session/room';
+import { compressedSaveJson } from '../../session/save';
 import type { Preview } from '../../session/preview';
 
 interface World { hub: MemoryHub; clock: VirtualClock }
@@ -297,7 +298,7 @@ describe('saving and resuming', () => {
     await until(w, () => w.hub.inFlight === 0 && !a.ctrl.state.online!.client.pending && !b.ctrl.state.online!.client.pending);
     await a.ctrl.copySaveLink();
     const link = a.copied.at(-1)!;
-    expect(link).toMatch(/^https:\/\/example\.test\/fs\/#save=v1\./);
+    expect(link).toMatch(/^https:\/\/example\.test\/fs\/#save=v2\./);
     expect(a.ctrl.state.notice).toMatch(/Save link copied/);
     const savedSeq = a.ctrl.room!.seq;
 
@@ -349,7 +350,7 @@ describe('saving and resuming', () => {
   it('a waiting visitor is assigned a seat by the host in the resume lobby', async () => {
     const w = world();
     const [a] = await twoPlayerGame(w);
-    const file = a.ctrl.saveFile()!;
+    const file = (await a.ctrl.saveFile())!;
     expect(file.name).toMatch(/^factory-spaghetti-[A-Z]{5}-round-\d+\.fsgame$/);
     a.ctrl.leave();
     const host = device(w, { name: 'Ann' });
@@ -377,11 +378,17 @@ describe('saving and resuming', () => {
     expect(d.ctrl.state.error).toMatch(/incomplete.*cut off/);
     await d.ctrl.loadSaveText('hello there', 'link');
     expect(d.ctrl.state.error).toBe('This is not a Factory Spaghetti save.');
-    await d.ctrl.loadSaveText('https://example.test/fs/#save=v2.abcdef', 'link');
+    await d.ctrl.loadSaveText('https://example.test/fs/#save=v3.abcdef', 'link');
     expect(d.ctrl.state.error).toMatch(/newer version/);
     await d.ctrl.loadSaveText('', 'link');
     expect(d.ctrl.state.error).toMatch(/Paste a save link/);
-    const file = a.ctrl.saveFile()!.text;
+    const packed = (await a.ctrl.saveFile())!.text;
+    await d.ctrl.loadSaveText(packed.slice(0, 300), 'file');
+    expect(d.ctrl.state.error).toMatch(/save file is incomplete/);
+    await d.ctrl.loadSaveText(packed.replace(/^fsgame\.2\./, 'fsgame.3.'), 'file');
+    expect(d.ctrl.state.error).toMatch(/newer version/);
+    // The plain JSON of a save file as written up to app 0.1.05 (file format 1).
+    const file = await compressedSaveJson(packed);
     await d.ctrl.loadSaveText(file.slice(0, 300), 'file');
     expect(d.ctrl.state.error).toMatch(/save file is incomplete/);
     await d.ctrl.loadSaveText(JSON.stringify({ ...JSON.parse(file), v: 2 }), 'file');

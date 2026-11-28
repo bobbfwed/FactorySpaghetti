@@ -65,6 +65,7 @@ import { icon } from '../icons';
 import { applyTutorMarks, placeTipEdges, tutorCard, tutorMarkers, tutorNow } from './tutor';
 import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
+import { PlacePreview } from './placePreview';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
 const PHONE_MAX_W = 760;
@@ -269,6 +270,9 @@ export function tableGameView(ctrl: AppController): View {
   offs.push(play.subscribe(() => { onPlayChange(); schedule(); }));
   // Tutorial mode switched on or off (here or on another screen): the tip appears or goes at once.
   offs.push(onTutorModeChange(() => schedule()));
+  // The piece to place, pictured in the bottom-right corner (placePreview.ts).
+  const placePreview = new PlacePreview({ azimuth: (): number => table?.azimuth?.() ?? 0, point: (t): { x: number; y: number } | null => debug.point(t), redraw: (): void => schedule() });
+  offs.push(() => placePreview.dispose());
 
   function onPlayChange(): void {
     const v = play.view;
@@ -611,6 +615,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('bmenu', buildingMenu(ctx)), slot('confirm', confirmBar(ctx, confirmAnchor(ctx))),
         slot('choices', choicesPanel(ctx)), slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)), slot('sheet', phoneSheet(ctx)),
         slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)),
+        slot('place', placePreview.view(ctx)),
       ]
       : [
         slot('banner', connectionBanner(ctrl)), slot('err', notes(ctx)),
@@ -624,6 +629,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)),
         slot('turnbar', turnBar(ctx)), slot('yours', yourPanel(ctx)), slot('handpop', handPopover(ctx)),
         slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)),
+        slot('place', placePreview.view(ctx)),
       ];
     const fresh = h('div', { class: `tg-hud ${phone ? 'phone' : 'desk'}${ctx.ui.sheetOpen ? ' sheet-open' : ''}${ctx.view.myTurn && !ended ? ' my-turn' : ''}${ctx.busy ? ' busy' : ''}${ended ? ' ended' : ''}` }, ...parts);
     morph(hud, fresh);
@@ -634,7 +640,9 @@ export function tableGameView(ctrl: AppController): View {
     observeControls();
     syncRollTimer();
     measureFree();
-    placeAnchors(); placeTipEdges(hud);
+    placeAnchors();
+    placePreview.place(hud, phone);
+    placeTipEdges(hud);
     syncTable(ctx);
     tick();
     promptCue(ctx);
@@ -1049,7 +1057,9 @@ export function tableGameView(ctrl: AppController): View {
         else otherPreviews.delete(seat);
         schedule();
       }));
-      offs.push(t.onFrame(() => { placeAnchors(); placeTipEdges(hud); }));
+      offs.push(t.onFrame(placeAnchors));
+      offs.push(t.onFrame(() => placePreview.onFrame()));
+      offs.push(t.onFrame(() => placeTipEdges(hud)));
       measureFree();
       if (room) {
         const colors = room.seats.map(s => s.color as PlayerColor);

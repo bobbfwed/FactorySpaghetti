@@ -147,7 +147,7 @@ export const screen: Topic = {
     { k: 'note', tone: 'tip', t: 'Prefer a list to a 3D table? **Switch to the text view** in the game menu shows every move you can make as a button. It has its own menu, with this guide in it too.' },
     { k: 'h', t: 'Tutorial mode', id: 'tutorial' },
     { k: 'p', t: '**Tutorial mode** suggests a good move whenever you have a decision to make, and says why: the dice odds of a Control Module, what a building makes and what reaches it, a Bonus Tesseract within reach, or what you are saving your materials for. The **Tip** card shows the suggestion, and the next thing to tap for it carries a **Tip** label with a dashed ring, unlike the glow of everything you may tap. You still make every move yourself, and you may do something else: the tip then follows the new situation. The fold button shrinks the card to one line.' },
-    { k: 'p', t: 'Turn it on or off on the start menu, in the lobby, or at any time during a game with the bulb button at the top right. It is a setting of your own device: the other players do not see it, and it is not part of the saved game. The suggestions come from the Smart Bot, the strongest computer player.' },
+    { k: 'p', t: 'Turn it on or off on the start menu, in the lobby, or at any time during a game with the bulb button at the top right. It is a setting of your own device: the other players do not see it, and it is not part of the saved game. The suggestions come from the Hard Bot, the strongest computer player.' },
   ],
   see: ['turn', 'online'],
 };
@@ -170,14 +170,14 @@ export const starting: Topic = {
     { k: 'h', t: 'The lobby' },
     {
       k: 'list', items: [
-        'The host chooses the number of players (2, 3 or 4) and fills empty seats with bots (**Add bot**). Each bot seat has a drop-down for the kind of bot that plays it; everyone sees the kind on the seat. See [[online#bots|Bots]].',
-        'A bot seat is named after its kind ("Smart Bot", "Smart Bot 2"), and is renamed when the host changes its kind. A player\'s seat handed to a bot keeps the player\'s name.',
+        'The host chooses the number of players (2, 3 or 4) and fills empty seats with bots (**Add bot**). Each bot seat has buttons for its level (**Easy**, **Medium** or **Hard**); everyone sees the level on the seat. See [[online#bots|Bots]].',
+        'A bot seat is named after its level ("Medium Bot", "Medium Bot 2"), and is renamed when the host changes its level. A player\'s seat handed to a bot keeps the player\'s name.',
         'Everyone picks a colour.',
         'Players press **Ready**; the host presses **Start** once everyone is ready.',
         'The host also sets the bot speed and the timers. See [[online#timers|Timers]].',
       ],
     },
-    { k: 'p', t: 'A solo game opens on its **Game set-up** screen instead: the number of players, the bot speed, your colour, and the kind of bot for each opponent, then **Start**.' },
+    { k: 'p', t: 'A solo game opens on its **Game set-up** screen instead: the number of players, the bot speed, your colour, and the level of each opponent (Easy, Medium or Hard; Medium to begin with), then **Start**.' },
     { k: 'h', t: 'What the game sets up for you', id: 'setup' },
     {
       k: 'steps', items: [

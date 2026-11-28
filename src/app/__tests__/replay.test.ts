@@ -7,6 +7,7 @@ import { createMemoryHub } from '../../net/memory';
 import type { SaveStore } from '../../session/store';
 import { journalKey, memoryStore } from '../../session/store';
 import { journalFrom, replayTo } from '../../session/journal';
+import { compressedSaveJson } from '../../session/save';
 import { VirtualClock, pump, settled } from '../../online/__tests__/helpers';
 import type { AppDeps } from '../controller';
 import { AppController } from '../controller';
@@ -111,15 +112,16 @@ describe('replays through the app', () => {
     const w = world();
     const a = device(w, 'Ann');
     await soloGame(w, a, () => (a.ctrl.room?.seq ?? 0) >= 60);
-    const file = a.ctrl.saveFile()!;
-    const parsed = JSON.parse(file.text) as { journal?: { moves: unknown[] } };
+    const file = (await a.ctrl.saveFile())!;
+    const parsed = JSON.parse(await compressedSaveJson(file.text)) as { journal?: { moves: unknown[] } };
     expect(parsed.journal?.moves.length).toBe(a.ctrl.room!.seq);
     const link = (await a.ctrl.saveLink())!;
     a.ctrl.leave();
 
     // A phone that never saw the game: the file resumes with every move.
     const b = device(w, 'Ann');
-    await run(w, b.ctrl.loadSaveText(file.text, 'file'));
+    // (Reading a compressed file uses the platform's compression streams, not the test clock.)
+    await b.ctrl.loadSaveText(file.text, 'file');
     expect(b.ctrl.state.resume!.save.journal).toBeDefined();
     await run(w, b.ctrl.hostResume());
     await until(w, () => !!b.ctrl.state.online?.client.journalCurrent);
@@ -127,6 +129,19 @@ describe('replays through the app', () => {
     expect(journalFrom(host.journal!)).toBe(0);
     expect(replayTo(host.journal!, b.ctrl.room!.seq)).toEqual(b.ctrl.room!.game);
     b.ctrl.leave();
+
+    // The same compressed file opens in the replay viewer with every move, and its text pasted
+    // where the start menu asks for a save link opens as a save file.
+    const viewer = device(w, 'Designer');
+    const opening = viewer.ctrl.openReplayText(file.text, 'file');
+    for (let i = 0; i < 500 && !viewer.ctrl.state.replay; i++) await new Promise(r => setTimeout(r, 2));
+    await run(w, opening);
+    expect(viewer.ctrl.state.replay!.kind).toBe('save');
+    expect(viewer.ctrl.state.replay!.cursor!.seqAt(viewer.ctrl.state.replay!.cursor!.length)).toBe(parsed.journal!.moves.length);
+    const pasted = device(w, 'Ann');
+    await (pasted.ctrl.loadSaveText(`\n${file.text}\n`, 'link'));
+    expect(pasted.ctrl.state.resume!.source).toBe('file');
+    expect(pasted.ctrl.state.resume!.save.journal?.moves.length).toBe(parsed.journal!.moves.length);
 
     // (Packing and unpacking a link use the platform's compression streams, not the test clock,
     // so they are awaited directly.) The link carries no moves, but the device that played
@@ -148,6 +163,24 @@ describe('replays through the app', () => {
     const code = a.ctrl.state.saves[0]!.code;
     a.ctrl.deleteSave(a.ctrl.state.saves[0]!.key);
     expect(a.saves.get(journalKey(code))).toBeNull();
+  }, 60_000);
+
+  it('without downloads, the save file is shown as text to copy, and that text opens again', async () => {
+    const w = world();
+    const a = device(w, 'Ann', { download: false });
+    await soloGame(w, a, () => (a.ctrl.room?.seq ?? 0) >= 20);
+    await a.ctrl.downloadSave();
+    const box = a.ctrl.state.linkBox!;
+    expect(box.title).toBe('Save file');
+    expect(box.text).toMatch(/^fsgame\.2\.[A-Za-z0-9_-]+$/);
+    expect(box.hint).toMatch(/file ending in \.fsgame, or paste it into "Load a save"/);
+    const seq = a.ctrl.room!.seq;
+    a.ctrl.leave();
+    const b = device(w, 'Ann');
+    // A hand copy may wrap the text over several lines.
+    await (b.ctrl.loadSaveText(box.text.replace(/(.{76})/g, '$1\r\n'), 'file'));
+    expect(b.ctrl.state.error).toBeNull();
+    expect(b.ctrl.state.resume!.save.room.seq).toBe(seq);
   }, 60_000);
 
   it('"Report a rules problem" makes one file that opens in the viewer at the reported position', async () => {

@@ -1,4 +1,4 @@
-// Tutorial mode's advice: the move the game's strongest bot (the Smart Bot, id 'greedy') would make
+// Tutorial mode's advice: the move the game's strongest bot (the Hard Bot, id 'greedy') would make
 // for this player now, with the reasons it is a good one. Pure and deterministic: no DOM, no clock,
 // no randomness; the bot sees only what a player at the table can see. Memoised on the (immutable)
 // state object, so a redraw never asks twice.

@@ -1,7 +1,7 @@
 // Public types of the play controller.
 
 import type { CardType, Material } from '../engine/config';
-import type { PlayerId } from '../engine/state';
+import type { PieceType, PlayerId } from '../engine/state';
 import type { Ghost, Target } from '../table/types';
 
 export interface Item {
@@ -85,6 +85,8 @@ export interface PlayView {
   quietTargets?: Target[];
   /** Preview tile or mine awaiting confirm. */
   ghost: Ghost | null;
+  /** The piece (or Mine) this player is placing now and the rotation selected for it; absent when nothing is being placed. */
+  placing?: { pieceType: PieceType; rotation: number } | null;
   /** `label`: what confirming does, when the generic wording would not say it ("Remove this belt"). */
   confirmBar: { confirm: boolean; rotate: boolean; cancel: boolean; label?: string } | null;
   selection: Selection | null;

@@ -3,7 +3,7 @@ import { chooseAction as greedy } from '../../bots/greedyBot';
 import type { HostSession } from '../hostSession';
 import { ClientSession, chooseSuccessor, promoteToHost } from '../clientSession';
 import type { RoomSettings } from '../room';
-import { activeSeat } from '../room';
+import { STAND_IN_BOT, activeSeat } from '../room';
 import { memoryPair } from '../memoryConn';
 import { ManualScheduler, driveHumans, join, newLobby, rejoin, settle } from './helpers';
 import type { Joined, Lobby } from './helpers';
@@ -31,7 +31,7 @@ describe('a player leaving during play', () => {
     await sched.advance(4999);
     expect(host.room.seats[1]!.autopilot).toBe(false);
     await sched.advance(1);
-    expect(host.room.seats[1]).toMatchObject({ autopilot: true, botId: 'greedy', connected: false });
+    expect(host.room.seats[1]).toMatchObject({ autopilot: true, botId: STAND_IN_BOT, connected: false });
     // The stand-in bot plays whenever seat 1 must act, so the game now waits only on Ann.
     const g = host.room.game!;
     expect(activeSeat(g) === 0 || g.pendingFactoryOps.some(e => e.ownerId === 0)).toBe(true);

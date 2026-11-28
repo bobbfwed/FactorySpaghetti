@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import type { BoardPiece, GameState } from '../../engine/state';
-import { legalActions } from '../../engine';
+import type { Action } from '../../engine/actions';
+import { applyAction, legalActions } from '../../engine';
+import { FACTORY_OP_TIMEOUT_MS, ROUND_END_FOLLOW_UP_CUT_MS, ROUND_END_FOLLOW_UP_MIN_MS, ROUND_END_TIMEOUT_MS } from '../../engine/config';
 import { HostSession } from '../hostSession';
 import { ClientSession } from '../clientSession';
 import type { RoomSettings } from '../room';
-import { activeSeat } from '../room';
+import { activeSeat, defaultSettings, roundEndFollowUpMs } from '../room';
 import { ManualScheduler, findState, join, playingRoom, settle } from './helpers';
 
 async function host2(game: GameState, hostSeat: number, settings: Partial<RoomSettings>): Promise<{ host: HostSession; ann: ClientSession; bea: ClientSession; sched: ManualScheduler }> {
@@ -156,31 +158,156 @@ describe('off-turn operate-or-skip timer', () => {
   });
 });
 
-describe('round-end idle timer', () => {
-  it('ends an idle round-end turn, and each action restarts the clock', async () => {
-    const game = roundEndState();
+describe('timer lengths', () => {
+  it('defaults to 16 s for the operate timer and 40 s, then 35 s, for the round-end timer', () => {
+    expect(FACTORY_OP_TIMEOUT_MS).toBe(16_000);
+    expect(ROUND_END_TIMEOUT_MS).toBe(40_000);
+    expect(defaultSettings()).toMatchObject({ factoryOpTimeoutMs: FACTORY_OP_TIMEOUT_MS, roundEndTimeoutMs: ROUND_END_TIMEOUT_MS });
+    expect(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS)).toBe(35_000);
+    expect(roundEndFollowUpMs(60_000)).toBe(60_000 - ROUND_END_FOLLOW_UP_CUT_MS);
+    // Never under the floor, never over the setting, and off stays off.
+    expect(roundEndFollowUpMs(8_000)).toBe(ROUND_END_FOLLOW_UP_MIN_MS);
+    expect(roundEndFollowUpMs(3_000)).toBe(3_000);
+    expect(roundEndFollowUpMs(0)).toBe(0);
+  });
+
+  it('runs the operate timer for 16 s with the default settings', async () => {
+    const game = offTurnState();
     const active = activeSeat(game)!;
-    const { host, bea, sched } = await host2(game, 1 - active, { factoryOpTimeoutMs: 0, roundEndTimeoutMs: 20_000 });
-    const t0 = sched.now();
-    expect(host.room.roundEndDeadline).toBe(t0 + 20_000);
+    const owner = 1 - active;
+    const { host, ann, sched } = await host2(game, active, { roundEndTimeoutMs: 0 });
+    expect(host.room.settings.factoryOpTimeoutMs).toBe(16_000);
+    expect(host.room.opDeadline).toBe(sched.now() + 16_000);
+    expect(ann.room!.opDeadline).toBe(host.room.opDeadline);
+    await sched.advance(15_999);
+    expect(host.room.game!.pendingFactoryOps.some(e => e.ownerId === owner)).toBe(true);
+    await sched.advance(1);
+    expect(host.room.game!.pendingFactoryOps.some(e => e.ownerId === owner)).toBe(false);
+    expect(host.room.lastEvents).toContainEqual({ kind: 'timeout', seat: owner, what: 'factory-op' });
+  });
+});
 
-    await sched.advance(15_000);
-    const move = legalActions(host.room.game!, active).find(a => a.type !== 'END_ACTIONS')!;
-    expect(await bea.act(move)).toEqual({ ok: true });
-    expect(activeSeat(host.room.game)).toBe(active);
-    expect(host.room.roundEndDeadline).toBe(sched.now() + 20_000);
-
-    await sched.advance(15_000); // past the first deadline: still Bea's turn
-    expect(activeSeat(host.room.game)).toBe(active);
-    expect(host.room.game!.phase).toBe('roundEnd');
-    const round = host.room.game!.round;
-    const index = host.room.game!.activePlayerIndex;
-
-    await sched.advance(5_000);
+describe('round-end idle timer', () => {
+  /** The round-end turn has not ended yet (same round, same player, still the round end). */
+  const sameTurn = (host: HostSession, round: number, index: number): boolean => {
     const g = host.room.game!;
-    expect(g.phase !== 'roundEnd' || g.activePlayerIndex !== index || g.round !== round).toBe(true);
+    return g.phase === 'roundEnd' && g.round === round && g.activePlayerIndex === index;
+  };
+  /** A move of the active player's that leaves their round-end turn open for another move. */
+  const keepGoing = (s: GameState): Action | undefined => {
+    const me = activeSeat(s)!;
+    return legalActions(s, me).find(a => {
+      if (a.type === 'END_ACTIONS') return false;
+      const r = applyAction(s, a);
+      return r.ok && r.state.phase === 'roundEnd' && activeSeat(r.state) === me
+        && legalActions(r.state, me).some(b => b.type !== 'END_ACTIONS');
+    });
+  };
+  // A round-end turn with room for two moves that each leave it open.
+  const twoMoveState = (): GameState => findState(2, s => {
+    if (s.phase !== 'roundEnd') return false;
+    const first = keepGoing(s);
+    const after = first && applyAction(s, first);
+    return !!after && after.ok && keepGoing(after.state) !== undefined;
+  });
+
+  async function roundEndHost(settings: Partial<RoomSettings>): Promise<Awaited<ReturnType<typeof host2>> & { active: number; round: number; index: number }> {
+    const game = twoMoveState();
+    const active = activeSeat(game)!;
+    const h = await host2(game, 1 - active, { factoryOpTimeoutMs: 0, ...settings });
+    return { ...h, active, round: game.round, index: game.activePlayerIndex };
+  }
+
+  /** The deadline the host armed is the one in the room every device received. */
+  function deadlineShared(host: HostSession, ann: ClientSession, bea: ClientSession): void {
+    expect(ann.room!.roundEndDeadline).toBe(host.room.roundEndDeadline);
+    expect(bea.room!.roundEndDeadline).toBe(host.room.roundEndDeadline);
+  }
+
+  it('ends a round-end turn with no move after 40 s, not before', async () => {
+    const { host, ann, bea, sched, active, round, index } = await roundEndHost({});
+    expect(host.room.settings.roundEndTimeoutMs).toBe(ROUND_END_TIMEOUT_MS);
+    expect(host.room.roundEndDeadline).toBe(sched.now() + 40_000);
+    deadlineShared(host, ann, bea);
+    expect(ann.msLeft(ann.room!.roundEndDeadline)).toBe(40_000);
+
+    await sched.advance(39_900);
+    expect(sameTurn(host, round, index)).toBe(true);
+    expect(host.room.log.some(e => e.text.includes('timed out'))).toBe(false);
+
+    await sched.advance(100);
+    expect(sameTurn(host, round, index)).toBe(false);
     expect(host.room.log.some(e => e.text === "Bea's round-end turn timed out.")).toBe(true);
     expect(host.room.lastEvents).toContainEqual({ kind: 'timeout', seat: active, what: 'round-end' });
+  });
+
+  it('gives 35 s after each move, restarting with every move', async () => {
+    const { host, ann, bea, sched, round, index } = await roundEndHost({});
+    await sched.advance(30_000);
+    expect(await bea.act(keepGoing(host.room.game!)!)).toEqual({ ok: true });
+    await settle();
+    expect(sameTurn(host, round, index)).toBe(true);
+    expect(host.room.roundEndDeadline).toBe(sched.now() + 35_000);
+    deadlineShared(host, ann, bea);
+    expect(ann.msLeft(ann.room!.roundEndDeadline)).toBe(35_000); // a fresh countdown, from full
+
+    await sched.advance(34_999); // past the first 40 s: the move restarted the clock
+    expect(sameTurn(host, round, index)).toBe(true);
+
+    // A second move restarts the follow-up countdown again.
+    expect(await bea.act(keepGoing(host.room.game!)!)).toEqual({ ok: true });
+    await settle();
+    expect(sameTurn(host, round, index)).toBe(true);
+    expect(host.room.roundEndDeadline).toBe(sched.now() + 35_000);
+    deadlineShared(host, ann, bea);
+    await sched.advance(34_999);
+    expect(sameTurn(host, round, index)).toBe(true);
+    expect(host.room.log.some(e => e.text.includes('timed out'))).toBe(false);
+    await sched.advance(1);
+    expect(sameTurn(host, round, index)).toBe(false);
+    expect(host.room.log.some(e => e.text === "Bea's round-end turn timed out.")).toBe(true);
+    // The next player's round-end turn, if one follows, starts again with the full 40 s.
+    if (host.room.game!.phase === 'roundEnd') expect(host.room.roundEndDeadline).toBe(sched.now() + 40_000);
+  });
+
+  it('follows the host\'s setting: 60 s before the first move, 55 s after each', async () => {
+    const { host, ann, bea, sched, round, index } = await roundEndHost({ roundEndTimeoutMs: 60_000 });
+    expect(host.room.roundEndDeadline).toBe(sched.now() + 60_000);
+    deadlineShared(host, ann, bea);
+    await sched.advance(59_000);
+    expect(await bea.act(keepGoing(host.room.game!)!)).toEqual({ ok: true });
+    await settle();
+    expect(host.room.roundEndDeadline).toBe(sched.now() + 55_000);
+    deadlineShared(host, ann, bea);
+    await sched.advance(54_999);
+    expect(sameTurn(host, round, index)).toBe(true);
+    await sched.advance(1);
+    expect(sameTurn(host, round, index)).toBe(false);
+  });
+
+  it('is off with a setting of 0', async () => {
+    const { host, sched } = await roundEndHost({ roundEndTimeoutMs: 0 });
+    expect(host.room.roundEndDeadline).toBeNull();
+    const before = JSON.stringify(host.room.game);
+    await sched.advance(10 * 60_000);
+    expect(JSON.stringify(host.room.game)).toBe(before);
+    expect(sched.pending).toBe(0);
+  });
+
+  it('a saved game keeps its own timers, and its host can change them before it continues', async () => {
+    const game = twoMoveState();
+    const active = activeSeat(game)!;
+    // A game saved before the change: the old 8 s and 20 s, on hold in its resume lobby.
+    const { host, ann, sched } = await host2(game, 1 - active, { factoryOpTimeoutMs: 8_000, roundEndTimeoutMs: 20_000 });
+    host.room = { ...host.room, hold: true };
+    expect(await ann.configure({ factoryOpTimeoutMs: 16_000, roundEndTimeoutMs: 40_000 })).toEqual({ ok: true });
+    expect(host.room.settings).toMatchObject({ factoryOpTimeoutMs: 16_000, roundEndTimeoutMs: 40_000 });
+    expect(host.room.roundEndDeadline).toBeNull(); // nothing runs on hold
+
+    expect(await ann.resumeGame()).toEqual({ ok: true });
+    expect(host.room.roundEndDeadline).toBe(sched.now() + 40_000);
+    // Once the game is on, only the bot speed may change.
+    expect(await ann.configure({ roundEndTimeoutMs: 60_000 })).toMatchObject({ ok: false, error: { code: 'NOT_IN_LOBBY' } });
   });
 
   it('does nothing when disabled', async () => {
