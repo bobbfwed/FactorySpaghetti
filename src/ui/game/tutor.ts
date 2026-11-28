@@ -107,7 +107,34 @@ export function tutorMarkers(t: TutorNow): HTMLElement[] {
   return m.targets.map((target: Target) => h('div', {
     class: `tg-tipmark k-${target.kind}`,
     attrs: { 'data-anchor': JSON.stringify(target), 'data-place': 'center', 'aria-hidden': 'true' },
-  }, h('span', { class: 'ring' }), h('span', { class: 'lbl' }, bulb(), 'Tip')));
+  }, h('span', { class: 'ring' }), h('span', { class: 'lbl' }, bulb(), 'Tip'),
+  // Shown instead when the marked thing is off the screen: an arrow at the edge pointing to it.
+  h('span', { class: 'edge', hidden: true }, h('span', { class: 'arr' }), h('span', { class: 'elbl' }, bulb(), 'Drag the table'))));
+}
+
+/**
+ * After the screen has placed its anchored markers (every frame the camera moves): a marker whose
+ * table spot lies outside the visible table shows an arrow at the edge of the table area instead,
+ * pointing to it, so the player can drag the table there.
+ */
+export function placeTipEdges(hud: HTMLElement): void {
+  const marks = hud.querySelectorAll<HTMLElement>('.tg-tipmark');
+  if (marks.length === 0) return;
+  const hr = hud.getBoundingClientRect();
+  const bottomH = parseFloat(getComputedStyle(hud).getPropertyValue('--bottom-h')) || 0;
+  const minX = 80, maxX = hr.width - 80, minY = 120, maxY = Math.max(minY + 40, hr.height - bottomH - 40);
+  for (const m of marks) {
+    const edge = m.querySelector<HTMLElement>(':scope > .edge');
+    if (!edge) continue;
+    const t = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(m.style.transform);
+    if (m.style.visibility !== 'hidden' || !t) { edge.hidden = true; continue; }
+    const x = Number(t[1]), y = Number(t[2]);
+    const cx = Math.min(maxX, Math.max(minX, x)), cy = Math.min(maxY, Math.max(minY, y));
+    edge.hidden = false;
+    edge.style.transform = `translate(${Math.round(cx - x)}px, ${Math.round(cy - y)}px)`;
+    const arr = edge.querySelector<HTMLElement>('.arr');
+    if (arr) arr.style.transform = `rotate(${Math.round((Math.atan2(y - cy, x - cx) * 180) / Math.PI)}deg)`;
+  }
 }
 
 const q = (v: string): string => `"${v.replace(/["\\]/g, '\\$&')}"`;

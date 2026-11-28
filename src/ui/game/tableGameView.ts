@@ -62,7 +62,7 @@ import { handPopover, phoneSheet, yourPanel } from './yourArea';
 import { fitHand } from './handFit';
 import { carve } from './freeArea';
 import { icon } from '../icons';
-import { applyTutorMarks, tutorCard, tutorMarkers, tutorNow } from './tutor';
+import { applyTutorMarks, placeTipEdges, tutorCard, tutorMarkers, tutorNow } from './tutor';
 import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
 
@@ -634,7 +634,7 @@ export function tableGameView(ctrl: AppController): View {
     observeControls();
     syncRollTimer();
     measureFree();
-    placeAnchors();
+    placeAnchors(); placeTipEdges(hud);
     syncTable(ctx);
     tick();
     promptCue(ctx);
@@ -1049,7 +1049,7 @@ export function tableGameView(ctrl: AppController): View {
         else otherPreviews.delete(seat);
         schedule();
       }));
-      offs.push(t.onFrame(placeAnchors));
+      offs.push(t.onFrame(() => { placeAnchors(); placeTipEdges(hud); }));
       measureFree();
       if (room) {
         const colors = room.seats.map(s => s.color as PlayerColor);
