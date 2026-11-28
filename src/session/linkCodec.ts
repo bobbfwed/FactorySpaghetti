@@ -121,9 +121,10 @@ class BitWriter {
     if (i < 0) cannot(`unknown value ${String(v)}`);
     this.bits(i, w);
   }
-  list<T>(xs: unknown, each: (x: T, i: number) => void): void {
+  /** A list: its length (in groups of `chunk` bits, see uint), then each element. */
+  list<T>(xs: unknown, each: (x: T, i: number) => void, chunk = 4): void {
     if (!Array.isArray(xs)) cannot('not a list');
-    this.uint((xs as T[]).length);
+    this.uint((xs as T[]).length, chunk);
     (xs as T[]).forEach(each);
   }
   done(): Uint8Array {
@@ -162,8 +163,8 @@ class BitReader {
     return v;
   }
   /** A whole number no larger than `max`. */
-  upTo(max: number): number {
-    const v = this.uint();
+  upTo(max: number, chunk = 4): number {
+    const v = this.uint(chunk);
     if (v > max) bad(`${v} > ${max}`);
     return v;
   }
@@ -199,8 +200,8 @@ class BitReader {
     if (i >= list.length) bad('unknown value');
     return list[i]!;
   }
-  list<T>(max: number, each: () => T): T[] {
-    const n = this.upTo(max);
+  list<T>(max: number, each: () => T, chunk = 4): T[] {
+    const n = this.upTo(max, chunk);
     const out: T[] = [];
     for (let i = 0; i < n; i++) out.push(each());
     return out;
@@ -359,7 +360,7 @@ function writeGame(w: BitWriter, g: GameState): void {
     w.bits(p.coord.r - rMin, rBits);
     w.bit(p.rotation !== undefined);
     if (p.rotation !== undefined) w.bits(p.rotation, 3);
-    w.list<BoardPiece['claims'][number]>(p.claims, c => { pid(c.ownerId); w.bits(c.controlModule, 5); });
+    w.list<BoardPiece['claims'][number]>(p.claims, c => { pid(c.ownerId); w.bits(c.controlModule, 5); }, 2);
     const [inSlots, outSlots] = BUFFER_SLOTS[type];
     writeBuffer(w, p.input, inSlots);
     writeBuffer(w, p.output, outSlots);
@@ -401,12 +402,22 @@ function writeGame(w: BitWriter, g: GameState): void {
     if (b.id !== beltId(b)) cannot('belt id');
   });
   w.bool(g.mineBeltPlacedThisTurn);
-  const beltBits = bitsFor(g.belts.length - 1);
-  w.list<string>(g.beltsPlacedThisTurn, id => {
-    const i = g.belts.findIndex(b => b.id === id);
-    if (i < 0) cannot('belt of this turn');
-    w.bits(i, beltBits);
-  });
+  // The belts laid this turn are the last ones laid, in order (belts are only ever added at the
+  // end), so usually just their number; otherwise each one's place among the belts.
+  const thisTurn = g.beltsPlacedThisTurn;
+  const tail = g.belts.slice(g.belts.length - thisTurn.length);
+  const isTail = thisTurn.length <= g.belts.length && thisTurn.every((id, i) => tail[i]!.id === id);
+  w.bit(isTail);
+  if (isTail) {
+    w.uint(thisTurn.length);
+  } else {
+    const beltBits = bitsFor(g.belts.length - 1);
+    w.list<string>(thisTurn, id => {
+      const i = g.belts.findIndex(b => b.id === id);
+      if (i < 0) cannot('belt of this turn');
+      w.bits(i, beltBits);
+    });
+  }
   w.list<string>(g.pendingMineIds, ref);
   const drawn = g.drawnStackIndex;
   w.bits(drawn === undefined ? 0 : drawn === null ? 1 : [0, 1, 2].includes(drawn) ? drawn + 2 : cannot('drawn stack'), 3);
@@ -464,7 +475,7 @@ function writeBuffer(w: BitWriter, b: Buffer | null, slots: number | null): void
   w.list<PlayerId | null>(b!.teleporters, o => {
     w.bit(o !== null);
     if (o !== null) w.bits(o, 2);
-  });
+  }, 2);
 }
 
 /** The id the engine gives a belt (rules/flow.ts applyPlaceBelt). */
@@ -572,7 +583,7 @@ function readGame(r: BitReader): GameState {
     const q = qMin + r.bits(qBits);
     const rr = rMin + r.bits(rBits);
     const rotation = r.bool() ? r.bits(3) : undefined;
-    const claims = r.list(12, () => ({ ownerId: pid(), controlModule: r.bits(5) }));
+    const claims = r.list(12, () => ({ ownerId: pid(), controlModule: r.bits(5) }), 2);
     const [inSlots, outSlots] = BUFFER_SLOTS[type];
     const input = readBuffer(r, inSlots);
     const output = readBuffer(r, outSlots);
@@ -614,12 +625,18 @@ function readGame(r: BitReader): GameState {
     return { id: beltId(b), ...b };
   });
   const mineBeltPlacedThisTurn = r.bool();
-  const beltBits = bitsFor(belts.length - 1);
-  const beltsPlacedThisTurn = r.list(1000, () => {
-    const i = r.bits(beltBits);
-    if (i >= belts.length) bad('no such belt');
-    return belts[i]!.id;
-  });
+  let beltsPlacedThisTurn: string[];
+  if (r.bool()) {
+    const n = r.upTo(belts.length);
+    beltsPlacedThisTurn = belts.slice(belts.length - n).map(b => b.id);
+  } else {
+    const beltBits = bitsFor(belts.length - 1);
+    beltsPlacedThisTurn = r.list(1000, () => {
+      const i = r.bits(beltBits);
+      if (i >= belts.length) bad('no such belt');
+      return belts[i]!.id;
+    });
+  }
   const pendingMineIds = r.list(9, ref);
   const drawn = r.bits(3);
   if (drawn > 4) bad('drawn stack');
@@ -678,6 +695,6 @@ function readBuffer(r: BitReader, slots: number | null): Buffer | null {
   if (slots === null) return null;
   const s: Array<Material | null> = [];
   for (let i = 0; i < slots; i++) s.push(r.pick([null, ...MATERIALS] as const, 3));
-  const teleporters = r.list(8, () => (r.bool() ? r.bits(2) as PlayerId : null));
+  const teleporters = r.list(8, () => (r.bool() ? r.bits(2) as PlayerId : null), 2);
   return { slots: s, teleporters };
 }

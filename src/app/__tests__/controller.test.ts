@@ -297,7 +297,7 @@ describe('saving and resuming', () => {
     await until(w, () => w.hub.inFlight === 0 && !a.ctrl.state.online!.client.pending && !b.ctrl.state.online!.client.pending);
     await a.ctrl.copySaveLink();
     const link = a.copied.at(-1)!;
-    expect(link).toMatch(/^https:\/\/example\.test\/fs\/#save=v1\./);
+    expect(link).toMatch(/^https:\/\/example\.test\/fs\/#save=v2\./);
     expect(a.ctrl.state.notice).toMatch(/Save link copied/);
     const savedSeq = a.ctrl.room!.seq;
 
@@ -377,7 +377,7 @@ describe('saving and resuming', () => {
     expect(d.ctrl.state.error).toMatch(/incomplete.*cut off/);
     await d.ctrl.loadSaveText('hello there', 'link');
     expect(d.ctrl.state.error).toBe('This is not a Factory Spaghetti save.');
-    await d.ctrl.loadSaveText('https://example.test/fs/#save=v2.abcdef', 'link');
+    await d.ctrl.loadSaveText('https://example.test/fs/#save=v3.abcdef', 'link');
     expect(d.ctrl.state.error).toMatch(/newer version/);
     await d.ctrl.loadSaveText('', 'link');
     expect(d.ctrl.state.error).toMatch(/Paste a save link/);

@@ -244,7 +244,8 @@ describe('a damaged v2 link', () => {
     for (let t = 0; t < 300; t++) {
       x = (x * 1103515245 + 12345) >>> 0;
       const changed = Uint8Array.from(bytes);
-      changed[x % changed.length] ^= 1 << (x % 8);
+      const at = x % changed.length;
+      changed[at] = changed[at]! ^ (1 << (x % 8));
       const kind = await kindOf(container(changed));
       expect(kind === 'opened' || ALLOWED.has(kind), kind).toBe(true);
     }
