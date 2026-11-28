@@ -51,3 +51,8 @@ export const DEFAULT_BOT_ID = 'medium';
 export function botById(id: string): BotType {
   return BOT_TYPES.find(b => b.id === id) ?? SIM_ONLY_BOTS.find(b => b.id === id) ?? BOT_TYPES.find(b => b.id === DEFAULT_BOT_ID)!;
 }
+
+/** "A Hard Bot", "An Easy Bot": a bot's label with its article, for sentences in the log and on screen. */
+export function articled(label: string): string {
+  return `${/^[AEIOU]/i.test(label) ? 'An' : 'A'} ${label}`;
+}

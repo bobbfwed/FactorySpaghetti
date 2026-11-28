@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { BoardPiece, GameState } from '../../engine/state';
 import type { Action } from '../../engine/actions';
 import { applyAction, legalActions } from '../../engine';
-import { FACTORY_OP_TIMEOUT_MS, ROUND_END_FOLLOW_UP_CUT_MS, ROUND_END_FOLLOW_UP_MIN_MS, ROUND_END_TIMEOUT_MS } from '../../engine/config';
+import { FACTORY_OP_TIMEOUT_MS, ROUND_END_FOLLOW_UP_MS, ROUND_END_TIMEOUT_MS } from '../../engine/config';
 import { HostSession } from '../hostSession';
 import { ClientSession } from '../clientSession';
 import type { RoomSettings } from '../room';
@@ -159,16 +159,20 @@ describe('off-turn operate-or-skip timer', () => {
 });
 
 describe('timer lengths', () => {
-  it('defaults to 16 s for the operate timer and 40 s, then 35 s, for the round-end timer', () => {
+  it('defaults to 16 s for the operate timer and 40 s, then 20 s, for the round-end timer', () => {
     expect(FACTORY_OP_TIMEOUT_MS).toBe(16_000);
     expect(ROUND_END_TIMEOUT_MS).toBe(40_000);
+    expect(ROUND_END_FOLLOW_UP_MS).toBe(20_000);
     expect(defaultSettings()).toMatchObject({ factoryOpTimeoutMs: FACTORY_OP_TIMEOUT_MS, roundEndTimeoutMs: ROUND_END_TIMEOUT_MS });
-    expect(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS)).toBe(35_000);
-    expect(roundEndFollowUpMs(60_000)).toBe(60_000 - ROUND_END_FOLLOW_UP_CUT_MS);
-    // Never under the floor, never over the setting, and off stays off.
-    expect(roundEndFollowUpMs(8_000)).toBe(ROUND_END_FOLLOW_UP_MIN_MS);
+    expect(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS)).toBe(20_000);
+    // The same follow-up whatever the first wait, never longer than the setting, and off stays off.
+    expect(roundEndFollowUpMs(600_000)).toBe(ROUND_END_FOLLOW_UP_MS);
+    expect(roundEndFollowUpMs(60_000)).toBe(ROUND_END_FOLLOW_UP_MS);
+    expect(roundEndFollowUpMs(20_000)).toBe(20_000);
+    expect(roundEndFollowUpMs(15_000)).toBe(15_000);
     expect(roundEndFollowUpMs(3_000)).toBe(3_000);
     expect(roundEndFollowUpMs(0)).toBe(0);
+    expect(roundEndFollowUpMs(-1)).toBe(0);
   });
 
   it('runs the operate timer for 16 s with the default settings', async () => {
@@ -241,26 +245,26 @@ describe('round-end idle timer', () => {
     expect(host.room.lastEvents).toContainEqual({ kind: 'timeout', seat: active, what: 'round-end' });
   });
 
-  it('gives 35 s after each move, restarting with every move', async () => {
+  it('gives 20 s after each move, restarting with every move', async () => {
     const { host, ann, bea, sched, round, index } = await roundEndHost({});
     await sched.advance(30_000);
     expect(await bea.act(keepGoing(host.room.game!)!)).toEqual({ ok: true });
     await settle();
     expect(sameTurn(host, round, index)).toBe(true);
-    expect(host.room.roundEndDeadline).toBe(sched.now() + 35_000);
+    expect(host.room.roundEndDeadline).toBe(sched.now() + 20_000);
     deadlineShared(host, ann, bea);
-    expect(ann.msLeft(ann.room!.roundEndDeadline)).toBe(35_000); // a fresh countdown, from full
+    expect(ann.msLeft(ann.room!.roundEndDeadline)).toBe(20_000); // a fresh countdown, from full
 
-    await sched.advance(34_999); // past the first 40 s: the move restarted the clock
+    await sched.advance(19_999); // past the first 40 s: the move restarted the clock
     expect(sameTurn(host, round, index)).toBe(true);
 
     // A second move restarts the follow-up countdown again.
     expect(await bea.act(keepGoing(host.room.game!)!)).toEqual({ ok: true });
     await settle();
     expect(sameTurn(host, round, index)).toBe(true);
-    expect(host.room.roundEndDeadline).toBe(sched.now() + 35_000);
+    expect(host.room.roundEndDeadline).toBe(sched.now() + 20_000);
     deadlineShared(host, ann, bea);
-    await sched.advance(34_999);
+    await sched.advance(19_999);
     expect(sameTurn(host, round, index)).toBe(true);
     expect(host.room.log.some(e => e.text.includes('timed out'))).toBe(false);
     await sched.advance(1);
@@ -270,16 +274,30 @@ describe('round-end idle timer', () => {
     if (host.room.game!.phase === 'roundEnd') expect(host.room.roundEndDeadline).toBe(sched.now() + 40_000);
   });
 
-  it('follows the host\'s setting: 60 s before the first move, 55 s after each', async () => {
+  it('follows the host\'s setting: 60 s before the first move, still 20 s after each', async () => {
     const { host, ann, bea, sched, round, index } = await roundEndHost({ roundEndTimeoutMs: 60_000 });
     expect(host.room.roundEndDeadline).toBe(sched.now() + 60_000);
     deadlineShared(host, ann, bea);
     await sched.advance(59_000);
     expect(await bea.act(keepGoing(host.room.game!)!)).toEqual({ ok: true });
     await settle();
-    expect(host.room.roundEndDeadline).toBe(sched.now() + 55_000);
+    expect(host.room.roundEndDeadline).toBe(sched.now() + 20_000);
     deadlineShared(host, ann, bea);
-    await sched.advance(54_999);
+    await sched.advance(19_999);
+    expect(sameTurn(host, round, index)).toBe(true);
+    await sched.advance(1);
+    expect(sameTurn(host, round, index)).toBe(false);
+  });
+
+  it('a setting shorter than the follow-up is used both times: 15 s, then 15 s', async () => {
+    const { host, ann, bea, sched, round, index } = await roundEndHost({ roundEndTimeoutMs: 15_000 });
+    expect(host.room.roundEndDeadline).toBe(sched.now() + 15_000);
+    await sched.advance(10_000);
+    expect(await bea.act(keepGoing(host.room.game!)!)).toEqual({ ok: true });
+    await settle();
+    expect(host.room.roundEndDeadline).toBe(sched.now() + 15_000);
+    deadlineShared(host, ann, bea);
+    await sched.advance(14_999);
     expect(sameTurn(host, round, index)).toBe(true);
     await sched.advance(1);
     expect(sameTurn(host, round, index)).toBe(false);

@@ -145,7 +145,7 @@ export const online: Topic = {
     {
       k: 'table', head: ['Timer', 'Normally', 'What it does'], rows: [
         ['Operate timer', secs(FACTORY_OP_TIMEOUT_MS), 'Time to answer for a building of yours activated on someone else\'s turn. When it runs out, the building runs only if it can without your materials, and is skipped otherwise; nothing is taken from your inventory.'],
-        ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, 'A round-end turn ends by itself if you make no move in time. You have this long for your first move; each move starts the countdown again, a little shorter.'],
+        ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, 'A round-end turn ends by itself if you make no move in time. You have this long for your first move; each move starts the countdown again, at the shorter length.'],
         ['If a player drops', `A bot takes over after ${secs(st.awayGraceMs)}`, 'Or the game waits for the player to come back.'],
       ],
     },
@@ -154,7 +154,8 @@ export const online: Topic = {
     { k: 'h', t: 'Bots', id: 'bots' },
     { k: 'p', t: 'Bots follow the same rules and choose from the same legal moves as you. In the lobby (and on the solo **Game set-up** screen) the host chooses the level of each bot seat with the **Easy**, **Medium** and **Hard** buttons on the seat:' },
     { k: 'list', items: BOT_TYPES.map(b => `**${b.label}**: ${b.description ?? ''}.`) },
-    { k: 'p', t: 'A new bot seat gets a **Medium Bot**, and a Medium Bot also plays for a player who drops out or is removed by the host. A saved game from an earlier version keeps the bots it was saved with.' },
+    { k: 'p', t: 'During the game the host can change a bot\'s level at any time: tap the bot\'s seat and choose **Easy**, **Medium** or **Hard**. The bot plays its next move at the new level.' },
+    { k: 'p', t: 'A new bot seat gets a **Medium Bot**, and a Medium Bot also plays for a player who drops out or is removed by the host. The host can give that seat an easier or harder bot the same way, by tapping the player\'s seat; when the player comes back, the seat is theirs again. A saved game from an earlier version keeps the bots it was saved with.' },
     { k: 'p', t: 'A bot seat is named after its level ("Hard Bot", "Hard Bot 2"), numbered when there are several of a level. **Bot speed** (Instant, Fast or Normal) sets how quickly bots move; on Normal you see each of their moves on the table.' },
     { k: 'h', t: 'Replays and rules problems', id: 'replays' },
     { k: 'p', t: 'The game menu can **Save replay** and **Watch this game again**; **Watch a replay** on the start menu opens a saved replay. If you think the game applied a rule wrongly, **Report a rules problem** writes a file with the game and your note. It sends nothing anywhere; pass the file to the game\'s designer.' },

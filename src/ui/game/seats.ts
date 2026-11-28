@@ -16,6 +16,10 @@ import { nextSeat } from './queueView';
 import { canRemovePlayer, removeOnSeat } from '../../app/lobby';
 import { modulesInTrayWords, modulesOnBoardWords } from '../../app/gameText';
 import { removePlayerButton } from '../removePlayer';
+import { botDescription, botLevelPicker, seatLevel } from '../botLevel';
+import { articled } from '../../bots/registry';
+import { botRoleOf } from '../../session/room';
+import { marqueeText } from './marquee';
 
 /** The seats shown as opponents: everyone but me. */
 export function opponents(ctx: Ctx): Seat[] {
@@ -33,7 +37,9 @@ export function status(ctx: Ctx, s: Seat, short = false): { text: Child[]; warn:
   let warn = false;
   let online: boolean | null = null;
   const busy = !g.gameOver && (g.pendingFactoryOps.some(e => e.ownerId === s.index) || s.index === activePlayer(g) || s.index === nextSeat(ctx));
-  if (s.kind === 'bot' && !(short && busy)) out.push('bot');
+  // A bot seat is never "away" (bots are not connected): on a crowded chip its "bot" word just
+  // gives way to "next" or "their turn".
+  if (s.kind === 'bot') { if (!(short && busy)) out.push('bot'); }
   else if (s.autopilot) { out.push('bot is playing'); warn = true; online = s.connected; }
   else if (!s.connected) {
     warn = true; online = false;
@@ -84,7 +90,8 @@ export function seatPlates(ctx: Ctx): HTMLElement {
         h('span', { class: 'grow' }),
         tallyPips(t)),
       counts(ctx, s))),
-    remove ? removePlayerButton(ctx.ctrl, s.index, 'btn btn-dark tg-remove') : null,
+    // Once removed, the player's details open, where the host can choose the level of the bot.
+    remove ? removePlayerButton(ctx.ctrl, s.index, 'btn btn-dark tg-remove', () => { ctx.ui.seat = s.index; ctx.ui.bonus = null; ctx.redraw(); }) : null,
     // The bonus cards this player holds, by name, hanging under the plate.
     bonusLabels(ctx, s.index, { place: 'hang' }));
   }));
@@ -118,9 +125,10 @@ export function seatChips(ctx: Ctx): HTMLElement {
     },
     h('span', { class: 'stripe' }),
     h('span', { class: 'col' },
-      h('span', { class: 'nm', text: name }),
+      // A name or status line that does not fit scrolls slowly (marquee.ts), so all of it can be read.
+      marqueeText('nm', name),
       h('span', { class: 'row2' },
-        h('span', { class: `st${st.warn ? ' is-warn' : ''}` }, st.text.length ? st.text : `${t} of ${TESSERACTS_TO_WIN}`),
+        marqueeText(`st${st.warn ? ' is-warn' : ''}`, st.text.length ? st.text : `${t} of ${TESSERACTS_TO_WIN}`),
         // With three opponents the stars give way to a short count under the name (game.css), so
         // the names keep the chip's whole width.
         remove ? null : h('span', { class: 'tg-tcount', attrs: { 'aria-hidden': 'true' } }, icon(t > 0 ? 'pipOn' : 'pipOff', undefined, `tg-pip ${t > 0 ? 'on' : 'off'}`), String(t)))),
@@ -153,7 +161,8 @@ export function seatDetails(ctx: Ctx): HTMLElement | null {
   const away = removable && !s.connected;
   const removeRow = removable
     ? h('div', { class: `tg-popacts${away ? ' top' : ''}` },
-      h('span', { class: 'hint', text: away ? `${s.name} is away. A bot plays their seat until they rejoin.` : 'If removed, a bot plays their seat until they rejoin.' }),
+      // Under the "a bot takes over" rule the level row below says which bot will play.
+      h('span', { class: 'hint', text: away ? (botRoleOf(ctx.room, s) ? `${s.name} is away.` : `${s.name} is away. A bot plays their seat until they rejoin.`) : 'If removed, a bot plays their seat until they rejoin.' }),
       removePlayerButton(ctx.ctrl, i, 'btn btn-dark tg-remove'))
     : null;
   return h('div', { class: 'tg-seatpop tray', style: `--seat:${seatHex(ctx.room, i)}`, attrs: { role: 'dialog', 'aria-label': `${s.name} details` } },
@@ -161,6 +170,7 @@ export function seatDetails(ctx: Ctx): HTMLElement | null {
       h('span', { class: 'grow' }), tallyRow(ctx, i),
       h('button', { class: 'x round small', title: 'Close', attrs: { 'aria-label': 'Close' }, onclick: close }, icon('cross'))),
     away ? removeRow : null,
+    levelRow(ctx, s),
     h('div', { class: 'tg-kvs' },
       kv('Materials', h('span', { class: 'tg-counts' }, MATERIAL_LIST.map(m => count(MATERIAL_ICON[m], p.inventory[m], MATERIAL_NAME[m])))),
       kv('Power Tokens', String(p.powerTokens)),
@@ -172,6 +182,26 @@ export function seatDetails(ctx: Ctx): HTMLElement | null {
       kv('Control Modules on the board', onBoard.length ? onBoard.join(' · ') : 'none'),
       kv('Bonus Tesseracts', bonuses.length ? bonusLabels(ctx, i, { place: 'inline' }) ?? '' : 'none')),
     away ? null : removeRow);
+}
+
+/**
+ * The bot that plays (or, for an away player, will play) a seat, in one sentence, with what that
+ * level does. The host gets the lobby's Easy / Medium / Hard buttons to change it at any time;
+ * everyone else reads it. Null for a seat no bot plays.
+ */
+export function levelRow(ctx: Ctx, s: Seat): HTMLElement | null {
+  const role = botRoleOf(ctx.room, s);
+  if (!role) return null;
+  const level = seatLevel(s);
+  const name = s.name || `Player ${s.index + 1}`;
+  const a = articled(level.label);
+  const text = role === 'bot' ? `${a} plays this seat.`
+    : role === 'stand-in' ? `${a} plays this seat until ${name} rejoins.`
+      : `${a} will play this seat if ${name} does not return in time.`;
+  const host = ctx.me !== null && ctx.me === ctx.room.hostSeat;
+  return h('div', { class: 'tg-level', attrs: { 'data-level-seat': String(s.index) } },
+    h('div', { class: 'tg-level-txt' }, h('span', { text }), h('small', { text: botDescription(s) })),
+    host ? botLevelPicker(s, id => ctx.ctrl.setBotLevel(s.index, id), role === 'bot' ? name : `the bot for ${name}`) : null);
 }
 
 function kv(k: string, v: Child): HTMLElement {

@@ -98,7 +98,7 @@ After every accepted move the host sends the **whole room** (cut into parts, sin
 
 **Decisions that are not the active player's.** When a roll activates another player's factory, that owner must choose operate or skip. These arrive in any order, so the host does not demand a strict sequence number; the engine's own legality check is the gate.
 
-**Timers** stay outside the engine, on the host's clock, as today: 16 seconds to answer an operate-or-skip prompt off-turn, for every kind of building (defaults to operate when affordable); on a round-end turn, 40 seconds before the player's first move, then 35 seconds after each move (the setting less `ROUND_END_FOLLOW_UP_CUT_MS`). Both are host-adjustable, in the lobby and, for a saved game, in its lobby before it continues. Broadcasts carry "time remaining" so clients count down without clock differences.
+**Timers** stay outside the engine, on the host's clock, as today: 16 seconds to answer an operate-or-skip prompt off-turn, for every kind of building (defaults to operate when affordable); on a round-end turn, 40 seconds before the player's first move, then 20 seconds after each move (`ROUND_END_FOLLOW_UP_MS`, never longer than the setting). Both are host-adjustable, in the lobby and, for a saved game, in its lobby before it continues. Broadcasts carry "time remaining" so clients count down without clock differences.
 
 ### 4.3 Hidden information
 
@@ -120,7 +120,7 @@ Default: every client receives the full state, and the interface simply does not
 **A client leaves.** The host marks the seat away and tells everyone.
 
 - If the away player owes an off-turn operate-or-skip decision, the normal operate timer (16 seconds by default) applies.
-- If it is their turn, the game waits for a grace period (default 90 seconds, host-adjustable) with a visible banner. After that a bot (the Medium Bot) plays the seat until the player returns. The host can also skip the wait with **Remove player** beside the countdown, or keep waiting. See open decision D2.
+- If it is their turn, the game waits for a grace period (default 90 seconds, host-adjustable) with a visible banner. After that a bot (the Medium Bot, unless the host chose another level in the player's seat details) plays the seat until the player returns. The host can also skip the wait with **Remove player** beside the countdown, or keep waiting. See open decision D2.
 - A returning player takes the seat back at the next move boundary.
 
 **The host removes a player.** At any time during a game (also while a resumed game is on hold) the host can press **Remove player** for any other player: beside an away player's countdown, or in a player's details for one still connected. The seat then looks exactly like an away seat whose grace period has run out (a bot plays it at once, whatever the away rule), and a connected player's device is closed with a "removed" message and does not reconnect by itself. It is not a ban: the player may join again with the room code, from the same device or under the same name, and gets the seat back like any returning player. In the lobby, removing a player opens their seat instead. Nothing about it is stored in the room or in saves.

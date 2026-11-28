@@ -29,6 +29,7 @@ export type SessionErrorCode =
   | 'NOT_YOUR_TURN'   // a move from a seat that may not act now
   | 'BAD_SETTINGS'
   | 'BAD_SEAT'        // that seat cannot be changed that way
+  | 'BAD_BOT'         // not one of the bot levels the lobby offers
   | 'SEAT_OCCUPIED'   // the change would remove or replace a seated human
   | 'COLOR_TAKEN'
   | 'SEATS_OPEN'      // start refused: a seat is still open
@@ -72,6 +73,9 @@ export type ClientMsg =
   | { t: 'resume'; id?: string }
   | { t: 'assign'; waitingId: string; seat: number; id?: string }
   | { t: 'autopilot'; seat: number; on: boolean; id?: string }
+  // The level (a BOT_TYPES id) of the bot playing `seat`: a bot seat, or a player's seat a bot
+  // plays (or will play when the away countdown ends). At any time: lobby, game, game on hold.
+  | { t: 'botLevel'; seat: number; botId: string; id?: string }
   | { t: 'kick'; seat: number; id?: string };
 
 // ── Host → client ─────────────────────────────────────────────────────────────
@@ -138,6 +142,8 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       return typeof raw.waitingId === 'string' && isInt(raw.seat) ? (raw as ClientMsg) : null;
     case 'autopilot':
       return isInt(raw.seat) && typeof raw.on === 'boolean' ? (raw as ClientMsg) : null;
+    case 'botLevel':
+      return isInt(raw.seat) && typeof raw.botId === 'string' && raw.botId.length <= 32 ? (raw as ClientMsg) : null;
     case 'kick':
       return isInt(raw.seat) ? (raw as ClientMsg) : null;
     default:

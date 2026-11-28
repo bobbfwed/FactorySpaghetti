@@ -17,7 +17,7 @@ import { DEFAULT_BOT_ID } from './lobby';
 import type { ActResult } from '../session/clientSession';
 import { chooseSuccessor } from '../session/seating';
 import type { Room, RoomSettings, SeatColor } from '../session/room';
-import { NAME_MAX, cleanName } from '../session/room';
+import { NAME_MAX, botRoleOf, cleanName, seatBotId } from '../session/room';
 import type { SaveEnvelope, SaveErrorKind } from '../session/save';
 import {
   SaveError, compressedSaveJson, isCompressedSaveText, oldSavesText, packLink, packSaveFile, parseSaveFile, readSaveFile, sameRules, saveFromHash,
@@ -702,6 +702,17 @@ export class AppController {
     const s = this.room?.seats[seat];
     if (!s || s.kind !== 'bot' || s.botId === botId) return Promise.resolve(false);
     return this.command(this.client?.setSeat(seat, 'bot', botId) ?? null);
+  }
+  /**
+   * The host changes the level (Easy, Medium, Hard) of the bot that plays a seat during a game: a
+   * bot seat, or a player's seat a bot plays or will play (botRoleOf). Takes effect from that
+   * seat's next decision.
+   */
+  setBotLevel(seat: number, botId: string): Promise<boolean> {
+    const room = this.room;
+    const s = room?.seats[seat];
+    if (!room || !s || !botRoleOf(room, s) || seatBotId(s) === botId) return Promise.resolve(false);
+    return this.command(this.client?.setBotLevel(seat, botId) ?? null);
   }
   openSeat(seat: number): Promise<boolean> { return this.command(this.client?.setSeat(seat, 'open') ?? null); }
 

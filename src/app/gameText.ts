@@ -445,6 +445,7 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   NOT_YOUR_TURN: 'It is not your turn.',
   BAD_SETTINGS: 'Those settings are not allowed.',
   BAD_SEAT: 'That seat cannot be changed that way.',
+  BAD_BOT: 'That is not one of the bot levels.',
   SEAT_OCCUPIED: 'A player is sitting in that seat.',
   COLOR_TAKEN: 'Another player already uses that colour.',
   SEATS_OPEN: 'Every seat needs a player or a bot.',

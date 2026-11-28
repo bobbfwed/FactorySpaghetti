@@ -7,7 +7,7 @@ import type { GameState, PlayerId } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
 import type { RngState } from '../engine/rng';
 import {
-  FACTORY_OP_TIMEOUT_MS, ROUND_END_FOLLOW_UP_CUT_MS, ROUND_END_FOLLOW_UP_MIN_MS, ROUND_END_TIMEOUT_MS,
+  FACTORY_OP_TIMEOUT_MS, ROUND_END_FOLLOW_UP_MS, ROUND_END_TIMEOUT_MS,
 } from '../engine/config';
 import type { BotSpeed } from './pacing';
 import { DEFAULT_BOT_SPEED } from './pacing';
@@ -20,7 +20,7 @@ export interface Seat {
   kind: 'human' | 'bot' | 'open';
   name: string;              // '' when open
   color: SeatColor;          // unique per seat
-  botId: string | null;      // bots/registry id for a bot seat, or the stand-in bot while autopilot is on
+  botId: string | null;      // bots/registry id for a bot seat, or the stand-in bot while autopilot is on (or the level the host chose for an away player's coming stand-in)
   connected: boolean;        // humans only
   ready: boolean;
   awaySince: number | null;  // host clock (ms) when a human dropped during play
@@ -100,6 +100,33 @@ export const DEFAULT_PLAYER_COUNT = 4;
  */
 export const STAND_IN_BOT = 'medium';
 
+/**
+ * Why a bot plays a seat, for the host's choice of its level: 'bot' (a bot seat), 'stand-in' (a
+ * player's seat on autopilot: away past the grace period, or removed by the host), 'away' (a
+ * player who left during a game, whose seat a bot will play when the countdown ends). Null for a
+ * seat no bot plays or will play (a present player, an open seat, an away player under the
+ * "wait" rule).
+ */
+export type BotRole = 'bot' | 'stand-in' | 'away';
+
+export function botRoleOf(room: Room, seat: Seat | undefined): BotRole | null {
+  if (!seat) return null;
+  if (seat.kind === 'bot') return 'bot';
+  if (seat.kind !== 'human') return null;
+  if (seat.autopilot) return 'stand-in';
+  if (!seat.connected && room.phase === 'playing' && room.settings.awayPolicy === 'bot') return 'away';
+  return null;
+}
+
+/**
+ * The id of the bot that plays (or, for an away player, will play) a seat: its own botId, else
+ * the stand-in. A player's chosen level lasts while the bot plays their seat; when they come back
+ * it is cleared, so the next time they leave the stand-in starts at STAND_IN_BOT again.
+ */
+export function seatBotId(seat: Seat): string {
+  return seat.botId ?? STAND_IN_BOT;
+}
+
 export function defaultSettings(): RoomSettings {
   return {
     playerCount: DEFAULT_PLAYER_COUNT,
@@ -114,12 +141,12 @@ export function defaultSettings(): RoomSettings {
 
 /**
  * The round-end countdown after a move in a round-end turn, for a setting of `firstMs` (the time
- * before the first move): ROUND_END_FOLLOW_UP_CUT_MS less, never under ROUND_END_FOLLOW_UP_MIN_MS
- * (nor over `firstMs`). 0 while the timer is off (`firstMs` <= 0).
+ * before the first move): ROUND_END_FOLLOW_UP_MS, but never longer than `firstMs` (a host who
+ * sets 15 s gets 15 s both times). 0 while the timer is off (`firstMs` <= 0).
  */
 export function roundEndFollowUpMs(firstMs: number): number {
   if (firstMs <= 0) return 0;
-  return Math.min(firstMs, Math.max(ROUND_END_FOLLOW_UP_MIN_MS, firstMs - ROUND_END_FOLLOW_UP_CUT_MS));
+  return Math.min(firstMs, ROUND_END_FOLLOW_UP_MS);
 }
 
 export function openSeat(index: number, color: SeatColor): Seat {

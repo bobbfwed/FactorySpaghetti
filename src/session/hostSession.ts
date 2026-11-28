@@ -7,11 +7,11 @@ import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { applyAction, createGame, isListedMove, legalActions } from '../engine';
 import { withoutGoBack } from '../engine/rules/goBack';
-import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, botById } from '../bots/registry';
+import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, articled, botById } from '../bots/registry';
 import type { LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
 import {
   NAME_MAX, STAND_IN_BOT, activeSeat, appendLog, cleanName, clipName, isBotControlled,
-  isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndFollowUpMs, sameName,
+  botRoleOf, isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndFollowUpMs, sameName, seatBotId,
 } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, WireError } from './protocol';
 import { PROTOCOL, parseClientMsg } from './protocol';
@@ -756,10 +756,43 @@ export class HostSession {
         const seat = r.seats[msg.seat];
         if (!seat || seat.kind !== 'human') return err('BAD_SEAT', 'Only a player seat can be put on autopilot.');
         this.clearAway(seat.index);
-        this.patchSeat(seat.index, { autopilot: msg.on, botId: msg.on ? STAND_IN_BOT : null });
+        this.patchSeat(seat.index, { autopilot: msg.on, botId: msg.on ? seatBotId(seat) : null });
         if (r.phase !== 'lobby') {
           this.note(seat.index, msg.on ? `A bot now plays for ${seat.name}.` : `${seat.name} plays their own seat again.`);
         }
+        return done();
+      }
+
+      case 'botLevel': {
+        // Only the levels the lobby offers; never a bot from outside BOT_TYPES.
+        const bot = BOT_TYPES.find(b => b.id === msg.botId);
+        if (!bot) return err('BAD_BOT', 'That is not one of the bot levels.');
+        const seat = r.seats[msg.seat];
+        const role = botRoleOf(r, seat);
+        if (!seat || !role) return err('BAD_SEAT', 'No bot plays that seat.');
+        if (seatBotId(seat) === bot.id) return done(); // already that level
+        // The bot reads its seat's level when it moves (botStep), so a move already scheduled is made
+        // by the new level, once. A bot that found no move gets another try at the new level.
+        this.botStalledAt = null;
+        if (role !== 'bot') {
+          // A player's seat keeps the player's name; the level lasts until they come back.
+          this.patchSeat(seat.index, { botId: bot.id });
+          const a = articled(bot.label);
+          this.note(seat.index, role === 'away' ? `${a} will play for ${seat.name} if they do not return in time.` : `${a} now plays for ${seat.name}.`);
+          return done();
+        }
+        // A bot seat with the name it was given automatically is renamed after its level, as in the
+        // lobby; a name a person chose (a player's seat given to a bot) is kept.
+        const rename = isAutoBotName(seat.name);
+        const name = rename ? dedupeName(bot.label, namesInUse(r, seat.index)) : seat.name;
+        if (r.phase === 'lobby') {
+          // As any change of seats in the lobby: the other players are asked to be ready again.
+          this.room = { ...r, seats: unreadyOthers(r.seats, r.hostSeat) };
+          this.patchSeat(seat.index, { botId: bot.id, name });
+          return done();
+        }
+        this.patchSeat(seat.index, { botId: bot.id, name });
+        this.note(seat.index, rename ? `The host changed ${seat.name} to ${name}.` : `${articled(bot.label)} now plays for ${seat.name}.`);
         return done();
       }
 
@@ -783,7 +816,7 @@ export class HostSession {
           // device token still points here, so the same device (or the same name) gets it back.
           this.clearAway(seat.index);
           this.patchSeat(seat.index, {
-            connected: false, ready: false, awaySince: seat.awaySince ?? this.sched.now(), autopilot: true, botId: STAND_IN_BOT,
+            connected: false, ready: false, awaySince: seat.awaySince ?? this.sched.now(), autopilot: true, botId: seatBotId(seat),
           });
           this.note(seat.index, `${seat.name} was removed by the host; a bot plays their seat.`);
         }
@@ -906,7 +939,7 @@ export class HostSession {
       const cur = this.room.seats[seat];
       if (!cur || cur.kind !== 'human' || cur.connected || cur.autopilot) return;
       if (this.room.phase !== 'playing' || this.room.hold) return;
-      this.patchSeat(seat, { autopilot: true, botId: STAND_IN_BOT });
+      this.patchSeat(seat, { autopilot: true, botId: seatBotId(cur) });
       this.note(seat, `A bot plays for ${cur.name} until they return.`);
     };
     if (r.settings.awayGraceMs <= 0) { takeOver(); return; }
