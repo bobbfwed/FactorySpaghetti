@@ -4,7 +4,7 @@
 import type { Material, PieceType } from '../../engine/config';
 import { recipesInOrder } from '../../play/recipes';
 import {
-  BELT_COST, BONUS_THRESHOLDS, FACTORY_POWER_COST, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
+  BELT_COST, FACTORY_POWER_COST, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
   MAX_CLAIMS_PER_BUILDING, MINE_COSTS, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD, POWER_TOKEN_CAP, PRODUCTION_INCREASE_BUDGET,
   PLAY_ON_DRAW_CARDS, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT, TESSERACTS_TO_WIN, bonusesEnabled, cardCost, teleporterCost,
 } from '../../engine/config';
@@ -17,9 +17,10 @@ import { icon } from '../icons';
 import type { Ctx } from './context';
 import { seatHex, seatName } from './context';
 import { MATERIAL_ICON } from './pieces';
+import { BONUS_KEYS, BONUS_NAME, bonusEarns, type BonusKey } from './bonusInfo';
 
-export type BonusKey = 'investor' | 'beltWeaver' | 'factoryEmpire';
-export const BONUS_NAME: Record<BonusKey, string> = { investor: 'The Investor', beltWeaver: 'Belt Weaver', factoryEmpire: 'Factory Empire' };
+// The bonus names and their wording live in bonusInfo.ts (the pips, labels and strip use them too).
+export { BONUS_NAME, type BonusKey } from './bonusInfo';
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
@@ -126,11 +127,7 @@ export function bonusSheet(ctx: Ctx): HTMLElement {
     const p = g.players.find(x => x.bonusTesseracts[k]);
     return p ? p.id : null;
   };
-  const rows: { k: BonusKey; text: string }[] = [
-    { k: 'investor', text: `Highest Control Module on a claimed building, at least ${BONUS_THRESHOLDS.investor}.` },
-    { k: 'beltWeaver', text: `Longest unbroken chain of belts linking buildings (or a Mine and a building), at least ${BONUS_THRESHOLDS.beltWeaver} belts.` },
-    { k: 'factoryEmpire', text: `Most buildings claimed (several claims on one count once), at least ${BONUS_THRESHOLDS.factoryEmpire}.` },
-  ];
+  const rows: { k: BonusKey; text: string }[] = BONUS_KEYS.map(k => ({ k, text: bonusEarns(k) }));
   return h('div', { class: 'tg-bonuses' },
     h('p', { class: 'muted', text: 'Each bonus card counts as one Tesseract toward winning while it lies face-up in front of you. It moves the moment someone beats the holder.' }),
     rows.map(r => {

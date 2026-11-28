@@ -1,0 +1,165 @@
+/* Tesseracts and Bonus Tesseracts on the game screen (bonusUi.ts, pieces.ts pips, tesseractFanfare.ts):
+   the pip rows, the card-shaped bonus labels and tags, the desktop strip of the three bonus cards,
+   the bonus details pop-over, the fanfare, and the last-round announcement. One block, loaded
+   after game.css. */
+
+/* ---- pips: Tesseract green with a gold edge, the same for every player ---- */
+.tg .tg-pip.on svg { filter: drop-shadow(0 0 2px rgba(232, 183, 48, 0.55)); }
+.tg-pips.has-bonus { align-items: flex-start; }
+.tg-pipb { position: relative; display: inline-block; line-height: 0; flex: none; }
+/* The card-shaped tag under a bonus pip: the bonus's first letter (not colour alone tells them apart). */
+.tg-ptag {
+  position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%);
+  min-width: 9px; height: 11px; padding: 0 1px; border-radius: 2px; box-sizing: border-box;
+  background: #f6f3ec; border: 1px solid var(--gold); color: #1d1b18;
+  font: 900 8px/9px system-ui, sans-serif; text-align: center; letter-spacing: 0;
+}
+.tg-plate .tg-ptag { min-width: 11px; height: 13px; font-size: 9px; line-height: 11px; }
+.g-flat .tg-ptag, .g-ptess .tg-ptag { min-width: 13px; height: 15px; font-size: 10px; line-height: 13px; }
+/* A pip row that opens the Bonus Tesseracts (your area, the player details): a 44 px target. */
+.tg-pipbtn {
+  display: inline-flex; align-items: center; justify-content: flex-end; min-height: 44px; min-width: 44px;
+  padding: 2px 6px 12px; margin: -2px -6px -2px 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer;
+}
+.tg-pipbtn:hover { background: rgba(232, 183, 48, 0.1); }
+.tg-kv2 .tg-pipbtn { margin-left: auto; }
+.tg-hud.desk .tg-yours .tg-pipbtn { min-height: 30px; padding: 1px 4px 11px; }
+
+/* ---- card-shaped bonus labels: under a player's chip (hang) or in a panel (inline) ---- */
+.tg-seats > .tg-li, .tg-chips > .tg-li { position: relative; }
+.tg-blabels { display: flex; gap: 4px; }
+.tg-blabels.hang { position: absolute; top: calc(100% - 4px); right: 10px; z-index: 1; pointer-events: none; }
+.tg-blabels.inline { flex-wrap: wrap; justify-content: flex-end; }
+.tg-blabel {
+  position: relative; pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 7px 0 4px;
+  border: 0; border-radius: 4px; background: #f6f3ec; color: #1d1b18; cursor: pointer;
+  box-shadow: inset 0 0 0 1.5px var(--gold), 0 3px 8px rgba(0, 0, 0, 0.55);
+  font: 800 11px/1 system-ui, sans-serif; white-space: nowrap;
+}
+/* A tiny card: the bonus card's face in miniature (green Tesseract on a gold-edged card). */
+.tg-blabel .cd {
+  width: 9px; height: 12px; border-radius: 2px; flex: none; background: #114218;
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.tg-blabel.on { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 2px rgba(232, 183, 48, 0.55), 0 3px 8px rgba(0, 0, 0, 0.55); }
+.tg-blabel:hover { background: #fffaf0; }
+/* Crowded phone chips: just the first letter, on a small upright card; the touch area reaches a little round it. */
+.tg-blabels.letter .tg-blabel { width: 17px; height: 21px; padding: 0; justify-content: center; font-size: 11px; font-weight: 900; }
+.tg-blabels.letter .tg-blabel .cd { display: none; }
+.tg-blabels.hang .tg-blabel::after { content: ""; position: absolute; inset: -4px -3px -8px; }
+.tg-hud.phone .tg-blabels.hang { right: 6px; top: calc(100% - 6px); }
+.tg-hud.phone .tg-blabels.inline .tg-blabel { height: 34px; padding: 0 10px 0 6px; font-size: 12.5px; }
+.tg-hud.phone .tg-blabels.inline .tg-blabel::after { content: ""; position: absolute; inset: -5px 0; }
+.tg-sec.who .tg-blabels.inline { justify-content: flex-start; }
+.tg-seatpop .tg-blabels.inline .tg-blabel { height: 26px; }
+
+/* ---- desktop: the three Bonus Tesseract cards at the top left, beside the players ---- */
+.tg-bstrip { position: absolute; top: 12px; left: 76px; height: 60px; display: flex; gap: 6px; pointer-events: none; }
+.tg-hud.desk:has(.tg-bstrip) .tg-seats { left: 274px; }
+.tg-bscard {
+  pointer-events: auto; position: relative; width: 58px; height: 60px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; cursor: pointer;
+  display: flex; flex-direction: column; align-items: stretch; text-align: center;
+  background: #f6f3ec; color: #1d1b18; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 8px 18px rgba(0, 0, 0, 0.5);
+}
+.tg-bscard::after { content: ""; position: absolute; inset: 2px; border: 1.5px solid #d9ab3c; border-radius: 4px; pointer-events: none; }
+.tg-bscard .nm { flex: 1; display: grid; place-items: center; padding: 6px 4px 0; font: 850 10px/1.1 system-ui, sans-serif; }
+.tg-bscard .lt { display: none; flex: 1; place-items: center; padding-top: 4px; font: 900 18px/1 var(--heavy); }
+.tg-bscard .who {
+  display: flex; align-items: center; justify-content: center; gap: 3px; height: 17px; padding: 0 4px 2px;
+  background: var(--ink); color: var(--text); font: 700 9.5px/1 system-ui, sans-serif;
+}
+.tg-bscard .who .wn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tg-bscard .who .sw { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--seat); }
+.tg-bscard.free { background: #d8d3c7; }
+.tg-bscard.free .who { color: var(--text-2); font-weight: 600; }
+.tg-bscard.on { box-shadow: 0 0 0 2px var(--gold), 0 8px 18px rgba(0, 0, 0, 0.5); }
+.tg-bscard:hover { filter: brightness(1.05); }
+@media (max-width: 1180px) {
+  .tg-bscard { width: 40px; }
+  .tg-bscard .nm { display: none; }
+  .tg-bscard .lt { display: grid; }
+  .tg-hud.desk:has(.tg-bstrip) .tg-seats { left: 220px; }
+}
+
+/* ---- the bonus details pop-over ---- */
+.tg-bonuspop {
+  position: absolute; top: 84px; left: 76px; width: 360px; max-height: calc(100% - var(--bottom-h) - 100px);
+  padding: 12px 6px 10px 14px; z-index: 26; display: flex; flex-direction: column;
+}
+.tg-hud.phone .tg-bonuspop { top: 64px; left: 8px; right: 8px; width: auto; max-height: calc(100% - 72px); }
+.tg-bonuspop .hd { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 8px 0; font-size: 15px; }
+.tg-bonuspop .body { overflow-y: auto; padding-right: 8px; touch-action: pan-y; overscroll-behavior: contain; }
+.tg-bonuspop .ft { padding: 10px 8px 0 0; display: flex; justify-content: flex-end; }
+.tg-bonuspop .ft .btn { min-height: 44px; }
+.tg-bpsec + .tg-bpsec { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tg-bpcard { display: inline-flex; flex-direction: column; border-radius: 7px; overflow: hidden; box-shadow: inset 0 0 0 1.5px var(--gold); }
+.tg-bpcard .top { background: var(--ink); color: var(--gold); font-size: 9px; font-weight: 800; letter-spacing: 0.12em; padding: 5px 10px 3px; }
+.tg-bpcard .band { display: flex; align-items: center; gap: 7px; background: var(--gold); color: var(--ink); padding: 5px 12px 6px 8px; font-size: 15px; }
+.tg-bpcard .band .tg-pip { width: 18px; height: 18px; }
+.tg-bpsec p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.45; }
+.tg-bpsec .earns { color: var(--text); }
+.tg-bpsec .held { color: var(--text-2); }
+.tg-bpsec .held .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--seat); vertical-align: -1px; }
+.tg-bstand { margin-top: 10px; display: flex; flex-direction: column; font-size: 13.5px; }
+.tg-bstand .cap { display: flex; justify-content: space-between; color: var(--text-3); font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 0 2px 4px; }
+.tg-bstand .r { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 2px; border-top: 1px solid var(--line); }
+.tg-bstand .r .p { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.tg-bstand .r .sw { width: 10px; height: 10px; border-radius: 50%; background: var(--seat); flex: none; }
+.tg-bstand .r .hold { font-size: 11px; font-weight: 800; color: var(--ink); background: var(--gold); border-radius: 5px; padding: 1px 6px; }
+.tg-bstand .r .v { font-weight: 800; font-variant-numeric: tabular-nums; }
+.tg-bstand .r.holds .v { color: var(--gold-hi); }
+
+/* ---- the fanfare (never takes a tap) ---- */
+.tg-tfx { position: absolute; inset: 0; pointer-events: none; z-index: 46; overflow: hidden; }
+.tg-tfx * { pointer-events: none !important; }
+.tg-tbanner {
+  position: absolute; left: 50%; top: 104px; transform: translateX(-50%); opacity: 0;
+  display: flex; align-items: center; gap: 9px; max-width: calc(100% - 24px); padding: 9px 16px 9px 12px; border-radius: 12px;
+  background: rgba(16, 16, 18, 0.94); box-shadow: 0 0 0 1.5px var(--gold), 0 0 24px rgba(232, 183, 48, 0.35), 0 12px 30px rgba(0, 0, 0, 0.55);
+  color: var(--text); font-weight: 800; font-size: 15px; white-space: nowrap;
+}
+.tg-tbanner .sw { width: 12px; height: 12px; border-radius: 50%; background: var(--seat); flex: none; }
+.tg-tbanner .tg-pip { width: 20px; height: 20px; flex: none; }
+.tg-tbanner .tx { overflow: hidden; text-overflow: ellipsis; }
+.tg-tbanner.quiet { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18), 0 12px 30px rgba(0, 0, 0, 0.55); color: var(--text-2); }
+.tg-tbanner.quiet .tg-pip { opacity: 0.45; }
+.tg.phone .tg-tbanner { top: 112px; font-size: 13.5px; white-space: normal; text-align: left; line-height: 1.3; }
+.tg-tcard {
+  position: absolute; left: 0; top: 0; width: 132px; height: 184px; border-radius: 12px; overflow: hidden; opacity: 0;
+  display: flex; flex-direction: column; background: #f6f3ec; color: #1d1b18; will-change: transform, opacity;
+  box-shadow: 0 0 0 2px var(--gold), 0 0 40px rgba(232, 183, 48, 0.55), 0 18px 40px rgba(0, 0, 0, 0.6);
+}
+.tg-tcard::after { content: ""; position: absolute; inset: 5px; border: 1.5px solid #d9ab3c; border-radius: 8px; }
+.tg-tcard .top { background: var(--ink); color: var(--gold); font-size: 9px; font-weight: 800; letter-spacing: 0.12em; padding: 12px 12px 6px; }
+.tg-tcard .mid { flex: 1; display: grid; place-items: center; }
+.tg-tcard .mid .tg-pip { width: 62px; height: 62px; }
+.tg-tcard .band { background: var(--gold); color: var(--ink); font-weight: 900; font-size: 15px; padding: 7px 12px 8px; text-align: center; }
+.tg-tcard .foot { background: var(--ink); color: var(--gold); font-size: 9px; font-weight: 700; padding: 7px 12px 11px; text-align: center; }
+.tg-tghost { position: absolute; transform: translate(-50%, -50%); }
+.tg-tghost .tg-pip { width: 100%; height: 100%; }
+
+/* ---- the last round ---- */
+.tg-lastround {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); opacity: 0;
+  width: min(460px, calc(100% - 32px)); box-sizing: border-box; padding: 20px 24px 22px; border-radius: 18px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+  background: rgba(14, 14, 16, 0.95); color: var(--text);
+  box-shadow: 0 0 0 2px var(--gold), 0 0 0 8px rgba(232, 183, 48, 0.18), 0 0 60px rgba(232, 183, 48, 0.35), 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+.tg-lastround .ic { width: 30px; height: 30px; color: var(--gold); }
+.tg-lastround .tt { font: 900 38px/1.05 var(--heavy); color: var(--gold-hi); letter-spacing: 0.02em; text-transform: uppercase; }
+.tg-lastround .ln { font-size: 16px; line-height: 1.4; max-width: 380px; }
+.tg.phone .tg-lastround .tt { font-size: 30px; }
+.tg.phone .tg-lastround .ln { font-size: 14.5px; }
+.tg-lastedge { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 0 6px var(--gold), inset 0 0 70px rgba(232, 183, 48, 0.55); }
+
+/* The standing note of the last round (turn bar): a slow gold glow, still with reduced motion. */
+.tg-final { animation: tg-finalglow 2.4s ease-in-out infinite alternate; }
+.tg-final .ic { color: var(--gold); }
+@keyframes tg-finalglow {
+  from { box-shadow: inset 0 0 0 1px rgba(232, 183, 48, 0.6); }
+  to { box-shadow: inset 0 0 0 1.5px rgba(232, 183, 48, 1), 0 0 12px rgba(232, 183, 48, 0.45); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tg-final { animation: none; box-shadow: inset 0 0 0 1.5px rgba(232, 183, 48, 0.9); }
+}

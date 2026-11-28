@@ -3,9 +3,7 @@
 // a bottom sheet (collapsed: turn, instruction, materials strip, primary button; pulled up: tabs
 // Tray · Cards · Log · Rules).
 
-import type { PlayerId } from '../../engine/state';
 import { MAX_CARDS_PLAYED_PER_TURN, POWER_TOKEN_CAP } from '../../engine/config';
-import { tesseractCount } from '../../engine/rules/scoring';
 import { BUILDING_NAME, MATERIAL_NAME } from '../../session/describe';
 import { W } from '../../play/words';
 import type { Child } from '../dom';
@@ -14,12 +12,12 @@ import { icon } from '../icons';
 import { bankRows } from './bank';
 import type { Ctx, SheetTab } from './context';
 import { seatColor, seatHex, seatName } from './context';
-import { MATERIAL_ICON, MATERIAL_LIST, cardFace, count, materialWell, moduleTray, pips, sectionHead, totalValue } from './pieces';
+import { MATERIAL_ICON, MATERIAL_LIST, cardFace, count, materialWell, moduleTray, sectionHead, totalValue } from './pieces';
 import { promptList } from './prompts';
 import { storageStrip } from './feedback';
-import { BONUS_NAME } from './rules';
+import { bonusLabels, tallyRow } from './bonusUi';
 import { cachedBonuses, cachedLog, cachedRules } from './memo';
-import { primaryButton, stepLine, undoBeltsButton } from './turnBar';
+import { finalRoundNote, primaryButton, stepLine, undoBeltsButton } from './turnBar';
 
 function meepleWords(ctx: Ctx): string {
   const p = ctx.game.players[ctx.me!]!;
@@ -53,11 +51,9 @@ function piButton(ctx: Ctx): Child {
   }, h('span', { text: it.label }), h('small', { text: it.detail ?? '' }));
 }
 
+/** The Bonus Tesseracts I hold: card-shaped labels with their names; each opens its details. */
 function bonusChips(ctx: Ctx): Child {
-  const p = ctx.game.players[ctx.me!]!;
-  const held = (Object.keys(p.bonusTesseracts) as (keyof typeof p.bonusTesseracts)[]).filter(k => p.bonusTesseracts[k]);
-  if (held.length === 0) return null;
-  return h('div', { class: 'tg-bonuschips' }, held.map(k => h('span', { class: 'tg-bonuschip', title: 'Bonus card: counts as a Tesseract' }, icon('tess', undefined, 'ic small'), BONUS_NAME[k])));
+  return ctx.me === null ? null : bonusLabels(ctx, ctx.me, { place: 'inline' });
 }
 
 function beltButton(ctx: Ctx, cls: string): HTMLElement {
@@ -157,7 +153,7 @@ export function yourPanel(ctx: Ctx): HTMLElement | null {
   return h('div', { class: 'tg-yours tray', style: `--seat:${seatHex(ctx.room, ctx.me)}`, attrs: { 'aria-label': 'Your area' } },
     h('div', { class: 'tg-sec who' },
       h('div', { class: 'tg-who' }, h('span', { class: 'sw' }), h('span', { class: 'nm', text: seatName(ctx.room, ctx.me) }), h('span', { class: 'muted', text: 'you' })),
-      h('div', { class: 'tg-kv2' }, h('span', { text: 'Tesseracts' }), pips(tesseractCount(g, ctx.me as PlayerId))),
+      h('div', { class: 'tg-kv2' }, h('span', { text: 'Tesseracts' }), tallyRow(ctx, ctx.me)),
       bonusChips(ctx),
       h('div', { class: 'tg-kv2' }, icon('meeple', color), h('span', { text: 'Meeple' }), h('span', { class: 'v', text: meepleWords(ctx) })),
       h('div', { class: 'tg-kv2' }, h('span', { text: 'Upgrades' }), h('span', { class: 'v', text: upgrades(ctx) })),
@@ -257,7 +253,7 @@ function tabContent(ctx: Ctx): Child {
         // read-only lines, so it is in view without scrolling on most phones.
         g.gameOver ? null : h('div', null, sectionHead('Bank', h('span', { class: 'muted', text: 'prices in material value' })), bankRows(ctx)),
         h('div', { class: 'tg-kvs' },
-          h('div', { class: 'tg-kv' }, h('span', { class: 'k', text: 'Tesseracts' }), h('span', { class: 'v' }, pips(tesseractCount(g, ctx.me as PlayerId)))),
+          h('div', { class: 'tg-kv' }, h('span', { class: 'k', text: 'Tesseracts' }), h('span', { class: 'v' }, tallyRow(ctx, ctx.me))),
           h('div', { class: 'tg-kv' }, h('span', { class: 'k', text: 'Meeple' }), h('span', { class: 'v', text: meepleWords(ctx) })),
           h('div', { class: 'tg-kv' }, h('span', { class: 'k', text: 'Upgrades' }), h('span', { class: 'v', text: upgrades(ctx) })),
           piButton(ctx),
@@ -301,6 +297,8 @@ export function phoneSheet(ctx: Ctx): HTMLElement {
     promptList(ctx),
     open
       ? [
+        // The last round stays said while the sheet is pulled up (closed, the step line says it).
+        ctx.landscape ? null : finalRoundNote(ctx, 'tg-final phone'),
         h('div', { class: 'tg-tabs well', attrs: { role: 'tablist' } }, TABS.map(t => h('button', {
           class: ctx.ui.sheetTab === t.id ? 'on' : '',
           attrs: { role: 'tab', 'aria-selected': String(ctx.ui.sheetTab === t.id), 'data-tab': t.id },

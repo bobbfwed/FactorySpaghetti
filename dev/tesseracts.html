@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>Tesseract states</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; background: #17130f; color: #eee; font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 720px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 20px; margin: 8px 0 12px; }
+    a { color: #e8b730; }
+    li { margin: 0 0 12px; }
+    code { background: #2a2420; padding: 1px 5px; border-radius: 4px; }
+    #status { margin-top: 16px; padding: 10px 12px; border: 1px solid #5a4a3a; border-radius: 8px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Tesseract pips, Bonus Tesseracts and the fanfare</h1>
+    <p>Each link finds a state by playing seeded Smart Bot games (a few seconds), then opens it in the game as a solo game (you plus bots). On the next screen press <b>Resume the game</b> if it asks.</p>
+    <ul>
+      <li><a href="?case=mixed">mixed</a>: 4 players holding different mixes of real Tesseracts and Bonus Tesseracts. You are Blue (seat 1).</li>
+      <li><a href="?case=bonus">bonus</a>: one move before a Bonus Tesseract changes hands. Your move (shown below before it opens) takes it from another player. Add <code>&amp;players=4</code> for 4 players.</li>
+      <li><a href="?case=made">made</a>: one move before a real Tesseract is made. Your move (shown below) collects it.</li>
+    </ul>
+    <p>Options: <code>players=2|3|4</code>, <code>seed=N</code> (first seed tried), <code>go=0</code> (show the move and the link, do not open it).</p>
+    <div id="status">Choose a case.</div>
+  </main>
+  <script type="module" src="./tesseracts.ts"></script>
+</body>
+</html>

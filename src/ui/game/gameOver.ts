@@ -6,6 +6,8 @@ import { h } from '../dom';
 import { icon } from '../icons';
 import type { Ctx } from './context';
 import { seatHex, seatName } from './context';
+import { tessTally } from './bonusInfo';
+import { tallyPips } from './pieces';
 
 export function gameOverCard(ctx: Ctx): HTMLElement | null {
   if (!ctx.game.gameOver) return null;
@@ -21,6 +23,7 @@ export function gameOverCard(ctx: Ctx): HTMLElement | null {
       h('span', { class: 'sw' }),
       h('b', { class: 'nm', text: seatName(ctx.room, r.seat) + (r.seat === ctx.me ? ' (you)' : '') }),
       r.won ? icon('crown', undefined, 'ic small gold') : null,
+      tallyPips(tessTally(ctx.game, r.seat)),
       h('span', { class: 'muted', text: `${r.tesseracts} Tesseract${r.tesseracts === 1 ? '' : 's'} · ${r.points} points` })))),
     h('div', { class: 'tg-btnrow' },
       h('button', { class: 'btn btn-dark btn-lg', onclick: () => { ctx.ui.overHidden = true; ctx.redraw(); } }, 'Look at the table'),

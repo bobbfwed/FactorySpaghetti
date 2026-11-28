@@ -5,7 +5,7 @@ import type { GameState } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
 import { PLAY_ON_DRAW_CARDS } from '../engine/config';
 import { nextCardDrawn } from '../engine/rules/cards';
-import { applyAction, lossIfModuleLeaves } from '../engine';
+import { applyAction, lossIfModuleLeaves, piecesExhausted } from '../engine';
 import { whereWords } from './where';
 import { roundLabel } from './rounds';
 import { LOG_TEXT_MAX, NAME_MAX } from './room';
@@ -133,13 +133,18 @@ export function describeAction(before: GameState, action: Action, name: string, 
  */
 export function roundLines(before: GameState, after: GameState): string[] {
   if (after.gameOver) return [];
+  // The move that placed the last piece (the engine's piecesExhausted, as the turn bar's note).
+  const last = !piecesExhausted(before) && piecesExhausted(after) ? [LAST_ROUND_LINE] : [];
   if (before.phase !== 'roundEnd' && after.phase === 'roundEnd') {
-    return [`${roundLabel(after)}: the round-end turns begin.`];
+    return [...last, `${roundLabel(after)}: the round-end turns begin.`];
   }
   const between = (p: GameState['phase']): boolean => p === 'roundEnd' || p === 'setupClaimPF' || p === 'setupClaimPP';
-  if (between(before.phase) && !between(after.phase)) return [`${roundLabel(after)} begins.`];
-  return [];
+  if (between(before.phase) && !between(after.phase)) return [...last, `${roundLabel(after)} begins.`];
+  return last;
 }
+
+/** The log line of the move after which no piece is left: the round being played is the last. */
+export const LAST_ROUND_LINE = 'All pieces are placed: this is the last round.';
 
 function describeVerb(s: GameState, a: Action, after: GameState | null | undefined): string {
   switch (a.type) {

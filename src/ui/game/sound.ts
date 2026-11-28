@@ -5,16 +5,18 @@
 import type { SoundName } from '../../table/transition';
 
 type Ctx = AudioContext;
+/** The table's sounds, and the cue of the interface's Tesseract fanfare (tesseractFanfare.ts). */
+export type Cue = SoundName | 'tesseract' | 'lastRound';
 
 /** The same sound is not started again within this many milliseconds (a burst of ticks). */
-const MIN_GAP_MS: Partial<Record<SoundName, number>> = { tick: 70, belt: 60, place: 60, card: 90, dice: 300 };
+const MIN_GAP_MS: Partial<Record<Cue, number>> = { tick: 70, belt: 60, place: 60, card: 90, dice: 300, tesseract: 400 };
 
 export class Sound {
   enabled = true;
   private ctx: Ctx | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
-  private last = new Map<SoundName, number>();
+  private last = new Map<Cue, number>();
 
   /** Call from a user gesture (pointerdown / keydown): creates or resumes the audio context. */
   unlock(): void {
@@ -35,7 +37,7 @@ export class Sound {
 
   get ready(): boolean { return !!this.ctx && this.ctx.state === 'running'; }
 
-  play(name: SoundName): void {
+  play(name: Cue): void {
     if (!this.enabled || !this.ctx || !this.master || this.ctx.state !== 'running') return;
     const now = performance.now();
     const gap = MIN_GAP_MS[name] ?? 0;
@@ -103,7 +105,19 @@ function hiss(ctx: Ctx, out: AudioNode, s: Sound, o: { at?: number; dur: number;
   src.stop(t + o.dur + 0.02);
 }
 
-const RECIPES: Record<SoundName, (ctx: Ctx, out: AudioNode, s: Sound) => void> = {
+const RECIPES: Record<Cue, (ctx: Ctx, out: AudioNode, s: Sound) => void> = {
+  // A Tesseract or Bonus Tesseract gained: a short bright chime, two notes a fifth apart with a shimmer.
+  tesseract: (ctx, out) => {
+    tone(ctx, out, { type: 'triangle', from: 784, dur: 0.22, gain: 0.26 });
+    tone(ctx, out, { type: 'triangle', from: 1175, at: 0.09, dur: 0.45, gain: 0.26 });
+    tone(ctx, out, { type: 'sine', from: 2350, at: 0.09, dur: 0.35, gain: 0.05 });
+  },
+  // The last round: a low bell and a higher one, like a clock about to strike.
+  lastRound: (ctx, out) => {
+    tone(ctx, out, { type: 'triangle', from: 392, dur: 0.4, gain: 0.3 });
+    tone(ctx, out, { type: 'triangle', from: 587, at: 0.22, dur: 0.6, gain: 0.3 });
+    tone(ctx, out, { type: 'sine', from: 1174, at: 0.22, dur: 0.45, gain: 0.06 });
+  },
   // Dice rattling on wood: a handful of short knocks, closer together as they settle.
   dice: (ctx, out, s) => {
     const hits = [0, 0.09, 0.16, 0.25, 0.31, 0.4, 0.46, 0.55];
