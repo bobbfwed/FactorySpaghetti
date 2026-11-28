@@ -11,6 +11,8 @@
   box-shadow: inset 0 0 0 1.5px rgba(98, 226, 255, 0.55), 0 10px 28px rgba(0, 0, 0, 0.5);
   user-select: text; -webkit-user-select: text;
 }
+/* The card scrolls when its content is taller than it: the parts keep their height (none is squeezed). */
+.tg-tutor > * { flex-shrink: 0; }
 .tg-tutor .hd { display: flex; align-items: center; gap: 8px; min-height: 34px; }
 .tg-tutor .tip-badge {
   display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 2px 7px 2px 4px; border-radius: 10px;

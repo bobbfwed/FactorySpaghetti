@@ -388,17 +388,21 @@ export class PlacePreview {
     const area: Box = { left: hr.left + inset, top: hr.top + inset, right: hr.right - inset, bottom: hr.bottom - inset };
     // Every other panel, the Tip card included (it is placed first: tutor.ts placeTutorCard).
     const panels = panelBoxes(hud, el);
-    // Kept clear of, where it can: the lit spaces, and the Tip marks (ring and label) of tutorial mode.
-    const lit = [...litBoxes(this.targets, t => this.host.point(t)), ...markBoxes(hud)];
-    // No room at its size (a narrow window with the side panel and the Tip card open): smaller; and
-    // with no room even then it stays hidden (the turn bar names the piece; the dice are in the log).
-    let fits = !!freeSpot(el.offsetWidth, el.offsetHeight, area, panels);
-    if (!fits && !phone) {
-      el.classList.add('small');
-      fits = !!freeSpot(el.offsetWidth, el.offsetHeight, area, panels);
-    }
-    if (!fits && !phone) { el.style.visibility = 'hidden'; this.pos = null; return; }
-    const spot = placeSpot(el.offsetWidth, el.offsetHeight, area, panels, lit);
+    // Kept clear of, where it can: the lit spaces. The Tip marks of tutorial mode (the spot the tip
+    // points at) are kept clear like panels whenever there is room for that.
+    const lit = litBoxes(this.targets, t => this.host.point(t));
+    const marks = markBoxes(hud);
+    const withMarks = [...panels, ...marks];
+    const fits = (b: readonly Box[]): boolean => !!freeSpot(el.offsetWidth, el.offsetHeight, area, b);
+    // No room at its size (a narrow window with the side panel and the Tip card open): smaller (first
+    // still clear of the Tip mark, then over it if need be); with no room even then it stays hidden
+    // (the turn bar names the piece; the dice are in the log).
+    let blocks: Box[] | null = fits(withMarks) ? withMarks : null;
+    if (!blocks && !phone) { el.classList.add('small'); blocks = fits(withMarks) ? withMarks : null; }
+    if (!blocks) { el.classList.remove('small'); blocks = fits(panels) ? panels : null; }
+    if (!blocks && !phone) { el.classList.add('small'); blocks = fits(panels) ? panels : null; }
+    if (!blocks && !phone) { el.style.visibility = 'hidden'; this.pos = null; return; }
+    const spot = placeSpot(el.offsetWidth, el.offsetHeight, area, blocks ?? panels, lit);
     this.pos = { x: Math.round(spot.x - hr.left), y: Math.round(spot.y - hr.top) };
     el.style.visibility = '';
     el.style.transform = `translate(${this.pos.x}px, ${this.pos.y}px)`;

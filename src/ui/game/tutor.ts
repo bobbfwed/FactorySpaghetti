@@ -122,7 +122,9 @@ export function placeTutorCard(hud: HTMLElement, phone: boolean, lit: readonly B
     el.style.maxHeight = mh ? `${mh}px` : '';
     return { w: el.offsetWidth, h: el.offsetHeight };
   };
-  const spot = tutorCardSpot(size, area, panels, [...lit, ...rings]);
+  // The marked spot (ring and label) is kept clear like a panel whenever there is room for that.
+  let spot = tutorCardSpot(size, area, [...panels, ...rings], lit);
+  if (!spot.fits) spot = tutorCardSpot(size, area, panels, [...lit, ...rings]);
   size(spot.w, spot.mh);
   el.style.transform = `translate(${Math.round(spot.x - hr.left)}px, ${Math.round(spot.y - hr.top)}px)`;
 }
@@ -138,14 +140,14 @@ export const TUTOR_CARD_SIZES: readonly (readonly [number, number])[] = [[0, 0],
  */
 export function tutorCardSpot(
   size: (w: number, mh: number) => { w: number; h: number }, area: Box, panels: readonly Box[], lit: readonly Box[],
-): { x: number; y: number; w: number; mh: number } {
+): { x: number; y: number; w: number; mh: number; fits: boolean } {
   for (const [w, mh] of TUTOR_CARD_SIZES) {
     const s = size(w, mh);
-    if (freeSpot(s.w, s.h, area, panels)) return { ...placeSpot(s.w, s.h, area, panels, lit), w, mh };
+    if (freeSpot(s.w, s.h, area, panels)) return { ...placeSpot(s.w, s.h, area, panels, lit), w, mh, fits: true };
   }
   const [w, mh] = TUTOR_CARD_SIZES[TUTOR_CARD_SIZES.length - 1]!;
   const s = size(w, mh);
-  return { ...placeSpot(s.w, s.h, area, panels, []), w, mh };
+  return { ...placeSpot(s.w, s.h, area, panels, []), w, mh, fits: false };
 }
 
 /** Markers on the table things to tap (placed by the screen's anchor code, like the roll markers). */
