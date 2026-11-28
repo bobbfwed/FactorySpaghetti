@@ -6,7 +6,8 @@ import type { GameState, PlayerId } from '../../engine/state';
 import type { Room } from '../../session/room';
 import { newLobbyRoom } from '../../session/room';
 import { COLLAPSE_OVER, finalStandings, gameOverWords, operatePrompts, optionGroups, phaseWords } from '../gameText';
-import { colorChoices, durationWords, listNames, stepValue, OPERATE_STEPS } from '../lobby';
+import { FACTORY_OP_TIMEOUT_MS, ROUND_END_TIMEOUT_MS } from '../../engine/config';
+import { colorChoices, durationWords, listNames, stepValue, OPERATE_STEPS, ROUND_END_STEPS } from '../lobby';
 
 function playingRoom(game: GameState): Room {
   const base = newLobbyRoom('ABCDE', 'Ann');
@@ -111,6 +112,16 @@ describe('lobby helpers', () => {
     expect(durationWords(120_000)).toBe('2 min');
     expect(durationWords(90_000)).toBe('1 min 30 s');
     expect(listNames(['A', 'B', 'C'])).toBe('A, B and C');
+  });
+
+  it('offers each timer\'s default (16 s, 40 s) and the old ones (8 s, 20 s) on its stepper', () => {
+    expect(OPERATE_STEPS).toContain(FACTORY_OP_TIMEOUT_MS);
+    expect(ROUND_END_STEPS).toContain(ROUND_END_TIMEOUT_MS);
+    expect(OPERATE_STEPS).toContain(8_000);
+    expect(ROUND_END_STEPS).toContain(20_000);
+    expect(stepValue(OPERATE_STEPS, FACTORY_OP_TIMEOUT_MS, 1)).toBeGreaterThan(FACTORY_OP_TIMEOUT_MS);
+    expect(stepValue(ROUND_END_STEPS, ROUND_END_TIMEOUT_MS, -1)).toBeLessThan(ROUND_END_TIMEOUT_MS);
+    for (const steps of [OPERATE_STEPS, ROUND_END_STEPS]) expect([...steps].sort((a, b) => a - b)).toEqual(steps);
   });
 
   it('offers free colours and colours held by bots or open seats, not other players\'', () => {

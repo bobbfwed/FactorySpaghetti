@@ -98,7 +98,7 @@ After every accepted move the host sends the **whole room** (cut into parts, sin
 
 **Decisions that are not the active player's.** When a roll activates another player's factory, that owner must choose operate or skip. These arrive in any order, so the host does not demand a strict sequence number; the engine's own legality check is the gate.
 
-**Timers** stay outside the engine, on the host's clock, as today: 8 seconds to answer an operate-or-skip prompt off-turn (defaults to operate when affordable), 20 seconds idle on a round-end turn. Both are host-adjustable. Broadcasts carry "time remaining" so clients count down without clock differences.
+**Timers** stay outside the engine, on the host's clock, as today: 16 seconds to answer an operate-or-skip prompt off-turn, for every kind of building (defaults to operate when affordable); on a round-end turn, 40 seconds before the player's first move, then 35 seconds after each move (the setting less `ROUND_END_FOLLOW_UP_CUT_MS`). Both are host-adjustable, in the lobby and, for a saved game, in its lobby before it continues. Broadcasts carry "time remaining" so clients count down without clock differences.
 
 ### 4.3 Hidden information
 
@@ -119,7 +119,7 @@ Default: every client receives the full state, and the interface simply does not
 
 **A client leaves.** The host marks the seat away and tells everyone.
 
-- If the away player owes an off-turn operate-or-skip decision, the normal 8-second default applies.
+- If the away player owes an off-turn operate-or-skip decision, the normal operate timer (16 seconds by default) applies.
 - If it is their turn, the game waits for a grace period (default 90 seconds, host-adjustable) with a visible banner. After that a bot (the Medium Bot) plays the seat until the player returns. The host can also skip the wait with **Remove player** beside the countdown, or keep waiting. See open decision D2.
 - A returning player takes the seat back at the next move boundary.
 
@@ -145,9 +145,9 @@ A game with several people can run for hours, so stopping and continuing another
 | 4 players, round 6 (Smart Bots) | 2,861 | 650 |
 | 2 / 3 players, round 6 (Smart Bots) | 2,338 / 2,603 | 438 / 533 |
 | 4 players, late game, 30 / 40 / 60 belts per player, all Teleporters, cards, full buffers | 5,523 / 6,077 / 7,134 | 1,267 / 1,381 / 1,607 |
-| 4 players, the heaviest game the rules allow (upper bound, see below) | 11,762 | 2,789 (3,449) |
+| 4 players, the heaviest game the rules allow (upper bound, see below) | 11,761 | 2,789 (3,447) |
 
-The upper bound (`src/session/__tests__/heavyLink.test.ts`) has all 99 pieces on the board in the widest layout, a belt on every belt point (439 belts: the bank's belts are unlimited, so the board's points are the limit), all 16 Teleporters, all 62 Leverage cards in hand, every building claimed three times and waiting for a decision, every buffer full, 20-character names in 3-byte characters and the largest counters; several of these go beyond what legal play can reach. Its link is 2,789 characters, or 3,449 if every belt is listed one by one as laid this turn (legal play only ever needs a count there), so every 4-player link stays well under 6,000. Browsers, email, WhatsApp and most messengers handle that easily. Two limits to design around: Discord's 2,000-character message limit (only a board carrying several hundred belts could pass it now), and SMS, which may split a long link. The interface therefore offers the link first and the file beside it, and says which to use if a link gets cut off.
+The upper bound (`src/session/__tests__/heavyLink.test.ts`) has all 99 pieces on the board in the widest layout, a belt on every belt point (439 belts: the bank's belts are unlimited, so the board's points are the limit), all 16 Teleporters, all 62 Leverage cards in hand, every building claimed three times and waiting for a decision, every buffer full, 20-character names in 3-byte characters and the largest counters; several of these go beyond what legal play can reach. Its link is 2,789 characters, or 3,447 if every belt is listed one by one as laid this turn (legal play only ever needs a count there), so every 4-player link stays well under 6,000. Browsers, email, WhatsApp and most messengers handle that easily. Two limits to design around: Discord's 2,000-character message limit (only a board carrying several hundred belts could pass it now), and SMS, which may split a long link. The interface therefore offers the link first and the file beside it, and says which to use if a link gets cut off.
 
 The save is a snapshot of the state, not a list of moves. A list of moves grows with the game (up to about 15,000 characters in the measured games) and stops working if a rule changes between saving and resuming; a snapshot does neither. The move list is still kept for the replay tool (milestone N11).
 
