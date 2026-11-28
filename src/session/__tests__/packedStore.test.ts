@@ -5,8 +5,8 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  findJournals, journalKey, listSaves, localStorageStore, memoryStore, packStats, packedStore, pruneJournals, readJournal,
-  saveKey, writeJournal, writeSave, type SaveStore, type StoreCodec,
+  findJournals, isJournalKey, journalKey, listSaves, localStorageStore, memoryStore, packStats, packedStore, pruneJournals, readJournal,
+  oldJournalKey, saveKey, writeJournal, writeSave, type SaveStore, type StoreCodec,
 } from '../store';
 import { SaveError, parseSaveFile, serializeSaveFile, toSave } from '../save';
 import { PACK_MARKER, packText, unpackText } from '../textPack';
@@ -116,7 +116,7 @@ describe('entries written plain by earlier versions', () => {
   function oldDevice(): SaveStore {
     const inner = memoryStore();
     inner.set(saveKey('AAAAA'), serializeSaveFile(toSave(A.room, meta(1000))));
-    inner.set(journalKey('AAAAA'), JSON.stringify(A.journal));
+    inner.set(oldJournalKey('AAAAA'), JSON.stringify(A.journal));
     return inner;
   }
 
@@ -150,6 +150,10 @@ describe('entries written plain by earlier versions', () => {
     // When the old save is written again, it becomes packed.
     writeSave(store, { ...A.room, seq: A.room.seq }, meta(4000));
     expect(inner.get(saveKey('AAAAA'))!.startsWith(PACK_MARKER)).toBe(true);
+    // ... and its journal moves to the new key, packed.
+    expect(inner.get(oldJournalKey('AAAAA'))).toBeNull();
+    expect(inner.get(journalKey('AAAAA'))!.startsWith(PACK_MARKER)).toBe(true);
+    expect(readJournal(store, 'AAAAA')?.moves.length).toBe(A.journal.moves.length);
     expect(listSaves(store).map(s => s.code)).toEqual(['AAAAA', 'BBBBB']);
 
     // Deleting works on either kind.
@@ -165,13 +169,14 @@ describe('entries written plain by earlier versions', () => {
       const code = `OLD${String.fromCharCode(65 + i)}Q`;
       const save = serializeSaveFile(toSave({ ...A.room, code }, meta(100 + i)));
       const journal = JSON.stringify(A.journal);
-      if (i % 2 === 0) { inner.set(saveKey(code), save); inner.set(journalKey(code), journal); } // plain, as before
+      if (i % 2 === 0) { inner.set(saveKey(code), save); inner.set(oldJournalKey(code), journal); } // plain, as before
       else { store.set(saveKey(code), save); store.set(journalKey(code), journal); } // packed
     }
     expect(inner.get(journalKey('OLDBQ'))!.startsWith(PACK_MARKER)).toBe(true);
     pruneJournals(store, 'OLDAQ');
-    const kept = store.keys().filter(k => k.startsWith('fs.journal.')).sort();
-    expect(kept).toEqual(['OLDAQ', 'OLDDQ', 'OLDEQ', 'OLDFQ', 'OLDGQ', 'OLDHQ'].map(journalKey));
+    const kept = store.keys().filter(isJournalKey).sort();
+    // Plain journals (even games) under the old key, packed ones under the new key.
+    expect(kept).toEqual(['OLDAQ', 'OLDDQ', 'OLDEQ', 'OLDFQ', 'OLDGQ', 'OLDHQ'].map((c, i) => ([0, 2, 4].includes(i) ? oldJournalKey(c) : journalKey(c))).sort());
   });
 });
 
@@ -224,7 +229,7 @@ describe('a full store keeps the previous entry', () => {
     expect(bigger.length).toBeGreaterThan(previous.length + 50);
     expect(writeSave(store, next, meta(2000))).toBe(true);
     expect(ls.data.get(saveKey('AAAAA'))).toBe(bigger);
-    expect([...ls.data.keys()].filter(k => k.startsWith('fs.journal.')).length).toBeLessThan(5);
+    expect([...ls.data.keys()].filter(isJournalKey).length).toBeLessThan(5);
 
     // No room at all: false, and localStorage still holds the last save written.
     const stored = ls.data.get(saveKey('AAAAA'))!;
@@ -243,5 +248,110 @@ describe('a full store keeps the previous entry', () => {
     const ls = fakeLocalStorage(Math.floor(plainLength / 2));
     expect(writeSave(localStorageStore(), A.room, meta(1))).toBe(true);
     expect(ls.data.has(saveKey('AAAAA'))).toBe(true);
+  });
+});
+
+// --- A tab still running version 0.1.05 -------------------------------------------------
+// Its clean-up, taken from that version (git show 1e70cf0:src/session/store.ts): it works on the
+// browser store as it is (it knows nothing of packing), lists only the saves it can read, keeps
+// `fs.journal.` journals only for the five newest of those (and its own room), and when full gives
+// up every `fs.journal.` journal. It never removes a save.
+const OLD_PREFIX = 'fs.journal.';
+function oldListSaves(raw: SaveStore): { code: string; savedAt: number }[] {
+  const out: { code: string; savedAt: number }[] = [];
+  for (const key of raw.keys()) {
+    if (!key.startsWith('fs.save.')) continue;
+    const text = raw.get(key);
+    if (text === null) continue;
+    try { const s = parseSaveFile(text); out.push({ code: s.room.code, savedAt: s.savedAt }); } catch { /* skip */ }
+  }
+  return out.sort((a, b) => b.savedAt - a.savedAt);
+}
+function oldPruneJournals(raw: SaveStore, code: string): void {
+  const keep = new Set([OLD_PREFIX + code, ...oldListSaves(raw).slice(0, 5).map(s => OLD_PREFIX + s.code)]);
+  for (const k of raw.keys()) if (k.startsWith(OLD_PREFIX) && !keep.has(k)) raw.remove(k);
+}
+function oldGiveUpJournals(raw: SaveStore): void {
+  for (const k of raw.keys()) if (k.startsWith(OLD_PREFIX)) raw.remove(k);
+}
+
+describe('an older version open in another tab', () => {
+  /** Six other games an older version left plain, newer than the ones under test, so its clean-up has work to do. */
+  function crowded(): SaveStore {
+    const inner = memoryStore();
+    for (let i = 0; i < 6; i++) {
+      const code = `NEW${String.fromCharCode(65 + i)}X`;
+      inner.set(saveKey(code), serializeSaveFile(toSave({ ...A.room, code }, meta(9000 + i))));
+      inner.set(oldJournalKey(code), JSON.stringify(A.journal));
+    }
+    return inner;
+  }
+
+  it('(a) its clean-up leaves a packed save and its journal alone', () => {
+    const inner = crowded();
+    const store = packedStore(inner);
+    writeSave(store, B.room, meta(5000));
+    writeJournal(store, 'BBBBB', B.journal);
+    expect(oldListSaves(inner).map(s => s.code)).not.toContain('BBBBB'); // it cannot read the packed save
+    oldPruneJournals(inner, 'ZZZZZ');
+    oldGiveUpJournals(inner);
+    expect(inner.get(saveKey('BBBBB'))!.startsWith(PACK_MARKER)).toBe(true);
+    expect(inner.get(journalKey('BBBBB'))!.startsWith(PACK_MARKER)).toBe(true);
+    expect(listSaves(store).find(s => s.code === 'BBBBB')?.hasMoves).toBe(true);
+    expect(readJournal(store, 'BBBBB')?.moves.length).toBe(B.journal.moves.length);
+  });
+
+  it('(b) a plain save with its journal under the old key, untouched by this version, is kept by both', () => {
+    const inner = memoryStore();
+    inner.set(saveKey('AAAAA'), serializeSaveFile(toSave(A.room, meta(1000))));
+    inner.set(oldJournalKey('AAAAA'), JSON.stringify(A.journal));
+    const store = packedStore(inner);
+    // This version lists it with its moves, reads the journal, and its own clean-up keeps it.
+    expect(listSaves(store).map(s => [s.code, s.hasMoves])).toEqual([['AAAAA', true]]);
+    expect(readJournal(store, 'AAAAA')?.moves.length).toBe(A.journal.moves.length);
+    expect(findJournals(store, journalSeed(A.journal)).length).toBe(1);
+    pruneJournals(store, 'ZZZZZ');
+    // The older version's clean-up keeps it too, and nothing was rewritten.
+    oldPruneJournals(inner, 'ZZZZZ');
+    expect(inner.get(saveKey('AAAAA'))!.startsWith('{')).toBe(true);
+    expect(inner.get(oldJournalKey('AAAAA'))).toBe(JSON.stringify(A.journal));
+    expect(inner.keys().sort()).toEqual([oldJournalKey('AAAAA'), saveKey('AAAAA')].sort());
+  });
+
+  it('(c) a game continued in this version: its journal moves to the new key before the save is packed', () => {
+    const inner = crowded();
+    // The game as the older version left it on this device.
+    inner.set(saveKey('AAAAA'), serializeSaveFile(toSave(A.room, meta(1000))));
+    inner.set(oldJournalKey('AAAAA'), JSON.stringify(A.journal));
+    const store = packedStore(inner);
+    // The next move: this version writes the save (packed) ...
+    const next = { ...A.room, seq: A.room.seq + 1 };
+    expect(writeSave(store, next, meta(2000))).toBe(true);
+    expect(inner.get(saveKey('AAAAA'))!.startsWith(PACK_MARKER)).toBe(true);
+    expect(inner.get(oldJournalKey('AAAAA'))).toBeNull();
+    expect(inner.get(journalKey('AAAAA'))!.startsWith(PACK_MARKER)).toBe(true);
+    // ... the older tab cleans up before this version's next journal write ...
+    oldPruneJournals(inner, 'ZZZZZ');
+    oldGiveUpJournals(inner);
+    expect(readJournal(store, 'AAAAA')?.moves.length).toBe(A.journal.moves.length);
+    // ... and the journal write replaces it under the new key.
+    const longer = { ...A.journal, moves: [...A.journal.moves, A.journal.moves[0]!] };
+    expect(writeJournal(store, 'AAAAA', longer)).toBe(true);
+    expect(store.get(journalKey('AAAAA'))).toBe(JSON.stringify(longer));
+    expect(listSaves(store).find(s => s.code === 'AAAAA')?.hasMoves).toBe(true);
+  });
+
+  it('a journal write removes the old key only once the new one is stored', () => {
+    const ls = fakeLocalStorage();
+    const store = localStorageStore();
+    ls.data.set(oldJournalKey('AAAAA'), JSON.stringify(A.journal));
+    ls.quota = ls.size(); // full
+    expect(writeJournal(store, 'AAAAA', A.journal)).toBe(false);
+    expect(ls.data.get(oldJournalKey('AAAAA'))).toBe(JSON.stringify(A.journal));
+    expect(readJournal(store, 'AAAAA')?.moves.length).toBe(A.journal.moves.length);
+    ls.quota = Infinity;
+    expect(writeJournal(store, 'AAAAA', A.journal)).toBe(true);
+    expect(ls.data.has(oldJournalKey('AAAAA'))).toBe(false);
+    expect(ls.data.get(journalKey('AAAAA'))!.startsWith(PACK_MARKER)).toBe(true);
   });
 });

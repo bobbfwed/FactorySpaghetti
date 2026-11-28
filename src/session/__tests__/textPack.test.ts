@@ -4,7 +4,7 @@
 // an exception.
 
 import { describe, expect, it } from 'vitest';
-import { PACK_MARKER, isPackedText, packText, unpackText } from '../textPack';
+import { PACK_MARKER, PACK_MARK_CHAR, isPackedText, packText, textChecksum, unpackText } from '../textPack';
 import { MAX_SAVE_BYTES, serializeSaveFile, toSave } from '../save';
 import type { LogEntry } from '../room';
 import { greedyGame, journalOf, randomGame, roomAt, type Sample } from './sampledGames';
@@ -135,7 +135,7 @@ describe('awkward text comes back exactly', () => {
 
 // --- Damaged and made-up packed text --------------------------------------------------
 
-/** Write codes as the packer does, from a list of [value, width] pairs. */
+/** Write fields as the packer does, from a list of [value, width] pairs, behind the marker. */
 function bitsToText(fields: [number, number][]): string {
   const out: number[] = [];
   let acc = 0;
@@ -154,9 +154,34 @@ function bitsToText(fields: [number, number][]): string {
   return s;
 }
 
+/** The header of the packed form: the text's length and checksum, 32 bits each. */
+const header = (length: number, checksum: number): [number, number][] => [[length, 32], [checksum, 32]];
+
 const widthFor = (m: number): number => 32 - Math.clz32(m - 1);
 
-describe('damaged or made-up packed text gives null, never an exception', () => {
+describe('the packed form carries the length and checksum of the text', () => {
+  it('a crafted stream is read only with the right length and checksum', () => {
+    const body: [number, number][] = [[0, 2], [97, 8], [0, 3], [98, 8], [2, 3]]; // "ab"
+    expect(unpackText(bitsToText([...header(2, textChecksum('ab')), ...body]), 10)).toBe('ab');
+    expect(packText('ab')).toBe(bitsToText([...header(2, textChecksum('ab')), ...body]));
+    expect(unpackText(bitsToText([...header(3, textChecksum('ab')), ...body]), 10)).toBeNull();
+    expect(unpackText(bitsToText([...header(1, textChecksum('ab')), ...body]), 10)).toBeNull();
+    expect(unpackText(bitsToText([...header(2, textChecksum('ab') ^ 1), ...body]), 10)).toBeNull();
+    // The first draft of format 1, without length and checksum (never released), is not read.
+    expect(unpackText(bitsToText(body), 10)).toBeNull();
+    // A stated length beyond the limit is refused before any decoding.
+    expect(unpackText(bitsToText([...header(11, 0), ...body]), 10)).toBeNull();
+  });
+
+  it('costs five characters at most', () => {
+    for (const t of ['', 'a', '{"a":1}', 'x'.repeat(1000)]) {
+      expect(packText(t).length - PACK_MARKER.length).toBeLessThanOrEqual(5 + Math.ceil(t.length / 2) + 2);
+    }
+    expect(packText('').length).toBe(PACK_MARKER.length + 5); // 64 header bits and a 2-bit end in 5 characters
+  });
+});
+
+describe('damaged or made-up packed text gives null, never an exception or other text', () => {
   const sample = serializeSaveFile(toSave(roomAt(randomGame(3, 9, 300, 300).at(-1)!, 0), META));
   const packed = packText(sample);
 
@@ -169,26 +194,47 @@ describe('damaged or made-up packed text gives null, never an exception', () => 
   it('with something after the end, another marker, or no marker', () => {
     expect(unpackText(packed + ' ', LIMIT)).toBeNull();
     expect(unpackText(packed + packed.slice(2), LIMIT)).toBeNull();
-    expect(unpackText('2' + packed.slice(2), LIMIT)).toBeNull();
+    expect(unpackText(`${PACK_MARK_CHAR}2${packed.slice(2)}`, LIMIT)).toBeNull();
     expect(unpackText(packed.slice(1), LIMIT)).toBeNull();
     expect(unpackText(sample, LIMIT)).toBeNull();
     expect(unpackText('', LIMIT)).toBeNull();
     expect(unpackText(PACK_MARKER, LIMIT)).toBeNull();
   });
 
-  it('with characters changed or out of range', () => {
-    const r = rngOf(5);
-    let changedButRead = 0;
-    for (let k = 0; k < 2000; k++) {
-      const i = 2 + r(packed.length - 2);
-      const c = k % 4 === 0 ? [0x1f, 0x8020, 0xd800, 0xdfff, 0xffff][k % 5]! : 0x20 + r(0x8000);
-      const bad = packed.slice(0, i) + String.fromCharCode(c) + packed.slice(i + 1);
-      const out = unpackText(bad, sample.length * 2);
-      // Either refused, or some text within the limit (the store's readers then check it as JSON).
-      if (out !== null) { expect(out.length).toBeLessThanOrEqual(sample.length * 2); if (out !== sample) changedButRead++; }
+  it('every single-character change and every cut of packed real saves and journals: null, never other text', () => {
+    const texts = [
+      serializeSaveFile(toSave({ ...roomAt(randomGame(2, 3, 200, 200).at(-1)!, 1), log: logOf(200, 60) }, META)),
+      serializeSaveFile(toSave({ ...roomAt(randomGame(3, 4, 400, 400).at(-1)!, 2), log: logOf(400, 120) }, META)),
+      serializeSaveFile(toSave({ ...roomAt(greedyGame(4, 8, 1_000_000).at(-1)!, 0), log: logOf(500, 200) }, META)),
+      JSON.stringify(journalOf(randomGame(4, 6, 500, 500).at(-1)!)),
+    ];
+    const r = rngOf(31);
+    let tried = 0;
+    let wrong = 0;
+    let read = 0;
+    const check = (bad: string, original: string): void => {
+      tried++;
+      const out = unpackText(bad, LIMIT);
+      if (out === null) return;
+      read++;
+      if (out !== original) wrong++;
+    };
+    for (const text of texts) {
+      const p = packText(text);
+      for (let i = 0; i < p.length; i++) {
+        const c = p.charCodeAt(i);
+        const variants = [
+          c ^ (1 << (i % 15)), c ^ (1 << ((i * 7 + 3) % 15)), c ^ (1 << ((i * 11 + 5) % 15)), c ^ (1 << ((i * 13 + 9) % 15)),
+          0x20 + r(0x8000), r(0x10000),
+        ];
+        for (const v of variants) if (v !== c) check(p.slice(0, i) + String.fromCharCode(v) + p.slice(i + 1), text);
+      }
+      for (let n = 0; n < p.length; n++) check(p.slice(0, n), text);
     }
-    expect(changedButRead).toBeLessThan(2000);
-  });
+    expect(tried).toBeGreaterThanOrEqual(30_000);
+    expect(wrong).toBe(0);
+    expect(read).toBe(0);
+  }, 120_000);
 
   it('random characters behind the marker', () => {
     const r = rngOf(99);
@@ -196,16 +242,15 @@ describe('damaged or made-up packed text gives null, never an exception', () => 
       const len = r(k % 50 === 0 ? 5000 : 60);
       let s = PACK_MARKER;
       for (let i = 0; i < len; i++) s += String.fromCharCode(k % 3 === 0 ? r(0x10000) : 0x20 + r(0x8000));
-      const out = unpackText(s, 10_000);
-      if (out !== null) expect(out.length).toBeLessThanOrEqual(10_000);
+      expect(unpackText(s, 10_000)).toBeNull();
     }
   });
 
-  it('crafted to expand hugely: stopped at the length limit, quickly', () => {
+  it('crafted to expand hugely: stopped at the stated length, quickly', () => {
     // A new code unit, then again and again the phrase being added (KwKwK): each token is one
     // longer than the last, so n tokens would make about n*n/2 characters.
-    const kwk = (tokens: number): string => {
-      const fields: [number, number][] = [[0, widthFor(3)], [97, 8]];
+    const kwk = (tokens: number, length: number, checksum: number): string => {
+      const fields: [number, number][] = [...header(length, checksum), [0, widthFor(3)], [97, 8]];
       let phrases = 1; // 'a'
       for (let t = 1; t < tokens; t++) {
         const m = 3 + phrases + 1;
@@ -216,18 +261,21 @@ describe('damaged or made-up packed text gives null, never an exception', () => 
       return bitsToText(fields);
     };
     // A small one is read exactly.
-    expect(unpackText(kwk(4), 100)).toBe('a'.repeat(1 + 2 + 3 + 4));
+    const ten = 'a'.repeat(1 + 2 + 3 + 4);
+    expect(unpackText(kwk(4, 10, textChecksum(ten)), 100)).toBe(ten);
     // 200,000 tokens, under 500,000 characters of input, would make 20 billion characters.
-    const bomb = kwk(200_000);
-    expect(bomb.length).toBeLessThan(500_000);
     const t0 = performance.now();
-    expect(unpackText(bomb, MAX_SAVE_BYTES)).toBeNull();
-    expect(unpackText(bomb, LIMIT)).toBeNull();
-    expect(performance.now() - t0).toBeLessThan(2000);
+    for (const stated of [MAX_SAVE_BYTES, LIMIT]) {
+      const bomb = kwk(200_000, stated, 0);
+      expect(bomb.length).toBeLessThan(500_000);
+      expect(unpackText(bomb, LIMIT)).toBeNull();
+    }
+    expect(unpackText(kwk(200_000, 2 ** 32 - 1, 0), LIMIT)).toBeNull(); // a length beyond the limit
+    expect(performance.now() - t0).toBeLessThan(3000);
     // A code beyond the dictionary is refused.
-    expect(unpackText(bitsToText([[0, 2], [97, 8], [9, 3], [2, 3]]), 100)).toBeNull();
+    expect(unpackText(bitsToText([...header(1, textChecksum('a')), [0, 2], [97, 8], [9, 3], [2, 3]]), 100)).toBeNull();
     // The longest text allowed is still read.
-    expect(unpackText(kwk(4), 10)).toBe('a'.repeat(10));
-    expect(unpackText(kwk(4), 9)).toBeNull();
+    expect(unpackText(kwk(4, 10, textChecksum(ten)), 10)).toBe(ten);
+    expect(unpackText(kwk(4, 10, textChecksum(ten)), 9)).toBeNull();
   });
 });

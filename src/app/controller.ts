@@ -24,7 +24,7 @@ import {
   saveSummary, toSave, unpackLink,
 } from '../session/save';
 import type { SaveListing, SaveStore } from '../session/store';
-import { findJournals, journalKey, listSaves, readJournal, saveKey } from '../session/store';
+import { findJournals, listSaves, readJournal, removeJournals, saveKey } from '../session/store';
 import type { Scheduler } from '../session/scheduler';
 import { realScheduler } from '../session/scheduler';
 import type { BotSpeed } from '../session/pacing';
@@ -1034,14 +1034,14 @@ export class AppController {
   /** Remove a save and its stored moves, without a word (an untouched solo game). */
   private forget(key: string, code: string): void {
     this.deps.saves.remove(key);
-    this.deps.saves.remove(journalKey(code));
+    removeJournals(this.deps.saves, code);
   }
 
   deleteSave(key: string): void {
     const text = this.deps.saves.get(key);
     this.deps.saves.remove(key);
     if (text !== null) {
-      try { this.deps.saves.remove(journalKey(parseSaveFile(text).room.code)); } catch { /* an unreadable save has no journal to find */ }
+      try { removeJournals(this.deps.saves, parseSaveFile(text).room.code); } catch { /* an unreadable save has no journal to find */ }
     }
     this.refreshSaves();
   }

@@ -10,7 +10,13 @@
 //   to a character, each character holding its 15 bits plus 0x20 (so every payload character lies
 //   in U+0020..U+801F: no control characters, no surrogates).
 //
-// The bit stream is LZW coding over the text's UTF-16 code units, with the alphabet learnt as it
+// The bit stream starts with the length of the original text (32 bits) and its checksum (32 bits:
+// FNV-1a over its UTF-16 code units); unpacking gives null unless the text it decodes has exactly
+// that length and checksum, so a damaged entry is refused instead of read as different text.
+// (A first draft of format 1 had no length and checksum. It was never released: only test devices
+// can hold such entries, and they are not read; they count as damaged.)
+//
+// Then comes LZW coding over the text's UTF-16 code units, with the alphabet learnt as it
 // goes. Codes are written low bit first, each as wide as the largest code the reader can meet at
 // that point needs. Code 0 or 1 brings a code unit not seen before (its 8 or 16 bits follow),
 // code 2 ends the stream, and codes from 3 on name the phrases of a dictionary that both sides
@@ -23,10 +29,10 @@
 // marker alone. Unpacking never throws and never runs away: damaged or made-up input, input that
 // ends early or goes on after its end, or output beyond `maxLength` all give null.
 
+/** The first character of every packed text, whatever its format digit (U+E000, private use). */
+export const PACK_MARK_CHAR = String.fromCharCode(0xe000);
 /** The start of every packed text: the marker character and the format digit. */
-export const PACK_MARKER = '1';
-/** The first character of every packed text, whatever its format digit. */
-export const PACK_MARK_CHAR = '';
+export const PACK_MARKER = `${PACK_MARK_CHAR}1`;
 
 const BITS = 15;
 const OFFSET = 0x20;
@@ -38,6 +44,13 @@ const FIRST_CODE = 3;
 /** Bits needed to write any code below `m` (m >= 2). */
 function widthFor(m: number): number {
   return 32 - Math.clz32(m - 1);
+}
+
+/** The checksum of a text: 32-bit FNV-1a over its UTF-16 code units. */
+export function textChecksum(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return h >>> 0;
 }
 
 /** A phrase of the packer's dictionary: its code, and the phrases one code unit longer. */
@@ -85,6 +98,8 @@ export function packText(text: string): string {
   };
 
   const n = text.length;
+  write(n, 32);
+  write(textChecksum(text), 32);
   if (n > 0) {
     let unit = text.charCodeAt(0); // the first code unit of the phrase being matched
     let w: Phrase | null = roots.get(unit) ?? null; // that phrase (null: a new code unit)
@@ -152,6 +167,10 @@ function unpack(packed: string, maxLength: number): string | null {
     return value;
   };
 
+  const length = read(32);
+  const checksum = read(32);
+  if (length < 0 || checksum < 0 || length > maxLength) return null;
+
   const phrases: string[] = []; // phrase of code FIRST_CODE + i
   const parts: string[] = [];
   let total = 0;
@@ -178,11 +197,12 @@ function unpack(packed: string, maxLength: number): string | null {
     if (prev !== null) phrases.push(prev + entry.charAt(0));
     if (fresh) phrases.push(entry);
     total += entry.length;
-    if (total > maxLength) return null;
+    if (total > length) return null; // never more than the stated length (itself at most maxLength)
     parts.push(entry);
     prev = entry;
   }
   // Nothing may follow the end but the zero bits that fill its last character.
-  if (pos !== n || acc !== 0) return null;
-  return parts.join('');
+  if (pos !== n || acc !== 0 || total !== length) return null;
+  const text = parts.join('');
+  return textChecksum(text) === checksum ? text : null;
 }
