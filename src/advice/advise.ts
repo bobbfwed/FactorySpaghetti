@@ -82,6 +82,18 @@ function compute(state: GameState, me: PlayerId, opts: AdviseOptions): Advice | 
  * listed move in tests): headline, reasons and plan line. Null when the engine refuses the move.
  * May throw on a broken state; advise() catches.
  */
+/** How the game ends with this move, as `me` sees it. */
+function gameOverWords(after: GameState, me: PlayerId, names: (id: PlayerId) => string): string {
+  if (after.gameOverReason === 'tesseracts') {
+    return after.winner === me
+      ? `That makes ${tesseractsOf(after, me)} Tesseracts (Bonus Tesseracts included): you win the game.`
+      : `That ends the game: ${after.winner !== null ? names(after.winner) : 'another player'} has 4 Tesseracts.`;
+  }
+  if (after.winner === me) return 'That ends the game with the pieces used up, and you have the most points: you win.';
+  if (after.tiedWinners.includes(me)) return 'That ends the game with the pieces used up: you share the win on points.';
+  return `That ends the game with the pieces used up: ${after.winner !== null ? names(after.winner) : 'other players'} ${after.winner !== null ? 'has' : 'have'} the most points.`;
+}
+
 export function adviceFor(state: GameState, me: PlayerId, action: Action, opts: AdviseOptions = {}): Advice | null {
   const names = namesFrom(opts.names);
   let after: GameState | null = null;
@@ -95,9 +107,9 @@ export function adviceFor(state: GameState, me: PlayerId, action: Action, opts: 
   const tags = [...ex.tags];
   const covered = new Set<string>();
   if (after) {
-    if (after.gameOver && after.winner === me) {
-      first.push(`That makes ${tesseractsOf(after, me)} Tesseracts (Bonus Tesseracts included): you win the game.`);
-      tags.push('win');
+    if (after.gameOver && !state.gameOver) {
+      first.push(gameOverWords(after, me, names));
+      tags.push(after.winner === me ? 'win' : 'game-over');
       covered.add('plan:win');
     }
     const ch = bonusChanges(state, after, me);

@@ -83,7 +83,7 @@ export function momentRoom(m: Moment): Room {
     botId: i === 0 ? null : 'greedy', connected: false, ready: false, awaySince: null, autopilot: false,
   }));
   return {
-    v: 2, code: 'TUTOR', phase: 'playing', hold: false, hostSeat: 0, seats, waiting: [], settings,
+    v: 2, code: 'PREPD', phase: 'playing', hold: false, hostSeat: 0, seats, waiting: [], settings,
     game: g, seq: m.moves, diceRng: m.diceRng, recent: [], log: [], lastEvents: [], opDeadline: null, roundEndDeadline: null,
   };
 }

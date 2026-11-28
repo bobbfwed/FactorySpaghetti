@@ -233,6 +233,32 @@ function nearestOwn(s: GameState, me: PlayerId, coord: { q: number; r: number })
   return near;
 }
 
+const anywhereCache = new WeakMap<GameState, Map<string, boolean>>();
+
+/** Whether any listed space would let a piece of `type` do something (spotFacts), once per state. */
+function anySpotHelps(s: GameState, me: PlayerId, type: PieceType, src: 'piece' | 'overstock' | 'drone', unfed: Set<string>): boolean {
+  let m = anywhereCache.get(s);
+  if (!m) { m = new Map(); anywhereCache.set(s, m); }
+  const key = `${me}|${type}|${src}`;
+  const hit = m.get(key);
+  if (hit !== undefined) return hit;
+  const seen = new Set<string>();
+  let found = false;
+  for (const a of legalActions(s, me)) {
+    const ok = (src === 'piece' && a.type === 'PLACE_PIECE') || (src === 'overstock' && a.type === 'PLACE_OVERSTOCK_PIECE')
+      || (src === 'drone' && a.type === 'PLAY_CARD' && a.cardType === 'scoutingDrone');
+    const c = ok ? (a as { coord?: { q: number; r: number } }).coord : undefined;
+    if (!c) continue;
+    const r = (a as { rotation?: number }).rotation ?? 0;
+    const k = `${c.q},${c.r},${r}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (spotFacts(s, me, type, c, r, unfed).sentences.length > 0) { found = true; break; }
+  }
+  m.set(key, found);
+  return found;
+}
+
 function placePiece(x: X, type: PieceType, coord: { q: number; r: number }, rot: number, src: 'piece' | 'overstock' | 'drone'): Explained {
   const { s, me } = x;
   const name = nameOf(type);
@@ -243,14 +269,7 @@ function placePiece(x: X, type: PieceType, coord: { q: number; r: number }, rot:
   const tags = [...f.tags];
   if (reasons.length === 0) {
     // Is there any space where this piece would do something? Asked of every listed placement.
-    const spots: Array<{ c: { q: number; r: number }; r: number }> = [];
-    for (const a of legalActions(s, me)) {
-      const ok = (src === 'piece' && a.type === 'PLACE_PIECE') || (src === 'overstock' && a.type === 'PLACE_OVERSTOCK_PIECE')
-        || (src === 'drone' && a.type === 'PLAY_CARD' && a.cardType === 'scoutingDrone');
-      const c = ok ? (a as { coord?: { q: number; r: number } }).coord : undefined;
-      if (c) spots.push({ c, r: (a as { rotation?: number }).rotation ?? 0 });
-    }
-    const anywhere = spots.some(sp => spotFacts(s, me, type, sp.c, sp.r, unfed).sentences.length > 0);
+    const anywhere = anySpotHelps(s, me, type, src, unfed);
     const d = nearestOwn(s, me, coord);
     if (!anywhere) {
       reasons.push(`No space lets this ${name} touch a Mine's ore exit or one of your buildings, so where it goes matters little.`);
@@ -845,7 +864,7 @@ function playCard(x: X, a: PlayCardAction): Explained {
 function exchange(x: X, give: Material): Explained {
   const { me, p, after } = x;
   const got = after ? MATS.filter(m => after.players[me]!.inventory[m] > p.inventory[m]).map(m => amountOf(after.players[me]!.inventory[m] - p.inventory[m], m)) : [];
-  return out(`Break ${someOf(1, give)} down`, [`You get ${got.length ? andList(got) : 'smaller materials'} for it, which the tutor's next move needs.`], ['exchange']);
+  return out(`Break ${someOf(1, give)} down`, [`You get ${got.length ? andList(got) : 'smaller materials'} for it from the bank.`], ['exchange']);
 }
 
 // ── Small helpers ─────────────────────────────────────────────────────────────

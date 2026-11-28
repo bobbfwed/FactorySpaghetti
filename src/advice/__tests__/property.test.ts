@@ -12,6 +12,7 @@ import { diceRngFromSeed, rollDice } from '../../session/dice';
 import { PlayController } from '../../play';
 import { advise, hasDecision, hasMarks, marksFor } from '..';
 import type { Advice } from '..';
+import { checkBonus, checkDice } from './truth';
 
 /** Words that must never reach the player: action types, phase names, piece and card ids. */
 const INTERNAL = new RegExp([
@@ -95,6 +96,9 @@ describe('tutorial mode over seeded Smart Bot games', () => {
           kinds.add(a.action.type);
           expect(isListedMove(s, p, a.action)).toBe(true);
           expect(a.reasons.length).toBeLessThanOrEqual(3);
+          // What it says is true: the dice figures by counting rolls, the Bonus Tesseracts by applying the move.
+          for (const t of texts(a)) checkDice(t, s.mineCount);
+          checkBonus(s, p, a);
           for (const t of texts(a)) {
             expect(t.trim().length).toBeGreaterThan(0);
             expect(t, t).not.toMatch(INTERNAL);
