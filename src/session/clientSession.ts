@@ -377,6 +377,8 @@ export class ClientSession {
   /** The host may set any seat; a player may only turn their own autopilot off. */
   setAutopilot(seat: number, on: boolean): Promise<ActResult> { return this.command({ t: 'autopilot', seat, on }); }
   kick(seat: number): Promise<ActResult> { return this.command({ t: 'kick', seat }); }
+  /** Host only: the level (a BOT_TYPES id) of the bot playing, or about to play, a seat. */
+  setBotLevel(seat: number, botId: string): Promise<ActResult> { return this.command({ t: 'botLevel', seat, botId }); }
 
   private command(msg: DistributiveOmit<CommandMsg, 'id'>): Promise<ActResult> {
     if (this.status === 'closed' || !this.conn.open) return Promise.resolve(closedError('Not connected to the host.'));

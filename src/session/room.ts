@@ -20,7 +20,7 @@ export interface Seat {
   kind: 'human' | 'bot' | 'open';
   name: string;              // '' when open
   color: SeatColor;          // unique per seat
-  botId: string | null;      // bots/registry id for a bot seat, or the stand-in bot while autopilot is on
+  botId: string | null;      // bots/registry id for a bot seat, or the stand-in bot while autopilot is on (or the level the host chose for an away player's coming stand-in)
   connected: boolean;        // humans only
   ready: boolean;
   awaySince: number | null;  // host clock (ms) when a human dropped during play
@@ -99,6 +99,33 @@ export const DEFAULT_PLAYER_COUNT = 4;
  * Medium Bot since 2026-11-28 (the Hard Bot, 'greedy', before); change it here only.
  */
 export const STAND_IN_BOT = 'medium';
+
+/**
+ * Why a bot plays a seat, for the host's choice of its level: 'bot' (a bot seat), 'stand-in' (a
+ * player's seat on autopilot: away past the grace period, or removed by the host), 'away' (a
+ * player who left during a game, whose seat a bot will play when the countdown ends). Null for a
+ * seat no bot plays or will play (a present player, an open seat, an away player under the
+ * "wait" rule).
+ */
+export type BotRole = 'bot' | 'stand-in' | 'away';
+
+export function botRoleOf(room: Room, seat: Seat | undefined): BotRole | null {
+  if (!seat) return null;
+  if (seat.kind === 'bot') return 'bot';
+  if (seat.kind !== 'human') return null;
+  if (seat.autopilot) return 'stand-in';
+  if (!seat.connected && room.phase === 'playing' && room.settings.awayPolicy === 'bot') return 'away';
+  return null;
+}
+
+/**
+ * The id of the bot that plays (or, for an away player, will play) a seat: its own botId, else
+ * the stand-in. A player's chosen level lasts while the bot plays their seat; when they come back
+ * it is cleared, so the next time they leave the stand-in starts at STAND_IN_BOT again.
+ */
+export function seatBotId(seat: Seat): string {
+  return seat.botId ?? STAND_IN_BOT;
+}
 
 export function defaultSettings(): RoomSettings {
   return {

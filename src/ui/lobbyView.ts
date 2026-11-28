@@ -5,10 +5,11 @@ import { ROUND_END_FOLLOW_UP_CUT_MS } from '../engine/config';
 import type { BotSpeed } from '../session/pacing';
 import { botSpeedOf } from '../session/pacing';
 import type { AppController } from '../app/controller';
-import { GRACE_STEPS, OPERATE_STEPS, ROUND_END_STEPS, botChoices, botKindOf, canRemovePlayer, colorChoices, durationWords, lobbyInfo, stepValue } from '../app/lobby';
+import { GRACE_STEPS, OPERATE_STEPS, ROUND_END_STEPS, botKindOf, canRemovePlayer, colorChoices, durationWords, lobbyInfo, stepValue } from '../app/lobby';
 import type { Room, RoomSettings, Seat } from '../session/room';
-import { BOT_TYPES } from '../bots/registry';
 import { roundLabel } from '../session/rounds';
+import { articled } from '../bots/registry';
+import { botDescription, botLevelPicker as levelPicker, levelLegend, seatLevel } from './botLevel';
 import type { Child } from './dom';
 import { actionButton, append, h, morph } from './dom';
 import { COLORS, COLOR_NAME, icon } from './icons';
@@ -42,34 +43,9 @@ function syncSelects(root: HTMLElement): void {
   }
 }
 
-/** "Medium Bot" → "Medium" on the level buttons (the seat's name and meta line say "Bot"). */
-const levelWord = (label: string): string => label.replace(/ Bot$/, '');
-
-/**
- * The host's choice of level for a bot seat: Easy, Medium, Hard as three buttons (44 px touch
- * targets), the chosen one lit. A seat of an older saved game that names a bot the lobby no
- * longer offers shows it as a fourth, lit button until the host picks a level.
- */
+/** The host's choice of level for a bot seat (botLevel.ts), as the lobby has always made it. */
 function botLevelPicker(ctrl: AppController, s: Seat): HTMLElement {
-  return h('span', { class: 'seg bot-level', attrs: { role: 'group', 'aria-label': `Level of ${s.name}`, 'data-bot-kind': String(s.index) } },
-    botChoices(s).map(c => {
-      const b = actionButton(levelWord(c.label), c.current ? 'on' : '', () => (c.current ? undefined : ctrl.setBotKind(s.index, c.id)), { title: `${c.label}: ${c.description}` });
-      b.setAttribute('aria-pressed', String(c.current));
-      b.setAttribute('data-bot-id', c.id);
-      return b;
-    }));
-}
-
-/** One line in plain words about the level playing a bot seat. */
-function botDescription(s: Seat): string {
-  return botChoices(s).find(c => c.current)?.description ?? '';
-}
-
-/** What each level does, so the choice can be made without trying it (no hover needed). */
-function levelLegend(): HTMLElement {
-  return h('div', { class: 'level-legend', attrs: { 'aria-label': 'Bot levels' } },
-    h('div', { class: 'label', text: 'Bot levels' }),
-    BOT_TYPES.map(b => h('div', { class: 'lvl' }, h('b', { text: b.label }), ` · ${b.description ?? ''}`)));
+  return levelPicker(s, id => ctrl.setBotKind(s.index, id));
 }
 
 function render(ctrl: AppController, room: Room): Child[] {
@@ -156,9 +132,11 @@ function seatCard(ctrl: AppController, room: Room, s: Seat, isHost: boolean, res
     if (mine) meta += ' · you';
     if (resuming) {
       const botPlays = !s.connected && s.autopilot; // removed by the host: a bot plays until they rejoin
-      meta += s.connected ? ' · back' : botPlays ? ' · a bot plays until they rejoin' : ' · not back yet';
+      meta += s.connected ? ' · back' : botPlays ? ` · ${articled(seatLevel(s).label).replace(/^A/, 'a')} plays until they rejoin` : ' · not back yet';
       state = s.connected ? h('span', { class: 'state ready' }, icon('check'), 'Back')
         : h('span', { class: botPlays ? 'state bot' : 'state wait', text: botPlays ? 'Bot plays' : 'Away' });
+      // The host chooses the level of the bot playing a removed player's seat.
+      if (isHost && botPlays) controls.push(levelPicker(s, id => ctrl.setBotLevel(s.index, id), `the bot for ${s.name}`));
       if (isHost && !s.connected && !mine) controls.push(actionButton([icon('bot'), 'Give to a bot'], 'btn btn-quiet', () => ctrl.seatToBot(s.index)));
       // A player who came back can still be removed before the game continues (a bot plays their seat).
       if (s.connected && !mine && canRemovePlayer(room, me, s.index)) controls.push(removePlayerButton(ctrl, s.index, 'btn btn-quiet'));
