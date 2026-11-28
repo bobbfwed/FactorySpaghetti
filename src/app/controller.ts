@@ -19,7 +19,10 @@ import { chooseSuccessor } from '../session/seating';
 import type { Room, RoomSettings, SeatColor } from '../session/room';
 import { NAME_MAX, cleanName } from '../session/room';
 import type { SaveEnvelope, SaveErrorKind } from '../session/save';
-import { SaveError, oldSavesText, packLink, parseSaveFile, sameRules, saveFromHash, saveSummary, serializeSaveFile, toSave, unpackLink } from '../session/save';
+import {
+  SaveError, compressedSaveJson, isCompressedSaveText, oldSavesText, packLink, packSaveFile, parseSaveFile, readSaveFile, sameRules, saveFromHash,
+  saveSummary, toSave, unpackLink,
+} from '../session/save';
 import type { SaveListing, SaveStore } from '../session/store';
 import { findJournals, journalKey, listSaves, readJournal, saveKey } from '../session/store';
 import type { Scheduler } from '../session/scheduler';
@@ -822,18 +825,19 @@ export class AppController {
     await this.copy(link, `Save link copied (${link.length.toLocaleString('en-US')} characters).${long}`, 'Save link');
   }
 
-  saveFile(): { name: string; text: string } | null {
+  /** The save file of the current game (`.fsgame`, compressed text: save.ts packSaveFile), or null. */
+  async saveFile(): Promise<{ name: string; text: string } | null> {
     const save = this.currentSave(false);
     if (!save) return null;
     const round = save.room.game ? roundFileTag(save.room.game) : 'round-0';
-    return { name: `factory-spaghetti-${save.room.code}-${round}.fsgame`, text: serializeSaveFile(save) };
+    return { name: `factory-spaghetti-${save.room.code}-${round}.fsgame`, text: await packSaveFile(save) };
   }
 
-  downloadSave(): void {
-    const file = this.saveFile();
+  async downloadSave(): Promise<void> {
+    const file = await this.saveFile();
     if (!file) return;
     if (!this.deps.download) {
-      this.set({ linkBox: { title: 'Save file', text: file.text, hint: 'Downloading is not available here. Copy this text into a file ending in .fsgame.' } });
+      this.set({ linkBox: { title: 'Save file', text: file.text, hint: 'Downloading is not available here. Copy this text into a file ending in .fsgame, or paste it into "Load a save" on the start menu of the other device.' } });
       return;
     }
     this.deps.download(file.name, file.text);
@@ -842,7 +846,7 @@ export class AppController {
 
   async shareSave(): Promise<void> {
     const link = await this.saveLink();
-    const file = this.saveFile();
+    const file = await this.saveFile();
     if (!link || !file) return;
     const room = this.room!;
     const text = `Factory Spaghetti, room ${room.code}, ${room.game ? roundLabel(room.game).toLowerCase() : 'round 0'}`;
@@ -902,15 +906,25 @@ export class AppController {
   }
 
   /** A replay, report or save file, pasted or read from a file, opened in the viewer. */
-  openReplayText(text: string, source: 'paste' | 'file'): Promise<void> {
+  async openReplayText(text: string, source: 'paste' | 'file'): Promise<void> {
     let opened: ReturnType<typeof openPlaytestText>;
+    let json = text;
+    if (isCompressedSaveText(text)) {
+      // A compressed save file: its JSON, then the same checks as a plain one.
+      try {
+        json = await compressedSaveJson(text);
+      } catch (e) {
+        this.set({ error: saveErrorMessage(e, 'file') });
+        return;
+      }
+    }
     try {
-      opened = openPlaytestText(text);
+      opened = openPlaytestText(json);
     } catch (e) {
       const msg = e instanceof ReplayError ? e.message : 'Could not read this replay.';
       const empty = e instanceof ReplayError && e.kind === 'empty' && source === 'file';
       this.set({ error: empty ? 'That file is empty.' : msg });
-      return Promise.resolve();
+      return;
     }
     return this.openReplay(opened);
   }
@@ -1060,16 +1074,18 @@ export class AppController {
       this.set({ error: source === 'file' ? 'That file is empty.' : 'Paste a save link first, or choose a save file.' });
       return;
     }
+    // The text of a compressed save file (pasted, or read from a file) is a save file, whatever the box.
+    const from = isCompressedSaveText(t) ? 'file' : source;
     try {
       let save: SaveEnvelope;
-      if (t.startsWith('{')) save = parseSaveFile(t);
+      if (t.startsWith('{') || from === 'file') save = await readSaveFile(t);
       else {
         const at = t.indexOf('#');
         save = await unpackLink(at >= 0 ? t.slice(at) : t);
       }
-      this.openResume(save, source);
+      this.openResume(save, from);
     } catch (e) {
-      this.set({ error: saveErrorMessage(e, source) });
+      this.set({ error: saveErrorMessage(e, from) });
     }
   }
 

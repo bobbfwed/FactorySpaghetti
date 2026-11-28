@@ -58,7 +58,7 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
 
   const menuItems = ui.menuOpen ? h('div', { class: 'game-menu tray', attrs: { role: 'menu' } },
     actionButton([icon('link'), 'Copy save link'], 'menu-item', () => ctrl.copySaveLink()),
-    h('button', { class: 'menu-item', onclick: () => ctrl.downloadSave() }, icon('download'), 'Download save file (.fsgame)'),
+    h('button', { class: 'menu-item', onclick: () => { void ctrl.downloadSave(); } }, icon('download'), 'Download save file (.fsgame)'),
     ctrl.canShare ? actionButton([icon('share'), 'Share save…'], 'menu-item', () => ctrl.shareSave()) : null,
     ...playtestItems(ctrl, () => { ui.menuOpen = false; redraw(); }, 'menu-item'),
     tableFailure() === null

@@ -132,7 +132,7 @@ describe('choosing the kind of bot', () => {
     expect(ann.room!.seats[1]!.botId).toBe('random');
 
     // Save to a file, leave, and resume it on another device.
-    const file = ann.saveFile()!;
+    const file = (await ann.saveFile())!;
     ann.leave();
     const again = device(w, 'Ann');
     await again.loadSaveText(file.text, 'file');

@@ -6,10 +6,10 @@
 
 import type { Action } from '../../engine/actions';
 import { applyAction, legalActions } from '../../engine';
-import { INVENTORY_CAP, POWER_TOKEN_CAP, TELEPORTER_COUNT } from '../../engine/config';
+import { INVENTORY_CAP, POWER_TOKEN_CAP, STACK_COMPOSITION, TELEPORTER_COUNT, pieceTemplate, type CardType } from '../../engine/config';
 import { createGame } from '../../engine/rules/setup';
 import { createRng, nextIntBelow, type RngState } from '../../engine/rng';
-import type { BoardPiece, GameState, Material, PlayerId } from '../../engine/state';
+import type { Belt, BoardPiece, GameState, Material, PlayerId, UnplacedPiece } from '../../engine/state';
 
 const actorOf = (s: GameState): PlayerId => (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!) as PlayerId;
 const stackLeft = (s: GameState): number => s.stacks.reduce((n, st) => n + st.pieces.length, 0);
@@ -103,3 +103,115 @@ export function heavyGame(beltsEach: number, seed = 4242): GameState {
 
 export const buffered = (s: GameState): number =>
   s.board.reduce((n, p) => n + [p.input, p.output].reduce((k, b) => k + (b?.slots.filter(m => m !== null).length ?? 0), 0), 0);
+
+// --- The heaviest game (the upper bound of heavyLink.test.ts) -------------------------------
+
+/** The belt points of a piece type, by the printed layout. */
+export const beltPoints = (piece: { type: BoardPiece['type']; id: string }): number[] =>
+  pieceTemplate(piece).points.filter(p => p.role === 'belt' && p.enabled).map(p => p.position).sort((a, b) => a - b);
+
+/** The most belts a 4-player board can hold: half the belt points of every piece. */
+export function maxBelts(): number {
+  return STACK_COMPOSITION[4].reduce((n, stack) => n
+    + stack.plateFact * Math.floor(beltPoints({ type: 'plateFact', id: '' }).length / 2)
+    + stack.sphereFact * Math.floor(beltPoints({ type: 'sphereFact', id: '' }).length / 2)
+    + stack.tesseractFact * Math.floor(beltPoints({ type: 'tesseractFact', id: '' }).length / 2)
+    + stack.powerPlant * Math.floor(beltPoints({ type: 'powerPlant', id: '' }).length / 2)
+    + stack.blank * Math.floor(beltPoints({ type: 'blank', id: '' }).length / 2), 0);
+}
+
+const INPUTS: Material[] = ['ore', 'plate', 'sphere'];
+
+/** The heaviest 4-player game the rules and the board allow (described at the top of heavyLink.test.ts). */
+export function heaviestGame(): GameState {
+  const start = createGame(0xfffffffe, 4);
+  const pieces: UnplacedPiece[] = [
+    { id: 'mine-1', type: 'mine' }, ...start.unplacedMines,
+    ...start.board.filter(p => p.type !== 'mine').map(p => ({ id: p.id, type: p.type })),
+    ...start.stacks.flatMap(s => s.pieces),
+  ];
+  // A straight line along one hex direction; a Mine takes two places.
+  let at = 0;
+  let building = 0;
+  const board: BoardPiece[] = pieces.map((p, k) => {
+    const coord = { q: at, r: -at };
+    at += p.type === 'mine' ? 2 : 1;
+    const isBuilding = p.type !== 'mine' && p.type !== 'blank';
+    const owner = (building % 4) as PlayerId;
+    if (isBuilding) building++;
+    const slots = (n: number | undefined, fill: (i: number) => Material): Material[] => Array.from({ length: n ?? 0 }, (_, i) => fill(i));
+    const want = { mine: [0, 1], plateFact: [1, 1], sphereFact: [2, 1], tesseractFact: [3, 1], powerPlant: [1, 0], blank: [0, 0] }[p.type];
+    return {
+      id: p.id, type: p.type, coord, rotation: k % 6,
+      claims: isBuilding ? [16, 17, 18].map(controlModule => ({ ownerId: owner, controlModule })) : [],
+      input: want[0] ? { slots: slots(want[0], i => INPUTS[(k + i) % 3]!), teleporters: [] } : null,
+      output: want[1] ? { slots: slots(want[1], () => PRODUCT[p.type] ?? 'ore'), teleporters: [] } : null,
+    };
+  });
+  // Each player's four Teleporters on the last input of their buildings with the most inputs.
+  for (const p of [0, 1, 2, 3] as PlayerId[]) {
+    const mine = board.filter(b => b.claims[0]?.ownerId === p).sort((a, b) => (b.input?.slots.length ?? 0) - (a.input?.slots.length ?? 0));
+    for (const b of mine.slice(0, TELEPORTER_COUNT)) {
+      const n = b.input!.slots.length;
+      board[board.indexOf(b)] = { ...b, input: { ...b.input!, teleporters: [...Array<null>(n - 1).fill(null), p] } };
+    }
+  }
+  // Belts on every belt point: the first half of a piece's points to the second half.
+  const belts: Belt[] = [];
+  for (const p of board) {
+    const pts = beltPoints(p);
+    const half = Math.floor(pts.length / 2);
+    for (let i = 0; i < half; i++) {
+      const ownerId = (belts.length % 4) as PlayerId;
+      const fromPoint = pts[i]!;
+      const toPoint = pts[i + half]!;
+      belts.push({ id: `belt-p${ownerId}-${p.id}-${fromPoint}-${toPoint}`, ownerId, pieceId: p.id, fromPoint, toPoint });
+    }
+  }
+  const cards: CardType[] = [...start.cardDeck];
+  const buildings = board.filter(b => b.claims.length > 0);
+  return {
+    ...start,
+    seed: 0xffffffff,
+    rng: 0xffffffff,
+    players: start.players.map((pl, i) => ({
+      ...pl,
+      controlModules: [9, 18, 1, 17, 2, 16, 3, 15, 4, 14, 5, 13, 6, 12, 7, 11, 8, 10],
+      meepleOnPieceId: buildings[i]!.id,
+      powerTokens: 10,
+      inventory: { ore: 6, plate: 6, sphere: 6, tesseract: 3 },
+      beltsRemaining: 9999,
+      teleportersRemaining: 0,
+      hand: cards.filter((_, k) => k % 4 === i),
+      bonusTesseracts: { investor: true, beltWeaver: true, factoryEmpire: true },
+      freeUpgradesRemaining: 3,
+      freeUpgradePieceId: buildings[i + 4]!.id,
+      freeActionCredits: 4,
+      freeClaimUsed: true,
+      meepleOperatedThisRound: true,
+      stats: { cardsPurchased: 62, cardsPlayed: 62, modulesUpgraded: 999 },
+    })),
+    board,
+    stacks: [0, 1, 2].map(index => ({ index, available: true, pieces: [] })) as unknown as GameState['stacks'],
+    unplacedMines: [],
+    mineCount: 3,
+    globalTeleporterCount: 4 * TELEPORTER_COUNT,
+    cardDeck: [],
+    cardDiscard: [],
+    activePlayerIndex: 3,
+    round: 999,
+    phase: 'actions',
+    lastRoll: [6, 6, 6],
+    belts,
+    mineBeltPlacedThisTurn: true,
+    beltsPlacedThisTurn: belts.map(b => b.id),
+    pendingMineIds: [],
+    drawnStackIndex: null,
+    pendingFactoryOps: buildings.map(b => ({ pieceId: b.id, ownerId: b.claims[0]!.ownerId })),
+    cardsPlayedThisTurn: 2,
+    overstockPieces: [],
+    productionIncreaseBudget: 4,
+    productionIncreaseClaimedThisTurn: true,
+  };
+}
+
