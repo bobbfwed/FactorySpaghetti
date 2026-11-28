@@ -59,6 +59,8 @@ import { seatChips, seatDetails, seatPlates } from './seats';
 import { edgeTabs, sidePanel } from './sidePanel';
 import { confirmBar, turnBar } from './turnBar';
 import { handPopover, phoneSheet, yourPanel } from './yourArea';
+import { bonusClosed, bonusPopover, bonusStrip } from './bonusUi';
+import { celebrations, createFanfare } from './tesseractFanfare';
 import { fitHand } from './handFit';
 import { carve } from './freeArea';
 import { icon } from '../icons';
@@ -162,6 +164,14 @@ export function tableGameView(ctrl: AppController): View {
   };
   const haptic = (kind: Haptic): void => vibrate(kind, feelState);
   const unlockAudio = (): void => sound.unlock();
+  // Tesseracts and Bonus Tesseracts gained: banner, pips and the bonus card's flight (tesseractFanfare.ts).
+  const fanfare = createFanfare({
+    hud, me: () => ctrl.mySeat, phone: () => phone, name: p => seatName(room ?? ctrl.room!, p), color: p => seatHex(room ?? ctrl.room!, p),
+    reduced: () => feelState.speed === 'off' || prefersReducedMotion(), sound: cue => sound.play(cue),
+  });
+  root.append(fanfare.el, fanfare.live);
+  // A tap anywhere ends the last-round announcement at once (and still does what it does).
+  root.addEventListener('pointerdown', () => fanfare.dismiss(), true);
 
   const ui = initialUi();
   let table: Table | null = null;
@@ -387,6 +397,8 @@ export function tableGameView(ctrl: AppController): View {
         }, wait);
       }
       cues(prev, info.room);
+      // After the move's own animation (the Tesseract flying out of its factory), at most 2.5 s.
+      fanfare.play(celebrations(prev, info.room), Math.min(2500, (info.plan?.baseMs ?? 0) * info.scale));
       announcePlayOnDraw(info.room, prev.game ? reshuffledBy(prev.game, info.room.lastEvents) : 0);
     }
     schedule();
@@ -609,7 +621,7 @@ export function tableGameView(ctrl: AppController): View {
       ? [
         slot('banner', connectionBanner(ctrl)), slot('err', notes(ctx)),
         slot('top', h('div', { class: 'tg-toprow' }, menuButton(ctx), seatChips(ctx))), slot('queue', queueView(ctx)),
-        slot('menu', gameMenu(ctx)), slot('seatpop', seatDetails(ctx)),
+        slot('menu', gameMenu(ctx)), slot('seatpop', seatDetails(ctx)), slot('bonuspop', bonusPopover(ctx)),
         slot('cam', cameraButtons(ctx)), slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)),
         slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('prompts', ctx.ui.sheetOpen && !ctx.landscape ? null : promptCards(ctx)),
         slot('bmenu', buildingMenu(ctx)), slot('confirm', confirmBar(ctx, confirmAnchor(ctx))),
@@ -620,7 +632,7 @@ export function tableGameView(ctrl: AppController): View {
       : [
         slot('banner', connectionBanner(ctrl)), slot('err', notes(ctx)),
         slot('menubtn', menuButton(ctx)), slot('queue', queueView(ctx)), slot('menu', gameMenu(ctx)),
-        slot('seats', seatPlates(ctx)), slot('seatpop', seatDetails(ctx)),
+        slot('seats', seatPlates(ctx)), slot('bstrip', bonusStrip(ctx)), slot('seatpop', seatDetails(ctx)), slot('bonuspop', bonusPopover(ctx)),
         slot('cam', cameraButtons(ctx)), slot('bank', bankPanel(ctx)),
         slot('tabs', edgeTabs(ctx)), slot('side', sidePanel(ctx)),
         slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)), slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)),
@@ -790,7 +802,7 @@ export function tableGameView(ctrl: AppController): View {
   function measureFree(): void {
     const W = window.innerWidth, H = window.innerHeight;
     const landscape = phone && isLandscapePhone();
-    const top = Math.max(phone ? 60 : 70, bottomOf(phone ? '.tg-toprow, .tg-queue.phone .tg-qbtn' : '.tg-seats')) + 8;
+    const top = Math.max(phone ? 60 : 70, bottomOf(phone ? '.tg-toprow, .tg-queue.phone .tg-qbtn' : '.tg-seats, .tg-seats .tg-blabels')) + 8;
     const bottom = landscape ? H - 8 : topOf(phone ? '.tg-sheet' : '.tg-turnbar', H) - 8;
     const sideLeft = landscape ? topOfLeft('.tg-sheet', W) : phone ? W : topOfLeft('.tg-side', W);
     const hb = hud.getBoundingClientRect();
@@ -954,8 +966,8 @@ export function tableGameView(ctrl: AppController): View {
     if (!stage.drained) { stage.skip(); return; }
     // A move in flight or a bot playing this seat: the table does not take moves.
     if (lockReason() && hit) { blocked++; return; }
-    if (ui.menuOpen || ui.seat !== null) {
-      ui.menuOpen = false; ui.seat = null; schedule();
+    if (ui.menuOpen || ui.seat !== null || ui.bonus !== null) {
+      ui.menuOpen = false; ui.seat = null; ui.bonus = null; schedule();
       if (!hit) return;
     }
     if (!hit) {
@@ -982,6 +994,7 @@ export function tableGameView(ctrl: AppController): View {
     if (lockReason() && e.key !== 'Escape') return;
     if (e.key === 'Escape') {
       if (ui.card !== null) ui.card = null;
+      else if (ui.bonus !== null) { ui.bonus = null; bonusClosed(); }
       else if (ui.menuOpen || ui.seat !== null) { ui.menuOpen = false; ui.seat = null; }
       else play.cancel();
       schedule();
@@ -1145,6 +1158,7 @@ export function tableGameView(ctrl: AppController): View {
       document.removeEventListener('visibilitychange', onVisibility);
       stage.dispose();
       fx.dispose();
+      fanfare.dispose();
       sound.dispose();
       if (flashTimer) clearTimeout(flashTimer);
       if (sendingTimer) clearTimeout(sendingTimer);

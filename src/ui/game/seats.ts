@@ -1,10 +1,7 @@
 // Opponents: seat plates along the top (desktop) or chips (phone) with colour, name, connection
 // state, Tesseract pips and counts; tapping one opens that player's full details.
 
-import type { PlayerId } from '../../engine/state';
 import { TESSERACTS_TO_WIN } from '../../engine/config';
-import { tesseractCount } from '../../engine/rules/scoring';
-import { BONUS_NAME } from './rules';
 import { BUILDING_NAME, MATERIAL_NAME } from '../../session/describe';
 import type { Seat } from '../../session/room';
 import type { Child } from '../dom';
@@ -12,7 +9,9 @@ import { h } from '../dom';
 import { icon } from '../icons';
 import type { Ctx } from './context';
 import { activePlayer, seatHex } from './context';
-import { MATERIAL_LIST, MATERIAL_ICON, count, countdownText, pips } from './pieces';
+import { MATERIAL_LIST, MATERIAL_ICON, count, countdownText, tallyPips } from './pieces';
+import { heldBonuses, tessTally } from './bonusInfo';
+import { bonusLabels, tallyRow } from './bonusUi';
 import { nextSeat } from './queueView';
 import { canRemovePlayer, removeOnSeat } from '../../app/lobby';
 import { modulesInTrayWords, modulesOnBoardWords } from '../../app/gameText';
@@ -63,13 +62,13 @@ export function seatPlates(ctx: Ctx): HTMLElement {
   const a = activePlayer(ctx.game);
   return h('div', { class: 'tg-seats', attrs: { role: 'list', 'aria-label': 'Other players' } }, opponents(ctx).map(s => {
     const st = status(ctx, s);
-    const t = tesseractCount(ctx.game, s.index as PlayerId);
+    const t = tessTally(ctx.game, s.index);
     const remove = removeOnSeat(ctx.room, ctx.me, s.index);
     return h('div', { class: `tg-li${remove ? ' has-remove' : ''}`, attrs: { role: 'listitem' } }, h('button', {
       class: `tg-plate tray${s.index === a && !ctx.game.gameOver ? ' turn' : ''}${ctx.ui.seat === s.index ? ' open' : ''}`,
       style: `--seat:${seatHex(ctx.room, s.index)}`,
       attrs: { 'aria-expanded': String(ctx.ui.seat === s.index), 'data-seat': String(s.index) },
-      onclick: () => { ctx.ui.seat = ctx.ui.seat === s.index ? null : s.index; ctx.redraw(); },
+      onclick: () => { ctx.ui.seat = ctx.ui.seat === s.index ? null : s.index; ctx.ui.bonus = null; ctx.redraw(); },
     },
     h('span', { class: 'stripe' }),
     h('span', { class: 'body' },
@@ -78,9 +77,11 @@ export function seatPlates(ctx: Ctx): HTMLElement {
         st.online === null ? null : h('span', { class: `dot ${st.online ? 'on' : 'off'}` }),
         h('span', { class: `status${st.warn ? ' is-warn' : ''}` }, st.text),
         h('span', { class: 'grow' }),
-        pips(t)),
+        tallyPips(t)),
       counts(ctx, s))),
-    remove ? removePlayerButton(ctx.ctrl, s.index, 'btn btn-dark tg-remove') : null);
+    remove ? removePlayerButton(ctx.ctrl, s.index, 'btn btn-dark tg-remove') : null,
+    // The bonus cards this player holds, by name, hanging under the plate.
+    bonusLabels(ctx, s.index, { place: 'hang' }));
   }));
 }
 
@@ -89,13 +90,17 @@ export function seatChips(ctx: Ctx): HTMLElement {
   const a = activePlayer(ctx.game);
   return h('div', { class: 'tg-chips', attrs: { role: 'list', 'aria-label': 'Other players' } }, opponents(ctx).map(s => {
     const st = status(ctx, s);
-    const t = tesseractCount(ctx.game, s.index as PlayerId);
+    const tally = tessTally(ctx.game, s.index);
+    const t = tally.total;
     // An away player the host can remove: on a phone there is no room beside or under the chip
     // (the turn order and the roll chip sit right below it), so the chip itself is the way in.
     // It is marked with a remove badge and opens the player's details, which start with
     // "Remove player".
     const remove = removeOnSeat(ctx.room, ctx.me, s.index);
     const name = s.name || `Player ${s.index + 1}`;
+    // Bonus cards under the chip: by name with one opponent, by first letter where three or four
+    // players share the row (the details give the name).
+    const crowded = opponents(ctx).length > 1;
     return h('div', { class: 'tg-li', attrs: { role: 'listitem' } }, h('button', {
       class: `tg-chip tray${s.index === a && !ctx.game.gameOver ? ' turn' : ''}${remove ? ' can-remove' : ''}`,
       style: `--seat:${seatHex(ctx.room, s.index)}`,
@@ -103,7 +108,7 @@ export function seatChips(ctx: Ctx): HTMLElement {
         'aria-expanded': String(ctx.ui.seat === s.index), 'data-seat': String(s.index),
         ...(remove ? { 'aria-label': `${name} is away. Open to remove this player.` } : {}),
       },
-      onclick: () => { ctx.ui.seat = ctx.ui.seat === s.index ? null : s.index; ctx.redraw(); },
+      onclick: () => { ctx.ui.seat = ctx.ui.seat === s.index ? null : s.index; ctx.ui.bonus = null; ctx.redraw(); },
     },
     h('span', { class: 'stripe' }),
     h('span', { class: 'col' },
@@ -112,8 +117,9 @@ export function seatChips(ctx: Ctx): HTMLElement {
         h('span', { class: `st${st.warn ? ' is-warn' : ''}` }, st.text.length ? st.text : `${t} of ${TESSERACTS_TO_WIN}`),
         // With three opponents the stars give way to a short count under the name (game.css), so
         // the names keep the chip's whole width.
-        remove ? null : h('span', { class: 'tg-tcount', attrs: { 'aria-hidden': 'true' } }, icon(t > 0 ? 'pipOn' : 'pipOff', undefined, 'tg-pip'), String(t)))),
-    remove ? h('span', { class: 'tg-rmtag', attrs: { 'aria-hidden': 'true' } }, icon('cross')) : pips(t)));
+        remove ? null : h('span', { class: 'tg-tcount', attrs: { 'aria-hidden': 'true' } }, icon(t > 0 ? 'pipOn' : 'pipOff', undefined, `tg-pip ${t > 0 ? 'on' : 'off'}`), String(t)))),
+    remove ? h('span', { class: 'tg-rmtag', attrs: { 'aria-hidden': 'true' } }, icon('cross')) : tallyPips(tally)),
+    bonusLabels(ctx, s.index, { place: 'hang', letter: crowded }));
   }));
 }
 
@@ -133,7 +139,7 @@ export function seatDetails(ctx: Ctx): HTMLElement | null {
       if (piece.type === 'mine') return p.meepleSlotIndex === 1 ? 'on a Mine upgrade point' : 'on a Mine resource point';
       return `on the ${BUILDING_NAME[piece.type]}`;
     })();
-  const bonuses = (Object.keys(p.bonusTesseracts) as (keyof typeof p.bonusTesseracts)[]).filter(k => p.bonusTesseracts[k]);
+  const bonuses = heldBonuses(g, i);
   const close = (): void => { ctx.ui.seat = null; ctx.redraw(); };
   // The host can remove a player at any time; a bot plays their seat until they rejoin. For an
   // away player (the reason to open this, on a phone) it comes first; otherwise it comes last.
@@ -146,7 +152,7 @@ export function seatDetails(ctx: Ctx): HTMLElement | null {
     : null;
   return h('div', { class: 'tg-seatpop tray', style: `--seat:${seatHex(ctx.room, i)}`, attrs: { role: 'dialog', 'aria-label': `${s.name} details` } },
     h('div', { class: 'hd' }, h('span', { class: 'sw' }), h('b', { text: s.name || `Player ${i + 1}` }),
-      h('span', { class: 'grow' }), pips(tesseractCount(g, i as PlayerId)),
+      h('span', { class: 'grow' }), tallyRow(ctx, i),
       h('button', { class: 'x round small', title: 'Close', attrs: { 'aria-label': 'Close' }, onclick: close }, icon('cross'))),
     away ? removeRow : null,
     h('div', { class: 'tg-kvs' },
@@ -158,7 +164,7 @@ export function seatDetails(ctx: Ctx): HTMLElement | null {
       kv('Meeple', meeple),
       kv('Control Modules in the tray', modulesInTrayWords(g, i)),
       kv('Control Modules on the board', onBoard.length ? onBoard.join(' · ') : 'none'),
-      kv('Bonus cards', bonuses.length ? bonuses.map(b => BONUS_NAME[b]).join(', ') : 'none')),
+      kv('Bonus Tesseracts', bonuses.length ? bonusLabels(ctx, i, { place: 'inline' }) ?? '' : 'none')),
     away ? null : removeRow);
 }
 

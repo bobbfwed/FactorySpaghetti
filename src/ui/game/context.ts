@@ -9,6 +9,7 @@ import type { PlayController, PlayView } from '../../play';
 import type { Room, SeatColor } from '../../session/room';
 import { COLORS } from '../icons';
 import type { Feel } from './feel';
+import type { BonusKey } from './bonusInfo';
 
 export type SheetTab = 'tray' | 'cards' | 'log' | 'rules';
 export type SideTab = 'log' | 'rules' | 'bonuses';
@@ -45,10 +46,12 @@ export interface UiState {
   announce: { seq: number; seat: number; text: string } | null;
   /** The roll outcome is shown in full (after a roll, or when its chip is tapped); otherwise the small chip. */
   rollOpen: boolean;
+  /** The Bonus Tesseract details open (bonusUi.ts): the bonuses shown, or null. */
+  bonus: readonly BonusKey[] | null;
 }
 
 export function initialUi(): UiState {
-  return { menuOpen: false, side: null, sheetOpen: false, sheetTab: 'tray', card: null, seat: null, overHidden: false, topDown: false, diceRolling: false, sheetUserClosed: false, storeDismissed: false, rollOutcome: null, rollNotes: {}, queueOpen: false, handOpen: false, announce: null, rollOpen: false };
+  return { menuOpen: false, side: null, sheetOpen: false, sheetTab: 'tray', card: null, seat: null, overHidden: false, topDown: false, diceRolling: false, sheetUserClosed: false, storeDismissed: false, rollOutcome: null, rollNotes: {}, queueOpen: false, handOpen: false, announce: null, rollOpen: false, bonus: null };
 }
 
 /** What the interface may ask of the play controller (the moves a player makes). */

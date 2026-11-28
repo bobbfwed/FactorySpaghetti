@@ -12,14 +12,38 @@ import { h } from '../dom';
 import type { IconName } from '../icons';
 import { COLORS, icon } from '../icons';
 import { clock } from './context';
+import { BONUS_LETTER, tallyLabel, type BonusKey, type TessTally } from './bonusInfo';
 
 export const MATERIAL_ICON: Record<Material, IconName> = { ore: 'ore', plate: 'plate', sphere: 'sphere', tesseract: 'tess' };
 export const MATERIAL_LIST: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
 
-/** One pip per Tesseract needed to win, `n` of them filled. */
-export function pips(n: number, label = 'Tesseracts'): HTMLElement {
-  return h('span', { class: 'tg-pips', attrs: { role: 'img', 'aria-label': `${label}: ${n} of ${TESSERACTS_TO_WIN}` } },
-    Array.from({ length: TESSERACTS_TO_WIN }, (_, i) => icon(i < n ? 'pipOn' : 'pipOff', undefined, 'tg-pip')));
+/**
+ * One pip per Tesseract needed to win: first the `real` Tesseracts (made), then one per Bonus
+ * Tesseract in `bonuses`, each with a small card-shaped tag carrying the bonus's first letter, then
+ * the empty ones. A filled pip is always Tesseract green with a gold edge, for every player. The
+ * row is one image with a spoken name ("Tesseracts: 3 of 4, 1 made, 2 bonus (…)"); the tags are
+ * part of the picture, not buttons (rows sit inside buttons such as the player chips).
+ */
+export function pips(real: number, label = 'Tesseracts', bonuses: readonly BonusKey[] = []): HTMLElement {
+  const made = Math.max(0, real);
+  const filled = made + bonuses.length;
+  const kids: HTMLElement[] = [];
+  for (let i = 0; i < Math.max(TESSERACTS_TO_WIN, filled); i++) {
+    let el: HTMLElement;
+    if (i < made) el = icon('pipOn', undefined, 'tg-pip on');
+    else if (i < filled) {
+      const k = bonuses[i - made]!;
+      el = h('span', { class: 'tg-pipb', attrs: { 'data-bonus': k } }, icon('pipOn', undefined, 'tg-pip on bonus'), h('span', { class: 'tg-ptag', text: BONUS_LETTER[k] }));
+    } else el = icon('pipOff', undefined, 'tg-pip off');
+    el.setAttribute('data-pip', String(i));
+    kids.push(el);
+  }
+  return h('span', { class: `tg-pips${bonuses.length ? ' has-bonus' : ''}`, attrs: { role: 'img', 'aria-label': tallyLabel({ real: made, bonuses }, label) } }, kids);
+}
+
+/** The pip row of a player's tally (real Tesseracts, then their Bonus Tesseracts). */
+export function tallyPips(t: TessTally, label = 'Tesseracts'): HTMLElement {
+  return pips(t.real, label, t.bonuses);
 }
 
 /** A count with an icon, e.g. ore 3. */

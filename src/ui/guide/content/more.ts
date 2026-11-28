@@ -74,6 +74,7 @@ export const bonuses: Topic = {
       ],
     },
     { k: 'p', t: 'The game checks after every move and hands a card over the moment someone beats its holder — even in the middle of another player\'s turn. The **Bonuses** tab shows who holds each one.' },
+    { k: 'p', t: 'On the screen, every player\'s Tesseracts are green stars with a gold edge: first the ones they made, then one per bonus card, with the card\'s first letter under it (I, B or F). The bonus cards a player holds also hang under their name at the top of the screen (on a computer, the three cards at the top left show every holder). Tap one to see what earns it and where each player stands.' },
     BONUS_PLAY_FIGURE,
     {
       k: 'details', blocks: [
