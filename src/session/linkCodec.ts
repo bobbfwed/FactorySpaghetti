@@ -633,13 +633,16 @@ function readGame(r: BitReader): GameState {
   const tiedWinners = r.list(4, pid);
   const gameOverReason = r.pick(END_REASONS, 2);
 
-  const game: GameState = {
+  // In the key order of createGame (rules/setup.ts): states are compared as JSON text.
+  const head = {
     seed, rng, playerCount, players, board, stacks, unplacedMines, mineCount, globalTeleporterCount, cardDeck, cardDiscard,
     turnOrder, activePlayerIndex, round, phase, lastRoll, belts, mineBeltPlacedThisTurn, beltsPlacedThisTurn, pendingMineIds,
+  };
+  const tail = {
     pendingFactoryOps, cardsPlayedThisTurn, overstockPieces, productionIncreaseBudget, productionIncreaseClaimedThisTurn,
     gameOver, winner, tiedWinners, gameOverReason,
   };
-  return drawn === 0 ? game : { ...game, drawnStackIndex: drawn === 1 ? null : (drawn - 2) as 0 | 1 | 2 };
+  return drawn === 0 ? { ...head, ...tail } : { ...head, drawnStackIndex: drawn === 1 ? null : (drawn - 2) as 0 | 1 | 2, ...tail };
 }
 
 function readPlayer(r: BitReader, nullableRef: () => string | null, card: () => CardType): Omit<Player, 'id'> {

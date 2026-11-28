@@ -313,16 +313,15 @@ function fnv1a(bytes: Uint8Array): number {
   return h;
 }
 
-const canonicalJson = (x: unknown): string => JSON.stringify(stable(x));
-
 /** The compact link, or null when the compact form cannot hold this save exactly. */
 async function packCompactLink(save: SaveEnvelope): Promise<string | null> {
   const payload = encodeSave(save);
   if (!payload) return null;
-  // Written only when it reads back as this very save (as a v1 link would after its JSON).
+  // Written only when it reads back as this very save, to the same JSON text (key order too:
+  // game states are compared as JSON text, journal.ts journalMatches), as a v1 link does.
   let back: unknown;
   try { back = decodeSave(payload); } catch { return null; }
-  if (canonicalJson(back) !== canonicalJson(JSON.parse(JSON.stringify(save)))) return null;
+  if (JSON.stringify(back) !== JSON.stringify(save)) return null;
   const { bytes: deflated, error } = await pipeAll(Uint8Array.from(payload), new CompressionStream('deflate-raw'));
   const useDeflate = !error && deflated.length < payload.length;
   const body = useDeflate ? deflated : payload;
