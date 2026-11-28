@@ -501,7 +501,11 @@ export async function compressedSaveJson(text: string): Promise<string> {
 
 /** A save file of either form: compressed (format 2, told by its header) or plain JSON (format 1). Throws SaveError. */
 export async function readSaveFile(text: string): Promise<SaveEnvelope> {
-  if (typeof text === 'string' && isCompressedSaveText(text)) return parseJsonSave(await compressedSaveJson(text));
+  const start = typeof text === 'string' ? text.trim() : '';
+  // The start of the header alone is a compressed file cut off (compressedSaveJson says so).
+  if (isCompressedSaveText(start) || (start.length > 0 && SAVE_FILE_HEADER.startsWith(start))) {
+    return parseJsonSave(await compressedSaveJson(text));
+  }
   return parseSaveFile(text);
 }
 

@@ -4,93 +4,11 @@
 // of a known kind, never another exception or a hang.
 
 import { describe, it, expect } from 'vitest';
-import type { Action } from '../../engine/actions';
-import { applyAction, createGame, legalActions } from '../../engine';
-import { createRng, nextIntBelow, type RngState } from '../../engine/rng';
-import type { GameState, PlayerId } from '../../engine/state';
-import { chooseAction as greedy } from '../../bots/classic/greedyClassic';
+import type { GameState } from '../../engine/state';
 import { newLobbyRoom, type Room } from '../room';
-import { diceRngFromSeed, rollDice } from '../dice';
 import { ROOM_FORMAT, SaveError, packLink, packLinkV1, toSave, unpackLink, type SaveEnvelope } from '../save';
 import { LAYOUT_REVISION, decodeSave, encodeSave } from '../linkCodec';
-import { playingRoom } from './helpers';
-
-const actorOf = (s: GameState): PlayerId => (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!) as PlayerId;
-
-interface Sample { s: GameState; n: number; why: string }
-
-/** Seeded random legal play; the states at every `every` moves and at each kind of moment worth checking. */
-function randomGame(pc: 2 | 3 | 4, seed: number, maxMoves: number, every: number): Sample[] {
-  let s = createGame(seed, pc);
-  let rng: RngState = createRng(seed * 7919);
-  const pick = (n: number): number => { const [i, next] = nextIntBelow(rng, n); rng = next; return i; };
-  return play(s, maxMoves, every, (st) => {
-    if (st.phase === 'roll' && st.pendingFactoryOps.length === 0) {
-      return { type: 'ROLL_DICE', rolls: Array.from({ length: st.mineCount }, () => pick(6) + 1) };
-    }
-    const legal = legalActions(st, actorOf(st));
-    const busy = legal.filter(x => x.type !== 'END_TURN' && x.type !== 'END_ACTIONS');
-    const from = busy.length > 0 && pick(3) > 0 ? busy : legal;
-    return from[pick(from.length)]!;
-  }, (next) => { s = next; });
-}
-
-/** A whole game of the classic Smart Bot with host-style dice, sampled the same way. */
-function greedyGame(pc: 2 | 3 | 4, seed: number, every: number): Sample[] {
-  let dice = diceRngFromSeed(seed);
-  return play(createGame(seed, pc), 6000, every, (st) => {
-    const a = greedy(st, actorOf(st));
-    if (a.type !== 'ROLL_DICE') return a;
-    const [rolls, next] = rollDice(dice, st.mineCount);
-    dice = next;
-    return { type: 'ROLL_DICE', rolls };
-  });
-}
-
-function play(start: GameState, maxMoves: number, every: number, choose: (s: GameState) => Action, onState?: (s: GameState) => void): Sample[] {
-  const out: Sample[] = [];
-  const seen = new Map<string, number>();
-  const moment = (s: GameState, n: number, why: string): void => {
-    const k = seen.get(why) ?? 0;
-    if (k < 3) { out.push({ s, n, why }); seen.set(why, k + 1); }
-  };
-  let s = start;
-  for (let n = 0; ; n++) {
-    if (n % every === 0) out.push({ s, n, why: 'every' });
-    moment(s, n, `phase ${s.phase}`);
-    if (s.pendingFactoryOps.length > 0) moment(s, n, 'pending factory decision');
-    if (s.drawnStackIndex != null) moment(s, n, 'drawn stack');
-    if (s.overstockPieces.length > 0) moment(s, n, 'overstock pieces');
-    if (s.pendingMineIds.length > 0) moment(s, n, 'dropped mine');
-    if (s.beltsPlacedThisTurn.length > 0) moment(s, n, 'belts this turn');
-    if (s.globalTeleporterCount > 0) moment(s, n, 'teleporters');
-    if (s.productionIncreaseBudget > 0) moment(s, n, 'production increase');
-    if (s.players.some(p => p.controlModules.some((m, i) => i > 0 && m < p.controlModules[i - 1]!))) moment(s, n, 'modules out of order');
-    if (s.gameOver) { out.push({ s, n, why: 'game over' }); break; }
-    if (n >= maxMoves) break;
-    const a = choose(s);
-    const r = applyAction(s, a);
-    if (!r.ok) throw new Error(`${a.type}: ${r.error.code}`);
-    s = r.state;
-    onState?.(s);
-  }
-  return out;
-}
-
-const NAMES = ['Ann', 'Bartholomew Kingsley', 'Zoë Ølstrøm-Łukasz', '工場スパゲッティ工場スパゲッティ工場スパ'];
-
-function roomAt({ s, n }: Sample, variant: number): Room {
-  const seats = NAMES.slice(0, s.playerCount).map((name, i) => ({ kind: (i + variant) % 3 === 2 ? 'bot' as const : 'human' as const, name }));
-  const room = playingRoom(s, seats, variant % s.playerCount, variant % 2 ? { botSpeed: 'instant', awayPolicy: 'wait' } : {});
-  return {
-    ...room,
-    code: ['KQMTV', 'ABCDE', 'ZZZZZ'][variant % 3]!,
-    phase: s.gameOver ? 'finished' : 'playing',
-    hold: variant % 2 === 1,
-    seq: n,
-    diceRng: (diceRngFromSeed(n) + variant) >>> 0,
-  };
-}
+import { randomGame, greedyGame, roomAt } from './sampledGames';
 
 const META = { savedAt: 1_764_000_000_000, app: '0.1.6+abc1234' };
 
