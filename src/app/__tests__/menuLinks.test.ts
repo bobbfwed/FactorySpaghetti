@@ -62,7 +62,7 @@ describe('links', () => {
     c.toggleAutoplay();
     await until(w, () => (c.room?.seq ?? 0) >= 10);
     const link = (await c.saveLink())!;
-    expect(link.startsWith('https://example.test/fs/#save=v1.')).toBe(true);
+    expect(link.startsWith('https://example.test/fs/#save=v2.')).toBe(true);
     c.leave();
   }, 60_000);
 });

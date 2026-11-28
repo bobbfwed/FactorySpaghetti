@@ -99,7 +99,7 @@ describe('a full game through the host', () => {
     const end = await playToEnd(2024, 0);
     const save = toSave(end, { savedAt: 1_700_000_000_000, app: 'test' }, { forLink: true });
     const link = await packLink(save);
-    expect(link.startsWith('v1.')).toBe(true);
+    expect(link.startsWith('v2.')).toBe(true);
     expect(link.length).toBeLessThan(6000);
     expect(await unpackLink(link)).toEqual(save);
     // The full end state also passes validation.
