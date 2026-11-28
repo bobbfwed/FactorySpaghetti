@@ -4,7 +4,7 @@
 import type { Material, PieceType } from '../../engine/config';
 import { recipesInOrder } from '../../play/recipes';
 import {
-  BELT_COST, BONUS_THRESHOLDS, FACTORY_POWER_COST, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
+  BELT_COST, BONUS_THRESHOLDS, FACTORY_POWER_COST, GO_BACK_AFTER_ACTIONS, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
   MAX_CLAIMS_PER_BUILDING, MINE_COSTS, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD, POWER_TOKEN_CAP, PRODUCTION_INCREASE_BUDGET,
   PLAY_ON_DRAW_CARDS, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT, TESSERACTS_TO_WIN, bonusesEnabled, cardCost, teleporterCost,
 } from '../../engine/config';
@@ -61,7 +61,8 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
       h('li', null, h('b', { text: 'Place a piece' }), ' next to the board, from a stack that is open. Once the pieces have run out, the turn starts at the roll.'),
       h('li', null, h('b', { text: 'Roll' }), ` one die per Mine (now ${plural(mines, 'die', 'dice')}). Every building whose Control Module matches the total may run, on anyone's turn.`),
       h('li', null, h('b', { text: 'Actions' }), ': buy and lay belts, buy Leverage cards and Mines, place teleporters, exchange materials. A building of yours the roll activated is run or skipped first.'),
-      h('li', null, h('b', { text: 'Place meeple' }), ' on one of your buildings or on a Mine point. If it has anywhere to go, it must be placed.')),
+      h('li', null, h('b', { text: 'Place meeple' }), ' on one of your buildings or on a Mine point. If it has anywhere to go, it must be placed.'
+        + (GO_BACK_AFTER_ACTIONS ? ' Forgot something? Back to actions, until the meeple is placed.' : ''))),
     h('p', { class: 'muted', text: `Leverage cards: play up to ${MAX_CARDS_PLAYED_PER_TURN} per turn, in any of the four steps of your own turn (before or after your meeple is down), never in another player's turn or a round-end turn. Buy them in step 3. Scouting Drone in step 1 only before you draw.` }),
     h('p', { class: 'muted', text: `End of the round (after everyone has had a turn): each player in turn gets ${plural(mines, 'free upgrade', 'free upgrades')} (one per Mine) for one building, may spend Mine credits, may exchange materials, and may load, run and collect the building their meeple stands on. Doing nothing is fine.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` A round-end turn with no move for ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s ends by itself.` : ''}` }),
 

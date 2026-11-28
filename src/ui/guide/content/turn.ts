@@ -1,7 +1,7 @@
 // Your turn: the overview, the four steps, and the end of a round.
 
 import {
-  BELT_COST, CONTROL_MODULE_MAX, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, MINE_COUNT, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
+  BELT_COST, CONTROL_MODULE_MAX, GO_BACK_AFTER_ACTIONS, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, MINE_COUNT, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
   PRODUCTION_INCREASE_BUDGET, ROUND_END_TIMEOUT_MS,
 } from '../../../engine/config';
 import type { Block, Topic } from '../types';
@@ -161,6 +161,7 @@ export const stepMeeple: Topic = {
   summary: 'On one of your buildings, or on a Mine\'s resource or upgrade point.',
   blocks: [
     { k: 'p', t: 'Every turn ends with placing your meeple. If it has anywhere to go, it **must** be placed: your turn cannot end without it. It stays there until the end of the round. Tap a glowing spot and confirm; confirming ends your turn — unless you could still play a Leverage card, in which case the game waits for **End turn**.' },
+    ...(GO_BACK_AFTER_ACTIONS ? [{ k: 'p' as const, t: 'Forgot something before placing your meeple, such as breaking a material down? Press **Back to actions**: your actions step comes back exactly as it was before **Done with actions**, and the material that moved goes back too. It is offered until your meeple is placed; it is a convenience of this digital version, not a rule of the printed game.' }] : []),
     {
       k: 'table', head: ['Where', 'What it gives you at the end of the round'], rows: [
         ['One of your buildings', 'In your round-end turn you may load its input from your materials, run it once (even if its number was not rolled), and collect its output. See [[round-end|The end of a round]].'],
