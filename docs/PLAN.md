@@ -107,7 +107,7 @@ Default: every client receives the full state, and the interface simply does not
 ### 4.4 Lobby and joining
 
 - **Menu:** Host a game, Join a game, Play solo against bots, Resume (saved games on this device), Load a save (link or file). A version label built from the commit is shown, so players can tell whether they have the newest build.
-- **Host:** gets a room code and a "Copy invite link" button (`?join=ABCDE`). Picks player count (2–4), fills empty seats with bots or leaves them open, sets bonuses on or off and the timers.
+- **Host:** gets a room code and a "Copy invite link" button (`?join=ABCDE`). Picks player count (2–4), fills empty seats with bots (Easy, Medium or Hard Bot; a new bot seat is a Medium Bot) or leaves them open, sets bonuses on or off and the timers.
 - **Join:** enter name and code. Messages go `hello {name, token}` → `welcome {seat, room}`.
 - **Seats and colours:** each player picks a seat colour from the colours of the printed set (blue, red, orange, green).
 - **Ready:** each human marks ready; the game starts when every connected human is ready. Changing a setting clears the ready flags.
@@ -120,7 +120,7 @@ Default: every client receives the full state, and the interface simply does not
 **A client leaves.** The host marks the seat away and tells everyone.
 
 - If the away player owes an off-turn operate-or-skip decision, the normal 8-second default applies.
-- If it is their turn, the game waits for a grace period (default 90 seconds, host-adjustable) with a visible banner. After that a bot plays the seat until the player returns. The host can also skip the wait with **Remove player** beside the countdown, or keep waiting. See open decision D2.
+- If it is their turn, the game waits for a grace period (default 90 seconds, host-adjustable) with a visible banner. After that a bot (the Medium Bot) plays the seat until the player returns. The host can also skip the wait with **Remove player** beside the countdown, or keep waiting. See open decision D2.
 - A returning player takes the seat back at the next move boundary.
 
 **The host removes a player.** At any time during a game (also while a resumed game is on hold) the host can press **Remove player** for any other player: beside an away player's countdown, or in a player's details for one still connected. The seat then looks exactly like an away seat whose grace period has run out (a bot plays it at once, whatever the away rule), and a connected player's device is closed with a "removed" message and does not reconnect by itself. It is not a ban: the player may join again with the room code, from the same device or under the same name, and gets the seat back like any returning player. In the lobby, removing a player opens their seat instead. Nothing about it is stored in the room or in saves.

@@ -1,4 +1,5 @@
-// The Smart Bot's priorities and switches. Starts from the balanced play style (styles/style.ts
+// The priorities and switches of the Hard Bot (the Smart Bot until 2026-11-28) and of the Medium
+// and Easy Bots built on the same procedure. Starts from the balanced play style (styles/style.ts
 // BASE_STYLE); every change from it is a measured step in docs/SMART_BOT_LOG.md. The switches
 // exist so a candidate change can be measured against the current bot in the simulator
 // (an --import file builds the candidate with makeSmartBot({ ...SMART_STYLE, switch: true })).
@@ -111,8 +112,10 @@ export const SMART_STYLE: SmartConfig = {
 /**
  * The Medium Bot: the same procedure, a steady all-round player. Values the Bonus Tesseracts a
  * little below a real one and does not chase them (no long Belt Weaver chain, no climb towards
- * Control Module 18), looks mostly at the buildings around its start, plans shorter belt
- * routes, and now and then takes a good-but-not-best move or overlooks a purchase. Every value
+ * Control Module 18: it races the leader for The Investor but does not climb for its own sake),
+ * looks mostly at the buildings around its start, plans belt routes of at most 3 belts, judges the
+ * dice a little less sharply, and now and then takes a good-but-not-best move or overlooks a
+ * purchase. Its other priorities are the Hard Bot's. Every value
  * was set by measurement (docs/SMART_BOT_LOG.md, "Hard, Medium and Easy").
  */
 export const MEDIUM_STYLE: SmartConfig = {
@@ -136,8 +139,9 @@ export const MEDIUM_STYLE: SmartConfig = {
  * The Easy Bot: the same procedure with a casual player's shortcomings. It plays a small corner
  * of the board (its starting buildings and the few near them), mostly ignores the Bonus
  * Tesseracts, lays only short belt routes, judges Control Modules by the dice only roughly,
- * does not save up for the last Tesseract run, and often takes a slightly worse move or
- * overlooks a Mine, a Teleporter, a belt or a card.
+ * does not plan its recipes or save up for the last Tesseract run, lets some rolls of its
+ * factories pass, and often takes a worse-but-reasonable move or overlooks a Mine, a Teleporter,
+ * a belt or a card.
  */
 export const EASY_STYLE: SmartConfig = {
   ...SMART_STYLE,

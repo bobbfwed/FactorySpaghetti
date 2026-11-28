@@ -69,7 +69,7 @@ These were drawn before the game was built, as the target for its look. They are
 | Part | State |
 |---|---|
 | Rules engine (`src/engine`) | Complete. One pure function, `applyAction`, enforces every rule. |
-| Bots (`src/bots`) | A random bot, a one-move-lookahead "Smart Bot", and six play-style bots (Planner, Mine Rusher, Card Shark, Bonus Hunter, Hoarder, Teleporter), all chosen per seat in the lobby. |
+| Bots (`src/bots`) | Three levels chosen per seat in the lobby: **Hard Bot** (plans ahead and goes for the Bonus Tesseracts), **Medium Bot** (a steady all-round player; the default and the stand-in for an away player) and **Easy Bot** (plays a small corner of the board and misses things), all one decision procedure ([docs/SMART_BOT_LOG.md](docs/SMART_BOT_LOG.md)). The simulator also keeps a random bot, six play-style bots and the classic one-move-lookahead bot. |
 | Simulator (`src/sim`) | Seeded bot tournaments from the command line (`npm run sim`) with win rates, confidence intervals and seat effects; findings in [docs/BOT_FINDINGS.md](docs/BOT_FINDINGS.md). |
 | Sessions and saves (`src/session`) | The host's browser runs the engine and rolls seeded dice; clients send move requests. Bots, stand-in bots for players who are away, timers, host take-over, save links and save files. |
 | Network (`src/net`, `src/online`) | Browser-to-browser connections through PeerJS with 5-letter room codes, automatic host hand-over under the same code, a same-browser transport for testing, and a network check page (`net-check.html`). |

@@ -67,7 +67,7 @@ function botDescription(s: Seat): string {
 function levelLegend(): HTMLElement {
   return h('div', { class: 'level-legend', attrs: { 'aria-label': 'Bot levels' } },
     h('div', { class: 'label', text: 'Bot levels' }),
-    BOT_TYPES.map(b => h('div', { class: 'row' }, h('b', { text: b.label }), ` · ${b.description ?? ''}`)));
+    BOT_TYPES.map(b => h('div', { class: 'lvl' }, h('b', { text: b.label }), ` · ${b.description ?? ''}`)));
 }
 
 function render(ctrl: AppController, room: Room): Child[] {
@@ -289,7 +289,7 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
         // Each opponent, and which kind of bot plays it.
         bots.map(b => h('div', { class: 'set wide bot-set', attrs: { 'data-bot-seat': String(b.index) } },
           h('div', { class: 'k' }, h('span', { class: 'sw', style: `--seat:${COLORS[b.color]}` }), ' ', h('b', { text: b.name, style: `color:${COLORS[b.color]}` }),
-            h('small', { text: `${COLOR_NAME[b.color]} · computer player` })),
+            h('small', { text: `${COLOR_NAME[b.color]} · ${botDescription(b)}` })),
           h('div', { class: 'v' }, botLevelPicker(ctrl, b)))),
         bots.length > 0 ? h('div', { class: 'set wide' }, levelLegend()) : null),
       h('div', { class: 'row end' },

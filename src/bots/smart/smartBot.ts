@@ -1,4 +1,5 @@
-// The Smart Bot's decision procedure (id 'greedy'). It began 2026-11-27 as a copy of the play-style
+// The decision procedure of the Hard Bot (id 'greedy', the Smart Bot until 2026-11-28), and with
+// a level's switches (config.ts) of the Medium and Easy Bots. It began 2026-11-27 as a copy of the play-style
 // bots' procedure (styles/styleBot.ts) and is improved here one measured step at a time; every
 // step and its numbers are in docs/SMART_BOT_LOG.md. It follows a plan the way a player does:
 // decide whether to run an activated factory, put the drawn piece where it feeds its own

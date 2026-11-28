@@ -267,7 +267,7 @@ h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.12em; text-transform: 
 .level-legend { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); line-height: 1.4; }
 .level-legend .label { margin-bottom: 2px; }
 .level-legend b { color: var(--text); font-weight: 750; }
-.settings .level-legend { margin-top: 0; padding: 4px 0; }
+.settings .level-legend { margin-top: 0; padding: 4px 0; flex: 1 1 100%; }
 .bot-set .k { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
 .bot-set .k small { flex-basis: 100%; }
 .tagh { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 6px; background: var(--gold); color: var(--ink); font-size: 11px; font-weight: 900; letter-spacing: 0.04em; }
