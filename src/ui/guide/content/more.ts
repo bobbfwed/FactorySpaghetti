@@ -145,7 +145,7 @@ export const online: Topic = {
     {
       k: 'table', head: ['Timer', 'Normally', 'What it does'], rows: [
         ['Operate timer', secs(FACTORY_OP_TIMEOUT_MS), 'Time to answer for a building of yours activated on someone else\'s turn. When it runs out, the building runs only if it can without your materials, and is skipped otherwise; nothing is taken from your inventory.'],
-        ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, 'A round-end turn ends by itself if you make no move in time. You have this long for your first move; each move starts the countdown again, a little shorter.'],
+        ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, 'A round-end turn ends by itself if you make no move in time. You have this long for your first move; each move starts the countdown again, at the shorter length.'],
         ['If a player drops', `A bot takes over after ${secs(st.awayGraceMs)}`, 'Or the game waits for the player to come back.'],
       ],
     },

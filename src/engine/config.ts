@@ -112,11 +112,10 @@ export const FACTORY_OP_TIMEOUT_MS = 16000;
 // A player's round-end turn (claiming buildings / upgrading Control Modules) is time-limited
 // so an idle player can't stall the table; on expiry their round-end turn auto-ends. This is
 // the time before the player's first move of the turn (host-adjustable; default 40 s). Each
-// move restarts the countdown, shorter by ROUND_END_FOLLOW_UP_CUT_MS (never under
-// ROUND_END_FOLLOW_UP_MIN_MS), so an actively-playing player is never cut off.
+// move restarts the countdown at ROUND_END_FOLLOW_UP_MS (20 s; never longer than the host's
+// setting), so an actively-playing player is never cut off.
 export const ROUND_END_TIMEOUT_MS = 40000;
-export const ROUND_END_FOLLOW_UP_CUT_MS = 5000;
-export const ROUND_END_FOLLOW_UP_MIN_MS = 5000;
+export const ROUND_END_FOLLOW_UP_MS = 20000;
 
 // ── Starting per-player components ───────────────────────────────────────────
 

@@ -1,12 +1,13 @@
 // The room lobby (mock-up 05), and the same screen in "resuming" mode for a held saved game.
 // Rebuilt whole on every change: it has buttons only, no text fields.
 
-import { ROUND_END_FOLLOW_UP_CUT_MS } from '../engine/config';
+import { ROUND_END_FOLLOW_UP_MS } from '../engine/config';
 import type { BotSpeed } from '../session/pacing';
 import { botSpeedOf } from '../session/pacing';
 import type { AppController } from '../app/controller';
 import { GRACE_STEPS, OPERATE_STEPS, ROUND_END_STEPS, botKindOf, canRemovePlayer, colorChoices, durationWords, lobbyInfo, stepValue } from '../app/lobby';
 import type { Room, RoomSettings, Seat } from '../session/room';
+import { roundEndFollowUpMs } from '../session/room';
 import { roundLabel } from '../session/rounds';
 import { articled } from '../bots/registry';
 import { botDescription, botLevelPicker as levelPicker, levelLegend, seatLevel } from './botLevel';
@@ -209,7 +210,8 @@ function timerSteppers(ctrl: AppController, st: RoomSettings, editable: boolean)
   const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
   return [
     stepper('Operate timer', 'Time to answer an off-turn operate-or-skip prompt', st.factoryOpTimeoutMs, OPERATE_STEPS, editable, v => cfg({ factoryOpTimeoutMs: v })),
-    stepper('Round-end timer', `Time for your first move in a round-end turn, then ${durationWords(ROUND_END_FOLLOW_UP_CUT_MS)} less after each move`,
+    // The follow-up is ROUND_END_FOLLOW_UP_MS, never longer than the setting (roundEndFollowUpMs).
+    stepper('Round-end timer', `Time for your first move in a round-end turn, then ${durationWords(st.roundEndTimeoutMs > 0 ? roundEndFollowUpMs(st.roundEndTimeoutMs) : ROUND_END_FOLLOW_UP_MS)} after each move`,
       st.roundEndTimeoutMs, ROUND_END_STEPS, editable, v => cfg({ roundEndTimeoutMs: v })),
   ];
 }

@@ -98,7 +98,7 @@ After every accepted move the host sends the **whole room** (cut into parts, sin
 
 **Decisions that are not the active player's.** When a roll activates another player's factory, that owner must choose operate or skip. These arrive in any order, so the host does not demand a strict sequence number; the engine's own legality check is the gate.
 
-**Timers** stay outside the engine, on the host's clock, as today: 16 seconds to answer an operate-or-skip prompt off-turn, for every kind of building (defaults to operate when affordable); on a round-end turn, 40 seconds before the player's first move, then 35 seconds after each move (the setting less `ROUND_END_FOLLOW_UP_CUT_MS`). Both are host-adjustable, in the lobby and, for a saved game, in its lobby before it continues. Broadcasts carry "time remaining" so clients count down without clock differences.
+**Timers** stay outside the engine, on the host's clock, as today: 16 seconds to answer an operate-or-skip prompt off-turn, for every kind of building (defaults to operate when affordable); on a round-end turn, 40 seconds before the player's first move, then 20 seconds after each move (`ROUND_END_FOLLOW_UP_MS`, never longer than the setting). Both are host-adjustable, in the lobby and, for a saved game, in its lobby before it continues. Broadcasts carry "time remaining" so clients count down without clock differences.
 
 ### 4.3 Hidden information
 
