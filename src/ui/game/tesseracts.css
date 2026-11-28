@@ -39,7 +39,7 @@
 }
 /* A tiny card: the bonus card's face in miniature (green Tesseract on a gold-edged card). */
 .tg-blabel .cd {
-  width: 9px; height: 12px; border-radius: 2px; flex: none; background: #114218;
+  width: 9px; height: 12px; border-radius: 2px; flex: none; background: #388e37; /* TESSERACT_PIP_FILL (icons.ts) */
   box-shadow: inset 0 0 0 1px var(--gold);
 }
 .tg-blabel.on { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 2px rgba(232, 183, 48, 0.55), 0 3px 8px rgba(0, 0, 0, 0.55); }
@@ -49,13 +49,14 @@
 .tg-blabels.letter .tg-blabel { width: 15px; height: 19px; padding: 0; justify-content: center; font-size: 11px; font-weight: 900; }
 .tg-blabels.letter .tg-blabel .cd, .tg-blabels.letter .tg-blabel .nm { display: none; }
 .tg-blabels.letter .tg-blabel .lt { display: inline; }
-/* Desktop with three opponents and no room for names: letters too (the right-hand plate's labels would reach the bank). */
-@media (max-width: 1500px) {
-  .tg-seats:has(> .tg-li:nth-child(3)) .tg-blabels.hang .tg-blabel { width: 17px; height: 21px; padding: 0; justify-content: center; font-weight: 900; }
-  .tg-seats:has(> .tg-li:nth-child(3)) .tg-blabels.hang .tg-blabel .cd,
-  .tg-seats:has(> .tg-li:nth-child(3)) .tg-blabels.hang .tg-blabel .nm { display: none; }
-  .tg-seats:has(> .tg-li:nth-child(3)) .tg-blabels.hang .tg-blabel .lt { display: inline; }
+/* Desktop: always the name. The labels share the plate's width (never wider than the plate, so
+   never under the bank or the buttons); a long name breaks onto two short lines. */
+.tg-hud.desk .tg-blabels.hang { right: 10px; left: 12px; flex-wrap: nowrap; }
+.tg-hud.desk .tg-blabels.hang .tg-blabel {
+  flex: 0 1 auto; min-width: 0; height: auto; min-height: 21px; padding: 2px 6px 2px 4px; gap: 4px;
+  white-space: normal; line-height: 1.05; font-size: 10.5px; text-align: left;
 }
+.tg-hud.desk .tg-blabels.hang .tg-blabel .nm { overflow-wrap: anywhere; }
 .tg-blabels.hang .tg-blabel::after { content: ""; position: absolute; inset: -4px -4px -6px; }
 /* Phone: under the pips at the chip's right end, tucked half under the chip, clear of the turn order below. */
 .tg-hud.phone .tg-blabels.hang { left: auto; right: 6px; top: calc(100% - 9px); }
@@ -65,9 +66,11 @@
 .tg-sec.who .tg-blabels.inline { justify-content: flex-start; }
 .tg-seatpop .tg-blabels.inline .tg-blabel { height: 26px; }
 
-/* ---- desktop: the three Bonus Tesseract cards at the top left, beside the players ---- */
-.tg-bstrip { position: absolute; top: 12px; left: 76px; height: 60px; display: flex; gap: 6px; pointer-events: none; }
-.tg-hud.desk:has(.tg-bstrip) .tg-seats { left: 274px; }
+/* ---- desktop: the three Bonus Tesseract cards in a column at the left edge, under the menu button
+   (left of the player plates, which start at 76 px), at every desktop width, always by name. The
+   turn order moves right of them and below the plates and their labels. ---- */
+.tg-bstrip { position: absolute; top: 72px; left: 16px; width: 58px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.tg-hud.desk:has(.tg-bstrip) .tg-queue.desk { left: 84px; top: 140px; }
 .tg-bscard {
   pointer-events: auto; position: relative; width: 58px; height: 60px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; cursor: pointer;
   display: flex; flex-direction: column; align-items: stretch; text-align: center;
@@ -86,24 +89,12 @@
 .tg-bscard.free .who { color: var(--text-2); font-weight: 600; }
 .tg-bscard.on { box-shadow: 0 0 0 2px var(--gold), 0 8px 18px rgba(0, 0, 0, 0.5); }
 .tg-bscard:hover { filter: brightness(1.05); }
-/* Narrow windows, or three opponents below 1500 px: the cards show the first letter (the name is in the details). */
-@media (max-width: 1180px) {
-  .tg-bscard { width: 40px; }
-  .tg-bscard .nm { display: none; }
-  .tg-bscard .lt { display: grid; }
-  .tg-hud.desk:has(.tg-bstrip) .tg-seats { left: 220px; }
-}
-@media (max-width: 1500px) {
-  .tg-hud.desk:has(.tg-seats > .tg-li:nth-child(3)) .tg-bscard { width: 40px; }
-  .tg-hud.desk:has(.tg-seats > .tg-li:nth-child(3)) .tg-bscard .nm { display: none; }
-  .tg-hud.desk:has(.tg-seats > .tg-li:nth-child(3)) .tg-bscard .lt { display: grid; }
-  .tg-hud.desk:has(.tg-bstrip):has(.tg-seats > .tg-li:nth-child(3)) .tg-seats { left: 220px; }
-  .tg-hud.desk:has(.tg-bstrip):has(.tg-seats > .tg-li:nth-child(3)) .tg-plate .tg-counts { column-gap: 9px; }
-}
+/* Narrow desktop windows: the plates are narrow, so their counts sit a little closer. */
+@media (max-width: 1240px) { .tg-hud.desk .tg-plate .tg-counts { column-gap: 8px; } .tg-hud.desk .tg-plate .body { padding-right: 10px; } }
 
-/* ---- the bonus details pop-over ---- */
+/* ---- the bonus details pop-over (desktop: beside the bonus cards, over the turn order) ---- */
 .tg-bonuspop {
-  position: absolute; top: 84px; left: 76px; width: 360px; max-height: calc(100% - var(--bottom-h) - 100px);
+  position: absolute; top: 140px; left: 84px; width: 360px; max-height: calc(100% - var(--bottom-h) - 100px);
   padding: 12px 6px 10px 14px; z-index: 26; display: flex; flex-direction: column;
 }
 .tg-hud.phone .tg-bonuspop { top: 64px; left: 8px; right: 8px; width: auto; max-height: calc(100% - 72px); }

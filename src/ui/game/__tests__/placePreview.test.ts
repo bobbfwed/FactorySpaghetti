@@ -148,8 +148,8 @@ describe('the picture', () => {
     const n = pics.asked.length;
     ask(); // same rotation again: no new picture
     expect(pics.asked.length).toBe(n);
-    await Promise.resolve();
-    await Promise.resolve();
+    // One picture is drawn at a time: the newest waits for the one being drawn, then is drawn.
+    await new Promise(r => setTimeout(r, 0));
     expect(pics.request(previewJob(placingInfo(c.view, s)!, 0))).toEqual({ k: 'ready', url: `blob:${after}` });
   });
 
@@ -167,6 +167,27 @@ describe('the picture', () => {
     const { pics } = fake(() => new Promise(() => undefined));
     pics.request(a); pics.request(b); pics.request(a);
     expect(pics.asked).toHaveLength(2);
+  });
+
+  it('draws one picture at a time, and a newer wish replaces one still waiting (never queued behind stale pictures)', async () => {
+    const { s, p } = onePile();
+    const { c } = harness(s, p);
+    const info = placingInfo(c.view, s)!;
+    const [a, b, d] = [0, 1, 2].map(t => previewJob(info, t)) as [FigureJob, FigureJob, FigureJob];
+    let release: (() => void) | null = null;
+    const { pics } = fake(job => new Promise(res => { release = (): void => res({ url: `u${sceneOf(job).turn}`, marks: [] }); }));
+    pics.request(a); pics.request(b); pics.request(d);
+    expect(pics.sent.map(j => sceneOf(j).turn)).toEqual([0]);
+    release!();
+    await new Promise(r => setTimeout(r, 0));
+    // b was replaced by d while a was drawn: d is drawn next, b never.
+    expect(pics.sent.map(j => sceneOf(j).turn)).toEqual([0, 2]);
+    release!();
+    await new Promise(r => setTimeout(r, 0));
+    expect(pics.request(d)).toEqual({ k: 'ready', url: 'u2' });
+    // b, wanted again, is asked for again.
+    expect(pics.request(b)).toEqual({ k: 'loading' });
+    expect(pics.sent.map(j => sceneOf(j).turn)).toEqual([0, 2, 1]);
   });
 
   it('shows the piece alone, framed close, at the picture size; a Mine as the Mine being placed', () => {

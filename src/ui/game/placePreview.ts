@@ -140,11 +140,20 @@ export type PicState = { readonly k: 'loading' } | { readonly k: 'ready'; readon
 /**
  * Asks for each picture once and remembers how it went. `get` never makes the game wait: the
  * answer arrives later (onChange), and a failure (no WebGL, a model missing) is remembered too.
+ *
+ * One picture is drawn at a time, and the newest wish wins: a picture asked for while another is
+ * being drawn waits, and is replaced by a newer one (the player turned the piece again, the camera
+ * moved on), so the picture shown never waits behind pictures nobody looks at any more. (The
+ * shared renderer draws its jobs one after another and cannot drop one once it is queued.)
  */
 export class PreviewPictures {
   private readonly states = new Map<string, PicState>();
-  /** Pictures asked for, in order (for tests and checks). */
+  /** Pictures asked for, in order (for tests and checks), including those still waiting. */
   readonly asked: FigureJob[] = [];
+  /** Pictures handed to the renderer, in order. */
+  readonly sent: FigureJob[] = [];
+  private busy = false;
+  private waiting: FigureJob | null = null;
 
   constructor(private readonly get: (job: FigureJob) => Promise<Rendered | null>, private readonly onChange: () => void) {}
 
@@ -155,13 +164,31 @@ export class PreviewPictures {
     const loading: PicState = { k: 'loading' };
     this.states.set(key, loading);
     this.asked.push(job);
+    if (this.busy) {
+      // A newer wish replaces the one waiting (forgotten, so it is asked again if wanted again).
+      if (this.waiting) this.states.delete(jobKey(this.waiting));
+      this.waiting = job;
+    } else this.send(job);
+    return loading;
+  }
+
+  private send(job: FigureJob): void {
+    const key = jobKey(job);
+    this.busy = true;
+    this.sent.push(job);
     let p: Promise<Rendered | null>;
     try { p = this.get(job); } catch { p = Promise.resolve(null); }
     void p.then(
       (r): PicState => (r ? { k: 'ready', url: r.url } : { k: 'failed' }),
       (): PicState => ({ k: 'failed' }),
-    ).then(next => { this.states.set(key, next); this.onChange(); });
-    return loading;
+    ).then(next => {
+      this.states.set(key, next);
+      this.busy = false;
+      const w = this.waiting;
+      this.waiting = null;
+      if (w) this.send(w);
+      this.onChange();
+    });
   }
 }
 
@@ -211,6 +238,46 @@ export function placeSpot(w: number, h: number, area: Box, panels: readonly Box[
   const both = lit.length ? freeSpot(w, h, area, [...panels, ...lit]) : clear;
   const spot = both && both.cost <= clear.cost + 1.5 * Math.max(w, h) ? both : clear;
   return { x: spot.x, y: spot.y };
+}
+
+/** Not panels: markers drawn on the table, and the labels of other players' choices. */
+const NOT_PANELS = ['tg-deciding', 'tg-flash', 'tg-tipmark'];
+
+/**
+ * The screen boxes of every panel and button on the HUD except `self` and those in `skip`: each
+ * slot's element, and the bonus labels that hang under the player chips (outside their box). The
+ * piece panel and the Tip card both place themselves clear of these.
+ */
+export function panelBoxes(hud: HTMLElement, self: Element, skip: readonly Element[] = []): Box[] {
+  const out: Box[] = [];
+  const els = [...hud.querySelectorAll<HTMLElement>('.tg-slot > *'), ...hud.querySelectorAll<HTMLElement>('.tg-blabels.hang')];
+  for (const other of els) {
+    if (other === self || skip.includes(other) || NOT_PANELS.some(c => other.classList.contains(c))) continue;
+    const r = other.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || other.style.visibility === 'hidden') continue;
+    out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+  }
+  return out;
+}
+
+/** The boxes of tutorial mode's Tip marks on the table: their rings and "Tip" labels. */
+export function markBoxes(hud: HTMLElement): Box[] {
+  const out: Box[] = [];
+  for (const e of hud.querySelectorAll<HTMLElement>('.tg-tipmark .ring, .tg-tipmark .lbl')) {
+    const r = e.getBoundingClientRect();
+    if (r.width > 0) out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+  }
+  return out;
+}
+
+/** Boxes round the lit spaces (so a panel keeps clear of what the player may tap). */
+export function litBoxes(targets: readonly Target[], point: (t: Target) => { x: number; y: number } | null): Box[] {
+  const lit: Box[] = [];
+  for (const t of targets) {
+    const p = point(t);
+    if (p) lit.push({ left: p.x - LIT_R, top: p.y - LIT_R, right: p.x + LIT_R, bottom: p.y + LIT_R });
+  }
+  return lit;
 }
 
 // ── The panel ───────────────────────────────────────────────────────────────
@@ -319,19 +386,23 @@ export class PlacePreview {
     const hr = hud.getBoundingClientRect();
     const inset = phone ? 8 : 16;
     const area: Box = { left: hr.left + inset, top: hr.top + inset, right: hr.right - inset, bottom: hr.bottom - inset };
-    const panels: Box[] = [];
-    for (const other of hud.querySelectorAll<HTMLElement>('.tg-slot > *')) {
-      if (other === el || other.classList.contains('tg-deciding') || other.classList.contains('tg-flash')) continue;
-      const r = other.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2 || other.style.visibility === 'hidden') continue;
-      panels.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-    }
-    const lit: Box[] = [];
-    for (const t of this.targets) {
-      const p = this.host.point(t);
-      if (p) lit.push({ left: p.x - LIT_R, top: p.y - LIT_R, right: p.x + LIT_R, bottom: p.y + LIT_R });
-    }
-    const spot = placeSpot(el.offsetWidth, el.offsetHeight, area, panels, lit);
+    // Every other panel, the Tip card included (it is placed first: tutor.ts placeTutorCard).
+    const panels = panelBoxes(hud, el);
+    // Kept clear of, where it can: the lit spaces. The Tip marks of tutorial mode (the spot the tip
+    // points at) are kept clear like panels whenever there is room for that.
+    const lit = litBoxes(this.targets, t => this.host.point(t));
+    const marks = markBoxes(hud);
+    const withMarks = [...panels, ...marks];
+    const fits = (b: readonly Box[]): boolean => !!freeSpot(el.offsetWidth, el.offsetHeight, area, b);
+    // No room at its size (a narrow window with the side panel and the Tip card open): smaller (first
+    // still clear of the Tip mark, then over it if need be); with no room even then it stays hidden
+    // (the turn bar names the piece; the dice are in the log).
+    let blocks: Box[] | null = fits(withMarks) ? withMarks : null;
+    if (!blocks && !phone) { el.classList.add('small'); blocks = fits(withMarks) ? withMarks : null; }
+    if (!blocks) { el.classList.remove('small'); blocks = fits(panels) ? panels : null; }
+    if (!blocks && !phone) { el.classList.add('small'); blocks = fits(panels) ? panels : null; }
+    if (!blocks && !phone) { el.style.visibility = 'hidden'; this.pos = null; return; }
+    const spot = placeSpot(el.offsetWidth, el.offsetHeight, area, blocks ?? panels, lit);
     this.pos = { x: Math.round(spot.x - hr.left), y: Math.round(spot.y - hr.top) };
     el.style.visibility = '';
     el.style.transform = `translate(${this.pos.x}px, ${this.pos.y}px)`;

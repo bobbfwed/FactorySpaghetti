@@ -4,7 +4,16 @@
 
 import type { Material } from '../engine/config';
 import type { SeatColor } from '../session/room';
-import { MATERIAL_COLOR, MATERIAL_EDGE } from '../table/materialColors';
+import { MATERIAL_COLOR, MATERIAL_EDGE, mixHex } from '../table/materialColors';
+
+/**
+ * The body of a won Tesseract's pip: the material ramp's green hue, halfway between Sphere and
+ * Plate, so it reads as green at 11-15 px on the dark panels (about 4.5:1) and on the light card
+ * labels (about 3.7:1). The printed Tesseract's very dark green would read as a black hole there.
+ */
+export const TESSERACT_PIP_FILL = mixHex(MATERIAL_COLOR.sphere, MATERIAL_COLOR.plate, 0.5);
+/** The gold of the pip's edge (the game's gold). */
+export const PIP_GOLD = '#e8b730';
 
 export const COLORS: Record<SeatColor, string> = { blue: '#2f6fd6', red: '#e0454f', orange: '#f08a24', green: '#2e9e5b' };
 export const COLOR_NAME: Record<SeatColor, string> = { blue: 'Blue', red: 'Red', orange: 'Orange', green: 'Green' };
@@ -58,7 +67,9 @@ const ICONS = {
   table: (): string => svg('<polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="12,8 15.5,10 15.5,14 12,16 8.5,14 8.5,10" fill="currentColor"/>'),
   list: (): string => svg('<path d="M9 7h11M9 12h11M9 17h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4.5" cy="7" r="1.4" fill="currentColor"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor"/><circle cx="4.5" cy="17" r="1.4" fill="currentColor"/>'),
   // A Tesseract won: Tesseract green with a gold edge (the edge keeps the dark green readable on the dark panels).
-  pipOn: (): string => svg(`<path d="M12 2.5l2.6 6.9 6.9 2.6-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6z" fill="${MATERIAL_COLOR.tesseract}" stroke="#e8b730" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 7.6l1.3 3.1 3.1 1.3-3.1 1.3-1.3 3.1-1.3-3.1-3.1-1.3 3.1-1.3z" fill="${MATERIAL_EDGE.tesseract}" fill-opacity=".55"/>`),
+  // The body is a clearly visible green of the material ramp (between Sphere and Plate, see
+  // TESSERACT_PIP_FILL); the gold edge is about 1 px at 15 px; the soft gold glow is CSS.
+  pipOn: (): string => svg(`<path d="M12 2.5l2.6 6.9 6.9 2.6-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6z" fill="${TESSERACT_PIP_FILL}" stroke="${PIP_GOLD}" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 8.4l1.1 2.5 2.5 1.1-2.5 1.1L12 15.6l-1.1-2.5-2.5-1.1 2.5-1.1z" fill="${MATERIAL_COLOR.ore}" fill-opacity=".4"/>`),
   pipOff: (): string => svg('<path d="M12 2.5l2.6 6.9 6.9 2.6-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6z" fill="none" stroke="#6d6a64" stroke-width="1.8" stroke-linejoin="round"/>'),
   dice: (): string => svg('<rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="8.5" r="1.5" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>'),
 };

@@ -64,10 +64,10 @@ import { celebrations, createFanfare } from './tesseractFanfare';
 import { fitHand } from './handFit';
 import { carve } from './freeArea';
 import { icon } from '../icons';
-import { applyTutorMarks, placeTipEdges, tutorCard, tutorMarkers, tutorNow } from './tutor';
+import { applyTutorMarks, placeTipEdges, placeTutorCard, tutorCard, tutorMarkers, tutorNow } from './tutor';
 import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
-import { PlacePreview } from './placePreview';
+import { PlacePreview, litBoxes } from './placePreview';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
 const PHONE_MAX_W = 760;
@@ -78,7 +78,7 @@ const ANNOUNCE_MS = 10_000;
 /** The roll outcome stays open this long after it appears (or until the first tap on the table). */
 const ROLL_OPEN_MS = 6000;
 /** Floating panels the board is framed clear of (desktop, phone). The notices at the top are not: each closes with one tap on its ✕ ([data-dismiss]). */
-const DESK_PANELS = '.tg-roll.has-line, .tg-bank, .tg-choices, .tg-confirm.docked, .tg-tutor';
+const DESK_PANELS = '.tg-roll.has-line, .tg-bank, .tg-choices, .tg-confirm.docked, .tg-tutor, .tg-bstrip';
 // On the phone the column of camera buttons is cut away too, so no lit target ends up under one.
 const PHONE_PANELS = '.tg-roll.has-line, .tg-choices, .tg-confirm.docked, .tg-hud.phone .tg-cam, .tg-tutor';
 /** Smallest tile size when framing on a phone, so tiles stay comfortable to tap (pinch out for more). */
@@ -651,6 +651,9 @@ export function tableGameView(ctrl: AppController): View {
     if (!phone) fitHand(hud.querySelector<HTMLElement>('.tg-yours'));
     observeControls();
     syncRollTimer();
+    // The Tip card first (clear of every panel), then the board's free area, then the piece/dice
+    // panel (clear of the card too).
+    placeTutorCard(hud, phone, litBoxes(ctx.view.targets, t => debug.point(t)));
     measureFree();
     placeAnchors();
     placePreview.place(hud, phone);

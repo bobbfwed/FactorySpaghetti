@@ -22,13 +22,18 @@ export function opponents(ctx: Ctx): Seat[] {
   return ctx.room.seats.filter(s => s.index !== ctx.me);
 }
 
-function status(ctx: Ctx, s: Seat): { text: Child[]; warn: boolean; online: boolean | null } {
+/**
+ * What a player is doing, as a short line. `short` (crowded phone chips): a bot's "bot" word is left
+ * out when there is something more to say, so "next" or "their turn" fits ("bot" is in the details).
+ */
+export function status(ctx: Ctx, s: Seat, short = false): { text: Child[]; warn: boolean; online: boolean | null } {
   const room = ctx.room;
   const g = ctx.game;
   const out: Child[] = [];
   let warn = false;
   let online: boolean | null = null;
-  if (s.kind === 'bot') out.push('bot');
+  const busy = !g.gameOver && (g.pendingFactoryOps.some(e => e.ownerId === s.index) || s.index === activePlayer(g) || s.index === nextSeat(ctx));
+  if (s.kind === 'bot' && !(short && busy)) out.push('bot');
   else if (s.autopilot) { out.push('bot is playing'); warn = true; online = s.connected; }
   else if (!s.connected) {
     warn = true; online = false;
@@ -89,7 +94,8 @@ export function seatPlates(ctx: Ctx): HTMLElement {
 export function seatChips(ctx: Ctx): HTMLElement {
   const a = activePlayer(ctx.game);
   return h('div', { class: 'tg-chips', attrs: { role: 'list', 'aria-label': 'Other players' } }, opponents(ctx).map(s => {
-    const st = status(ctx, s);
+    // Three or more chips share the row: the line under the name is kept short.
+    const st = status(ctx, s, opponents(ctx).length > 1);
     const tally = tessTally(ctx.game, s.index);
     const t = tally.total;
     // An away player the host can remove: on a phone there is no room beside or under the chip
