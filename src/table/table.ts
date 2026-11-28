@@ -530,6 +530,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       rig.setTopDown(on);
       invalidate();
     },
+    azimuth: () => rig.azimuth,
     resize,
     setViewport(insets, opts) {
       const minTile = opts?.minTilePx;
