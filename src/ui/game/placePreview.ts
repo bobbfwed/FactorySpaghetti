@@ -1,0 +1,291 @@
+// The piece to place: while this device's player is placing a tile (or a Mine, or a piece from
+// Overstock Supplies or a Scouting Drone), a small picture of it in the bottom-right corner, with its
+// name, turned the way the player has it now and seen from the table's current camera direction. It
+// answers "what am I placing and which way is it facing" without zooming out to the piece itself.
+//
+// What is being placed and its rotation come from the play controller's view (`placing`, set by the
+// same placing flow that lights the spaces), never from the rules here. The picture is drawn once per
+// piece, rotation and camera direction by the Game Guide's shared offscreen renderer (one WebGL
+// context made on demand, see guide/figures/jobs.ts) and kept; until it is ready, or when it cannot be
+// drawn, the panel shows the piece's icon. Information only: nothing here makes a move.
+//
+// Placement: the panel goes as near the bottom-right corner of the screen as it can without covering
+// another panel or button (the turn bar, the side panel and its tabs, the bank, the camera buttons,
+// the confirm bar, ...) and, where it can, without covering a lit space the player may tap. On a phone
+// it is a compact strip (a thumbnail and the name); a tap enlarges it.
+
+import type { GameState, PieceType } from '../../engine/state';
+import type { PlayView } from '../../play';
+import { pieceName } from '../../play/words';
+import type { Target } from '../../table/types';
+import { h } from '../dom';
+import type { IconName } from '../icons';
+import { icon } from '../icons';
+import type { FigureJob, Rendered } from '../guide/figures/jobs';
+import { jobKey } from '../guide/figures/jobs';
+import { figureCache } from '../guide/figures/mount';
+import type { Ctx } from './context';
+
+/** Size of the drawn picture (CSS pixels; drawn at up to twice that on sharp screens). */
+export const PIC_W = 176;
+export const PIC_H = 132;
+
+/** Selections that put a piece down (the play controller's Selection kinds). */
+const PLACING_KINDS: ReadonlySet<string> = new Set(['tile', 'mine', 'overstock', 'drone']);
+
+/** The interface icon that stands in for each piece while its picture is not there. */
+const PIECE_ICON: Record<PieceType, IconName> = {
+  mine: 'mine', plateFact: 'plate', sphereFact: 'sphere', tesseractFact: 'tess', powerPlant: 'power', blank: 'table',
+};
+
+export interface PlacingInfo {
+  readonly type: PieceType;
+  /** Which Mine (mine-1 … mine-3) when a Mine is placed; null otherwise. */
+  readonly mineId: string | null;
+  /** 0-5, as the engine counts it. */
+  readonly rotation: number;
+  /** In the rulebook's words: "Sphere Factory", "Blank tile", "Mine 2". */
+  readonly name: string;
+  /** The accessible name of the panel: "Piece to place: Sphere Factory". */
+  readonly label: string;
+  readonly icon: IconName;
+}
+
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "Mine 2" for mine-2 (the number printed on it); plain "Mine" for an unknown id. */
+function mineName(id: string | null): string {
+  const n = id ? /^mine-(\d)$/.exec(id)?.[1] : undefined;
+  return n ? `Mine ${n}` : pieceName('mine');
+}
+
+/**
+ * What this device's player is placing now, or null: nothing is shown on other players' turns,
+ * while the picture is catching up (the view then has no selection), before a pile is chosen, or
+ * when no piece is being placed. Which Mine is placed is read from the state the way the table's
+ * own preview reads it (the dropped Mine waiting, else the next Mine to buy).
+ */
+export function placingInfo(view: PlayView, game: GameState): PlacingInfo | null {
+  const p = view.placing;
+  if (!p || !view.myTurn || !view.selection || !PLACING_KINDS.has(view.selection.kind)) return null;
+  const mineId = p.pieceType === 'mine' ? (game.pendingMineIds[0] ?? game.unplacedMines[0]?.id ?? null) : null;
+  const name = p.pieceType === 'mine' ? mineName(mineId) : capital(pieceName(p.pieceType));
+  return {
+    type: p.pieceType, mineId, rotation: ((Math.round(p.rotation) % 6) + 6) % 6, name,
+    label: `Piece to place: ${name}`, icon: PIECE_ICON[p.pieceType],
+  };
+}
+
+/** The camera direction as the guide's pictures count it (60-degree steps, 0 to 6, three decimals). */
+export function turnOf(azimuth: number): number {
+  if (!Number.isFinite(azimuth)) return 0;
+  const t = ((-azimuth / (Math.PI / 3)) % 6 + 6) % 6;
+  const r = Math.round(t * 1000) / 1000;
+  return r >= 6 ? 0 : r;
+}
+
+/** The picture to draw: the piece alone on the table, at its rotation, seen from the camera's direction. */
+export function previewJob(info: PlacingInfo, turn: number): FigureJob {
+  const id = info.type === 'mine' ? info.mineId ?? 'mine-1' : 'to-place';
+  return {
+    t: 'scene', w: PIC_W, h: PIC_H,
+    scene: { pieces: [{ id, type: info.type, q: 0, r: 0, rot: info.rotation }], frame: { pieces: [id], pad: 3 }, aspect: PIC_W / PIC_H, turn },
+  };
+}
+
+// ── Pictures ────────────────────────────────────────────────────────────────
+
+export type PicState = { readonly k: 'loading' } | { readonly k: 'ready'; readonly url: string } | { readonly k: 'failed' };
+
+/**
+ * Asks for each picture once and remembers how it went. `get` never makes the game wait: the
+ * answer arrives later (onChange), and a failure (no WebGL, a model missing) is remembered too.
+ */
+export class PreviewPictures {
+  private readonly states = new Map<string, PicState>();
+  /** Pictures asked for, in order (for tests and checks). */
+  readonly asked: FigureJob[] = [];
+
+  constructor(private readonly get: (job: FigureJob) => Promise<Rendered | null>, private readonly onChange: () => void) {}
+
+  request(job: FigureJob): PicState {
+    const key = jobKey(job);
+    const known = this.states.get(key);
+    if (known) return known;
+    const loading: PicState = { k: 'loading' };
+    this.states.set(key, loading);
+    this.asked.push(job);
+    let p: Promise<Rendered | null>;
+    try { p = this.get(job); } catch { p = Promise.resolve(null); }
+    void p.then(
+      (r): PicState => (r ? { k: 'ready', url: r.url } : { k: 'failed' }),
+      (): PicState => ({ k: 'failed' }),
+    ).then(next => { this.states.set(key, next); this.onChange(); });
+    return loading;
+  }
+}
+
+// ── Placement ───────────────────────────────────────────────────────────────
+
+export interface Box { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
+
+const hits = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+const grow = (b: Box, d: number): Box => ({ left: b.left - d, top: b.top - d, right: b.right + d, bottom: b.bottom + d });
+
+/**
+ * The free spot nearest the bottom-right corner of `area` for a box of `w` x `h` that overlaps
+ * none of `blocks` (kept `gap` pixels clear), or null when there is none. Candidates are the
+ * corner itself and the places just left of and just above each block.
+ */
+export function freeSpot(w: number, h: number, area: Box, blocks: readonly Box[], gap = 8): { x: number; y: number; cost: number } | null {
+  const x0 = area.right - w, y0 = area.bottom - h;
+  const xs = new Set([x0]), ys = new Set([y0]);
+  for (const b of blocks) {
+    if (b.left - gap - w < x0) xs.add(b.left - gap - w);
+    if (b.top - gap - h < y0) ys.add(b.top - gap - h);
+  }
+  const wide = blocks.map(b => grow(b, gap - 0.5));
+  let best: { x: number; y: number; cost: number } | null = null;
+  for (const x of xs) {
+    if (x < area.left) continue;
+    for (const y of ys) {
+      if (y < area.top) continue;
+      const cost = (x0 - x) + (y0 - y);
+      if (best && cost >= best.cost) continue;
+      const box = { left: x, top: y, right: x + w, bottom: y + h };
+      if (wide.some(b => hits(box, b))) continue;
+      best = { x, y, cost };
+    }
+  }
+  return best;
+}
+
+/**
+ * Where the panel goes: clear of the panels and, unless that would take it much further from the
+ * corner, clear of the lit spaces too. When nothing is free it stays in the corner.
+ */
+export function placeSpot(w: number, h: number, area: Box, panels: readonly Box[], lit: readonly Box[]): { x: number; y: number } {
+  const clear = freeSpot(w, h, area, panels);
+  const fallback = { x: area.right - w, y: area.bottom - h };
+  if (!clear) return fallback;
+  const both = lit.length ? freeSpot(w, h, area, [...panels, ...lit]) : clear;
+  const spot = both && both.cost <= clear.cost + 1.5 * Math.max(w, h) ? both : clear;
+  return { x: spot.x, y: spot.y };
+}
+
+// ── The panel ───────────────────────────────────────────────────────────────
+
+export interface PreviewHost {
+  /** The table camera's direction now (radians; 0 before the table is there). */
+  azimuth(): number;
+  /** Page coordinates of a table target, or null when it is not on screen. */
+  point(t: Target): { x: number; y: number } | null;
+  /** Draw the interface again (a picture arrived, the camera turned). */
+  redraw(): void;
+  /** Draws a picture; null when it cannot. Default: the guide's shared offscreen renderer. */
+  picture?(job: FigureJob): Promise<Rendered | null>;
+}
+
+/** Room left round a lit space (CSS pixels from its middle). */
+const LIT_R = 24;
+/** Wait for the camera to stop turning before drawing the piece from the new direction. */
+const TURN_SETTLE_MS = 200;
+
+export class PlacePreview {
+  private readonly pics: PreviewPictures;
+  /** Phone: the panel was tapped to show the picture large. */
+  private big = false;
+  /** The piece shown last (to keep its picture while the next rotation is drawn) and its picture. */
+  private last: { piece: string; url: string } | null = null;
+  /** The camera direction the shown picture was asked for (null when nothing is shown). */
+  private shownTurn: number | null = null;
+  private pos: { x: number; y: number } | null = null;
+  private turnTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Lit spaces of the last drawing (to keep clear of). */
+  private targets: readonly Target[] = [];
+
+  constructor(private readonly host: PreviewHost) {
+    this.pics = new PreviewPictures(job => (host.picture ? host.picture(job) : figureCache().get(job)), () => host.redraw());
+  }
+
+  /** Pictures asked for so far (checks). */
+  get asked(): readonly FigureJob[] { return this.pics.asked; }
+
+  /** The panel for this drawing, or null when nothing is being placed. */
+  view(ctx: Ctx): HTMLElement | null {
+    // Phone: the pulled-up sheet covers the table; the panel waits until it is put away.
+    const covered = ctx.phone && !ctx.landscape && ctx.ui.sheetOpen;
+    const info = covered ? null : placingInfo(ctx.view, ctx.game);
+    if (!info) {
+      this.big = false;
+      this.shownTurn = null;
+      this.pos = null;
+      this.targets = [];
+      return null;
+    }
+    this.targets = ctx.view.targets;
+    const turn = turnOf(this.host.azimuth());
+    this.shownTurn = turn;
+    const st = this.pics.request(previewJob(info, turn));
+    const piece = `${info.type}|${info.mineId ?? ''}`;
+    if (st.k === 'ready') this.last = { piece, url: st.url };
+    // While the next rotation is drawn, the last picture of the same piece stays (dimmed).
+    const url = st.k === 'ready' ? st.url : st.k === 'loading' && this.last?.piece === piece ? this.last.url : null;
+    const picCls = `tg-place-pic${url ? (st.k === 'ready' ? '' : ' stale') : ' fallback'}`;
+    const pic = h('div', { class: picCls, attrs: { 'aria-hidden': 'true' } },
+      url ? h('img', { class: 'tg-place-img', attrs: { src: url, alt: '', draggable: 'false' } }) : icon(info.icon));
+    const txt = h('div', { class: 'tg-place-txt', attrs: { 'aria-hidden': 'true' } },
+      h('span', { class: 'k', text: 'To place' }), h('b', { text: info.name }));
+    const style = this.pos ? `transform: translate(${this.pos.x}px, ${this.pos.y}px)` : 'visibility: hidden';
+    if (!ctx.phone) {
+      return h('div', { class: 'tg-place desk tray', style, attrs: { role: 'img', 'aria-label': info.label } }, pic, txt);
+    }
+    return h('button', {
+      class: `tg-place phone tray${this.big ? ' big' : ''}`, style,
+      title: this.big ? 'Show smaller' : 'Show larger',
+      attrs: { 'aria-label': info.label, 'aria-expanded': String(this.big) },
+      onclick: () => { this.big = !this.big; ctx.redraw(); },
+    }, pic, txt);
+  }
+
+  /** After the interface is laid out: move the panel to its spot (reads every box first, then writes once). */
+  place(hud: HTMLElement, phone: boolean): void {
+    const el = hud.querySelector<HTMLElement>('.tg-place');
+    if (!el) return;
+    const hr = hud.getBoundingClientRect();
+    const inset = phone ? 8 : 16;
+    const area: Box = { left: hr.left + inset, top: hr.top + inset, right: hr.right - inset, bottom: hr.bottom - inset };
+    const panels: Box[] = [];
+    for (const other of hud.querySelectorAll<HTMLElement>('.tg-slot > *')) {
+      if (other === el || other.classList.contains('tg-deciding') || other.classList.contains('tg-flash')) continue;
+      const r = other.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || other.style.visibility === 'hidden') continue;
+      panels.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+    }
+    const lit: Box[] = [];
+    for (const t of this.targets) {
+      const p = this.host.point(t);
+      if (p) lit.push({ left: p.x - LIT_R, top: p.y - LIT_R, right: p.x + LIT_R, bottom: p.y + LIT_R });
+    }
+    const spot = placeSpot(el.offsetWidth, el.offsetHeight, area, panels, lit);
+    this.pos = { x: Math.round(spot.x - hr.left), y: Math.round(spot.y - hr.top) };
+    el.style.visibility = '';
+    el.style.transform = `translate(${this.pos.x}px, ${this.pos.y}px)`;
+  }
+
+  /** Every table frame: when the camera has turned to a new direction (and stopped), draw the piece from there. */
+  onFrame(): void {
+    if (this.shownTurn === null) return;
+    if (turnOf(this.host.azimuth()) === this.shownTurn) {
+      if (this.turnTimer) { clearTimeout(this.turnTimer); this.turnTimer = null; }
+      return;
+    }
+    if (this.turnTimer) clearTimeout(this.turnTimer);
+    this.turnTimer = setTimeout(() => { this.turnTimer = null; this.host.redraw(); }, TURN_SETTLE_MS);
+  }
+
+  dispose(): void {
+    if (this.turnTimer) clearTimeout(this.turnTimer);
+    this.turnTimer = null;
+  }
+}
