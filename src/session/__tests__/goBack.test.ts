@@ -13,6 +13,7 @@ import { ClientSession, promoteToHost } from '../clientSession';
 import { activeSeat } from '../room';
 import type { Room } from '../room';
 import { acceptHostRoom, packLink, parseSaveFile, serializeSaveFile, toSave, unpackLink, validateSave } from '../save';
+import type { JournalData } from '../journal';
 import { journalMatches, sameGame } from '../journal';
 import { ManualScheduler, findState, join, playingRoom, settle } from './helpers';
 
@@ -129,5 +130,29 @@ describe('saves and rooms from outside never bring the record in', () => {
     const host = promoteToHost(room, 0, { hostToken: 'tok-ann-0123456789', scheduler: new ManualScheduler() });
     expect(host.room.game!.actionsUndo).toBeUndefined();
     expect(legalActions(host.room.game!, 1)).not.toContainEqual(BACK);
+  });
+
+  it('a new host makes the record again only from a replay of its own journal', () => {
+    const afterEnd = applyAction(START, END);
+    if (!afterEnd.ok) throw new Error('END');
+    const room = { ...playingRoom(afterEnd.state, [{ kind: 'human', name: 'Ann' }, { kind: 'human', name: 'Bea' }], 0, NO_TIMERS), seq: 5 };
+    const promote = (journal: JournalData): HostSession =>
+      promoteToHost(room, 0, { hostToken: 'tok-ann-0123456789', scheduler: new ManualScheduler(), journal });
+    // The journal's Done with actions, replayed: the engine's own record, and Bea may go back.
+    const host = promote({ start: { state: START, seq: 4 }, moves: [END] });
+    expect(host.room.game!.actionsUndo).toEqual(afterEnd.state.actionsUndo);
+    expect(legalActions(host.room.game!, 1)).toContainEqual(BACK);
+    // A journal that only starts in the meeple step, its starting state carrying a (forged) record:
+    // nothing replayed, so nothing is taken from it.
+    const forged = { ...afterEnd.state, actionsUndo: { fields: { phase: 'actions' }, pieces: [], players: [] } };
+    expect(promote({ start: { state: forged, seq: 5 }, moves: [] }).room.game!.actionsUndo).toBeUndefined();
+    // Nor through a go-back as the journal's first move, which would use the starting state's
+    // record (here even a true one): the replay starts without it, so the journal does not replay.
+    const withBack: JournalData = { start: { state: afterEnd.state, seq: 3 }, moves: [BACK, END] };
+    expect(journalMatches(withBack, afterEnd.state, 5)).not.toBeNull(); // it does lead to this game
+    expect(promote(withBack).room.game!.actionsUndo).toBeUndefined();
+    // A game loaded from a save does not get it back (the record never comes in with a save).
+    const resumed = new HostSession({ code: 'ROOMB', hostName: 'Ann', hostToken: 'tok-ann-0123456789', room, scheduler: new ManualScheduler(), journal: { start: { state: START, seq: 4 }, moves: [END] } });
+    expect(resumed.room.game!.actionsUndo).toBeUndefined();
   });
 });

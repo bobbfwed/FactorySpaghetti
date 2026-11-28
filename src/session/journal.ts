@@ -13,6 +13,7 @@
 import type { Action } from '../engine/actions';
 import type { GameState } from '../engine/state';
 import { applyAction, createGame } from '../engine';
+import type { ActionsUndo } from '../engine/rules/goBack';
 import { withoutGoBack } from '../engine/rules/goBack';
 import { asGameState } from './save';
 
@@ -148,6 +149,22 @@ export function journalMatches(j: JournalData, game: GameState, seq: number): Jo
   const cut: JournalData = { start: j.start, moves: j.moves.slice(0, seq - journalFrom(j)) };
   const s = replayTo(cut, seq);
   return s && sameGame(s, game) ? cut : null;
+}
+
+/**
+ * The record for going back to the actions (#59) at move `seq` of journal `j`, as the engine makes
+ * it again in a replay of the journal's own moves; null when there is none. A record from outside is
+ * never used: the replay starts WITHOUT any record the journal's starting state carries, and its
+ * result must be `game` itself (the record left out), so the record belongs to this very position.
+ * Cheap when there can be no record (a record exists only right after Done with actions).
+ */
+export function replayedGoBack(j: JournalData, game: GameState, seq: number): ActionsUndo | null {
+  if (game.phase !== 'placeMeeple' || journalSeed(j) !== game.seed) return null;
+  const from = journalFrom(j);
+  if (seq <= from || seq > journalEnd(j) || j.moves[seq - from - 1]!.type !== 'END_ACTIONS') return null;
+  const start: ReplayStart = 'seed' in j.start ? j.start : { state: withoutGoBack(j.start.state), seq: j.start.seq };
+  const s = replayTo({ start, moves: j.moves }, seq);
+  return s?.actionsUndo && sameGame(s, game) ? s.actionsUndo : null;
 }
 
 /**
