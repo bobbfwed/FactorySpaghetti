@@ -62,7 +62,7 @@ export type TransportKind = 'internet' | 'local' | 'solo';
 export interface AppLocation {
   /** `location.search`, e.g. "?join=ABCDE&t=local". */
   search: string;
-  /** `location.hash`, e.g. "#save=v1.…". */
+  /** `location.hash`, e.g. "#save=v2.…". */
   hash: string;
   /** The page address without query or fragment, used to build invite and save links. */
   base: string;

@@ -1,0 +1,313 @@
+// The compact save link (v2): every save of a real game reads back as exactly the same save, to
+// the same JSON text (key order included: game states are compared as JSON text), at every kind
+// of moment of 2-, 3- and 4-player games; and a damaged, cut-off or made-up link gives a SaveError
+// of a known kind, never another exception or a hang.
+
+import { describe, it, expect } from 'vitest';
+import type { Action } from '../../engine/actions';
+import { applyAction, createGame, legalActions } from '../../engine';
+import { createRng, nextIntBelow, type RngState } from '../../engine/rng';
+import type { GameState, PlayerId } from '../../engine/state';
+import { chooseAction as greedy } from '../../bots/classic/greedyClassic';
+import { newLobbyRoom, type Room } from '../room';
+import { diceRngFromSeed, rollDice } from '../dice';
+import { SaveError, packLink, packLinkV1, toSave, unpackLink, type SaveEnvelope } from '../save';
+import { decodeSave, encodeSave } from '../linkCodec';
+import { playingRoom } from './helpers';
+
+const actorOf = (s: GameState): PlayerId => (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!) as PlayerId;
+
+interface Sample { s: GameState; n: number; why: string }
+
+/** Seeded random legal play; the states at every `every` moves and at each kind of moment worth checking. */
+function randomGame(pc: 2 | 3 | 4, seed: number, maxMoves: number, every: number): Sample[] {
+  let s = createGame(seed, pc);
+  let rng: RngState = createRng(seed * 7919);
+  const pick = (n: number): number => { const [i, next] = nextIntBelow(rng, n); rng = next; return i; };
+  return play(s, maxMoves, every, (st) => {
+    if (st.phase === 'roll' && st.pendingFactoryOps.length === 0) {
+      return { type: 'ROLL_DICE', rolls: Array.from({ length: st.mineCount }, () => pick(6) + 1) };
+    }
+    const legal = legalActions(st, actorOf(st));
+    const busy = legal.filter(x => x.type !== 'END_TURN' && x.type !== 'END_ACTIONS');
+    const from = busy.length > 0 && pick(3) > 0 ? busy : legal;
+    return from[pick(from.length)]!;
+  }, (next) => { s = next; });
+}
+
+/** A whole game of the classic Smart Bot with host-style dice, sampled the same way. */
+function greedyGame(pc: 2 | 3 | 4, seed: number, every: number): Sample[] {
+  let dice = diceRngFromSeed(seed);
+  return play(createGame(seed, pc), 6000, every, (st) => {
+    const a = greedy(st, actorOf(st));
+    if (a.type !== 'ROLL_DICE') return a;
+    const [rolls, next] = rollDice(dice, st.mineCount);
+    dice = next;
+    return { type: 'ROLL_DICE', rolls };
+  });
+}
+
+function play(start: GameState, maxMoves: number, every: number, choose: (s: GameState) => Action, onState?: (s: GameState) => void): Sample[] {
+  const out: Sample[] = [];
+  const seen = new Map<string, number>();
+  const moment = (s: GameState, n: number, why: string): void => {
+    const k = seen.get(why) ?? 0;
+    if (k < 3) { out.push({ s, n, why }); seen.set(why, k + 1); }
+  };
+  let s = start;
+  for (let n = 0; ; n++) {
+    if (n % every === 0) out.push({ s, n, why: 'every' });
+    moment(s, n, `phase ${s.phase}`);
+    if (s.pendingFactoryOps.length > 0) moment(s, n, 'pending factory decision');
+    if (s.drawnStackIndex != null) moment(s, n, 'drawn stack');
+    if (s.overstockPieces.length > 0) moment(s, n, 'overstock pieces');
+    if (s.pendingMineIds.length > 0) moment(s, n, 'dropped mine');
+    if (s.beltsPlacedThisTurn.length > 0) moment(s, n, 'belts this turn');
+    if (s.globalTeleporterCount > 0) moment(s, n, 'teleporters');
+    if (s.productionIncreaseBudget > 0) moment(s, n, 'production increase');
+    if (s.players.some(p => p.controlModules.some((m, i) => i > 0 && m < p.controlModules[i - 1]!))) moment(s, n, 'modules out of order');
+    if (s.gameOver) { out.push({ s, n, why: 'game over' }); break; }
+    if (n >= maxMoves) break;
+    const a = choose(s);
+    const r = applyAction(s, a);
+    if (!r.ok) throw new Error(`${a.type}: ${r.error.code}`);
+    s = r.state;
+    onState?.(s);
+  }
+  return out;
+}
+
+const NAMES = ['Ann', 'Bartholomew Kingsley', 'Zoë Ølstrøm-Łukasz', '工場スパゲッティ工場スパゲッティ工場スパ'];
+
+function roomAt({ s, n }: Sample, variant: number): Room {
+  const seats = NAMES.slice(0, s.playerCount).map((name, i) => ({ kind: (i + variant) % 3 === 2 ? 'bot' as const : 'human' as const, name }));
+  const room = playingRoom(s, seats, variant % s.playerCount, variant % 2 ? { botSpeed: 'instant', awayPolicy: 'wait' } : {});
+  return {
+    ...room,
+    code: ['KQMTV', 'ABCDE', 'ZZZZZ'][variant % 3]!,
+    phase: s.gameOver ? 'finished' : 'playing',
+    hold: variant % 2 === 1,
+    seq: n,
+    diceRng: (diceRngFromSeed(n) + variant) >>> 0,
+  };
+}
+
+const META = { savedAt: 1_764_000_000_000, app: '0.1.6+abc1234' };
+
+async function expectExact(save: SaveEnvelope, what: string): Promise<number> {
+  const bytes = encodeSave(save);
+  expect(bytes, `${what}: the compact form holds it`).not.toBeNull();
+  expect(JSON.stringify(decodeSave(bytes!)), what).toBe(JSON.stringify(save));
+  const link = await packLink(save);
+  expect(link.startsWith('v2.'), what).toBe(true);
+  expect(JSON.stringify(await unpackLink(link)), what).toBe(JSON.stringify(save));
+  return link.length;
+}
+
+describe('the compact save link (v2) round-trips exactly', () => {
+  for (const pc of [2, 3, 4] as const) {
+    it(`over seeded random and Smart Bot games of ${pc} players, at every kind of moment`, async () => {
+      const samples = [
+        ...[11, 12, 13].flatMap(seed => randomGame(pc, seed * pc, 1500, 40)),
+        ...[21, 22].flatMap(seed => greedyGame(pc, seed, 15)),
+      ];
+      const whys = new Set(samples.map(x => x.why));
+      // The moments the test means to reach (Production Increase depends on the cards drawn).
+      for (const why of ['phase setupClaimPF', 'phase setupClaimPP', 'phase placePiece', 'phase roll', 'phase actions', 'phase placeMeeple',
+        'phase roundEnd', 'pending factory decision', 'belts this turn', 'teleporters', 'game over', 'modules out of order']) {
+        expect(whys, why).toContain(why);
+      }
+      let i = 0;
+      for (const x of samples) {
+        const room = roomAt(x, i++);
+        await expectExact(toSave(room, META, { forLink: true }), `${pc} players, move ${x.n} (${x.why})`);
+      }
+      expect(samples.length).toBeGreaterThan(100);
+    }, 240_000);
+  }
+
+  it('a lobby, a save with log lines and waiting people, and odd numbers', async () => {
+    const lobby = newLobbyRoom('LOBBY', 'Ann');
+    await expectExact(toSave(lobby, META, { forLink: true }), 'lobby');
+    const s = randomGame(3, 5, 300, 300).at(-1)!;
+    const room: Room = {
+      ...roomAt(s, 1),
+      waiting: [{ id: 'w1', name: 'Sam' }],
+      recent: [{ seat: 0, id: 'abc' }],
+      log: [{ seq: 1, seat: null, text: 'Ann ended their turn' }, { seq: 2, seat: 2, text: 'ünïcödé ✓' }],
+      opDeadline: 123.5,
+      roundEndDeadline: -7,
+    };
+    const save = { ...toSave(room, META), room: { ...toSave(room, META).room, log: room.log, waiting: room.waiting, recent: room.recent } };
+    await expectExact(save, 'lists the link does not usually carry');
+    await expectExact({ ...toSave(room, META, { forLink: true }), savedAt: 0.25 }, 'a fractional save time');
+  });
+
+  it('writes a v1 link for what the compact form cannot hold, and that still opens', async () => {
+    const x = randomGame(2, 3, 200, 200).at(-1)!;
+    const s = x.s;
+    const save = toSave(roomAt(x, 0), META, { forLink: true });
+    // A piece id that does not follow the engine's pattern (a hand-made test board).
+    const odd = { ...save, room: { ...save.room, game: { ...s, board: s.board.map((p, i) => (i === 1 ? { ...p, id: 'my-piece' } : p)) } } };
+    const link = await packLink(odd);
+    expect(link.startsWith('v1.')).toBe(true);
+    expect(await unpackLink(link)).toEqual(odd);
+    // A field the compact form does not know: written as v1, so nothing is lost.
+    const extra = { ...save, room: { ...save.room, game: { ...s, somethingNew: 1 } } } as unknown as SaveEnvelope;
+    expect((await packLink(extra)).startsWith('v1.')).toBe(true);
+    // Keys in another order than the engine's (compared as JSON text): also v1.
+    const { seed, ...rest } = s;
+    const reordered = { ...save, room: { ...save.room, game: { ...rest, seed } as GameState } };
+    expect((await packLink(reordered)).startsWith('v1.')).toBe(true);
+  });
+});
+
+// --- Damaged links -----------------------------------------------------------------
+
+const ALLOWED = new Set(['truncated', 'corrupt', 'unsupported-version', 'invalid', 'shared-building', 'old-version']);
+
+async function kindOf(text: string): Promise<string> {
+  try {
+    await unpackLink(text);
+    return 'opened';
+  } catch (e) {
+    if (!(e instanceof SaveError)) throw new Error(`not a SaveError: ${String(e)}`);
+    return e.kind;
+  }
+}
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const toB64 = (bytes: Uint8Array): string => {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+
+/** A v2 container around `body` with a correct checksum (what a careful attacker could make). */
+function container(body: Uint8Array, flags = 0): string {
+  const head = [0xb0 | flags];
+  for (let n = body.length; ; n = Math.floor(n / 128)) {
+    head.push((n % 128) | (n >= 128 ? 0x80 : 0));
+    if (n < 128) break;
+  }
+  const out = new Uint8Array(head.length + body.length + 4);
+  out.set(head, 0);
+  out.set(body, head.length);
+  let h = 0x811c9dc5;
+  for (const b of out.subarray(0, head.length + body.length)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; }
+  new DataView(out.buffer).setUint32(head.length + body.length, h);
+  return `v2.${toB64(out)}`;
+}
+
+describe('a damaged v2 link', () => {
+  const sample = (): SaveEnvelope => toSave(roomAt(randomGame(4, 9, 400, 400).at(-1)!, 0), META, { forLink: true });
+
+  it('cut off anywhere says it is incomplete', async () => {
+    const link = await packLink(sample());
+    expect(link.startsWith('v2.')).toBe(true);
+    expect(await kindOf('v2.')).toBe('truncated');
+    for (let keep = 4; keep < link.length; keep++) {
+      expect(await kindOf(link.slice(0, keep)), `kept ${keep} of ${link.length}`).toBe('truncated');
+    }
+  });
+
+  it('with any one character changed is refused (the checksum), never opened as another game', async () => {
+    const link = await packLink(sample());
+    let x = 99;
+    for (let at = 3; at < link.length; at++) {
+      x = (x * 1103515245 + 12345) >>> 0;
+      let c = B64[x % 64]!;
+      if (c === link[at]) c = B64[(x + 1) % 64]!;
+      const kind = await kindOf(link.slice(0, at) + c + link.slice(at + 1));
+      expect(kind === 'opened' || ALLOWED.has(kind), `changed at ${at}: ${kind}`).toBe(true);
+      // A change in the last character may only touch padding bits; anywhere else it is refused.
+      if (at < link.length - 1) expect(kind, `changed at ${at}`).not.toBe('opened');
+    }
+  });
+
+  it('made of random characters, or of random bytes behind a correct checksum, is refused', async () => {
+    let x = 12345;
+    const rand = (): number => { x = (x * 1103515245 + 12345) >>> 0; return x; };
+    for (let t = 0; t < 200; t++) {
+      const len = 1 + (rand() % 900);
+      const junk = Array.from({ length: len }, () => B64[rand() % 64]).join('');
+      expect(ALLOWED.has(await kindOf(`v2.${junk}`)), junk).toBe(true);
+      const body = Uint8Array.from({ length: rand() % 1200 }, () => rand() % 256);
+      const kind = await kindOf(container(body));
+      expect(['invalid', 'corrupt', 'truncated'], `random body ${t}`).toContain(kind);
+    }
+  });
+
+  it('that is a real save with its bits changed behind a correct checksum is refused or checked, never a crash', async () => {
+    const bytes = encodeSave(sample())!;
+    let x = 7;
+    for (let t = 0; t < 300; t++) {
+      x = (x * 1103515245 + 12345) >>> 0;
+      const changed = Uint8Array.from(bytes);
+      const at = x % changed.length;
+      changed[at] = changed[at]! ^ (1 << (x % 8));
+      const kind = await kindOf(container(changed));
+      expect(kind === 'opened' || ALLOWED.has(kind), kind).toBe(true);
+    }
+    // Counts that claim more than any game has stop at once.
+    expect(await kindOf(container(new Uint8Array(4000).fill(0xff)))).toBe('invalid');
+    expect(await kindOf(container(bytes.slice(0, bytes.length - 20)))).toBe('invalid');
+  });
+
+  it('with flags of a newer version, or a body that inflates too far, is refused', async () => {
+    expect(await kindOf(container(encodeSave(sample())!, 0x02))).toBe('unsupported-version');
+    const big = new Uint8Array(4 * 1024 * 1024);
+    const deflated = new Uint8Array(await new Response(new Blob([big]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    expect(await kindOf(container(deflated, 0x01))).toBe('invalid');
+    expect(await kindOf(container(Uint8Array.from([1, 2, 3, 4, 5]), 0x01))).toBe('corrupt');
+  });
+});
+
+describe('old links', () => {
+  it('a v1 link written by the old form still opens', async () => {
+    const save = sample2();
+    const v1 = await packLinkV1(save);
+    expect(v1.startsWith('v1.')).toBe(true);
+    expect(await unpackLink(v1)).toEqual(save);
+    expect(await unpackLink(`https://x.test/fs/#save=${v1}`)).toEqual(save);
+  });
+
+  it('a v1 link made by app 0.1.5 (kept as text) still opens', async () => {
+    const save = await unpackLink(V1_LINK_FROM_0_1_5);
+    expect(save.room.code).toBe('OLDV1');
+    expect(save.room.seats.map(s => s.name)).toEqual(['Ann', 'Bea']);
+    expect(save.room.game?.playerCount).toBe(2);
+    expect(save.room.game?.phase).toBe('setupClaimPF');
+    // And it fits the compact form now.
+    expect((await packLink(save)).startsWith('v2.')).toBe(true);
+  });
+});
+
+function sample2(): SaveEnvelope {
+  return toSave(roomAt(randomGame(2, 4, 250, 250).at(-1)!, 1), META, { forLink: true });
+}
+
+// A fresh 2-player game (seed 1, room OLDV1) saved as a link by the v1 writer of app 0.1.5 (packLinkV1
+// is that writer, unchanged), kept as text so later changes cannot quietly stop old links opening.
+const V1_LINK_FROM_0_1_5 = [
+  'v1.7VlNc9s2EP0vuBbKCNSHbd6SOG7dacYay2kOHh0gYiVhBAEsANpxPP7vnQUpkaIokWoy00Ork7BYLh727S6B5StZGLvhnsRkwRNv7EvPpXy',
+  '5Au9lz_EnIJQ8kZhRggPx3pOYXYyH_e2PEp6mJCb9d-zd6Bc-TwQs-oQSmylwJCaJmM-T8VigyJgNiV_RXERJYgSQmNz9cf0nI5SkK-5wnCr-I',
+  'vWSULIySpB4wZUDHDg_BYTZp8QB947Ej69EagHfgmwttSAxWWUbrgklmm_Q2nuNg8QoY0lM5irD7cyNvxUk1plSOKc1JB7KpSxw8bIb8Wf-MpU',
+  '6ge0DPPMmlcr4QuWN7mCwYzA-AK_AsCB-PooZJc9cenRd_DhDH3kcOHQ4-hTsR5NpH1xfEH2XPsgNmMx_diS-DFxak2nxSYvKRFSw_MxfJkbJ5',
+  'AUdaTzJRb9angCqXeVqc-OvQfEXFA0KwTQF3BjRGGiKvFGyDG55JS5MMEoswmaXbDxkg4gN6QHkfFyQLgLjidHeGvXZiDzUHhmN6IAO6YiO6QW',
+  '9pFeU9SljlEWUDSgbUjaibEzZBWWXM0o2AKmCOz2RkEBJRS6eKuNvc1ZzcWqewT6YNWjcGSVSP4FGL-I-jIUAKVXc5_9cuoJC6ME5sDzB2H2jZ',
+  'A7Ku3vYcKkDWSPUUJAa68FWJ4aUrDhGE9I5NzpzD1tLgVVE4DxGVBEkaPkr8CcoRQXTnzapRDRFwJKFBfiSLi0XUF2xvzdT8wvOvE-8NPqjBSE',
+  'RQ6H_UXG5-eIqwVu4NgXLPYiHlXT3GFi7eed5voeEW-EmmU0w-wtagwjpzsebnN8CFMreQsrlgfN_EPxngyA4hFuxqwlkIzX08GXiX1IoxqHuG',
+  'tR6JX8FWzanwBrPcSP5eoje5V6WOs38dsMm82H0Spwy4aWD8tkeXfjYLiaJ6_dCmEwU177H-iWcUtwIiu2BGjaCaoVRIkaFKqi54nrdY1GJJ0h',
+  'qUHqsM5Z9Bx1Z7rLTcufzUV8uJN0NT3xvWHH4Vtjo795Pdvh5IbLDG7XjZf8-3oLOi9N0Rt2BttBZZtBVhwSKOkfRjyfQ6LQLfih_ZqEqJuv64',
+  'ZY_can4XAGJvc2AkhTLcnkaKuFF_Tq86hbyF1IIuwqTpZQ0h-igKUSbVUdtqhUI4zMg9NvsFuwMT22_0Lnq6KLLM_CxjvgGp9auvjdYY9g3WBw',
+  'fWJztX0kqwVO8eQ-ihx03RkudlprVrNriGHa0suyZqzgmanEM60Az6xAurBoKw5ZQYGdxxzokK-uef6y3O13WU3tvoskBB-_nIw4YneWA5kPPc',
+  'cSXZyA-qL9HELdVF9YhJes4r7rgbCta1fSMOqVndL67og4ZHR09EzbonAiUqHud3pljHZY8kcBRh2iI2k8RDQZP1KHonIpQ52x8BmcnIjI6Jyn',
+  '3lAetyp2LdnRWstc90aE8RR0KZNT9fRQdL_czPHNlOlU8AfFZ6mrehetkxXS4Tu6shtlBfRZbClJD0bhilCyVmXP1sDtlFjPFHfcakjWJH0lqj',
+  'cjCvfpWJxawFZobutUuhTBBKDFPYJ03yXqapamS4I7IuHPgb4xdgPSZRVMa_DSzqcrcFJS6WyywHSse-LevVnrIxwfLwWYO378r2EA4cDup178',
+  'ZheYa4TqjuL1RPCxYN-4Sk2E_8tqacCc_hLj3eLLiein1cmKlsdLn22oUNu2_dWcpWGc0V7-Dn_Bk3Sip7f6fM9QIu4mQpocbl-3siMNdHSBut',
+  'OVWxvopD1y3M3fo3ibQTTtuktXXq2JpiJoyKKt_q_ircVWdaA7iipEakGZP1dGWz7elwD6wSnLVSJsVpUK6JO924a01s_rOCmzyPTLan1HCEy-',
+  'fILTM7O3u4mjzjhsrv6848FkamnWTG0KJ4s7fG6W219HQmMzXQFo_gPKTUBuxf_eQWb3XaHT1OXwuBS2kXmIxvRWFLWH5s57i1Xa_n5qr3my_R',
+  'xTale5fabpfCfHJ9oQ0a6LxQyaWkNfYw8mw9Ybt4CeJu2rX9FlqjcMcqZcgvgZJsexW_x64wzt-3i0gDvL-kpAJ3IePGqOraDwc9tkAv-kkWEz',
+  'C88oUH2qQgU_YRi4Mm_QauFD4NinW3n6U2Ze_vf0N',
+].join('');
