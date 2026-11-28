@@ -14,8 +14,11 @@
 //  - Coordinates use only as many bits as the board is wide; buffers have the slot counts of
 //    their piece type; names, cards, phases and colours are numbers from fixed lists.
 //
-// THE LISTS BELOW ARE PART OF THE LINK FORMAT: only ever add to their ends. A change of meaning
-// needs a new link version (v3), with this reader kept for the links already sent.
+// THE LISTS AND THE FIELD SEQUENCE BELOW ARE THE LINK FORMAT. Any change to the order of the
+// fields, a bit width, a count's grouping, or the meaning of a value in a list needs a new layout
+// revision (LAYOUT_REVISION, carried as the first field of every link), with the old reader kept
+// for the links already sent. Raise it even for a value added at the end of a list (a new card
+// type), so an older build says "made by a newer version" instead of "damaged".
 
 import type { SaveEnvelope } from './save';
 import type { LogEntry, Room, RoomSettings, Seat } from './room';
@@ -46,6 +49,18 @@ const SAVE_FORMAT = 'factory-spaghetti-save';
 class CannotPack extends Error {}
 /** Thrown while reading: the bits are not a save in the compact form. */
 export class BadLinkData extends Error {}
+/** Thrown while reading: the link was written by a newer build (save.ts: 'unsupported-version'). */
+export class NewerLinkLayout extends Error {}
+
+/**
+ * The revision of the bit layout below, the first field of every compact link. RAISE IT BY ONE
+ * FOR ANY CHANGE to the order of the fields, a bit width, a count's grouping or the meaning of a
+ * value in the lists above; keep the old reader for the links already sent. An older build then
+ * says "made by a newer version" instead of misreading the bits. linkCodec.test.ts pins revision 1
+ * with a link stored as text.
+ *   1: the first layout (app 0.1.6).
+ */
+export const LAYOUT_REVISION = 1;
 
 const cannot = (what: string): never => { throw new CannotPack(what); };
 const bad = (what: string): never => { throw new BadLinkData(what); };
@@ -257,6 +272,7 @@ export function encodeSave(save: SaveEnvelope): Uint8Array | null {
     const w = new BitWriter();
     if (save.format !== SAVE_FORMAT || save.v !== 1) cannot('envelope');
     if (save.journal !== undefined) cannot('a journal');
+    w.uint(LAYOUT_REVISION);
     w.num(save.savedAt);
     w.str(save.app);
     w.str(save.rules);
@@ -412,10 +428,11 @@ function writeGame(w: BitWriter, g: GameState): void {
     w.uint(thisTurn.length);
   } else {
     const beltBits = bitsFor(g.belts.length - 1);
+    const beltAt = new Map(g.belts.map((b, i) => [b.id, i]));
     w.list<string>(thisTurn, id => {
-      const i = g.belts.findIndex(b => b.id === id);
-      if (i < 0) cannot('belt of this turn');
-      w.bits(i, beltBits);
+      const i = beltAt.get(id);
+      if (i === undefined) cannot('belt of this turn');
+      w.bits(i!, beltBits);
     });
   }
   w.list<string>(g.pendingMineIds, ref);
@@ -486,23 +503,32 @@ const beltId = (b: Pick<Belt, 'ownerId' | 'pieceId' | 'fromPoint' | 'toPoint'>):
 // The bits come from a link, so every count is capped before anything is built; the result is
 // then checked by validateSave like any other save. Throws BadLinkData.
 
-/** The save the compact form holds (unchecked: pass it to validateSave). */
-export function decodeSave(bytes: Uint8Array): unknown {
+/**
+ * The save the compact form holds (unchecked: pass it to validateSave). `roomFormat` is the newest
+ * room format this build reads (save.ts ROOM_FORMAT). Throws NewerLinkLayout for a link written in
+ * a layout revision or room format newer than this build knows, BadLinkData for anything else.
+ */
+export function decodeSave(bytes: Uint8Array, roomFormat: number): unknown {
   const r = new BitReader(bytes);
+  const revision = r.uint();
+  if (revision > LAYOUT_REVISION) throw new NewerLinkLayout(`link layout ${revision}`);
+  if (revision !== LAYOUT_REVISION) bad('link layout');
   const save = {
     format: SAVE_FORMAT,
     v: 1,
     savedAt: r.num(),
     app: r.str(),
     rules: r.str(),
-    room: readRoom(r),
+    room: readRoom(r, roomFormat),
   };
   r.end();
   return save;
 }
 
-function readRoom(r: BitReader): Room {
+function readRoom(r: BitReader, roomFormat: number): Room {
   const v = r.uint() as Room['v'];
+  // A newer room format may be followed by fields this build cannot read: stop before misreading them.
+  if (v > roomFormat) throw new NewerLinkLayout(`room format ${v}`);
   const code = r.str();
   const phase = r.pick(ROOM_PHASES, 2);
   const hold = r.bool();

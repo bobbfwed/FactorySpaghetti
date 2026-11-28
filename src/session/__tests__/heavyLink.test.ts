@@ -13,7 +13,8 @@
 //      half the belt points of each piece (PIECE_TEMPLATES), 439 belts. Belts in the bank are
 //      unlimited (RULES_CHANGES.md #54), so the board's points are the only limit;
 //    - every one of those belts counted as laid this turn (beyond legal play: only the active
-//      player's belts can be, and only as many as they could pay for);
+//      player's belts can be, and only as many as they could pay for), once in the cheap form legal
+//      play always has (the last belts, in order: just a count) and once listed one by one;
 //    - every building claimed with 3 Control Modules (beyond legal play: a player has 18
 //      modules, so 72 claims in all, not 159), while every player still holds all 18 modules,
 //      in an order that costs the most to write;
@@ -216,5 +217,19 @@ describe('the heaviest 4-player game', () => {
     expect(link.startsWith('v2.')).toBe(true);
     expect(JSON.stringify(await unpackLink(link))).toBe(JSON.stringify(save));
     expect(link.length).toBeLessThan(LIMIT / 2);
+
+    // The same game with the belts laid this turn in the costly form: in legal play they are always
+    // the last belts laid, in order, and the link writes just their number; here all 439 are listed
+    // one by one (reversed, so they are not the last ones in order), each by its place among the belts.
+    const g = save.room.game!;
+    const listed = { ...save, room: { ...save.room, game: { ...g, beltsPlacedThisTurn: [...g.beltsPlacedThisTurn].reverse() } } };
+    expect(validateSave(listed)).toEqual(listed);
+    const costly = await packLink(listed);
+    // eslint-disable-next-line no-console
+    console.log(`heaviest 4-player game, belts of this turn listed one by one: v2 link ${costly.length} characters (margin ${LIMIT - costly.length})`);
+    expect(costly.startsWith('v2.')).toBe(true);
+    expect(JSON.stringify(await unpackLink(costly))).toBe(JSON.stringify(listed));
+    expect(costly.length).toBeGreaterThan(link.length + 500);
+    expect(costly.length).toBeLessThan(LIMIT);
   }, 60_000);
 });
