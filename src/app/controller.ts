@@ -1076,9 +1076,13 @@ export class AppController {
     }
     // The text of a compressed save file (pasted, or read from a file) is a save file, whatever the box.
     const from = isCompressedSaveText(t) ? 'file' : source;
+    // Read by what the text is: plain JSON or a compressed save file is a save file; a save link
+    // (a whole address, its '#save=' part, or bare 'v1.'/'v2.' text) is a link, also when a file
+    // holds it; anything else gets the error of the box it came from.
+    const linkText = saveFromHash(t) !== null || /^v\d+\./.test(t);
     try {
       let save: SaveEnvelope;
-      if (t.startsWith('{') || from === 'file') save = await readSaveFile(t);
+      if (t.startsWith('{') || isCompressedSaveText(t) || (from === 'file' && !linkText)) save = await readSaveFile(t);
       else {
         const at = t.indexOf('#');
         save = await unpackLink(at >= 0 ? t.slice(at) : t);
