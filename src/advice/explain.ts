@@ -79,6 +79,8 @@ export function explain(s: GameState, me: PlayerId, a: Action, after: GameState 
     case 'PLACE_TELEPORTER': return teleporter(x, a.pieceId, a.bufferType, a.inputIndex ?? 0, false);
     case 'BUY_CARD': return buyCard(x);
     case 'PLAY_CARD': return playCard(x, a);
+    // A digital-game allowance the tutor never suggests (advise.ts); described only for completeness.
+    case 'UNDO_END_ACTIONS': return out('Go back to your actions', ['Your actions step comes back exactly as it was before you ended it.'], ['undo']);
     case 'EXCHANGE_MATERIALS': return exchange(x, a.give);
   }
 }

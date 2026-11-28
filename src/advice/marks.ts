@@ -239,6 +239,10 @@ export function marksFor(a: Action, g: Readonly<PlayGesture>, v: PlayView): Mark
       if (g.k === 'exchange') return item(v, `exchange:${a.give}`);
       return idle ? first(item(v, `inv:${a.give}`), item(v, 'bank:exchange')) : OFF;
 
+    // Never suggested (advise.ts): nothing to mark.
+    case 'UNDO_END_ACTIONS':
+      return NONE;
+
     case 'PLAY_CARD':
       return cardMarks(a, g, v);
   }

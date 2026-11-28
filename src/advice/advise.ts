@@ -68,6 +68,8 @@ export function advise(state: GameState, me: PlayerId, opts: AdviseOptions = {})
 function compute(state: GameState, me: PlayerId, opts: AdviseOptions): Advice | null {
   if (!state.players[me] || !hasDecision(state, me)) return null;
   const raw = smartBot(state, me);
+  // Going back from the meeple step to the actions step is a digital-game allowance, never advice.
+  if (raw.type === 'UNDO_END_ACTIONS') return null;
   // The roll's dice are the host's: the suggestion is "roll", not a particular roll. A belt keeps
   // the direction the bot lays it in (the engine stores it as given, and the bot continues a chain
   // from its far end), so the interface marks its first point first; anything else is compared in
