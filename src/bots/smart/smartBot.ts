@@ -36,7 +36,7 @@ import {
   MATS, PRODUCT, POWER_COST, across, bufferedValue, buildingValue, cardsABuyMayBring, fedFraction, feedAt,
   hexDistance,
   isBuilding, myBuildings, myModules, outputFeedsMine, owns, pointsWithRole, powerYield, runWorth,
-  runsPerRound, unfedInputs,
+  runsPerRound, unfedInputs, withoutLesserMineUpgrades,
 } from '../styles/analysis';
 import { hitChance, nextMineWeight, stateDice } from '../styles/dice';
 import { longRoute, routeToInput, thisTurnChainEnd } from '../styles/routes';
@@ -788,7 +788,8 @@ function harvestWorth(ctx: Ctx, b: BoardPiece): number {
 
 function decideMeeple(ctx: Ctx): Action | null {
   const { state } = ctx;
-  const acts = stepMoves(botMoves(state, ctx.me));
+  // A lower Mine's upgrade point is never better than a higher one's (it pays fewer Mine credits).
+  const acts = withoutLesserMineUpgrades(state, stepMoves(botMoves(state, ctx.me)));
   if (acts.length === 1) return acts[0]!;
   const creditCache = new Map<number, number>();
   const best = choose(ctx, acts, a => {

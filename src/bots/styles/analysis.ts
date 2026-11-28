@@ -10,6 +10,8 @@ import { adjAt, directFlowAllowed, getRole, inputIndexAt, isReservedPoint, telep
 import { teleporterOn } from '../../engine/rules/teleporters';
 import { canLoadMaterial } from '../../engine/rules/recipes';
 import { hexNeighbours, isCoordsOccupied, mineSecondaryCoord } from '../../engine/rules/pieces';
+import { mineSlotReward } from '../../engine/rules/mineRewards';
+import type { Action } from '../../engine/actions';
 import { plannedHitChance } from './dice';
 
 export const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
@@ -44,6 +46,22 @@ export function isBuilding(p: BoardPiece): boolean {
 
 export function owns(p: BoardPiece, me: PlayerId): boolean {
   return p.claims.some(c => c.ownerId === me);
+}
+
+/**
+ * The moves without any meeple on a Mine's upgrade point that pays fewer Mine credits than another
+ * Mine's upgrade point among `moves` (2 on Mine 1, 3 on Mine 2, 4 on Mine 3: mineSlotReward). Such a
+ * spot is never the better choice, so no bot level picks it, whatever its valuation or mistakes.
+ */
+export function withoutLesserMineUpgrades<A extends Action>(state: GameState, moves: readonly A[]): A[] {
+  const credits = (a: Action): number | null => {
+    if (a.type !== 'PLACE_MEEPLE' || a.slotIndex !== 1) return null;
+    const r = mineSlotReward(state, a.pieceId, 1);
+    return r && r.kind === 'credits' ? r.amount : null;
+  };
+  let most = -Infinity;
+  for (const a of moves) { const c = credits(a); if (c !== null && c > most) most = c; }
+  return moves.filter(a => { const c = credits(a); return c === null || c >= most; });
 }
 
 export function myModules(p: BoardPiece, me: PlayerId): number[] {
