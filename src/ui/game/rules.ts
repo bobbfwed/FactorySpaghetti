@@ -9,6 +9,7 @@ import {
   PLAY_ON_DRAW_CARDS, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT, TESSERACTS_TO_WIN, bonusesEnabled, cardCost, teleporterCost,
 } from '../../engine/config';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME } from '../../session/describe';
+import { roundEndFollowUpMs } from '../../session/room';
 import { MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS } from '../../engine/rules/mineRewards';
 import { W } from '../../play/words';
 import type { Child } from '../dom';
@@ -63,7 +64,7 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
       h('li', null, h('b', { text: 'Actions' }), ': buy and lay belts, buy Leverage cards and Mines, place teleporters, exchange materials. A building of yours the roll activated is run or skipped first.'),
       h('li', null, h('b', { text: 'Place meeple' }), ' on one of your buildings or on a Mine point. If it has anywhere to go, it must be placed.')),
     h('p', { class: 'muted', text: `Leverage cards: play up to ${MAX_CARDS_PLAYED_PER_TURN} per turn, in any of the four steps of your own turn (before or after your meeple is down), never in another player's turn or a round-end turn. Buy them in step 3. Scouting Drone in step 1 only before you draw.` }),
-    h('p', { class: 'muted', text: `End of the round (after everyone has had a turn): each player in turn gets ${plural(mines, 'free upgrade', 'free upgrades')} (one per Mine) for one building, may spend Mine credits, may exchange materials, and may load, run and collect the building their meeple stands on. Doing nothing is fine.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` A round-end turn with no move for ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s ends by itself.` : ''}` }),
+    h('p', { class: 'muted', text: `End of the round (after everyone has had a turn): each player in turn gets ${plural(mines, 'free upgrade', 'free upgrades')} (one per Mine) for one building, may spend Mine credits, may exchange materials, and may load, run and collect the building their meeple stands on. Doing nothing is fine.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` A round-end turn ends by itself if its player makes no move in time: ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s for the first move, then ${Math.round(roundEndFollowUpMs(ctx.room.settings.roundEndTimeoutMs) / 1000)} s after each move.` : ''}` }),
 
     h('h3', { text: 'Prices' }),
     row([icon('belt'), 'Belt'], String(BELT_COST)),

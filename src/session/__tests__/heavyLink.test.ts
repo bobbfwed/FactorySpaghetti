@@ -31,7 +31,7 @@ import { describe, it, expect } from 'vitest';
 
 import { PIECE_TEMPLATES } from '../../engine/config';
 import type { BoardPiece, GameState, PlayerId } from '../../engine/state';
-import { NAME_MAX, type Room } from '../room';
+import { NAME_MAX, defaultSettings, type Room } from '../room';
 import { packLink, packLinkV1, toSave, unpackLink, validateSave, type SaveEnvelope } from '../save';
 import { playingRoom } from './helpers';
 import { beltsOf, buffered, heavyGame, heaviestGame, maxBelts, teleportersOf } from './heavyGame';
@@ -49,7 +49,8 @@ describe('heavy 4-player late games from legal play', () => {
   for (const [beltsEach, v1Length] of [[30, 5523], [40, 6077], [60, 7134]] as const) {
     it(`${beltsEach} belts per player: the link is far under ${LIMIT} characters, and it round-trips`, async () => {
       const s = heavyGame(beltsEach);
-      const save = linkSave(s);
+      // The room's timers as they were when these lengths were measured (8 s and 20 s then).
+      const save = linkSave(s, { settings: { ...defaultSettings(), playerCount: 4, factoryOpTimeoutMs: 8_000, roundEndTimeoutMs: 20_000 } });
       const v1 = await packLinkV1(save);
       const link = await packLink(save);
       // eslint-disable-next-line no-console

@@ -6,7 +6,9 @@
 import type { GameState, PlayerId } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
 import type { RngState } from '../engine/rng';
-import { FACTORY_OP_TIMEOUT_MS, ROUND_END_TIMEOUT_MS } from '../engine/config';
+import {
+  FACTORY_OP_TIMEOUT_MS, ROUND_END_FOLLOW_UP_CUT_MS, ROUND_END_FOLLOW_UP_MIN_MS, ROUND_END_TIMEOUT_MS,
+} from '../engine/config';
 import type { BotSpeed } from './pacing';
 import { DEFAULT_BOT_SPEED } from './pacing';
 
@@ -28,7 +30,7 @@ export interface Seat {
 export interface RoomSettings {
   playerCount: 2 | 3 | 4;
   factoryOpTimeoutMs: number;   // off-turn operate-or-skip default; <= 0 disables
-  roundEndTimeoutMs: number;    // idle round-end turn auto-ends; <= 0 disables
+  roundEndTimeoutMs: number;    // idle round-end turn auto-ends: time before the first move (see roundEndFollowUpMs); <= 0 disables
   awayPolicy: 'bot' | 'wait';   // what happens to a seat whose player dropped
   awayGraceMs: number;          // how long an away seat waits before a bot plays it
   botDelayMs: number;           // the pause at "fast" bot speed (see pacing.ts)
@@ -108,6 +110,16 @@ export function defaultSettings(): RoomSettings {
     botDelayMs: 300,
     botSpeed: DEFAULT_BOT_SPEED,
   };
+}
+
+/**
+ * The round-end countdown after a move in a round-end turn, for a setting of `firstMs` (the time
+ * before the first move): ROUND_END_FOLLOW_UP_CUT_MS less, never under ROUND_END_FOLLOW_UP_MIN_MS
+ * (nor over `firstMs`). 0 while the timer is off (`firstMs` <= 0).
+ */
+export function roundEndFollowUpMs(firstMs: number): number {
+  if (firstMs <= 0) return 0;
+  return Math.min(firstMs, Math.max(ROUND_END_FOLLOW_UP_MIN_MS, firstMs - ROUND_END_FOLLOW_UP_CUT_MS));
 }
 
 export function openSeat(index: number, color: SeatColor): Seat {
