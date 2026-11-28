@@ -39,6 +39,7 @@ export const ACTION_TYPES: ReadonlySet<string> = new Set([
   'REMOVE_BELT', 'UNDO_BELTS', 'PLACE_TELEPORTER', 'CLAIM_BUILDING', 'UPGRADE_BUILDING', 'BUY_MINE',
   'PLACE_MINE', 'BUY_CARD', 'PLAY_CARD', 'PLACE_OVERSTOCK_PIECE', 'BUY_BELT', 'LOAD_BUILDING_INPUT',
   'OPERATE_BUILDING', 'COLLECT_OUTPUT', 'SKIP_FACTORY_ROLL', 'EXCHANGE_MATERIALS', 'DRAW_PIECE',
+  'UNDO_END_ACTIONS',
 ] satisfies Action['type'][]);
 
 // ── Reading a journal ───────────────────────────────────────────────────────────

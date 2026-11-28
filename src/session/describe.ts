@@ -171,6 +171,7 @@ function describeVerb(s: GameState, a: Action, after: GameState | null | undefin
     case 'PLACE_BELT': return `placed a belt on ${pieceName(s, a.pieceId)}`;
     case 'REMOVE_BELT': return 'picked up a belt';
     case 'UNDO_BELTS': return 'took back the belts placed this turn';
+    case 'UNDO_END_ACTIONS': return 'went back to their actions';
     case 'PLACE_TELEPORTER': return `placed a teleporter on ${teleporterSpot(s, a.pieceId, a.bufferType, a.inputIndex)} of ${pieceName(s, a.pieceId)}`;
     case 'CLAIM_BUILDING': {
       const next = stateAfter(s, a, after);

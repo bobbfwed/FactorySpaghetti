@@ -114,6 +114,8 @@ function labelFor(game: GameState, a: Action, names: readonly string[], me: numb
       return { group: 'end', label: game.phase === 'roundEnd' ? 'End my round-end turn' : 'Done with actions' };
     case 'END_TURN':
       return { group: 'end', label: 'End my turn' };
+    case 'UNDO_END_ACTIONS':
+      return { group: 'end', label: 'Back to actions' };
     case 'PLACE_MEEPLE': {
       const p = game.board.find(x => x.id === a.pieceId);
       if (p?.type === 'mine') {
