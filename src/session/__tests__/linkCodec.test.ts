@@ -4,100 +4,18 @@
 // of a known kind, never another exception or a hang.
 
 import { describe, it, expect } from 'vitest';
-import type { Action } from '../../engine/actions';
-import { applyAction, createGame, legalActions } from '../../engine';
-import { createRng, nextIntBelow, type RngState } from '../../engine/rng';
-import type { GameState, PlayerId } from '../../engine/state';
-import { chooseAction as greedy } from '../../bots/classic/greedyClassic';
+import type { GameState } from '../../engine/state';
 import { newLobbyRoom, type Room } from '../room';
-import { diceRngFromSeed, rollDice } from '../dice';
-import { SaveError, packLink, packLinkV1, toSave, unpackLink, type SaveEnvelope } from '../save';
-import { decodeSave, encodeSave } from '../linkCodec';
-import { playingRoom } from './helpers';
-
-const actorOf = (s: GameState): PlayerId => (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!) as PlayerId;
-
-interface Sample { s: GameState; n: number; why: string }
-
-/** Seeded random legal play; the states at every `every` moves and at each kind of moment worth checking. */
-function randomGame(pc: 2 | 3 | 4, seed: number, maxMoves: number, every: number): Sample[] {
-  let s = createGame(seed, pc);
-  let rng: RngState = createRng(seed * 7919);
-  const pick = (n: number): number => { const [i, next] = nextIntBelow(rng, n); rng = next; return i; };
-  return play(s, maxMoves, every, (st) => {
-    if (st.phase === 'roll' && st.pendingFactoryOps.length === 0) {
-      return { type: 'ROLL_DICE', rolls: Array.from({ length: st.mineCount }, () => pick(6) + 1) };
-    }
-    const legal = legalActions(st, actorOf(st));
-    const busy = legal.filter(x => x.type !== 'END_TURN' && x.type !== 'END_ACTIONS');
-    const from = busy.length > 0 && pick(3) > 0 ? busy : legal;
-    return from[pick(from.length)]!;
-  }, (next) => { s = next; });
-}
-
-/** A whole game of the classic Smart Bot with host-style dice, sampled the same way. */
-function greedyGame(pc: 2 | 3 | 4, seed: number, every: number): Sample[] {
-  let dice = diceRngFromSeed(seed);
-  return play(createGame(seed, pc), 6000, every, (st) => {
-    const a = greedy(st, actorOf(st));
-    if (a.type !== 'ROLL_DICE') return a;
-    const [rolls, next] = rollDice(dice, st.mineCount);
-    dice = next;
-    return { type: 'ROLL_DICE', rolls };
-  });
-}
-
-function play(start: GameState, maxMoves: number, every: number, choose: (s: GameState) => Action, onState?: (s: GameState) => void): Sample[] {
-  const out: Sample[] = [];
-  const seen = new Map<string, number>();
-  const moment = (s: GameState, n: number, why: string): void => {
-    const k = seen.get(why) ?? 0;
-    if (k < 3) { out.push({ s, n, why }); seen.set(why, k + 1); }
-  };
-  let s = start;
-  for (let n = 0; ; n++) {
-    if (n % every === 0) out.push({ s, n, why: 'every' });
-    moment(s, n, `phase ${s.phase}`);
-    if (s.pendingFactoryOps.length > 0) moment(s, n, 'pending factory decision');
-    if (s.drawnStackIndex != null) moment(s, n, 'drawn stack');
-    if (s.overstockPieces.length > 0) moment(s, n, 'overstock pieces');
-    if (s.pendingMineIds.length > 0) moment(s, n, 'dropped mine');
-    if (s.beltsPlacedThisTurn.length > 0) moment(s, n, 'belts this turn');
-    if (s.globalTeleporterCount > 0) moment(s, n, 'teleporters');
-    if (s.productionIncreaseBudget > 0) moment(s, n, 'production increase');
-    if (s.players.some(p => p.controlModules.some((m, i) => i > 0 && m < p.controlModules[i - 1]!))) moment(s, n, 'modules out of order');
-    if (s.gameOver) { out.push({ s, n, why: 'game over' }); break; }
-    if (n >= maxMoves) break;
-    const a = choose(s);
-    const r = applyAction(s, a);
-    if (!r.ok) throw new Error(`${a.type}: ${r.error.code}`);
-    s = r.state;
-    onState?.(s);
-  }
-  return out;
-}
-
-const NAMES = ['Ann', 'Bartholomew Kingsley', 'Zoë Ølstrøm-Łukasz', '工場スパゲッティ工場スパゲッティ工場スパ'];
-
-function roomAt({ s, n }: Sample, variant: number): Room {
-  const seats = NAMES.slice(0, s.playerCount).map((name, i) => ({ kind: (i + variant) % 3 === 2 ? 'bot' as const : 'human' as const, name }));
-  const room = playingRoom(s, seats, variant % s.playerCount, variant % 2 ? { botSpeed: 'instant', awayPolicy: 'wait' } : {});
-  return {
-    ...room,
-    code: ['KQMTV', 'ABCDE', 'ZZZZZ'][variant % 3]!,
-    phase: s.gameOver ? 'finished' : 'playing',
-    hold: variant % 2 === 1,
-    seq: n,
-    diceRng: (diceRngFromSeed(n) + variant) >>> 0,
-  };
-}
+import { ROOM_FORMAT, SaveError, packLink, packLinkV1, toSave, unpackLink, type SaveEnvelope } from '../save';
+import { LAYOUT_REVISION, decodeSave, encodeSave } from '../linkCodec';
+import { randomGame, greedyGame, roomAt } from './sampledGames';
 
 const META = { savedAt: 1_764_000_000_000, app: '0.1.6+abc1234' };
 
 async function expectExact(save: SaveEnvelope, what: string): Promise<number> {
   const bytes = encodeSave(save);
   expect(bytes, `${what}: the compact form holds it`).not.toBeNull();
-  expect(JSON.stringify(decodeSave(bytes!)), what).toBe(JSON.stringify(save));
+  expect(JSON.stringify(decodeSave(bytes!, ROOM_FORMAT)), what).toBe(JSON.stringify(save));
   const link = await packLink(save);
   expect(link.startsWith('v2.'), what).toBe(true);
   expect(JSON.stringify(await unpackLink(link)), what).toBe(JSON.stringify(save));
@@ -234,7 +152,8 @@ describe('a damaged v2 link', () => {
       expect(ALLOWED.has(await kindOf(`v2.${junk}`)), junk).toBe(true);
       const body = Uint8Array.from({ length: rand() % 1200 }, () => rand() % 256);
       const kind = await kindOf(container(body));
-      expect(['invalid', 'corrupt', 'truncated'], `random body ${t}`).toContain(kind);
+      // (A random first field above the layout revision reads as a link of a newer version.)
+      expect(['invalid', 'corrupt', 'truncated', 'unsupported-version'], `random body ${t}`).toContain(kind);
     }
   });
 
@@ -261,7 +180,73 @@ describe('a damaged v2 link', () => {
     expect(await kindOf(container(deflated, 0x01))).toBe('invalid');
     expect(await kindOf(container(Uint8Array.from([1, 2, 3, 4, 5]), 0x01))).toBe('corrupt');
   });
+
+  it('with its flag bits damaged says damaged, not "made by a newer version": the checksum is checked first', async () => {
+    const link = await packLink(sample());
+    const bin = atob(link.slice(3).replace(/-/g, '+').replace(/_/g, '/'));
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    for (const flag of [0x02, 0x04, 0x06]) {
+      const damaged = Uint8Array.from(bytes);
+      damaged[0] = damaged[0]! | flag;
+      expect(await kindOf(`v2.${toB64(damaged)}`), `flag ${flag}`).toBe('corrupt');
+    }
+  });
 });
+
+describe('the v2 layout', () => {
+  /** A save's bits with the layout revision (the first field, 4 bits and a "more" bit) set to `rev`. */
+  const withRevision = (bytes: Uint8Array, rev: number): Uint8Array => {
+    const out = Uint8Array.from(bytes);
+    out[0] = (out[0]! & 0x07) | (rev << 4);
+    return out;
+  };
+  const save = (): SaveEnvelope => toSave(roomAt(randomGame(3, 8, 200, 200).at(-1)!, 0), META, { forLink: true });
+
+  it('carries its revision; a newer revision or room format is "made by a newer version", never misread', async () => {
+    const bytes = encodeSave(save())!;
+    expect(LAYOUT_REVISION).toBe(1);
+    expect(bytes[0]! >> 3).toBe(LAYOUT_REVISION << 1); // the first field: the revision, no "more" bit
+    expect(await kindOf(container(bytes))).toBe('opened');
+    expect(await kindOf(container(withRevision(bytes, LAYOUT_REVISION + 1)))).toBe('unsupported-version');
+    expect(await kindOf(container(withRevision(bytes, 15)))).toBe('unsupported-version');
+    expect(await kindOf(container(withRevision(bytes, 0)))).toBe('invalid');
+    const s = save();
+    const newerRoom = encodeSave({ ...s, room: { ...s.room, v: ROOM_FORMAT + 1 } as unknown as Room })!;
+    expect(await kindOf(container(newerRoom))).toBe('unsupported-version');
+  });
+
+  it('is pinned: a link written by app 0.1.6 (kept as text) reads back to the same save, and is written the same way again', async () => {
+    const back = await unpackLink(V2_LINK_FROM_0_1_6);
+    // The whole save, through a hash of its JSON text (so a change of engine rules does not touch this test).
+    const text = JSON.stringify(back);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    expect(h.toString(16)).toBe('a3c856e7');
+    expect(back.room.code).toBe('PINV2');
+    expect(back.room.seats.map(s => s.name)).toEqual(['Ann', 'Zoë Ølstrøm', '工場スパゲッティ', 'Dee']);
+    expect(back.room.game!.board.length).toBe(93);
+    expect(back.room.game!.belts.length).toBe(24);
+    expect(back.room.game!.globalTeleporterCount).toBe(16);
+    expect(back.room.seq).toBe(777);
+    // Today's writer writes it bit for bit the same: a change of layout fails here first.
+    expect(await packLink(back)).toBe(V2_LINK_FROM_0_1_6);
+  });
+});
+
+// A heavy 4-player game (heavyGame(6) of heavyGame.ts, room PINV2) saved as a link by the v2 writer
+// of app 0.1.6 (layout revision 1). Kept as text: if this stops opening, links already sent stop
+// opening too. Change the layout only with a new LAYOUT_REVISION and a reader for this one.
+const V2_LINK_FROM_0_1_6 = [
+  'v2.sMIFEANDftKuzaMC4xLjYrYWJjMTIzNIMbIxMTGbGzIRSgkpysZICABkFubgAni034dWQYcw2Obo5Ydw2tjO5MrKyPIEIi5bel5aC044K54',
+  '4OR44Ky44OD44OG44KjgGDIjKy4AIIF8EE5AgQv4ULIJgmGC2jt_eFAATSQBXGKQjSEKMEQSoR-wLbfgiENQCI5CvRFS2GKKMYwAAMawFxAMYC',
+  'BCkaCI6WNdBQyFfjUYxgAAYoG7AAYwFEbEoGIkqO4qFz1GMYAAGHTOKgGMBRCyMBQ9onQMQ6V41GMYAAGKzFVUGMBAgybUMXlKAJRAADJTCHFR',
+  'KFkJkEkItcSuFSfFyK6XIqPEZKCqYWeATWiZSoJYopMoa1BCVamJVSplCrB06tCE6ZAo6IU9LJY0g-A8k2hEo2AcktgAAAzLpEiogQKuZGmpYW',
+  'tMAAAIherKQgXOuwHYeVMYQOHZoQFZoNsNIHmRCxlLsDTHpbCwwBMnQAfMrAJQbAAAwWqwAAAnWbAAAMYmQAACp24ASiwAHTTWJ6SUobKEFcjK',
+  'CgbJAAFsTZC9ZJAAAGFqMC456AAAENyMAAEF6MDxS8CUiqgkGQg1ImQBecaxNemkrKasDgLdFBDKWphaNOAAAXHmgLGlsAABiY0gAABk0lgCsU',
+  '9iqRFiyFmi-ZkBM4-AABSRsAAAPzFoKkjhJigxCGjA7OWxdGfBMQ2AAABiEiQjUKQAA2WHBIUOAAAEgnYAAGiHQALQl0IilaAAJzi0AAAJLyUo',
+  'jIYZiVIAVgdoAADdYKEAa5EsxJAAADkDdEYL7AAD4LtFGCIAFRQKFNiMD0MKGDBgAYIqigwNsqDOUK8eXWLcAkcTcZkJCIiIJzHFERBdaBh0GS',
+  'YxAYhBS8SphKX4soDlSlCZO1yCxo2mRVXgSqDUtOY_F4dK2wP2irELGTWc2CIAEAAAAAF-wTt8',
+].join('');
 
 describe('old links', () => {
   it('a v1 link written by the old form still opens', async () => {

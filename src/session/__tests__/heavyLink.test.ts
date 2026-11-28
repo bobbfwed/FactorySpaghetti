@@ -13,7 +13,8 @@
 //      half the belt points of each piece (PIECE_TEMPLATES), 439 belts. Belts in the bank are
 //      unlimited (RULES_CHANGES.md #54), so the board's points are the only limit;
 //    - every one of those belts counted as laid this turn (beyond legal play: only the active
-//      player's belts can be, and only as many as they could pay for);
+//      player's belts can be, and only as many as they could pay for), once in the cheap form legal
+//      play always has (the last belts, in order: just a count) and once listed one by one;
 //    - every building claimed with 3 Control Modules (beyond legal play: a player has 18
 //      modules, so 72 claims in all, not 159), while every player still holds all 18 modules,
 //      in an order that costs the most to write;
@@ -27,13 +28,13 @@
 // So the real heaviest game is lighter than this state; the test asserts the bound's link fits.
 
 import { describe, it, expect } from 'vitest';
-import { createGame } from '../../engine';
-import { PIECE_TEMPLATES, STACK_COMPOSITION, TELEPORTER_COUNT, pieceTemplate, type CardType, type Material } from '../../engine/config';
-import type { Belt, BoardPiece, GameState, PlayerId, UnplacedPiece } from '../../engine/state';
+
+import { PIECE_TEMPLATES } from '../../engine/config';
+import type { BoardPiece, GameState, PlayerId } from '../../engine/state';
 import { NAME_MAX, type Room } from '../room';
 import { packLink, packLinkV1, toSave, unpackLink, validateSave, type SaveEnvelope } from '../save';
 import { playingRoom } from './helpers';
-import { beltsOf, buffered, heavyGame, teleportersOf } from './heavyGame';
+import { beltsOf, buffered, heavyGame, heaviestGame, maxBelts, teleportersOf } from './heavyGame';
 
 const LIMIT = 6000;
 const META = { savedAt: 1_700_000_000_000, app: '0.1.5+abcdef0' };
@@ -68,116 +69,6 @@ describe('heavy 4-player late games from legal play', () => {
 });
 
 // --- The upper bound ------------------------------------------------------------------
-
-/** The belt points of a piece type, by the printed layout. */
-const beltPoints = (piece: { type: BoardPiece['type']; id: string }): number[] =>
-  pieceTemplate(piece).points.filter(p => p.role === 'belt' && p.enabled).map(p => p.position).sort((a, b) => a - b);
-
-/** The most belts a 4-player board can hold: half the belt points of every piece. */
-function maxBelts(): number {
-  return STACK_COMPOSITION[4].reduce((n, stack) => n
-    + stack.plateFact * Math.floor(beltPoints({ type: 'plateFact', id: '' }).length / 2)
-    + stack.sphereFact * Math.floor(beltPoints({ type: 'sphereFact', id: '' }).length / 2)
-    + stack.tesseractFact * Math.floor(beltPoints({ type: 'tesseractFact', id: '' }).length / 2)
-    + stack.powerPlant * Math.floor(beltPoints({ type: 'powerPlant', id: '' }).length / 2)
-    + stack.blank * Math.floor(beltPoints({ type: 'blank', id: '' }).length / 2), 0);
-}
-
-const PRODUCT: Partial<Record<BoardPiece['type'], Material>> = { plateFact: 'plate', sphereFact: 'sphere', tesseractFact: 'tesseract' };
-const INPUTS: Material[] = ['ore', 'plate', 'sphere'];
-
-/** The heaviest 4-player game (see the top of this file). */
-export function heaviestGame(): GameState {
-  const start = createGame(0xfffffffe, 4);
-  const pieces: UnplacedPiece[] = [
-    { id: 'mine-1', type: 'mine' }, ...start.unplacedMines,
-    ...start.board.filter(p => p.type !== 'mine').map(p => ({ id: p.id, type: p.type })),
-    ...start.stacks.flatMap(s => s.pieces),
-  ];
-  // A straight line along one hex direction; a Mine takes two places.
-  let at = 0;
-  let building = 0;
-  const board: BoardPiece[] = pieces.map((p, k) => {
-    const coord = { q: at, r: -at };
-    at += p.type === 'mine' ? 2 : 1;
-    const isBuilding = p.type !== 'mine' && p.type !== 'blank';
-    const owner = (building % 4) as PlayerId;
-    if (isBuilding) building++;
-    const slots = (n: number | undefined, fill: (i: number) => Material): Material[] => Array.from({ length: n ?? 0 }, (_, i) => fill(i));
-    const want = { mine: [0, 1], plateFact: [1, 1], sphereFact: [2, 1], tesseractFact: [3, 1], powerPlant: [1, 0], blank: [0, 0] }[p.type];
-    return {
-      id: p.id, type: p.type, coord, rotation: k % 6,
-      claims: isBuilding ? [16, 17, 18].map(controlModule => ({ ownerId: owner, controlModule })) : [],
-      input: want[0] ? { slots: slots(want[0], i => INPUTS[(k + i) % 3]!), teleporters: [] } : null,
-      output: want[1] ? { slots: slots(want[1], () => PRODUCT[p.type] ?? 'ore'), teleporters: [] } : null,
-    };
-  });
-  // Each player's four Teleporters on the last input of their buildings with the most inputs.
-  for (const p of [0, 1, 2, 3] as PlayerId[]) {
-    const mine = board.filter(b => b.claims[0]?.ownerId === p).sort((a, b) => (b.input?.slots.length ?? 0) - (a.input?.slots.length ?? 0));
-    for (const b of mine.slice(0, TELEPORTER_COUNT)) {
-      const n = b.input!.slots.length;
-      board[board.indexOf(b)] = { ...b, input: { ...b.input!, teleporters: [...Array<null>(n - 1).fill(null), p] } };
-    }
-  }
-  // Belts on every belt point: the first half of a piece's points to the second half.
-  const belts: Belt[] = [];
-  for (const p of board) {
-    const pts = beltPoints(p);
-    const half = Math.floor(pts.length / 2);
-    for (let i = 0; i < half; i++) {
-      const ownerId = (belts.length % 4) as PlayerId;
-      const fromPoint = pts[i]!;
-      const toPoint = pts[i + half]!;
-      belts.push({ id: `belt-p${ownerId}-${p.id}-${fromPoint}-${toPoint}`, ownerId, pieceId: p.id, fromPoint, toPoint });
-    }
-  }
-  const cards: CardType[] = [...start.cardDeck];
-  const buildings = board.filter(b => b.claims.length > 0);
-  return {
-    ...start,
-    seed: 0xffffffff,
-    rng: 0xffffffff,
-    players: start.players.map((pl, i) => ({
-      ...pl,
-      controlModules: [9, 18, 1, 17, 2, 16, 3, 15, 4, 14, 5, 13, 6, 12, 7, 11, 8, 10],
-      meepleOnPieceId: buildings[i]!.id,
-      powerTokens: 10,
-      inventory: { ore: 6, plate: 6, sphere: 6, tesseract: 3 },
-      beltsRemaining: 9999,
-      teleportersRemaining: 0,
-      hand: cards.filter((_, k) => k % 4 === i),
-      bonusTesseracts: { investor: true, beltWeaver: true, factoryEmpire: true },
-      freeUpgradesRemaining: 3,
-      freeUpgradePieceId: buildings[i + 4]!.id,
-      freeActionCredits: 4,
-      freeClaimUsed: true,
-      meepleOperatedThisRound: true,
-      stats: { cardsPurchased: 62, cardsPlayed: 62, modulesUpgraded: 999 },
-    })),
-    board,
-    stacks: [0, 1, 2].map(index => ({ index, available: true, pieces: [] })) as unknown as GameState['stacks'],
-    unplacedMines: [],
-    mineCount: 3,
-    globalTeleporterCount: 4 * TELEPORTER_COUNT,
-    cardDeck: [],
-    cardDiscard: [],
-    activePlayerIndex: 3,
-    round: 999,
-    phase: 'actions',
-    lastRoll: [6, 6, 6],
-    belts,
-    mineBeltPlacedThisTurn: true,
-    beltsPlacedThisTurn: belts.map(b => b.id),
-    pendingMineIds: [],
-    drawnStackIndex: null,
-    pendingFactoryOps: buildings.map(b => ({ pieceId: b.id, ownerId: b.claims[0]!.ownerId })),
-    cardsPlayedThisTurn: 2,
-    overstockPieces: [],
-    productionIncreaseBudget: 4,
-    productionIncreaseClaimedThisTurn: true,
-  };
-}
 
 describe('the heaviest 4-player game', () => {
   it(`makes a save link under ${LIMIT} characters, with a wide margin, and it round-trips`, async () => {
@@ -216,5 +107,19 @@ describe('the heaviest 4-player game', () => {
     expect(link.startsWith('v2.')).toBe(true);
     expect(JSON.stringify(await unpackLink(link))).toBe(JSON.stringify(save));
     expect(link.length).toBeLessThan(LIMIT / 2);
+
+    // The same game with the belts laid this turn in the costly form: in legal play they are always
+    // the last belts laid, in order, and the link writes just their number; here all 439 are listed
+    // one by one (reversed, so they are not the last ones in order), each by its place among the belts.
+    const g = save.room.game!;
+    const listed = { ...save, room: { ...save.room, game: { ...g, beltsPlacedThisTurn: [...g.beltsPlacedThisTurn].reverse() } } };
+    expect(validateSave(listed)).toEqual(listed);
+    const costly = await packLink(listed);
+    // eslint-disable-next-line no-console
+    console.log(`heaviest 4-player game, belts of this turn listed one by one: v2 link ${costly.length} characters (margin ${LIMIT - costly.length})`);
+    expect(costly.startsWith('v2.')).toBe(true);
+    expect(JSON.stringify(await unpackLink(costly))).toBe(JSON.stringify(listed));
+    expect(costly.length).toBeGreaterThan(link.length + 500);
+    expect(costly.length).toBeLessThan(LIMIT);
   }, 60_000);
 });

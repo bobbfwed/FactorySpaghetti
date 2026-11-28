@@ -95,6 +95,8 @@ export interface Table {
    */
   setHomeView(seat: number | null, seatCount: number): void;
   setTopDown(on: boolean): void;
+  /** The direction the camera looks from now (radians, as setHomeView and rotateBy turn it), e.g. to draw a picture the way the table shows it. */
+  azimuth?(): number;
   resize(): void;
   dispose(): void;
   /**

@@ -783,6 +783,7 @@ export class PlayController {
       b.lit({ kind: 'cell', q: c.q, r: c.r }, () => this.pickCell(m, c, cands, pieceType));
     }
     v.selection = { kind, label };
+    v.placing = { pieceType, rotation: m.rotation };
     if (!m.coord) {
       v.confirmBar = m.auto ? null : { confirm: false, rotate: false, cancel: true };
       return true;
@@ -796,6 +797,7 @@ export class PlayController {
     const chosen = here.find(a => (a.rotation ?? 0) === rotation)!;
     const ghost: Ghost = { pieceType, q: at.q, r: at.r, rotation, valid: true };
     v.ghost = ghost;
+    v.placing = { pieceType, rotation };
     v.instruction = confirmText;
     v.confirmBar = { confirm: true, rotate: rots.length > 1, cancel: true };
     b.onConfirm = (): void => this.send(chosen);

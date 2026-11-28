@@ -1,4 +1,5 @@
-// The Smart Bot's decision procedure (id 'greedy'). It began 2026-11-27 as a copy of the play-style
+// The decision procedure of the Hard Bot (id 'greedy', the Smart Bot until 2026-11-28), and with
+// a level's switches (config.ts) of the Medium and Easy Bots. It began 2026-11-27 as a copy of the play-style
 // bots' procedure (styles/styleBot.ts) and is improved here one measured step at a time; every
 // step and its numbers are in docs/SMART_BOT_LOG.md. It follows a plan the way a player does:
 // decide whether to run an activated factory, put the drawn piece where it feeds its own
@@ -13,7 +14,7 @@
 // is never read — only what a player at the table could know.
 
 import type { Action } from '../../engine/actions';
-import type { BoardPiece, CardType, GameState, Material, PieceType, Player, PlayerId } from '../../engine/state';
+import type { BoardPiece, CardType, GameState, HexCoord, Material, PieceType, Player, PlayerId } from '../../engine/state';
 import type { BotFn } from '../botInterface';
 import { applyAction, legalActions } from '../../engine/reducer';
 import {
@@ -64,6 +65,21 @@ interface Ctx {
   readonly thrifty: boolean;
   /** Worth of each building with my modules as they stand (filled on first use; speed only). */
   readonly valueCache: Map<string, number>;
+  /** Where its home group is centred (its starting buildings), when the level has a narrow view; else null. */
+  readonly anchors: readonly HexCoord[] | null;
+}
+
+/**
+ * The bot's starting buildings (the setup claims), the centre of a narrow view of the board.
+ * The setup pieces are the first ones on the board after the first Mine; if the bot no longer
+ * holds any of them, its buildings now; with none, the first Mine.
+ */
+function homeAnchors(state: GameState, me: PlayerId): HexCoord[] {
+  const setup = state.board.slice(1, 1 + 4 * state.playerCount).filter(b => isBuilding(b) && owns(b, me));
+  if (setup.length > 0) return setup.map(b => b.coord);
+  const mine = myBuildings(state, me);
+  if (mine.length > 0) return mine.map(b => b.coord);
+  return state.board.length > 0 ? [state.board[0]!.coord] : [];
 }
 
 const TESS_WIN_WORTH = 23;
@@ -99,6 +115,12 @@ function makeCtx(state: GameState, me: PlayerId, style: Style): Ctx {
     if (inv.sphere < 1) need.sphere += 2;
   }
   if (ownsSphere && inv.plate < 2) need.plate += 1;
+  // A level that does not plan its recipes (Easy): keeps nothing back for the next recipe and
+  // values its inputs only half as much.
+  if (!style.saveForRecipes) {
+    need.sphere *= 0.5; need.plate *= 0.5; need.ore *= 0.5;
+    reserve.sphere = 0; reserve.plate = 0; reserve.ore = 0;
+  }
   // One Tesseract from the win: what the last Tesseract Factory run needs (three Power Tokens and
   // its inputs) is worth much more than usual.
   if (style.closer && held >= 3 && ownsTess) {
@@ -117,7 +139,68 @@ function makeCtx(state: GameState, me: PlayerId, style: Style): Ctx {
   let best = 0;
   for (const o of state.players) if (o.id !== me) best = Math.max(best, resourcePoints(o));
   const thrifty = style.endgameThrift && roundsLeft <= 1.5 && state.pendingMineIds.length === 0;
-  return { state, me, style, p, pv, need, horizon, fw, ownsTess, reserve, lead: mePts - best, thrifty, valueCache: new Map() };
+  const anchors = style.home ? homeAnchors(state, me) : null;
+  return { state, me, style, p, pv, need, horizon, fw, ownsTess, reserve, lead: mePts - best, thrifty, valueCache: new Map(), anchors };
+}
+
+// ── Level switches (Medium and Easy; all of them do nothing at the Hard Bot's values) ──
+
+/** 1 for a building in the bot's home group (or with the whole board in view), else the level's outside factor. */
+function homeFactor(ctx: Ctx, b: BoardPiece): number {
+  const home = ctx.style.home;
+  if (!home || !ctx.anchors || ctx.anchors.length === 0) return 1;
+  let d = Infinity;
+  for (const a of ctx.anchors) d = Math.min(d, hexDistance(a, b.coord));
+  return d <= home.radius ? 1 : home.outside;
+}
+
+/**
+ * A number in [0, 1) that is a function of the public state, the player and `salt` (which choice
+ * is being made): the level's "dice" for an imperfect choice. Deterministic — the same state
+ * always gives the same choice, so a game replays exactly from its seed (no Math.random).
+ */
+function chance(ctx: Ctx, salt: number): number {
+  const s = ctx.state;
+  let h = 2166136261 >>> 0;
+  const mix = (x: number): void => { h = Math.imul(h ^ (x >>> 0), 16777619) >>> 0; };
+  mix(salt); mix(s.seed); mix(s.round); mix(s.activePlayerIndex); mix(ctx.me);
+  mix(s.board.length); mix(s.belts.length); mix(s.beltsPlacedThisTurn.length);
+  mix(s.cardsPlayedThisTurn); mix(s.pendingFactoryOps.length); mix(s.cardDeck.length);
+  for (let i = 0; i < s.phase.length; i++) mix(s.phase.charCodeAt(i));
+  for (const p of s.players) {
+    mix(p.inventory.ore); mix(p.inventory.plate); mix(p.inventory.sphere); mix(p.inventory.tesseract);
+    mix(p.powerTokens); mix(p.freeActionCredits); mix(p.hand.length); mix(p.beltsRemaining);
+    mix(p.teleportersRemaining); mix(p.controlModules.length);
+  }
+  for (const st of s.stacks) mix(st.pieces.length);
+  // Final avalanche (murmur3 fmix32) so nearby states give unrelated numbers.
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/** Whether the bot overlooks an optional purchase or play right now (never at the Hard level). */
+function forgets(ctx: Ctx, salt: number): boolean {
+  return ctx.style.forgetRate > 0 && chance(ctx, salt) < ctx.style.forgetRate;
+}
+
+/**
+ * The best-scored item, as pickBest; at a level with imperfect choices, sometimes a good one
+ * instead: one scoring within mistakeMargin × the best score (at least `floor` wide) and at
+ * least `minScore`. At the Hard level this is exactly pickBest.
+ */
+function choose<T>(ctx: Ctx, items: readonly T[], score: (t: T) => number, salt: number, floor = 0.5, minScore = -Infinity): { item: T; score: number } | null {
+  if (ctx.style.mistakeRate <= 0) return pickBest(items, score);
+  const scored = items.map(item => ({ item, score: score(item) }));
+  let best: { item: T; score: number } | null = null;
+  for (const x of scored) if (best === null || x.score > best.score) best = x;
+  if (!best || !Number.isFinite(best.score) || chance(ctx, salt) >= ctx.style.mistakeRate) return best;
+  const tol = ctx.style.mistakeMargin * Math.max(Math.abs(best.score), floor);
+  const b = best;
+  const near = scored.filter(x => x !== b && Number.isFinite(x.score) && x.score >= b.score - tol && x.score >= minScore);
+  if (near.length === 0) return best;
+  return near[Math.floor(chance(ctx, salt + 104729) * near.length)]!;
 }
 
 // ── Features (with the switches that turn one off, to measure what it is worth) ──
@@ -129,18 +212,21 @@ function fedOf(ctx: Ctx, state: GameState, b: BoardPiece): number {
 
 /** Expected runs per round of a building with these modules (expected production, from the dice odds). */
 function runsOf(ctx: Ctx, state: GameState, mods: readonly number[]): number {
-  if (ctx.style.ablate?.dice) {
-    // Ablation: every reachable sum equally likely (ignores the bell shape of several dice).
+  const flat = (): number => {
+    // Every reachable sum equally likely (ignores the bell shape of several dice).
     const lo = state.mineCount;
     const hi = 6 * state.mineCount;
     return mods.filter(m => m >= lo && m <= hi).length / (hi - lo + 1) * state.playerCount;
-  }
+  };
+  if (ctx.style.ablate?.dice) return flat();
+  const sharp = ctx.style.diceSharpness;
+  if (sharp < 1) return sharp * runsPerRound(state, mods, ctx.fw) + (1 - sharp) * flat();
   return runsPerRound(state, mods, ctx.fw);
 }
 
 /** A building's worth per round to me (as analysis.buildingValue, through the switches above). */
 function valueOf(ctx: Ctx, state: GameState, b: BoardPiece, mods: readonly number[]): number {
-  if (!ctx.style.ablate) return buildingValue(state, b, ctx.me, ctx.pv, mods, ctx.fw);
+  if (!ctx.style.ablate && ctx.style.diceSharpness >= 1) return buildingValue(state, b, ctx.me, ctx.pv, mods, ctx.fw);
   if (mods.length === 0) return 0;
   const fed = fedOf(ctx, state, b);
   const carriesAway = teleporterOn(b.output) === ctx.me || b.type === 'powerPlant' || outputFeedsMine(state, b, ctx.me);
@@ -292,6 +378,10 @@ function decidePending(ctx: Ctx): Action | null {
   const mine = acts.filter(a => (a.type === 'OPERATE_BUILDING' || a.type === 'SKIP_FACTORY_ROLL') && a.pieceId === pieceId);
   const skip = mine.find(a => a.type === 'SKIP_FACTORY_ROLL');
   const best = bestByEcon(ctx, mine.filter(a => a.type === 'OPERATE_BUILDING'));
+  // A level that misses things (Easy) sometimes lets a roll of its Plate or Sphere Factory or
+  // Power Plant pass on another player's turn. A Tesseract Factory run is never missed.
+  if (best && skip && ctx.style.missRunRate > 0 && ctx.state.board.find(b => b.id === pieceId)?.type !== 'tesseractFact' &&
+    chance(ctx, 15) < ctx.style.missRunRate) return skip;
   if (best && (best.gain > 0.01 || !skip)) return best.a;
   return skip ?? null;
 }
@@ -300,7 +390,7 @@ function decidePending(ctx: Ctx): Action | null {
 
 function decideSetup(ctx: Ctx): Action | null {
   const acts = legalActions(ctx.state, ctx.me);
-  const best = pickBest(acts, a => {
+  const best = choose(ctx, acts, a => {
     if (a.type !== 'SETUP_CLAIM') return -Infinity;
     const piece = ctx.state.board.find(b => b.id === a.pieceId);
     if (!piece) return -Infinity;
@@ -312,7 +402,7 @@ function decideSetup(ctx: Ctx): Action | null {
       if (n && n.role === 'input_buffer') s += 1;
     }
     return s;
-  });
+  }, 1);
   return best?.item ?? null;
 }
 
@@ -341,7 +431,7 @@ function wantsEnd(ctx: Ctx): boolean {
 function decideDraw(ctx: Ctx, acts: readonly Action[]): Action | null {
   const want = typeWants(ctx);
   const hurry = wantsEnd(ctx) || ctx.style.mineAppetite >= 0.9;
-  const best = pickBest(acts, a => {
+  const best = choose(ctx, acts, a => {
     if (a.type !== 'DRAW_PIECE') return -Infinity;
     const pieces = ctx.state.stacks[a.stackIndex].pieces; // kinds left are public; the order is not read
     if (pieces.length === 0) return -Infinity;
@@ -350,7 +440,7 @@ function decideDraw(ctx: Ctx, acts: readonly Action[]): Action | null {
     s /= pieces.length;
     if (hurry) s += 3 / pieces.length; // empty the shortest stack: the next Mine (or the end) comes sooner
     return s;
-  });
+  }, 2);
   return best?.item ?? null;
 }
 
@@ -421,6 +511,16 @@ function placementScore(ctx: Ctx, type: PieceType, coord: { q: number; r: number
 function spotScorer(ctx: Ctx, type: PieceType): (coord: { q: number; r: number }, rot: number) => number {
   const unfed = myUnfedPoints(ctx);
   const deny = ctx.style.placeDeny;
+  const home = ctx.style.home;
+  const anchors = ctx.anchors;
+  if (home && anchors && anchors.length > 0 && type !== 'blank') {
+    // A narrow view: a building is put near home, where the bot will look after it.
+    return (c, r) => {
+      let d = Infinity;
+      for (const a of anchors) d = Math.min(d, hexDistance(a, c));
+      return placementScore(ctx, type, c, r, unfed) - 0.3 * Math.max(0, d - home.radius);
+    };
+  }
   if (deny <= 0 || !isBuilding({ type } as BoardPiece)) return (c, r) => placementScore(ctx, type, c, r, unfed);
   const others = ctx.state.players.filter(o => o.id !== ctx.me).map(o => {
     const oc = makeCtx(ctx.state, o.id, ctx.style);
@@ -463,14 +563,14 @@ function decidePlacePiece(ctx: Ctx): Action | null {
   if (acts[0]!.type === 'DRAW_PIECE') return decideDraw(ctx, acts);
   if (acts[0]!.type === 'PLACE_MINE') {
     const id = state.pendingMineIds[0]!;
-    return pickBest(acts, a => a.type === 'PLACE_MINE' ? mineSpotScore(ctx, id, a.coord, a.rotation ?? 0) : -Infinity)?.item ?? null;
+    return choose(ctx, acts, a => a.type === 'PLACE_MINE' ? mineSpotScore(ctx, id, a.coord, a.rotation ?? 0) : -Infinity, 3)?.item ?? null;
   }
   const first = acts[0]!;
   if (first.type !== 'PLACE_PIECE') return null;
   const top = state.stacks[first.stackIndex].pieces[0]; // the drawn piece, face-up now
   if (!top) return null;
   const score = spotScorer(ctx, top.type);
-  return pickBest(acts, a => a.type === 'PLACE_PIECE' ? score(a.coord, a.rotation ?? 0) : -Infinity)?.item ?? null;
+  return choose(ctx, acts, a => a.type === 'PLACE_PIECE' ? score(a.coord, a.rotation ?? 0) : -Infinity, 4)?.item ?? null;
 }
 
 // ── Claims and upgrades ───────────────────────────────────────────────────────
@@ -504,6 +604,9 @@ function claimSetWorth(ctx: Ctx, changes: Map<string, number[]>): number {
   let myMax = 0;
   let distinct = 0;
   let tessFactories = 0;
+  // A narrow view (Medium, Easy): a building far from home is worth less, and adds less breadth.
+  const narrow = ctx.anchors !== null;
+  let breadthCount = 0;
   for (const b of state.board) {
     if (!isBuilding(b)) continue;
     const changed = changes.get(b.id);
@@ -517,7 +620,11 @@ function claimSetWorth(ctx: Ctx, changes: Map<string, number[]>): number {
       bv = valueOf(ctx, state, b, mods);
       if (!changed) ctx.valueCache.set(b.id, bv);
     }
-    v += bv * ctx.horizon * 0.6;
+    if (narrow) {
+      const f = homeFactor(ctx, b);
+      v += bv * ctx.horizon * 0.6 * f;
+      breadthCount += f;
+    } else v += bv * ctx.horizon * 0.6;
   }
   // A Tesseract Factory is the gateway to real Tesseracts: the first one is worth a lot.
   if (tessFactories > 0 && !ctx.style.hoard) v += 14;
@@ -527,19 +634,32 @@ function claimSetWorth(ctx: Ctx, changes: Map<string, number[]>): number {
   const otherMax = maxOtherModule(state, me);
   const holdsInvestor = ctx.p.bonusTesseracts.investor;
   const leads = myMax >= BONUS_THRESHOLDS.investor && (myMax > otherMax || (holdsInvestor && myMax >= otherMax));
-  if (otherMax < TOP_MODULE || leads) {
-    const locked = leads && myMax >= TOP_MODULE;
-    const share = locked ? 1 : (leads ? 0.6 : 0) + 0.4 * Math.max(0, Math.min(1, (myMax - 3) / (TOP_MODULE - 3)));
+  const climb = ctx.style.investorClimb;
+  if (climb >= 1) {
+    if (otherMax < TOP_MODULE || leads) {
+      const locked = leads && myMax >= TOP_MODULE;
+      const share = locked ? 1 : (leads ? 0.6 : 0) + 0.4 * Math.max(0, Math.min(1, (myMax - 3) / (TOP_MODULE - 3)));
+      v += TESS_WIN_WORTH * w.investor * share;
+      // Reaching 18 while leading ends the race for good (a tie keeps it with its holder).
+      if (locked) v += TESS_WIN_WORTH * w.investor * ctx.style.lockBonus;
+    }
+  } else {
+    // Less or no climb (levels): The Investor counts fully while the bot holds the highest
+    // module; the climb towards 18 counts only `climb` times as much as the Hard Bot counts it.
+    let share = leads ? 1 : 0;
+    if (climb > 0 && (otherMax < TOP_MODULE || leads)) {
+      const locked = leads && myMax >= TOP_MODULE;
+      const hard = locked ? 1 : (leads ? 0.6 : 0) + 0.4 * Math.max(0, Math.min(1, (myMax - 3) / (TOP_MODULE - 3)));
+      share = climb * hard + (1 - climb) * share;
+    }
     v += TESS_WIN_WORTH * w.investor * share;
-    // Reaching 18 while leading ends the race for good (a tie keeps it with its holder).
-    if (locked) v += TESS_WIN_WORTH * w.investor * ctx.style.lockBonus;
   }
   // Factory Empire: most distinct buildings claimed, at least 6 (a tie keeps it with its holder).
   const otherDistinct = maxOtherDistinct(state, me);
   const empire = distinct >= BONUS_THRESHOLDS.factoryEmpire &&
     (distinct > otherDistinct || (ctx.p.bonusTesseracts.factoryEmpire && distinct >= otherDistinct));
   v += TESS_WIN_WORTH * w.factoryEmpire * (empire ? 1 : 0.4 * Math.min(1, distinct / BONUS_THRESHOLDS.factoryEmpire));
-  v += distinct * ctx.style.breadth;
+  v += (narrow ? breadthCount : distinct) * ctx.style.breadth;
   // Taking a Bonus Tesseract away from another player costs them one: worth more the closer
   // they are to four.
   if (ctx.style.denyWeight > 0) {
@@ -667,7 +787,7 @@ function decideMeeple(ctx: Ctx): Action | null {
   const acts = stepMoves(legalActions(state, ctx.me));
   if (acts.length === 1) return acts[0]!;
   const creditCache = new Map<number, number>();
-  const best = pickBest(acts, a => {
+  const best = choose(ctx, acts, a => {
     if (a.type !== 'PLACE_MEEPLE') return -Infinity;
     const piece = state.board.find(b => b.id === a.pieceId);
     if (!piece) return -Infinity;
@@ -684,7 +804,7 @@ function decideMeeple(ctx: Ctx): Action | null {
       return cappedAmount(ctx.p.inventory, r.material, r.amount) * worth(ctx, r.material) + ctx.style.meepleMine;
     }
     return harvestWorth(ctx, piece);
-  });
+  }, 5, 1);
   return best?.item ?? null;
 }
 
@@ -707,7 +827,7 @@ function decideRoundEnd(ctx: Ctx): Action | null {
       kind === 'claim' ? a.type === 'CLAIM_BUILDING'
         : kind === 'mineUpgrade' ? a.type === 'UPGRADE_BUILDING' && a.fromMineCredit === true
           : a.type === 'UPGRADE_BUILDING' && a.fromMineCredit !== true);
-    const best = pickBest(cands, a => claimChangeGain(ctx, a, base));
+    const best = choose(ctx, cands, a => claimChangeGain(ctx, a, base), 6 + kinds.indexOf(kind), 1, 0.06);
     if (best && best.score > 0.05) return best.item;
   }
 
@@ -801,13 +921,16 @@ function decideActions(ctx: Ctx): Action | null {
     const piece = state.overstockPieces[0]!;
     const score = spotScorer(ctx, piece.type);
     const acts = legalActions(state, me).filter(a => a.type === 'PLACE_OVERSTOCK_PIECE');
-    return pickBest(acts, a => a.type === 'PLACE_OVERSTOCK_PIECE' ? score(a.coord, a.rotation ?? 0) : -Infinity)?.item ?? null;
+    return choose(ctx, acts, a => a.type === 'PLACE_OVERSTOCK_PIECE' ? score(a.coord, a.rotation ?? 0) : -Infinity, 10)?.item ?? null;
   }
-  return playCard(ctx)
+  // A level that overlooks things (Medium, Easy) may pass over a card play, the next Mine, a
+  // Teleporter or a belt for now; it may notice it again after its next move. A Production
+  // Increase already played is always spent.
+  return (forgets(ctx, 11) ? null : playCard(ctx))
     ?? spendProductionIncrease(ctx)
-    ?? buyMine(ctx)
-    ?? buyTeleporter(ctx)
-    ?? layBelts(ctx)
+    ?? (forgets(ctx, 12) ? null : buyMine(ctx))
+    ?? (forgets(ctx, 13) ? null : buyTeleporter(ctx))
+    ?? (forgets(ctx, 14) ? null : layBelts(ctx))
     ?? buyCard(ctx)
     ?? { type: 'END_ACTIONS' };
 }
@@ -888,11 +1011,12 @@ function buyTeleporter(ctx: Ctx): Action | null {
   if (!affordable(ctx, cost, style.teleporterAppetite >= 0.9)) return null;
   const cands: Array<{ a: Action; v: number }> = [];
   for (const b of myBuildings(state, ctx.me)) {
+    const f = ctx.anchors ? homeFactor(ctx, b) : 1;
     for (const inputIndex of freeTeleporterSlots(b.input)) {
-      cands.push({ a: { type: 'PLACE_TELEPORTER', pieceId: b.id, bufferType: 'input', inputIndex }, v: teleporterWorth(ctx, b, 'input', inputIndex) });
+      cands.push({ a: { type: 'PLACE_TELEPORTER', pieceId: b.id, bufferType: 'input', inputIndex }, v: teleporterWorth(ctx, b, 'input', inputIndex) * f });
     }
     if (freeTeleporterSlots(b.output).length > 0) {
-      cands.push({ a: { type: 'PLACE_TELEPORTER', pieceId: b.id, bufferType: 'output' }, v: teleporterWorth(ctx, b, 'output') });
+      cands.push({ a: { type: 'PLACE_TELEPORTER', pieceId: b.id, bufferType: 'output' }, v: teleporterWorth(ctx, b, 'output') * f });
     }
   }
   const best = pickBest(cands, c => c.v);
@@ -928,7 +1052,7 @@ function layBelts(ctx: Ctx): Action | null {
   }
 
   const buildings = myBuildings(state, me)
-    .map(b => ({ b, v: valueOf(ctx, state, b, myModules(b, me)) }))
+    .map(b => ({ b, v: valueOf(ctx, state, b, myModules(b, me)) * (ctx.anchors ? homeFactor(ctx, b) : 1) }))
     .sort((x, y) => y.v - x.v);
   for (const { b, v } of buildings) {
     if (v <= 0.05) continue;
