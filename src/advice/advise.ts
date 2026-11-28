@@ -67,7 +67,6 @@ export function advise(state: GameState, me: PlayerId, opts: AdviseOptions = {})
 
 function compute(state: GameState, me: PlayerId, opts: AdviseOptions): Advice | null {
   if (!state.players[me] || !hasDecision(state, me)) return null;
-  const names = namesFrom(opts.names);
   const raw = smartBot(state, me);
   // The roll's dice are the host's: the suggestion is "roll", not a particular roll. A belt keeps
   // the direction the bot lays it in (the engine stores it as given, and the bot continues a chain
@@ -75,6 +74,16 @@ function compute(state: GameState, me: PlayerId, opts: AdviseOptions): Advice | 
   // the form legalActions lists it (a Scouting Drone names the first piece of its kind).
   const action: Action = raw.type === 'ROLL_DICE' ? { type: 'ROLL_DICE', rolls: [] }
     : raw.type === 'PLACE_BELT' ? raw : listedForm(state, raw);
+  return adviceFor(state, me, action, opts);
+}
+
+/**
+ * The advice for a given move `action` of `me` in `state` (the move the tutor suggests, or any
+ * listed move in tests): headline, reasons and plan line. Null when the engine refuses the move.
+ * May throw on a broken state; advise() catches.
+ */
+export function adviceFor(state: GameState, me: PlayerId, action: Action, opts: AdviseOptions = {}): Advice | null {
+  const names = namesFrom(opts.names);
   let after: GameState | null = null;
   if (action.type !== 'ROLL_DICE') {
     const r = applyAction(state, action);
@@ -82,23 +91,24 @@ function compute(state: GameState, me: PlayerId, opts: AdviseOptions): Advice | 
     after = r.state;
   }
   const ex = explain(state, me, action, after, names);
-  const reasons = [...ex.reasons];
+  const first: string[] = [];
   const tags = [...ex.tags];
   const covered = new Set<string>();
   if (after) {
-    const ch = bonusChanges(state, after, me);
-    for (const l of ch.lost) { reasons.push(lostWords(l.kind, l.to, names)); tags.push(`bonus-lost:${l.kind}`); }
-    for (const g of [...ch.gained].reverse()) {
-      reasons.unshift(gainedWords(g.kind, g.from, after, me, names));
-      tags.push(`bonus:${g.kind}`);
-      covered.add(`plan:${g.kind}`);
-    }
     if (after.gameOver && after.winner === me) {
-      reasons.unshift(`That makes ${tesseractsOf(after, me)} Tesseracts (Bonus Tesseracts included): you win the game.`);
+      first.push(`That makes ${tesseractsOf(after, me)} Tesseracts (Bonus Tesseracts included): you win the game.`);
       tags.push('win');
       covered.add('plan:win');
     }
+    const ch = bonusChanges(state, after, me);
+    for (const g of ch.gained) {
+      first.push(gainedWords(g.kind, g.from, after, me, names));
+      tags.push(`bonus:${g.kind}`);
+      covered.add(`plan:${g.kind}`);
+    }
+    for (const l of ch.lost) { first.push(lostWords(l.kind, l.to, names)); tags.push(`bonus-lost:${l.kind}`); }
   }
+  const reasons = [...first, ...ex.reasons];
   for (const t of tags) {
     if (t.endsWith(':reach')) covered.add(`plan:${t.split(':')[1]}`);
     if (t === 'first-tesseract') covered.add('plan:tesseractFactory');

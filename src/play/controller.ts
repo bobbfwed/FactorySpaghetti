@@ -70,8 +70,11 @@ type Mode =
   | { k: 'meepleSlot'; pieceId: string }
   | { k: 'pi' };
 
+/** What is picked up now, as the tutorial reads it (PlayController.gesture). */
+export type PlayGesture = Mode;
+
 /** Where a teleporter may go: one input of a building (`input` = its index, #55) or its output (`input` null). */
-interface TpSpot { readonly pieceId: string; readonly buffer: Buf; readonly input: number | null }
+export interface TpSpot { readonly pieceId: string; readonly buffer: Buf; readonly input: number | null }
 
 const IDLE: Mode = { k: 'idle' };
 
@@ -241,6 +244,12 @@ export class PlayController {
   }
 
   get view(): PlayView { return this.current.view; }
+
+  /**
+   * Which step of a gesture the player is in (read-only): what is picked up and chosen so far. The
+   * tutorial's marks (src/advice/marks.ts) read it to point at the next thing to tap.
+   */
+  get gesture(): Readonly<PlayGesture> { return this.mode; }
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
