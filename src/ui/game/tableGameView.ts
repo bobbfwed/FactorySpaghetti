@@ -267,7 +267,7 @@ export function tableGameView(ctrl: AppController): View {
   const play = new PlayController({ send, names: (id): string => seatName(room ?? ctrl.room!, id) });
   offs.push(play.subscribe(() => { onPlayChange(); schedule(); }));
   // The piece to place, pictured in the bottom-right corner (placePreview.ts).
-  const placePreview = new PlacePreview({ azimuth: (): number => table?.azimuth?.() ?? 0, point: (t) => debug.point(t), redraw: (): void => schedule() });
+  const placePreview = new PlacePreview({ azimuth: (): number => table?.azimuth?.() ?? 0, point: (t): { x: number; y: number } | null => debug.point(t), redraw: (): void => schedule() });
   offs.push(() => placePreview.dispose());
 
   function onPlayChange(): void {
