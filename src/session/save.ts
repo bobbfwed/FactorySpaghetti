@@ -12,7 +12,7 @@ import { shownRound } from './rounds';
 import type { JournalData } from './journal';
 import { parseJournal } from './journal';
 import { versionDisplay } from './versionText';
-import { BadLinkData, decodeSave, encodeSave } from './linkCodec';
+import { BadLinkData, NewerLinkLayout, decodeSave, encodeSave } from './linkCodec';
 
 export const SAVE_FORMAT = 'factory-spaghetti-save';
 
@@ -325,7 +325,7 @@ async function packCompactLink(save: SaveEnvelope): Promise<string | null> {
   // Written only when it reads back as this very save, to the same JSON text (key order too:
   // game states are compared as JSON text, journal.ts journalMatches), as a v1 link does.
   let back: unknown;
-  try { back = decodeSave(payload); } catch { return null; }
+  try { back = decodeSave(payload, ROOM_FORMAT); } catch { return null; }
   if (JSON.stringify(back) !== JSON.stringify(save)) return null;
   const { bytes: deflated, error } = await pipeAll(Uint8Array.from(payload), new CompressionStream('deflate-raw'));
   const useDeflate = !error && deflated.length < payload.length;
@@ -348,7 +348,6 @@ async function unpackCompact(text: string): Promise<SaveEnvelope> {
   try { bytes = fromBase64Url(text); } catch { fail('corrupt', 'bad encoding'); }
   if (bytes.length === 0) fail('truncated', 'empty link');
   if ((bytes[0]! & MARKER_MASK) !== MARKER) fail('corrupt', 'no marker');
-  if ((bytes[0]! & ~MARKER_MASK & ~DEFLATED) !== 0) fail('unsupported-version', 'link flags');
   let length = 0;
   let at = 1;
   for (let scale = 1; ; scale *= 128, at++) {
@@ -362,6 +361,8 @@ async function unpackCompact(text: string): Promise<SaveEnvelope> {
   if (bytes.length < end + 4) fail('truncated');
   if (bytes.length > end + 4) fail('corrupt', 'data after the save');
   if (new DataView(bytes.buffer).getUint32(end) !== fnv1a(bytes.subarray(0, end))) fail('corrupt', 'checksum');
+  // Only an undamaged link may say it was made by a newer version.
+  if ((bytes[0]! & ~MARKER_MASK & ~DEFLATED) !== 0) fail('unsupported-version', 'link flags');
   let payload: Uint8Array = bytes.slice(at, end);
   if (bytes[0]! & DEFLATED) {
     const { bytes: out, error, overflow } = await pipeAll(bytes.slice(at, end), new DecompressionStream('deflate-raw'), MAX_COMPACT_BYTES);
@@ -371,8 +372,9 @@ async function unpackCompact(text: string): Promise<SaveEnvelope> {
   }
   let decoded: unknown;
   try {
-    decoded = decodeSave(payload);
+    decoded = decodeSave(payload, ROOM_FORMAT);
   } catch (e) {
+    if (e instanceof NewerLinkLayout) fail('unsupported-version', e.message);
     fail('invalid', e instanceof BadLinkData ? e.message : 'unreadable');
   }
   return validateSave(decoded);
