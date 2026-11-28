@@ -62,6 +62,7 @@ import { handPopover, phoneSheet, yourPanel } from './yourArea';
 import { bonusClosed, bonusPopover, bonusStrip } from './bonusUi';
 import { celebrations, createFanfare } from './tesseractFanfare';
 import { fitHand } from './handFit';
+import { syncMarquees } from './marquee';
 import { carve } from './freeArea';
 import { icon } from '../icons';
 import { applyTutorMarks, placeTipEdges, placeTutorCard, tutorCard, tutorMarkers, tutorNow } from './tutor';
@@ -961,6 +962,9 @@ export function tableGameView(ctrl: AppController): View {
         if (el.textContent !== text) el.textContent = text;
       }
     }
+    // Chip text that no longer fits (after a render, or a countdown's new digits) scrolls; text
+    // that fits stays still (marquee.ts). Nothing moves with reduced motion or animation off.
+    syncMarquees(hud, !(feelState.speed === 'off' || prefersReducedMotion()));
   }
 
   // ── Input ───────────────────────────────────────────────────────────────────

@@ -472,6 +472,11 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-hud.phone .tg-chips:has(> .tg-li:nth-child(3)) .tg-chip .nm { font-size: 13px; letter-spacing: -0.01em; }
 .tg-chip .row2 { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .tg-chip .row2 .st { min-width: 0; flex: 0 1 auto; }
+/* Text cut in a chip scrolls there and back (marquee.ts sets the motion; only the text moves). */
+.mq.mq-on { text-overflow: clip; }
+.mq.mq-on > .mq-in { display: inline-block; will-change: transform; }
+/* Without motion: a second line when the chip has room for one. */
+.mq.mq-wrap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.15; overflow-wrap: anywhere; }
 .tg-tcount { display: none; flex: none; align-items: center; gap: 1px; margin-left: auto; font-size: 12px; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--text); }
 .tg-tcount .tg-pip { width: 11px; height: 11px; }
 .tg-hud.phone .tg-chips:has(> .tg-li:nth-child(3)) .tg-chip .tg-tcount { display: inline-flex; }

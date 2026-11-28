@@ -19,6 +19,7 @@ import { removePlayerButton } from '../removePlayer';
 import { botDescription, botLevelPicker, seatLevel } from '../botLevel';
 import { articled } from '../../bots/registry';
 import { botRoleOf } from '../../session/room';
+import { marqueeText } from './marquee';
 
 /** The seats shown as opponents: everyone but me. */
 export function opponents(ctx: Ctx): Seat[] {
@@ -36,7 +37,9 @@ export function status(ctx: Ctx, s: Seat, short = false): { text: Child[]; warn:
   let warn = false;
   let online: boolean | null = null;
   const busy = !g.gameOver && (g.pendingFactoryOps.some(e => e.ownerId === s.index) || s.index === activePlayer(g) || s.index === nextSeat(ctx));
-  if (s.kind === 'bot' && !(short && busy)) out.push('bot');
+  // A bot seat is never "away" (bots are not connected): on a crowded chip its "bot" word just
+  // gives way to "next" or "their turn".
+  if (s.kind === 'bot') { if (!(short && busy)) out.push('bot'); }
   else if (s.autopilot) { out.push('bot is playing'); warn = true; online = s.connected; }
   else if (!s.connected) {
     warn = true; online = false;
@@ -122,9 +125,10 @@ export function seatChips(ctx: Ctx): HTMLElement {
     },
     h('span', { class: 'stripe' }),
     h('span', { class: 'col' },
-      h('span', { class: 'nm', text: name }),
+      // A name or status line that does not fit scrolls slowly (marquee.ts), so all of it can be read.
+      marqueeText('nm', name),
       h('span', { class: 'row2' },
-        h('span', { class: `st${st.warn ? ' is-warn' : ''}` }, st.text.length ? st.text : `${t} of ${TESSERACTS_TO_WIN}`),
+        marqueeText(`st${st.warn ? ' is-warn' : ''}`, st.text.length ? st.text : `${t} of ${TESSERACTS_TO_WIN}`),
         // With three opponents the stars give way to a short count under the name (game.css), so
         // the names keep the chip's whole width.
         remove ? null : h('span', { class: 'tg-tcount', attrs: { 'aria-hidden': 'true' } }, icon(t > 0 ? 'pipOn' : 'pipOff', undefined, `tg-pip ${t > 0 ? 'on' : 'off'}`), String(t)))),
