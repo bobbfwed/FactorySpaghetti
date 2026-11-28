@@ -1,5 +1,6 @@
 // The portable save: a stripped copy of the room in a small envelope, carried as a
-// link (`#save=v1.<text>`), a file, or an automatic save on each player's device.
+// link (`#save=v2.<text>`, older links `#save=v1.<text>`), a file, or an automatic save on each
+// player's device.
 
 import * as config from '../engine/config';
 import type { GameState, PieceType } from '../engine/state';
@@ -11,6 +12,7 @@ import { shownRound } from './rounds';
 import type { JournalData } from './journal';
 import { parseJournal } from './journal';
 import { versionDisplay } from './versionText';
+import { BadLinkData, decodeSave, encodeSave } from './linkCodec';
 
 export const SAVE_FORMAT = 'factory-spaghetti-save';
 
@@ -271,12 +273,105 @@ async function pipeAll(input: Uint8Array<ArrayBuffer>, stream: CompressionStream
   return { bytes, error, overflow };
 }
 
-/** Pack a save into link text: 'v1.' + base64url(deflate-raw(JSON)). */
+/**
+ * Pack a save into link text. Written in the compact form ('v2.', see below) whenever that form
+ * reads back as exactly this save; otherwise (a save with a journal, a hand-made test board, a
+ * field the compact form does not know yet) in the old form, 'v1.'. Either opens anywhere.
+ */
 export async function packLink(save: SaveEnvelope): Promise<string> {
+  return (await packCompactLink(save)) ?? packLinkV1(save);
+}
+
+/** The old link form: 'v1.' + base64url(deflate-raw(JSON)). Still read, and written when the compact form cannot hold a save. */
+export async function packLinkV1(save: SaveEnvelope): Promise<string> {
   const json = new TextEncoder().encode(JSON.stringify(save));
   const { bytes, error } = await pipeAll(json, new CompressionStream('deflate-raw'));
   if (error) throw new Error('Compression failed');
   return LINK_PREFIX + toBase64Url(bytes);
+}
+
+// --- Compact link form: 'v2.' + base64url(container) -----------------------------
+// The container: one marker byte (MARKER, whose low bit says the body is deflated; the other two
+// low bits must be 0), the body length (7 bits a byte, high bit = more), the body, and a 32-bit
+// FNV-1a checksum of everything before it. The body is the save in the compact form
+// (linkCodec.ts), deflated when that is shorter. The length tells a cut-off link from a damaged
+// one; the checksum catches changed characters.
+
+const COMPACT_PREFIX = 'v2.';
+const MARKER = 0xb0;
+const MARKER_MASK = 0xf8;
+const DEFLATED = 0x01;
+/** Largest compact body accepted, before and after inflating. */
+const MAX_COMPACT_BYTES = 256 * 1024;
+
+function fnv1a(bytes: Uint8Array): number {
+  let h = 0x811c9dc5;
+  for (const b of bytes) {
+    h ^= b;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+const canonicalJson = (x: unknown): string => JSON.stringify(stable(x));
+
+/** The compact link, or null when the compact form cannot hold this save exactly. */
+async function packCompactLink(save: SaveEnvelope): Promise<string | null> {
+  const payload = encodeSave(save);
+  if (!payload) return null;
+  // Written only when it reads back as this very save (as a v1 link would after its JSON).
+  let back: unknown;
+  try { back = decodeSave(payload); } catch { return null; }
+  if (canonicalJson(back) !== canonicalJson(JSON.parse(JSON.stringify(save)))) return null;
+  const { bytes: deflated, error } = await pipeAll(Uint8Array.from(payload), new CompressionStream('deflate-raw'));
+  const useDeflate = !error && deflated.length < payload.length;
+  const body = useDeflate ? deflated : payload;
+  const head = [MARKER | (useDeflate ? DEFLATED : 0)];
+  for (let n = body.length; ; n = Math.floor(n / 128)) {
+    head.push((n % 128) | (n >= 128 ? 0x80 : 0));
+    if (n < 128) break;
+  }
+  const out = new Uint8Array(head.length + body.length + 4);
+  out.set(head, 0);
+  out.set(body, head.length);
+  new DataView(out.buffer).setUint32(head.length + body.length, fnv1a(out.subarray(0, head.length + body.length)));
+  return COMPACT_PREFIX + toBase64Url(out);
+}
+
+/** Unpack the text after 'v2.' (already checked for characters and size). Throws SaveError. */
+async function unpackCompact(text: string): Promise<SaveEnvelope> {
+  let bytes: Uint8Array<ArrayBuffer>;
+  try { bytes = fromBase64Url(text); } catch { fail('corrupt', 'bad encoding'); }
+  if (bytes.length === 0) fail('truncated', 'empty link');
+  if ((bytes[0]! & MARKER_MASK) !== MARKER) fail('corrupt', 'no marker');
+  if ((bytes[0]! & ~MARKER_MASK & ~DEFLATED) !== 0) fail('unsupported-version', 'link flags');
+  let length = 0;
+  let at = 1;
+  for (let scale = 1; ; scale *= 128, at++) {
+    if (at >= bytes.length) fail('truncated', 'no length');
+    if (scale > MAX_COMPACT_BYTES) fail('corrupt', 'length');
+    length += (bytes[at]! & 0x7f) * scale;
+    if (!(bytes[at]! & 0x80)) { at++; break; }
+  }
+  if (length > MAX_COMPACT_BYTES) fail('invalid', 'save too large');
+  const end = at + length;
+  if (bytes.length < end + 4) fail('truncated');
+  if (bytes.length > end + 4) fail('corrupt', 'data after the save');
+  if (new DataView(bytes.buffer).getUint32(end) !== fnv1a(bytes.subarray(0, end))) fail('corrupt', 'checksum');
+  let payload: Uint8Array = bytes.slice(at, end);
+  if (bytes[0]! & DEFLATED) {
+    const { bytes: out, error, overflow } = await pipeAll(bytes.slice(at, end), new DecompressionStream('deflate-raw'), MAX_COMPACT_BYTES);
+    if (overflow) fail('invalid', 'save too large');
+    if (error) fail('corrupt', 'cannot decompress');
+    payload = out;
+  }
+  let decoded: unknown;
+  try {
+    decoded = decodeSave(payload);
+  } catch (e) {
+    fail('invalid', e instanceof BadLinkData ? e.message : 'unreadable');
+  }
+  return validateSave(decoded);
 }
 
 /** Text that could be the start of a save, or a save with more after it. */
@@ -292,10 +387,12 @@ export async function unpackLink(text: string): Promise<SaveEnvelope> {
   if (body.length > MAX_LINK_CHARS) fail('invalid', 'link too long');
   const version = /^v(\d+)\./.exec(body);
   if (!version) fail('corrupt', 'no version marker');
-  if (body.slice(0, LINK_PREFIX.length) !== LINK_PREFIX) fail('unsupported-version', `link version ${version[1]}`);
+  const compact = body.startsWith(COMPACT_PREFIX);
+  if (!compact && !body.startsWith(LINK_PREFIX)) fail('unsupported-version', `link version ${version[1]}`);
   body = body.slice(LINK_PREFIX.length);
   if (!/^[A-Za-z0-9_-]*$/.test(body)) fail('corrupt', 'unexpected characters');
   if (body.length === 0) fail('truncated', 'empty link');
+  if (compact) return unpackCompact(body);
 
   let bytes: Uint8Array<ArrayBuffer>;
   try { bytes = fromBase64Url(body); } catch { fail('corrupt', 'bad encoding'); }
