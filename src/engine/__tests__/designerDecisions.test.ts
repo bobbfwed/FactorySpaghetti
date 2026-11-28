@@ -256,7 +256,8 @@ describe("a belt end facing a building it may not serve is a dead end (#38)", ()
 
   it('Belt Weaver: a dead end does not count as the chain reaching that building', () => {
     expect(longestBeltChain(actionsState([MINE, A, F(P0)], [beltA]), 0)).toBe(1); // mine + building
-    expect(longestBeltChain(actionsState([MINE, A, F([])], [beltA]), 0)).toBe(1);
+    // An unclaimed building is no end of a chain either (#60).
+    expect(longestBeltChain(actionsState([MINE, A, F([])], [beltA]), 0)).toBe(0);
     expect(longestBeltChain(actionsState([MINE, A, F(P1)], [beltA]), 0)).toBe(0); // reaches only the mine
   });
 });

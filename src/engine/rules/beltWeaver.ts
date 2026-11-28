@@ -1,140 +1,150 @@
-// Belt Weaver bonus metric: the longest continuous belt chain a player owns.
+// Belt Weaver bonus metric: the longest unbroken chain of a player's belts.
 //
-// RULES.md: "longest continuous valid belt chain connecting ≥2 buildings (or a mine + a
-// building); passes through but doesn't include claimed factories; ≥8 belts." Belts chain
-// across shared edges (seams, same geometry as flow.ts). A claimed factory owned by the
-// player BRIDGES its input and output buffers, so a chain may pass THROUGH it — the belts on
-// each side count, the factory itself does not. The chain must terminate at ≥2 distinct
-// buildings, or a mine and a building. A belt end facing an input or output of a building that
-// has claims, none of them the player's, is a dead end and does not reach that building.
+// RULES.md: a chain follows the way material travels (RULES_CHANGES.md #60).
+//   - A LINK is an unbroken run of the player's belts, joined end to end across shared piece
+//     edges (the same seam geometry as flow.ts), whose one end faces a SOURCE and whose other end
+//     faces an INPUT. A source is a Mine's ore exit or the output of a building the player has
+//     claimed; an input is an input of a building the player has claimed. A run with any other
+//     shape counts for nothing: a loose end, source to source, input to input, or an end facing a
+//     building the player has not claimed (an unclaimed one, or one reserved for another player,
+//     the dead end of #38).
+//   - A CHAIN is one link, or several links in a row: when a link ends at the input of a building,
+//     the chain passes through that building, input to output (the building is not counted), and
+//     on through every building of the player's whose input that output touches directly (no belt
+//     between, the direct contact of flow.ts), and the next link starts at the output of the last
+//     of them. It never passes from one input of a building to another input, and never through a
+//     Mine. A building is passed at most once.
+//   - The chain's length is the number of belts in its links; it always ends with a link, so
+//     buildings touching at its very end add nothing.
+// Teleporters play no part: they are not belts, and a buffer carrying one is an input or output
+// like any other here.
 //
-// Implementation: contract all zero-cost connectors (seams + factory pass-throughs) with a
-// union-find, leaving a small graph whose edges are belts. The metric is the longest simple
-// path (by belt count) whose visited nodes touch a qualifying set of buildings/mines.
+// Implementation: each belt end is classified by what faces it; belts of one player join only
+// end to end (one belt per connection point), so runs are paths (or loops, which have no ends).
+// The runs that are links are then chained through the player's buildings by a depth-first search.
 
-import type { GameState, PlayerId } from '../state';
+import type { BoardPiece, GameState, PlayerId } from '../state';
 import { pieceTemplate } from '../config';
-import { adjAt, getRole, isReservedPoint } from './flow';
+import { adjAt, directFlowAllowed, getRole } from './flow';
 
 const MAX_DFS_STEPS = 200_000; // safety cap for pathological belt graphs
+
+/** What one end of a belt faces across the seam. */
+type End =
+  | { readonly kind: 'belt'; readonly belt: number }        // another belt of the same player
+  | { readonly kind: 'source'; readonly pieceId: string }   // a Mine ore exit or the output of the player's building
+  | { readonly kind: 'input'; readonly pieceId: string }    // an input of the player's building
+  | { readonly kind: 'none' };                              // loose, dead end, or anything else
+
+/** A run of belts from a source to an input. `fromBuilding` is the building whose output feeds it (null for a Mine). */
+interface Link { readonly fromBuilding: string | null; readonly to: string; readonly belts: number }
 
 export function longestBeltChain(state: GameState, playerId: PlayerId): number {
   const belts = state.belts.filter(b => b.ownerId === playerId);
   if (belts.length === 0) return 0;
 
   const pieceById = new Map(state.board.map(p => [p.id, p]));
+  const mine = (p: BoardPiece): boolean =>
+    p.type !== 'mine' && p.type !== 'blank' && p.claims.some(c => c.ownerId === playerId);
   const key = (pieceId: string, pos: number): string => `${pieceId}:${pos}`;
+  const beltAt = new Map<string, number>(); // connection point → index of the belt lying there
+  belts.forEach((b, i) => { beltAt.set(key(b.pieceId, b.fromPoint), i); beltAt.set(key(b.pieceId, b.toPoint), i); });
 
-  // ── Union-find over ports (piece:pos) ──
-  const parent = new Map<string, string>();
-  const ensure = (k: string): void => { if (!parent.has(k)) parent.set(k, k); };
-  const find = (k: string): string => {
-    ensure(k);
-    let root = k;
-    while (parent.get(root) !== root) root = parent.get(root)!;
-    let cur = k;
-    while (parent.get(cur) !== root) { const nxt = parent.get(cur)!; parent.set(cur, root); cur = nxt; }
-    return root;
+  const endAt = (piece: BoardPiece, pos: number): End => {
+    const adj = adjAt(piece.coord, piece.rotation ?? 0, pos, state.board);
+    if (!adj) return { kind: 'none' };
+    const role = getRole(adj.piece, adj.pos);
+    if (role === 'belt') {
+      const other = beltAt.get(key(adj.piece.id, adj.pos));
+      return other === undefined ? { kind: 'none' } : { kind: 'belt', belt: other };
+    }
+    if (role === 'ore_output') return { kind: 'source', pieceId: adj.piece.id };
+    if ((role === 'input_buffer' || role === 'output_buffer') && mine(adj.piece)) {
+      return role === 'input_buffer' ? { kind: 'input', pieceId: adj.piece.id } : { kind: 'source', pieceId: adj.piece.id };
+    }
+    return { kind: 'none' };
   };
-  const union = (a: string, b: string): void => { ensure(a); ensure(b); parent.set(find(a), find(b)); };
 
-  for (const b of belts) { ensure(key(b.pieceId, b.fromPoint)); ensure(key(b.pieceId, b.toPoint)); }
-
-  // Terminal ports (building buffers, mine ore-outputs) reached from a belt endpoint via a seam.
-  const terminal = new Map<string, { pieceId: string; kind: 'building' | 'mine' }>();
-
-  for (const b of belts) {
+  const ends: Array<readonly [End, End]> = belts.map(b => {
     const piece = pieceById.get(b.pieceId);
-    if (!piece) continue;
-    for (const pos of [b.fromPoint, b.toPoint]) {
-      const adj = adjAt(piece.coord, piece.rotation ?? 0, pos, state.board);
-      if (!adj) continue;
-      const role = getRole(adj.piece, adj.pos);
-      const nKey = key(adj.piece.id, adj.pos);
-      if (role === 'belt') {
-        union(key(b.pieceId, pos), nKey);                 // belt ↔ belt across the seam
-      } else if (role === 'input_buffer' || role === 'output_buffer') {
-        // A belt end facing a buffer reserved against this player (a building with claims, none
-        // of them theirs) is a dead end: the chain does not reach that building (RULES_CHANGES #38).
-        if (isReservedPoint(adj.piece, adj.pos, playerId)) continue;
-        union(key(b.pieceId, pos), nKey);
-        terminal.set(nKey, { pieceId: adj.piece.id, kind: 'building' });
-      } else if (role === 'ore_output') {
-        union(key(b.pieceId, pos), nKey);
-        terminal.set(nKey, { pieceId: adj.piece.id, kind: 'mine' });
+    return piece ? [endAt(piece, b.fromPoint), endAt(piece, b.toPoint)] as const : [{ kind: 'none' }, { kind: 'none' }] as const;
+  });
+
+  // ── Runs: belts joined end to end. Collect each group; a link has exactly one source end and one input end. ──
+  const links: Link[] = [];
+  const seen = new Set<number>();
+  for (let start = 0; start < belts.length; start++) {
+    if (seen.has(start)) continue;
+    const group: number[] = [start];
+    seen.add(start);
+    for (let i = 0; i < group.length; i++) {
+      for (const e of ends[group[i]!]!) {
+        if (e.kind === 'belt' && !seen.has(e.belt)) { seen.add(e.belt); group.push(e.belt); }
       }
     }
+    // Joins are read from both sides, so a belt facing a belt of the group is inside it.
+    const outer = group.flatMap(i => ends[i]!).filter(e => e.kind !== 'belt');
+    if (outer.length !== 2) continue; // a loop of belts has no ends
+    const src = outer.find(e => e.kind === 'source');
+    const dst = outer.find(e => e.kind === 'input');
+    if (!src || !dst || src.kind !== 'source' || dst.kind !== 'input') continue;
+    const fromPiece = pieceById.get(src.pieceId);
+    links.push({ fromBuilding: fromPiece && fromPiece.type !== 'mine' ? fromPiece.id : null, to: dst.pieceId, belts: group.length });
   }
+  if (links.length === 0) return 0;
 
-  // Factory pass-through: merge the buffer ports of the player's claimed factories that are
-  // wired into the graph, so a chain can run input → (factory) → output.
-  for (const piece of state.board) {
-    if (piece.type === 'mine' || piece.type === 'blank') continue;
-    if (!piece.claims.some(c => c.ownerId === playerId)) continue;
-    const bufPorts = pieceTemplate(piece).points
-      .filter(pt => (pt.role === 'input_buffer' || pt.role === 'output_buffer') && pt.enabled)
-      .map(pt => key(piece.id, pt.position))
-      .filter(k => parent.has(k)); // only ports already seamed to a belt
-    for (let i = 1; i < bufPorts.length; i++) union(bufPorts[0]!, bufPorts[i]!);
-  }
-
-  // ── Contracted graph: belts are the edges ──
-  const nodeBuildings = new Map<string, Set<string>>();
-  const nodeMines = new Map<string, Set<string>>();
-  for (const [k, meta] of terminal) {
-    const root = find(k);
-    const map = meta.kind === 'building' ? nodeBuildings : nodeMines;
-    if (!map.has(root)) map.set(root, new Set());
-    map.get(root)!.add(meta.pieceId);
-  }
-
-  const adjList = new Map<string, Array<{ to: string; id: string }>>();
-  const addEdge = (a: string, to: string, id: string): void => {
-    if (!adjList.has(a)) adjList.set(a, []);
-    adjList.get(a)!.push({ to, id });
+  // The building of the player's whose input `piece`'s output touches directly, if any (flow.ts's direct contact).
+  const touchedByOutput = (piece: BoardPiece): BoardPiece | null => {
+    for (const pt of pieceTemplate(piece).points) {
+      if (pt.role !== 'output_buffer') continue;
+      const adj = adjAt(piece.coord, piece.rotation ?? 0, pt.position, state.board);
+      if (adj && getRole(adj.piece, adj.pos) === 'input_buffer' && mine(adj.piece) && directFlowAllowed(piece, adj.piece)) return adj.piece;
+    }
+    return null;
   };
-  const nodes = new Set<string>();
-  for (const b of belts) {
-    const a = find(key(b.pieceId, b.fromPoint));
-    const c = find(key(b.pieceId, b.toPoint));
-    nodes.add(a); nodes.add(c);
-    if (a === c) continue; // belt whose ends collapse to one node can't extend a simple path
-    addEdge(a, c, b.id);
-    addEdge(c, a, b.id);
-  }
 
-  const qualifies = (buildings: Set<string>, mines: Set<string>): boolean =>
-    buildings.size >= 2 || (buildings.size >= 1 && mines.size >= 1);
+  // ── Chains: from the input a link ends at, through the player's buildings to the output the next link starts at. ──
+  const leaving = new Map<string, number[]>(); // building → links that start at its output
+  links.forEach((l, i) => {
+    if (l.fromBuilding === null) return;
+    if (!leaving.has(l.fromBuilding)) leaving.set(l.fromBuilding, []);
+    leaving.get(l.fromBuilding)!.push(i);
+  });
 
-  // ── Longest simple path (belt count) with a qualifying building/mine set ──
   let best = 0;
   let steps = 0;
-  const visited = new Set<string>();
-
-  const dfs = (node: string, used: number, buildings: Set<string>, mines: Set<string>): void => {
-    if (used > best && qualifies(buildings, mines)) best = used;
+  const usedLinks = new Set<number>();
+  const passed = new Set<string>();
+  const dfs = (li: number, length: number): void => {
+    if (length > best) best = length;
     if (++steps > MAX_DFS_STEPS) return;
-    for (const e of adjList.get(node) ?? []) {
-      if (visited.has(e.to)) continue;
-      visited.add(e.to);
-      const nb = nodeBuildings.get(e.to);
-      const nm = nodeMines.get(e.to);
-      dfs(
-        e.to,
-        used + 1,
-        nb ? new Set([...buildings, ...nb]) : buildings,
-        nm ? new Set([...mines, ...nm]) : mines,
-      );
-      visited.delete(e.to);
+    // Pass through the building the link reached and every building of the player's touching on from it.
+    const through: string[] = [];
+    let cur: BoardPiece | undefined = pieceById.get(links[li]!.to);
+    let open = true;
+    while (cur) {
+      if (passed.has(cur.id)) { open = false; break; } // a building is passed at most once
+      passed.add(cur.id);
+      through.push(cur.id);
+      const next = touchedByOutput(cur);
+      if (!next) break;
+      cur = next;
     }
+    const last = through[through.length - 1];
+    if (open && last !== undefined) {
+      for (const next of leaving.get(last) ?? []) {
+        if (usedLinks.has(next)) continue;
+        usedLinks.add(next);
+        dfs(next, length + links[next]!.belts);
+        usedLinks.delete(next);
+      }
+    }
+    for (const id of through) passed.delete(id);
   };
-
-  for (const start of nodes) {
-    visited.clear();
-    visited.add(start);
-    dfs(start, 0, new Set(nodeBuildings.get(start) ?? []), new Set(nodeMines.get(start) ?? []));
-    if (steps > MAX_DFS_STEPS) break;
+  for (let i = 0; i < links.length && steps <= MAX_DFS_STEPS; i++) {
+    usedLinks.add(i);
+    dfs(i, links[i]!.belts);
+    usedLinks.delete(i);
   }
-
   return best;
 }
