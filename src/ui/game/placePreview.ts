@@ -309,7 +309,7 @@ export class PlacePreview {
       h('div', { class: 'dice' }, d.dice.map(n => die(n))),
       h('b', { class: 'total num', text: String(d.total) })),
     h('div', { class: 'tg-place-txt', attrs: { 'aria-hidden': 'true' } },
-      h('span', { class: 'k' }, h('span', { class: 'sw' }), d.who), h('b', { text: `Control Module ${d.total} activated` })));
+      h('span', { class: 'k' }, h('span', { class: 'sw' }), d.who), h('b', { text: `Control Module ${d.total}` })));
   }
 
   /** After the interface is laid out: move the panel to its spot (reads every box first, then writes once). */

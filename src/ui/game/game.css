@@ -970,3 +970,5 @@ button.tg-place.dice { color: var(--text); cursor: pointer; }
 }
 .tg-hud.desk:has(.tg-place.dice) .tg-roll:not(.has-line) { display: none; }
 .tg-hud.desk:has(.tg-place.dice) .tg-roll.has-line .top > :not(.shrink) { display: none; }
+/* Piece and dice panels are the same height, so the corner panel does not jump between them. */
+.tg-place.desk .tg-place-txt { min-height: 37px; }

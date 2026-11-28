@@ -199,7 +199,7 @@ describe('the picture', () => {
 
 describe('the dice of the turn\'s roll', () => {
   const name = (seat: number): string => `P${seat}`;
-  const desk = (me: number | null) => ({ me, phone: false, rolling: false, name });
+  const desk = (me: number | null): Parameters<typeof diceInfo>[1] => ({ me, phone: false, rolling: false, name });
 
   it('from the roll to the end of the turn, on my turn and as seen by the others; cleared at the next turn', () => {
     const { state, player } = findState((s, p) => s.phase === 'roll' && active(s) === p && s.round >= 2);
