@@ -10,7 +10,7 @@ import { BOT_TYPES, botById } from '../bots/registry';
 import type { LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
 import {
   NAME_MAX, STAND_IN_BOT, activeSeat, appendLog, cleanName, clipName, isBotControlled,
-  isHumanControlled, newLobbyRoom, openSeat, recordRecent, sameName,
+  isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndFollowUpMs, sameName,
 } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, WireError } from './protocol';
 import { PROTOCOL, parseClientMsg } from './protocol';
@@ -101,6 +101,8 @@ const SETTING_RANGES = {
   awayGraceMs: [0, 3_600_000],
   botDelayMs: [0, 5_000],
 } as const;
+/** Settings the host may change while a game is on hold (a resumed game before it continues). */
+const HELD_SETTINGS: readonly string[] = ['botSpeed', 'factoryOpTimeoutMs', 'roundEndTimeoutMs'];
 
 const err = (code: string, message: string): WireError => ({ code, message });
 
@@ -123,6 +125,8 @@ export class HostSession {
   private opTimer: unknown = null;
   private roundEndTimer: unknown = null;
   private roundEndKey: string | null = null;
+  /** The round-end turn (round:player index) in which its player last made a move. */
+  private roundEndMovedKey: string | null = null;
   private botTimer: unknown = null;
   private readonly awayTimers = new Map<number, unknown>();
   /** Previews being passed on, by the connection they came from (see preview.ts). */
@@ -569,7 +573,12 @@ export class HostSession {
     this.moveJournal.moves.push(action);
     this.moveJournal = capJournal(this.moveJournal, after, seq);
     this.burst = true;
-    if (source === 'human') this.clearTimer('roundEnd'); // any move by the player restarts their idle clock
+    // A move by the player in their own round-end turn restarts their countdown, at the
+    // follow-up length (updateTimers re-arms it).
+    if (source === 'human' && game.phase === 'roundEnd' && activeSeat(game) === seat) {
+      this.roundEndMovedKey = roundEndTurnKey(game);
+      this.clearTimer('roundEnd');
+    }
     return { ok: true };
   }
 
@@ -625,8 +634,10 @@ export class HostSession {
         const next = mergeSettings(r.settings, msg.settings);
         if (!next) return err('BAD_SETTINGS', 'Those settings are not valid.');
         if (r.phase !== 'lobby') {
-          // During a game only the bot speed may change; it applies from the next bot move.
-          if (Object.keys(msg.settings).some(k => k !== 'botSpeed')) return err('NOT_IN_LOBBY', 'Settings can only change in the lobby.');
+          // During a game only the bot speed may change; it applies from the next bot move. While a
+          // resumed game waits for the host (on hold, no timer runs), the two timers may change too.
+          const changeable = r.hold ? HELD_SETTINGS : ['botSpeed'];
+          if (Object.keys(msg.settings).some(k => !changeable.includes(k))) return err('NOT_IN_LOBBY', 'Settings can only change in the lobby.');
           this.room = { ...r, settings: next };
           this.clearTimer('bot');
           return done();
@@ -690,6 +701,7 @@ export class HostSession {
           ],
         };
         this.moveJournal = fullJournal(seed, r.settings.playerCount);
+        this.roundEndMovedKey = null;
         return done();
       }
 
@@ -1028,16 +1040,18 @@ export class HostSession {
       opDeadline = null;
     }
 
-    // Idle round-end turn of a person.
+    // Idle round-end turn of a person: the setting before their first move, the shorter
+    // follow-up length after each move (roundEndFollowUpMs).
     const reMs = r.settings.roundEndTimeoutMs;
     const key = live && g!.phase === 'roundEnd' && active !== null && isHumanControlled(r.seats[active]) && reMs > 0
-      ? `${g!.round}:${g!.activePlayerIndex}` : null;
+      ? roundEndTurnKey(g!) : null;
     if (key !== null) {
       if (this.roundEndTimer === null || this.roundEndKey !== key) {
         this.clearTimer('roundEnd');
         this.roundEndKey = key;
-        roundEndDeadline = now + reMs;
-        this.roundEndTimer = this.timer(() => this.onRoundEndTimeout(), reMs);
+        const ms = this.roundEndMovedKey === key ? roundEndFollowUpMs(reMs) : reMs;
+        roundEndDeadline = now + ms;
+        this.roundEndTimer = this.timer(() => this.onRoundEndTimeout(), ms);
       }
     } else {
       this.clearTimer('roundEnd');
@@ -1179,6 +1193,11 @@ export function firstPlayerText(game: GameState, seats: readonly Seat[]): string
   const first = game.turnOrder[0];
   const name = first === undefined ? 'A player' : seats[first]?.name || `Seat ${first + 1}`;
   return `${name} goes first: a roll of the dice decided the order of play.`;
+}
+
+/** Names one round-end turn: the round and the player whose turn it is. */
+function roundEndTurnKey(game: GameState): string {
+  return `${game.round}:${game.activePlayerIndex}`;
 }
 
 /** Apply a partial settings change, clamped to sensible ranges; null if a value is not usable. */

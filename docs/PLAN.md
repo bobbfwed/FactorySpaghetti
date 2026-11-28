@@ -98,7 +98,7 @@ After every accepted move the host sends the **whole room** (cut into parts, sin
 
 **Decisions that are not the active player's.** When a roll activates another player's factory, that owner must choose operate or skip. These arrive in any order, so the host does not demand a strict sequence number; the engine's own legality check is the gate.
 
-**Timers** stay outside the engine, on the host's clock, as today: 8 seconds to answer an operate-or-skip prompt off-turn (defaults to operate when affordable), 20 seconds idle on a round-end turn. Both are host-adjustable. Broadcasts carry "time remaining" so clients count down without clock differences.
+**Timers** stay outside the engine, on the host's clock, as today: 16 seconds to answer an operate-or-skip prompt off-turn, for every kind of building (defaults to operate when affordable); on a round-end turn, 40 seconds before the player's first move, then 35 seconds after each move (the setting less `ROUND_END_FOLLOW_UP_CUT_MS`). Both are host-adjustable, in the lobby and, for a saved game, in its lobby before it continues. Broadcasts carry "time remaining" so clients count down without clock differences.
 
 ### 4.3 Hidden information
 
@@ -119,7 +119,7 @@ Default: every client receives the full state, and the interface simply does not
 
 **A client leaves.** The host marks the seat away and tells everyone.
 
-- If the away player owes an off-turn operate-or-skip decision, the normal 8-second default applies.
+- If the away player owes an off-turn operate-or-skip decision, the normal operate timer (16 seconds by default) applies.
 - If it is their turn, the game waits for a grace period (default 90 seconds, host-adjustable) with a visible banner. After that a bot plays the seat until the player returns. The host can also skip the wait with **Remove player** beside the countdown, or keep waiting. See open decision D2.
 - A returning player takes the seat back at the next move boundary.
 

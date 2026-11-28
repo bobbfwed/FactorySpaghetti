@@ -1,6 +1,7 @@
 // The room lobby (mock-up 05), and the same screen in "resuming" mode for a held saved game.
 // Rebuilt whole on every change: it has buttons only, no text fields.
 
+import { ROUND_END_FOLLOW_UP_CUT_MS } from '../engine/config';
 import type { BotSpeed } from '../session/pacing';
 import { botSpeedOf } from '../session/pacing';
 import type { AppController } from '../app/controller';
@@ -69,6 +70,8 @@ function render(ctrl: AppController, room: Room): Child[] {
         messageStrip(ctrl),
         h('div', { class: 'seats' }, room.seats.map(s => seatCard(ctrl, room, s, info.isHost, resuming))),
         resuming ? waitingList(ctrl, room, info.isHost) : settingsBlock(ctrl, room.settings, info.isHost),
+        // A saved game keeps its own timers; the host may change them before it continues.
+        resuming ? h('div', { class: `settings${info.isHost ? '' : ' readonly'}` }, timerSteppers(ctrl, room.settings, info.isHost && room.hold)) : null,
         footer(ctrl, room, info))),
   ];
 }
@@ -199,6 +202,16 @@ const BOT_SPEED_HINT: Record<BotSpeed, string> = {
   instant: 'Bots move at once',
 };
 
+/** The operate timer and the round-end timer (the lobby, and a saved game before it continues). */
+function timerSteppers(ctrl: AppController, st: RoomSettings, editable: boolean): HTMLElement[] {
+  const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
+  return [
+    stepper('Operate timer', 'Time to answer an off-turn operate-or-skip prompt', st.factoryOpTimeoutMs, OPERATE_STEPS, editable, v => cfg({ factoryOpTimeoutMs: v })),
+    stepper('Round-end timer', `Time for your first move in a round-end turn, then ${durationWords(ROUND_END_FOLLOW_UP_CUT_MS)} less after each move`,
+      st.roundEndTimeoutMs, ROUND_END_STEPS, editable, v => cfg({ roundEndTimeoutMs: v })),
+  ];
+}
+
 function settingsBlock(ctrl: AppController, st: RoomSettings, isHost: boolean): HTMLElement {
   const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
   const seg = <T extends string | number>(items: { v: T; label: string }[], cur: T, set: (v: T) => unknown, name: string): HTMLElement =>
@@ -214,8 +227,7 @@ function settingsBlock(ctrl: AppController, st: RoomSettings, isHost: boolean): 
       h('div', { class: 'v' }, seg([
         { v: 'instant' as const, label: 'Instant' }, { v: 'fast' as const, label: 'Fast' }, { v: 'normal' as const, label: 'Normal' },
       ], botSpeedOf(st), v => ctrl.setBotSpeed(v), 'Bot speed'))),
-    stepper('Operate timer', 'Time to answer an off-turn operate-or-skip prompt', st.factoryOpTimeoutMs, OPERATE_STEPS, isHost, v => cfg({ factoryOpTimeoutMs: v })),
-    stepper('Round-end timer', 'An idle round-end turn ends after this', st.roundEndTimeoutMs, ROUND_END_STEPS, isHost, v => cfg({ roundEndTimeoutMs: v })),
+    timerSteppers(ctrl, st, isHost),
     h('div', { class: 'set wide' },
       h('div', { class: 'k' }, 'If a player drops', h('small', {
         text: st.awayPolicy === 'bot'

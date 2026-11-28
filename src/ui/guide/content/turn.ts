@@ -4,6 +4,7 @@ import {
   BELT_COST, CONTROL_MODULE_MAX, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, MINE_COUNT, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
   PRODUCTION_INCREASE_BUDGET, ROUND_END_TIMEOUT_MS,
 } from '../../../engine/config';
+import { roundEndFollowUpMs } from '../../../session/room';
 import type { Block, Topic } from '../types';
 import {
   MINE_NUMBERS, MINE_RESOURCE_REWARD, ORDINAL, amount, cardPriceWords, diceOdds, likeliest, listWords, upgradePointWords,
@@ -207,7 +208,7 @@ export const roundEnd: Topic = {
     ROUND_END_PLAY_FIGURE,
     UPGRADE_FIGURE,
     { k: 'p', t: 'Press **Finish round-end turn** when you are done. Whatever you do not use is lost: free upgrades and Mine credits do not carry over to the next round. See [[claiming|Claiming and upgrading]] for the costs.' },
-    { k: 'p', t: `Online, a round-end turn with no move for ${seconds(ROUND_END_TIMEOUT_MS)} (the host can change this) ends by itself. Each move starts the countdown again, so a player who is busy is never cut off.` },
+    { k: 'p', t: `Online, a round-end turn ends by itself if the player makes no move in time: ${seconds(ROUND_END_TIMEOUT_MS)} for the first move, then ${seconds(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move (the host can change this). Each move starts the countdown again, so a player who is busy is never cut off.` },
     { k: 'p', t: 'After the last round-end turn the meeples come back and the next round begins.' },
     {
       k: 'details', blocks: [

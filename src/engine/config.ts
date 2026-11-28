@@ -105,13 +105,18 @@ export const POWER_TOKEN_CAP = 10;
 
 // When a roll activates a player's factory, they're prompted to operate or skip. If they
 // don't decide within this window (multiplayer courtesy so one player can't stall the table),
-// the choice defaults to OPERATE (when affordable). Host-adjustable; default 8 seconds.
-export const FACTORY_OP_TIMEOUT_MS = 8000;
+// the choice defaults to OPERATE (when affordable). One timer for every building kind (Power
+// Plants and factories). Host-adjustable; default 16 seconds.
+export const FACTORY_OP_TIMEOUT_MS = 16000;
 
 // A player's round-end turn (claiming buildings / upgrading Control Modules) is time-limited
-// so an idle player can't stall the table; on expiry their round-end turn auto-ends. The
-// timer resets on each action, so an actively-playing player is never cut off. Default 20 s.
-export const ROUND_END_TIMEOUT_MS = 20000;
+// so an idle player can't stall the table; on expiry their round-end turn auto-ends. This is
+// the time before the player's first move of the turn (host-adjustable; default 40 s). Each
+// move restarts the countdown, shorter by ROUND_END_FOLLOW_UP_CUT_MS (never under
+// ROUND_END_FOLLOW_UP_MIN_MS), so an actively-playing player is never cut off.
+export const ROUND_END_TIMEOUT_MS = 40000;
+export const ROUND_END_FOLLOW_UP_CUT_MS = 5000;
+export const ROUND_END_FOLLOW_UP_MIN_MS = 5000;
 
 // ── Starting per-player components ───────────────────────────────────────────
 

@@ -120,8 +120,9 @@ export function colorChoices(room: Room, seat: number): { color: SeatColor; free
 }
 
 // Timer steps for the lobby steppers, in milliseconds (within the host session's clamped ranges).
-export const OPERATE_STEPS = [0, 4_000, 6_000, 8_000, 10_000, 15_000, 20_000, 30_000, 45_000, 60_000, 90_000, 120_000];
-export const ROUND_END_STEPS = [0, 10_000, 15_000, 20_000, 30_000, 45_000, 60_000, 90_000, 120_000, 180_000, 300_000, 600_000];
+// Each list holds its default (FACTORY_OP_TIMEOUT_MS 16 s, ROUND_END_TIMEOUT_MS 40 s).
+export const OPERATE_STEPS = [0, 4_000, 6_000, 8_000, 10_000, 12_000, 16_000, 20_000, 30_000, 45_000, 60_000, 90_000, 120_000];
+export const ROUND_END_STEPS = [0, 10_000, 15_000, 20_000, 30_000, 40_000, 60_000, 90_000, 120_000, 180_000, 300_000, 600_000];
 export const GRACE_STEPS = [0, 15_000, 30_000, 60_000, 90_000, 120_000, 180_000, 300_000, 600_000];
 
 /** The next value up or down a list of steps from `current` (which need not be on the list). */
