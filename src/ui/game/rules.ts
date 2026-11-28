@@ -83,6 +83,7 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
     h('p', { class: 'muted', text: `Prices are paid in material value, with change: you can buy whatever your materials are worth in total, and the game hands in materials so you keep the highest ones, giving change in smaller materials. Change that does not fit under your limit of ${INVENTORY_CAP} is lost. Exchange (in your actions step or round-end turn) breaks a material down into smaller ones.` }),
 
     h('h3', { text: 'Belts' }),
+    h('p', { class: 'muted', text: 'A belt needs at least two connection points between its two ends, counted the short way round the piece (a spot with no hole still counts as one). So a belt cannot run along one edge or cut across a single corner. Each connection point holds one belt.' }),
     h('p', { class: 'muted', text: 'Only one belt facing a Mine ore exit may be placed per turn. No material passes through a belt end that faces the input or output of a building claimed only by other players, and no new belt may end there.' }),
 
     h('h3', { text: 'Factories' }),
