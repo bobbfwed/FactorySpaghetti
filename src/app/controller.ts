@@ -689,7 +689,7 @@ export class AppController {
   start(): Promise<boolean> { return this.command(this.client?.start() ?? null); }
   continueGame(): Promise<boolean> { return this.command(this.client?.resumeGame() ?? null); }
   assign(waitingId: string, seat: number): Promise<boolean> { return this.command(this.client?.assign(waitingId, seat) ?? null); }
-  /** The host puts a bot in a seat (an open seat, or an absent player's): Smart Bot unless another kind is named. */
+  /** The host puts a bot in a seat (an open seat, or an absent player's): the Medium Bot unless another level is named. */
   seatToBot(seat: number, botId: string = DEFAULT_BOT_ID): Promise<boolean> { return this.command(this.client?.setSeat(seat, 'bot', botId) ?? null); }
   /**
    * The host changes which kind of bot (bots/registry.ts) plays a bot seat. In the lobby the seat

@@ -261,15 +261,13 @@ h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.12em; text-transform: 
 .seatcard.open .av { background: transparent; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--seat) 50%, transparent); }
 .seatcard.mine { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--seat) 55%, transparent), inset 0 2px 6px rgba(0, 0, 0, 0.8); }
 .seat-controls { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
-/* The host's choice of bot kind (a native picker: easy on a phone). 16 px text: no zoom on focus. */
-.bot-kind-select {
-  min-height: 44px; max-width: 100%; padding: 0 34px 0 12px; border: 0; border-radius: 12px; font: 700 16px system-ui, sans-serif;
-  color: var(--text); background-color: var(--panel-3); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); cursor: pointer;
-  appearance: none; -webkit-appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
-  background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat;
-}
-.bot-kind-select option { color: var(--text); background: var(--panel-2); }
+/* The host's choice of bot level: Easy / Medium / Hard buttons (.seg), and what each level does. */
+.bot-level { max-width: 100%; flex-wrap: wrap; }
+.seatcard .bot-desc { font-size: 12.5px; color: var(--text-2); margin-top: 3px; line-height: 1.35; }
+.level-legend { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); line-height: 1.4; }
+.level-legend .label { margin-bottom: 2px; }
+.level-legend b { color: var(--text); font-weight: 750; }
+.settings .level-legend { margin-top: 0; padding: 4px 0; }
 .bot-set .k { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
 .bot-set .k small { flex-basis: 100%; }
 .tagh { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 6px; background: var(--gold); color: var(--ink); font-size: 11px; font-weight: 900; letter-spacing: 0.04em; }

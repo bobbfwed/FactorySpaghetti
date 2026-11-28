@@ -633,15 +633,25 @@ function claimSetWorth(ctx: Ctx, changes: Map<string, number[]>): number {
   const otherMax = maxOtherModule(state, me);
   const holdsInvestor = ctx.p.bonusTesseracts.investor;
   const leads = myMax >= BONUS_THRESHOLDS.investor && (myMax > otherMax || (holdsInvestor && myMax >= otherMax));
-  if (!ctx.style.investorClimb) {
-    // No climb: The Investor counts only while the bot holds the highest module.
-    if (leads) v += TESS_WIN_WORTH * w.investor;
-  } else if (otherMax < TOP_MODULE || leads) {
-    const locked = leads && myMax >= TOP_MODULE;
-    const share = locked ? 1 : (leads ? 0.6 : 0) + 0.4 * Math.max(0, Math.min(1, (myMax - 3) / (TOP_MODULE - 3)));
+  const climb = ctx.style.investorClimb;
+  if (climb >= 1) {
+    if (otherMax < TOP_MODULE || leads) {
+      const locked = leads && myMax >= TOP_MODULE;
+      const share = locked ? 1 : (leads ? 0.6 : 0) + 0.4 * Math.max(0, Math.min(1, (myMax - 3) / (TOP_MODULE - 3)));
+      v += TESS_WIN_WORTH * w.investor * share;
+      // Reaching 18 while leading ends the race for good (a tie keeps it with its holder).
+      if (locked) v += TESS_WIN_WORTH * w.investor * ctx.style.lockBonus;
+    }
+  } else {
+    // Less or no climb (levels): The Investor counts fully while the bot holds the highest
+    // module; the climb towards 18 counts only `climb` times as much as the Hard Bot counts it.
+    let share = leads ? 1 : 0;
+    if (climb > 0 && (otherMax < TOP_MODULE || leads)) {
+      const locked = leads && myMax >= TOP_MODULE;
+      const hard = locked ? 1 : (leads ? 0.6 : 0) + 0.4 * Math.max(0, Math.min(1, (myMax - 3) / (TOP_MODULE - 3)));
+      share = climb * hard + (1 - climb) * share;
+    }
     v += TESS_WIN_WORTH * w.investor * share;
-    // Reaching 18 while leading ends the race for good (a tie keeps it with its holder).
-    if (locked) v += TESS_WIN_WORTH * w.investor * ctx.style.lockBonus;
   }
   // Factory Empire: most distinct buildings claimed, at least 6 (a tie keeps it with its holder).
   const otherDistinct = maxOtherDistinct(state, me);

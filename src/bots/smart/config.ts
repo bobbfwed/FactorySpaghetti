@@ -34,11 +34,12 @@ export interface SmartConfig extends Style {
   // the Hard Bot's values (HARD_LEVEL below) they change nothing.
 
   /**
-   * The Investor climb: worth something on the way up to Control Module 18 even before it leads
-   * (true), or only while it holds the highest module (false: it races the leader by one, but
-   * does not climb towards 18 for its own sake).
+   * The Investor climb, 0–1. At 1 (Hard) The Investor is worth something on the way up to
+   * Control Module 18 even before the bot leads, and most at 18 (where it is kept for good). At 0
+   * it counts only while the bot holds the highest module: it races the leader by one but does
+   * not climb towards 18 for its own sake. Between, a blend of the two.
    */
-  readonly investorClimb: boolean;
+  readonly investorClimb: number;
   /**
    * A narrow view of the board: buildings farther than `radius` (hex distance) from its two
    * starting buildings count `outside` times their worth (claims, belts, Teleporters). null = the
@@ -64,7 +65,7 @@ export interface SmartConfig extends Style {
 
 /** The level switches at the Hard Bot's values: the procedure exactly as measured in the log. */
 export const HARD_LEVEL = {
-  investorClimb: true,
+  investorClimb: 1,
   home: null,
   mistakeRate: 0,
   mistakeMargin: 0,
@@ -122,7 +123,7 @@ export const MEDIUM_STYLE: SmartConfig = {
   // premium); a Bonus Tesseract at weight w is worth 23 × w: The Investor 34.5, Factory Empire
   // 32 — a little below a real one. Belt Weaver below 1: no deliberate long chain.
   bonusWeight: { investor: 1.5, beltWeaver: 0.6, factoryEmpire: 1.4 },
-  investorClimb: false,
+  investorClimb: 0,
   maxRouteBelts: 3,
   diceSharpness: 0.9,
   home: { radius: 6, outside: 0.8 },
@@ -143,7 +144,7 @@ export const EASY_STYLE: SmartConfig = {
   id: 'easy',
   label: 'Easy Bot',
   bonusWeight: { investor: 0.25, beltWeaver: 0.2, factoryEmpire: 0.25 },
-  investorClimb: false,
+  investorClimb: 0,
   breadth: 1.5,
   maxRouteBelts: 2,
   lookAheadDice: 0,
