@@ -62,6 +62,8 @@ import { handPopover, phoneSheet, yourPanel } from './yourArea';
 import { fitHand } from './handFit';
 import { carve } from './freeArea';
 import { icon } from '../icons';
+import { applyTutorMarks, tutorCard, tutorMarkers, tutorNow } from './tutor';
+import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
@@ -73,9 +75,9 @@ const ANNOUNCE_MS = 10_000;
 /** The roll outcome stays open this long after it appears (or until the first tap on the table). */
 const ROLL_OPEN_MS = 6000;
 /** Floating panels the board is framed clear of (desktop, phone). The notices at the top are not: each closes with one tap on its ✕ ([data-dismiss]). */
-const DESK_PANELS = '.tg-roll.has-line, .tg-bank, .tg-choices, .tg-confirm.docked';
+const DESK_PANELS = '.tg-roll.has-line, .tg-bank, .tg-choices, .tg-confirm.docked, .tg-tutor';
 // On the phone the column of camera buttons is cut away too, so no lit target ends up under one.
-const PHONE_PANELS = '.tg-roll.has-line, .tg-choices, .tg-confirm.docked, .tg-hud.phone .tg-cam';
+const PHONE_PANELS = '.tg-roll.has-line, .tg-choices, .tg-confirm.docked, .tg-hud.phone .tg-cam, .tg-tutor';
 /** Smallest tile size when framing on a phone, so tiles stay comfortable to tap (pinch out for more). */
 const PHONE_MIN_TILE_PX = 64;
 
@@ -265,6 +267,8 @@ export function tableGameView(ctrl: AppController): View {
   };
   const play = new PlayController({ send, names: (id): string => seatName(room ?? ctrl.room!, id) });
   offs.push(play.subscribe(() => { onPlayChange(); schedule(); }));
+  // Tutorial mode switched on or off (here or on another screen): the tip appears or goes at once.
+  offs.push(onTutorModeChange(() => schedule()));
 
   function onPlayChange(): void {
     const v = play.view;
@@ -593,6 +597,8 @@ export function tableGameView(ctrl: AppController): View {
     // table stays as a still picture behind a panel that says why, with the ways on. No turn
     // bar, prompts or controls: nothing here is live any more.
     const ended = lockReason() === 'closed';
+    // Tutorial mode: the suggestion for this seat and where it is marked (tutor.ts).
+    const tut = ended ? null : tutorNow(ctx, play.gesture);
     const parts: Child[] = ended
       ? [slot('ended', h('div', { class: 'tg-ended' }, connectionBanner(ctrl)))]
       : phone
@@ -603,7 +609,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('cam', cameraButtons(ctx)), slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)),
         slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('prompts', ctx.ui.sheetOpen && !ctx.landscape ? null : promptCards(ctx)),
         slot('bmenu', buildingMenu(ctx)), slot('confirm', confirmBar(ctx, confirmAnchor(ctx))),
-        slot('choices', choicesPanel(ctx)), slot('sheet', phoneSheet(ctx)),
+        slot('choices', choicesPanel(ctx)), slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)), slot('sheet', phoneSheet(ctx)),
         slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)),
       ]
       : [
@@ -615,11 +621,13 @@ export function tableGameView(ctrl: AppController): View {
         slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)), slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)),
         slot('prompts', promptCards(ctx)), slot('bmenu', buildingMenu(ctx)),
         slot('confirm', confirmBar(ctx, confirmAnchor(ctx))), slot('choices', choicesPanel(ctx)),
+        slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)),
         slot('turnbar', turnBar(ctx)), slot('yours', yourPanel(ctx)), slot('handpop', handPopover(ctx)),
         slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)),
       ];
     const fresh = h('div', { class: `tg-hud ${phone ? 'phone' : 'desk'}${ctx.ui.sheetOpen ? ' sheet-open' : ''}${ctx.view.myTurn && !ended ? ' my-turn' : ''}${ctx.busy ? ' busy' : ''}${ended ? ' ended' : ''}` }, ...parts);
     morph(hud, fresh);
+    if (tut) applyTutorMarks(hud, tut, phone);
     root.classList.toggle('phone', phone);
     root.classList.toggle('landscape', ctx.landscape);
     if (!phone) fitHand(hud.querySelector<HTMLElement>('.tg-yours'));
