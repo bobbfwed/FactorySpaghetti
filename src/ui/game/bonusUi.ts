@@ -32,7 +32,7 @@ export function openBonus(ctx: Ctx, keys: readonly BonusKey[], from?: EventTarge
   ctx.ui.seat = null;
   ctx.ui.menuOpen = false;
   ctx.ui.card = null;
-  opener = from instanceof HTMLElement ? from : null;
+  opener = from && typeof (from as HTMLElement).focus === 'function' ? from as HTMLElement : null;
   ctx.redraw();
   if (!same && typeof requestAnimationFrame === 'function') {
     // After the redraw has put the pop-over on screen: focus its close button.
