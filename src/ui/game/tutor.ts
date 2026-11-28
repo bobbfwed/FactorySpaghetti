@@ -14,7 +14,7 @@ import { icon } from '../icons';
 import { setTutorCardFolded, setTutorMode, tutorCardFolded, tutorMode } from '../tutorPref';
 import type { Ctx } from './context';
 import { activePlayer, seatName } from './context';
-import { freeSpot, panelBoxes, placeSpot, type Box } from './placePreview';
+import { freeSpot, markBoxes, panelBoxes, placeSpot, type Box } from './placePreview';
 
 export interface TutorNow {
   /** Tutorial mode is on and this device has a seat in a running game. */
@@ -116,10 +116,7 @@ export function placeTutorCard(hud: HTMLElement, phone: boolean, lit: readonly B
   const area: Box = { left: hr.left + 16, top: hr.top + 16, right: hr.right - 16, bottom: hr.bottom - 16 };
   const place = hud.querySelector('.tg-place');
   const panels = panelBoxes(hud, el, place ? [place] : []);
-  const rings = [...hud.querySelectorAll<HTMLElement>('.tg-tipmark .ring')].flatMap((r): Box[] => {
-    const b = r.getBoundingClientRect();
-    return b.width > 0 ? [{ left: b.left, top: b.top, right: b.right, bottom: b.bottom }] : [];
-  });
+  const rings = markBoxes(hud);
   const size = (w: number, mh: number): { w: number; h: number } => {
     el.style.width = w ? `${w}px` : '';
     el.style.maxHeight = mh ? `${mh}px` : '';

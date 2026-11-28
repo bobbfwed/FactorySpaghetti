@@ -260,6 +260,16 @@ export function panelBoxes(hud: HTMLElement, self: Element, skip: readonly Eleme
   return out;
 }
 
+/** The boxes of tutorial mode's Tip marks on the table: their rings and "Tip" labels. */
+export function markBoxes(hud: HTMLElement): Box[] {
+  const out: Box[] = [];
+  for (const e of hud.querySelectorAll<HTMLElement>('.tg-tipmark .ring, .tg-tipmark .lbl')) {
+    const r = e.getBoundingClientRect();
+    if (r.width > 0) out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+  }
+  return out;
+}
+
 /** Boxes round the lit spaces (so a panel keeps clear of what the player may tap). */
 export function litBoxes(targets: readonly Target[], point: (t: Target) => { x: number; y: number } | null): Box[] {
   const lit: Box[] = [];
@@ -378,7 +388,8 @@ export class PlacePreview {
     const area: Box = { left: hr.left + inset, top: hr.top + inset, right: hr.right - inset, bottom: hr.bottom - inset };
     // Every other panel, the Tip card included (it is placed first: tutor.ts placeTutorCard).
     const panels = panelBoxes(hud, el);
-    const lit = litBoxes(this.targets, t => this.host.point(t));
+    // Kept clear of, where it can: the lit spaces, and the Tip marks (ring and label) of tutorial mode.
+    const lit = [...litBoxes(this.targets, t => this.host.point(t)), ...markBoxes(hud)];
     // No room at its size (a narrow window with the side panel and the Tip card open): smaller; and
     // with no room even then it stays hidden (the turn bar names the piece; the dice are in the log).
     let fits = !!freeSpot(el.offsetWidth, el.offsetHeight, area, panels);
