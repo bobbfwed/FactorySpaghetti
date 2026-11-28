@@ -19,11 +19,11 @@ export const BONUS_NAME: Record<BonusKey, string> = { investor: 'The Investor', 
 /** The first letter, shown on the small card tag under a bonus pip and on crowded phone labels. */
 export const BONUS_LETTER: Record<BonusKey, string> = { investor: 'I', beltWeaver: 'B', factoryEmpire: 'F' };
 
-/** What earns each bonus, one sentence (also the bonus cheat sheet's words). */
+/** What earns each bonus, in a sentence or two (also the bonus cheat sheet's words). */
 export function bonusEarns(k: BonusKey): string {
   switch (k) {
     case 'investor': return `Highest Control Module on a claimed building, at least ${BONUS_THRESHOLDS.investor}.`;
-    case 'beltWeaver': return `Longest unbroken chain of belts linking buildings (or a Mine and a building), at least ${BONUS_THRESHOLDS.beltWeaver} belts.`;
+    case 'beltWeaver': return `Longest unbroken chain of your belts, at least ${BONUS_THRESHOLDS.beltWeaver}. It runs from a Mine or the output of a building you have claimed to the input of a building you have claimed, and on from that building's output. Belts that do not reach such an input yet do not count.`;
     case 'factoryEmpire': return `Most buildings claimed (several claims on one count once), at least ${BONUS_THRESHOLDS.factoryEmpire}.`;
   }
 }

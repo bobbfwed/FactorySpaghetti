@@ -202,7 +202,9 @@ function unwind(
 /**
  * A deliberately long belt route — between `minBelts` and `maxBelts` belts — from a Mine ore
  * exit or one of `me`'s outputs to an input of one of `me`'s buildings, for the Belt Weaver
- * bonus (a chain of 8+ belts joining a Mine and a building, or two buildings). A depth-first
+ * bonus: exactly one link of the engine's chain (longestBeltChain, RULES_CHANGES.md #60), so its
+ * belts count in full once the last one is laid; the belts laid before then count nothing. When
+ * `cont` is given, the belts laid this turn are taken as the start of this link. A depth-first
  * search that prefers to wander away from the start, bounded by `budget` expansions so a
  * decision stays fast; null when none is found within the budget.
  */

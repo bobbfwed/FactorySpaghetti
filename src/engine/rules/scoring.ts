@@ -72,9 +72,9 @@ function findInvestorHolder(state: GameState): PlayerId | null {
   return keepOrLowest(candidates, current);
 }
 
-// Belt Weaver: player with the longest continuous belt chain (≥ threshold), where the
-// chain connects ≥2 buildings (or a mine + a building) and may pass through the player's
-// own claimed factories. See beltWeaver.longestBeltChain for the traversal.
+// Belt Weaver: player with the longest belt chain (≥ threshold): links of belts from a Mine or
+// an output of the player's to an input of the player's, joined through the player's claimed
+// buildings (RULES_CHANGES.md #60). See beltWeaver.longestBeltChain for the traversal.
 function findBeltWeaverHolder(state: GameState): PlayerId | null {
   let best = 0;
   let candidates: PlayerId[] = [];
