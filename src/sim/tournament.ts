@@ -118,6 +118,8 @@ export interface ExtraStats {
   readonly beltsOnBoard: readonly number[];
   /** Buildings carrying the seat's Control Modules at the end. */
   readonly buildings: readonly number[];
+  /** The same by kind (Plate Factory, Sphere Factory, Tesseract Factory, Power Plant), per seat. */
+  readonly buildingKinds?: ReadonlyArray<Readonly<Record<'plateFact' | 'sphereFact' | 'tesseractFact' | 'powerPlant', number>>>;
   /** The highest Control Module the seat has on a building at the end (0 = none). */
   readonly topModule: readonly number[];
 }
@@ -340,6 +342,11 @@ export function playGame(
       cardsPlayed: state.players.map(p => p.stats.cardsPlayed),
       beltsOnBoard: state.players.map(p => state.belts.filter(b => b.ownerId === p.id).length),
       buildings: state.players.map(p => state.board.filter(b => b.claims.some(c => c.ownerId === p.id)).length),
+      buildingKinds: state.players.map(p => {
+        const k = { plateFact: 0, sphereFact: 0, tesseractFact: 0, powerPlant: 0 };
+        for (const b of state.board) if (b.type in k && b.claims.some(c => c.ownerId === p.id)) k[b.type as keyof typeof k]++;
+        return k;
+      }),
       topModule: state.players.map(p => Math.max(0, ...state.board.flatMap(b => b.claims.filter(c => c.ownerId === p.id).map(c => c.controlModule)))),
     },
     ...(times ? { timing: times.map(t => t.map(x => Math.round(x * 1000) / 1000)) } : {}),

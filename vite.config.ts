@@ -68,6 +68,11 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(APP_VERSION),
   },
   plugins: [serviceWorkerManifest()],
+  server: {
+    // Work in progress lives in copies of the repo under .claude/worktrees. The dev server must not
+    // watch them: a build running in one of them locks files and the watcher stops the server.
+    watch: { ignored: ['**/.claude/**'] },
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

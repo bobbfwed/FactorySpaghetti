@@ -1,5 +1,7 @@
 # Bot findings: play styles, a tournament, and exploits
 
+> **2026-11-28, later: the lobby now offers three levels.** The Smart Bot studied below is now the **Hard Bot** (same id `greedy`, the same moves). The **Medium Bot** and **Easy Bot** are built on its procedure with human shortcomings; the play styles, Random Bot and the classic bot remain for the simulator and for older saves. How the levels differ and how strong each is (Hard beats Medium in 84% of 2-player games, Medium beats Easy in 78%, Hard beats Easy in 98%): [`SMART_BOT_LOG.md`, "Hard, Medium and Easy"](SMART_BOT_LOG.md#hard-medium-and-easy-2026-11-28-branch-wplevels).
+
 This is for the designer. It holds three studies, newest first:
 
 1. **2026-11-28, the game under rules v0.70** (below): 10,974 seeded bot games on today's rules, with the rebuilt Smart Bot.

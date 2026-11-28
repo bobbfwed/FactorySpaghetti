@@ -1,5 +1,7 @@
 # Smart Bot improvement log
 
+**Since 2026-11-28 the Smart Bot is the Hard Bot**, and the lobby offers three levels built on its procedure: Hard, Medium and Easy. See the section "Hard, Medium and Easy" at the end of this file.
+
 Started 2026-11-27 on branch `wp/bots`. The Smart Bot is the bot with id `greedy` (`src/bots/greedyBot.ts`, procedure in `src/bots/smart/`). The bot as it was before this work is kept in the simulator as `greedy-classic` (`src/bots/classic/`); the lobby does not offer it.
 
 ## Where I am / what is next
@@ -246,3 +248,125 @@ The final gauntlet replayed on the same seeds (`npm run sim -- --mode gauntlet -
 | After the change | 88.7% (85–92) | 74.9% (71–79) | 51.8% (48–56) |
 
 No measurable change. The other tables above were not rerun.
+
+## Hard, Medium and Easy (2026-11-28, branch `wp/levels`)
+
+### Progress
+
+Done. The lobby offers exactly three bots: **Easy Bot** (`easy`), **Medium Bot** (`medium`) and **Hard Bot** (`greedy`, the Smart Bot above under a new name, move for move unchanged). The six play styles, Random Bot and the classic bot stay in the simulator and keep playing in older rooms and saves. Two strength targets are not met (Hard against Medium, and the 3-player split); the reason and the owner's choice are under "What the targets need" below.
+
+### What the levels do differently
+
+All three run the same procedure (`src/bots/smart/smartBot.ts`). The differences are switches in `SmartConfig` (`src/bots/smart/config.ts`); at the Hard Bot's values (`HARD_LEVEL`) they change nothing, and `src/bots/__tests__/hardBotFingerprint.test.ts` checks that six fixed Hard Bot games are identical move for move to the bot before this work (hashes taken at commit 1e70cf0).
+
+| Switch | What it does | Hard | Medium | Easy |
+|---|---|---|---|---|
+| `bonusWeight` | Bonus Tesseracts as a multiple of 23 (a real Tesseract is worth 37 + 6 per Tesseract held to the bot) | Investor 2.0, Belt Weaver 1.2, Factory Empire 1.4 | 1.5 / 0.6 / 1.4 | 0.25 / 0.2 / 0.25 |
+| Belt Weaver chain | a deliberately long chain when Belt Weaver ≥ 1 | yes | no | no |
+| `investorClimb` | The Investor is worth something on the way up to Control Module 18 (1), or only while the bot holds the highest module (0: it races the leader but does not climb for its own sake) | 1 | 0 | 0 |
+| `breadth` | worth of one more building | 5 | 5 | 1.5 |
+| `home` | a narrow view: buildings farther than `radius` from its two starting buildings count `outside` × their worth (claims, belts, Teleporters, and where it puts a new building) | whole board | radius 6, × 0.8 | radius 2, × 0.25 |
+| `mistakeRate`, `mistakeMargin` | a good-but-not-best choice (placement, draw, claim or upgrade, the meeple, the Mine's place, setup claim): at this rate, one of the options within the margin × the best score | 0 | 10%, 15% | 65%, 70% |
+| `forgetRate` | overlooks a card play, the next Mine, a Teleporter or a belt for now (may notice it after its next move) | 0 | 5% | 20% |
+| `missRunRate` | lets a roll of its Plate or Sphere Factory or Power Plant pass on another player's turn (never a Tesseract run) | 0 | 0 | 30% |
+| `saveForRecipes` | keeps the materials of the next recipe back and values its inputs fully | yes | yes | no (keeps nothing back; inputs at half their premium) |
+| `diceSharpness` | Control Modules judged by the true dice odds (1) or a blend with "every reachable sum equally likely" | 1 | 0.9 | 0.4 |
+| `maxRouteBelts` | longest belt route it plans | 4 | 3 | 2 |
+| `lookAheadDice` | how much the next Mine's dice weigh | 0.5 | 0.5 | 0 |
+| `closer` | one Tesseract from the win: saves Power Tokens and inputs for the last run | yes | yes | no |
+
+Every imperfect choice is deterministic: it comes from a hash of the public state, the player and the kind of choice (`chance` in `smartBot.ts`), never from `Math.random` or the clock. A mistake picks only among scored, listed options; a claim or upgrade picked by mistake must still gain something; a Production Increase already played is always spent; a Tesseract run is never missed. The levels read nothing a player at the table cannot see (the same reading as the Hard Bot: no stack order, no deck order, no other hands).
+
+How they play (from the tables below):
+- **Hard Bot**: plays the whole board, climbs to Control Module 18 for The Investor (holds it at the end in 98–100% of games), lays long belt chains for Belt Weaver, and claims about 8 buildings; wins mostly with 2 real Tesseracts and 2 bonuses.
+- **Medium Bot**: a broad economy like the Hard Bot's (about 8 buildings of every kind, the most real Tesseracts of the three, 1.8–2.0 a game), but it lays few belts (0.4–0.8 bought), never builds a Belt Weaver chain and races for The Investor only while it can lead; its bonus is mostly Factory Empire.
+- **Easy Bot**: works a small cluster around its start (about 6 buildings, rarely more than one Sphere Factory), almost never holds a Bonus Tesseract, keeps nothing back for its recipes and often takes a weaker move; it still makes Tesseracts (1.1–1.4 a game; 70–80% of its games include at least one) and buys a Mine more often than the others.
+
+### Method
+
+The paired, seat-rotated head-to-head of the simulator (`--mode h2h`: at 2 players each seed in both seat orders) and the table runs (`--mode all`: every seat rotation of one table). Tuning seeds: 2000000–2040599 (each round its own block, listed below). Final tables: fresh seeds 2100000–2130199 that no tuning round used. The earlier blocks (900000–940005, 1100000–1500199) were not used. Candidates were loaded with `--import` from files outside the repository; the commands below show the run, `<cand>` is the candidate file. Every tuning run: no unfinished game, no refused move, no bot error.
+
+### Tuning rounds
+
+Win rates are the first bot's share of the games at 2 players, both seat orders.
+
+| Round | Seeds | Games per pair | What was tried | Result | Decision |
+|---|---|---|---|---|---|
+| 1 | 2000000–2000049 | 100 | First guess. Medium: bonus 0.9 / 0.6 / 0.9, breadth 3, home radius 4 × 0.6, mistakes 15% within 20%, forget 8%, dice 0.8, look-ahead 0.3, routes 3. Easy: bonus 0.25 / 0.2 / 0.25, breadth 1.5, home radius 2 × 0.25, mistakes 35% within 35%, forget 20%, dice 0.4, no closer, routes 2. `--mode h2h --bots greedy,medium --players 2 --seeds 50 --start 2000000` (and medium,easy; greedy,easy) | Hard–Medium 90%, Medium–Easy 57%, Hard–Easy 97% | Medium too weak, Easy too close to Medium |
+| 2 | 2001000–2001049, 2002000–2002199 | 100, then 400 | Medium B: bonus 1.0 / 0.6 / 1.0, breadth 4, home 6 × 0.8, mistakes 10% within 15%, forget 5%, dice 0.9, look-ahead 0.5, routes 4. Easy B: bonus 0.1, breadth 1, home 1 × 0.15, mistakes 50% within 50%, forget 30%, dice 0.2 | 400 games: Hard–Medium B 87.0% (83–90), Medium B–Easy 67.5% (63–72), Medium B–Easy B 66.0% (61–71), Hard–Easy 98.0%, Hard–Easy B 99.5% | Easy B no weaker against Medium: the narrow view and mistakes cost little |
+| 3 | 2003000–2003149 | 300 each | What each switch costs on its own, on top of the Hard Bot, against the Hard Bot: `--mode gauntlet --bots greedy,<variants> --field greedy --players 2 --seeds 150 --start 2003000 --import <cand>` | Variant's win rate: short planning (routes 2, look-ahead 0, no closer) 52.7%; home 4 × 0.6 50.7%; mistakes 15%/20% 49.3%; mistakes 35%/35% 48.7%; dice 0.4 46.3%; home 2 × 0.25 44.7%; forget 20% 41.3%; **no Investor climb 32.0%**; **Medium bonus weights 18.7%**; **Easy bonus weights 4.7%** (each ± about 5.6 points) | The strength is almost all in the Bonus Tesseracts, above all the climb to Control Module 18 |
+| 4 | 2004000–2004149 | 300 | Medium with larger bonus weights (1.4 / 0.6 / 1.3 and 1.7 / 0.6 / 1.4, breadth 5); Easy C (bonus 0.3, forget 30%, mistakes 50%/50%) | Hard–Medium 82.7% / 83.0%; same without forgetting 84.3%; Medium–Easy 65.3% / 65.0%; Medium–Easy C 62.7% | Larger weights barely help Medium while it does not climb |
+| 5 | 2005000–2005149 | 300 | The strongest Medium the design allows: the Hard Bot without the climb and without the Belt Weaver chain (m0), and m0 with small shortcomings (m1). Easy without recipe planning (`saveForRecipes` off), with missed runs (`missRunRate` 30%), both | Hard–m0 85.7%, Hard–m1 83.3%; m1–Easy 63.7%, m1–no planning 69.3%, m1–missed runs 63.3%, m1–both 69.7% | Recipe planning is the Easy lever that matters; both kept for Easy |
+| 6 | 2006000–2006149 | 300 | Medium as finally chosen (bonus 1.5 / 0.6 / 1.4, the rest above); Easy with bonus 0.1 and breadth 1; also mistakes 50%/50% and missed runs 50%; also home radius 1 | Hard–Medium 84.7%; Medium–those Easy variants 65.0%, 63.7%, 57.3% | Narrower Easy is not weaker (it focuses on real Tesseracts) |
+| 7 | 2010000–2010399 | 800 | One Easy lever at a time against the chosen Medium: `--mode h2h --bots mF,<easy> --players 2 --seeds 400 --start 2010000 --import <cand>` | Medium's win rate against: Easy with planning off and missed runs 69.6%; + dice 0 99.8% (not human: it stops judging modules at all); + mistakes 70% within 80% 84.3%; + home 1 × 0 68.0%; + forget 50% 67.0%; + mistakes 50% within 60% 67.9%; + mistakes 60% within 60% 73.1%; + mistakes 50%/50%, dice 0.3 68.6% | Mistakes 65% within 70% chosen (between 73% and 84%) |
+| 8 | 2020000–2020399; 2030000–2030199; 2040000–2040149 | 800; 600; 600 | The levels as committed, at 2, 3 and 4 players | Hard–Medium 83.8% (81–86), Medium–Easy 76.9% (74–80), Hard–Easy 98.9%; 3 players 76.0 / 22.8 / 1.2; 4 players (H, M, M, E) 58.5 / 18.7 + 20.0 / 2.8 | Medium–Easy on target; Hard–Medium and the 3-player split not |
+| 9 | 2020000–2020399 | 800 | Can a Medium that does not climb come closer to Hard? Factory Empire 2.0 and breadth 6; no shortcomings at all (only no climb and no Belt Weaver chain); Investor weight 3 | Hard wins 82.0%, 81.0%, 83.8% | No: about 81% is the floor while Medium does not climb |
+| 10 | 2020000–2020399; 2030000–2030199 | 800; 600 | What-if for the owner: Medium that climbs for The Investor fully (`investorClimb` 1) or partly (0.3, 0.5) | Climb 1: Hard–Medium 62.4%, Medium–Easy 97.9%, 3 players 59.0 / 39.0 / 2.0. Climb 0.3: Hard 80.6%; 0.5: 81.1% | The climb works only whole (the race is to 18); not adopted, see below |
+
+### What the targets need
+
+The Hard Bot wins against the Medium Bot mainly by The Investor: it climbs to Control Module 18 and keeps it for good (it holds it at the end of 98–100% of games against Medium). A Medium Bot that does not climb towards 18 cannot take it from the Hard Bot, and no other setting brought Hard's share under about 81% at 2 players (rounds 3, 4, 9). Letting Medium climb (round 10) brings Hard–Medium to 62%, but then Medium beats Easy 98% of the time, and Easy would have to be made much stronger again. So with the design as given (Medium does not climb for The Investor), Hard–Medium stays at about 84% and the 3-player table at about 80 / 19 / 1. **Owner's choice:** keep this (Hard clearly above Medium), or allow Medium to climb (Hard–Medium about 62%, and Easy retuned to come closer to Medium). The switch is one value, `investorClimb` in `MEDIUM_STYLE`.
+
+### Final tables (fresh seeds, the bots as committed)
+
+Commands (all with `--jobs 8`):
+- `npm run sim -- --mode h2h --bots greedy,medium --players 2 --seeds 500 --start 2100000` (and `medium,easy`, `greedy,easy`; `easy,random` with `--seeds 200`)
+- `npm run sim -- --mode all --bots greedy,medium,easy --players 3 --seeds 300 --start 2110000`
+- `npm run sim -- --mode all --bots greedy,medium,medium2,easy --players 4 --seeds 200 --start 2120000 --import alias.ts` (`medium2` is a second Medium Bot under its own id)
+- `npm run sim -- --mode mirror --bots greedy,medium,easy --players 2,3,4 --seeds 200 --start 2130000`
+
+Head to head at 2 players (each seed in both seat orders):
+
+| Pair | Games | First bot wins | 95% CI | Target |
+|---|---|---|---|---|
+| Hard against Medium | 1,000 | 84.4% | 82.0–86.5% | 70–80% (not met) |
+| Medium against Easy | 1,000 | 78.1% | 75.4–80.6% | 70–80% (met) |
+| Hard against Easy | 1,000 | 98.5% | 97.5–99.1% | at least 90% (met) |
+| Easy against Random Bot | 400 | 100.0% | 99.0–100.0% | at least 95% (met) |
+
+One of each at 3 players (900 games, every seat rotation): **Hard 80.2% (77.5–82.7), Medium 19.2% (16.8–21.9), Easy 0.6% (0.2–1.3)**; target 60 / 30 / 10, not met (see above).
+
+Hard, Medium, Medium, Easy at 4 players (800 games, every seat rotation): **Hard 59.3% (55.8–62.6), Medium 18.6% (16.1–21.5) and 18.4% (15.8–21.2), Easy 3.8% (2.6–5.3)**; the order holds.
+
+What each level does (per game; from the 2-player head-to-heads, 2,000 seats each; 3 and 4 players in brackets where they differ):
+
+| | Hard | Medium | Easy |
+|---|---|---|---|
+| Real Tesseracts at the end | 1.73 | 1.91 | 1.18 (3p 1.09, 4p 1.37) |
+| Bonus Tesseracts held at the end | 2.15 (Investor 100%, Belt Weaver 36%, Factory Empire 80%) | 0.92 (27% / 0% / 65%) | 0.28 (23% / 0% / 5%) |
+| Buildings at the end (Plate / Sphere / Tesseract Factory / Power Plant) | 7.9 (2.1 / 2.0 / 1.3 / 2.5) | 8.2 (2.4 / 2.1 / 1.4 / 2.3) | 5.9 (2.4 / 1.0 / 1.0 / 1.5) |
+| Highest Control Module | 18.0 | 13.9 | 13.6 |
+| Belts bought / on the board | 2.9 / 7.1 (3p 4.3 / 9.0) | 0.4 / 3.7 | 0.1 / 1.9 |
+| Teleporters placed | 1.43 | 1.80 | 1.23 |
+| Leverage cards bought | 0.02 | 0.04 | 0.00 |
+| Mines bought | 0.13 | 0.33 | 0.53 |
+| Meeple: Mine resource / Mine upgrade / Plate F. / Sphere F. / Tesseract F. / Power Plant | 21 / 48 / 4 / 5 / 11 / 11% | 23 / 37 / 7 / 5 / 12 / 17% | 36 / 31 / 8 / 3 / 7 / 15% |
+| First real Tesseract (round; share of games with one) | 16.6; 100% | 16.4; 94% | 17.3; 70% |
+
+Tables of one level only (mirror games, 200 seeds per player count, 1,800 games; seeds 2130000–2130199). No game hit the action limit and no bot sent a refused move:
+
+| Level | Players | Ended by four Tesseracts | Rounds (mean) | Real Tesseracts per player |
+|---|---|---|---|---|
+| Hard | 2 / 3 / 4 | 99.5% / 98.5% / 81.0% | 21.8 / 21.2 / 20.2 | 1.61 / 1.70 / 1.74 |
+| Medium | 2 / 3 / 4 | 100% / 94.0% / 78.0% | 24.0 / 22.4 / 20.4 | 1.92 / 2.15 / 2.12 |
+| Easy | 2 / 3 / 4 | 98.0% / 87.5% / 54.5% | 22.9 / 22.2 / 20.8 | 1.92 / 1.96 / 1.86 |
+
+Easy-only games are about a round longer than Hard-only games at 2 and 3 players and the same at 4; at 4 players nearly half of them end on points when the stacks run out. Easy against Random Bot: 400 of 400 won, in 25.6 rounds on average (Random Bot makes no Tesseracts).
+
+Speed: one process, `npm run sim -- --mode gauntlet --bots greedy,medium,easy --players 2,3,4 --seeds 6 --start 2140000 --timing` (each level alone at tables of play styles; 162 games). The machine was running other workers' simulations at the same time, so every figure is several times the idle figures above (the Hard Bot's worst decision there was 29 ms idle); compare the levels with each other:
+
+| Players | Hard: median / 95th / worst (ms) | Medium | Easy |
+|---|---|---|---|
+| 2 | 0.15 / 1.71 / 13.5 | 0.14 / 2.40 / 20.5 | 0.13 / 2.71 / 15.2 |
+| 3 | 0.24 / 5.66 / 136.1 | 0.26 / 8.80 / 88.8 | 0.20 / 7.50 / 108.9 |
+| 4 | 0.37 / 12.60 / 150.2 | 0.28 / 9.45 / 97.0 | 0.26 / 9.92 / 159.0 |
+
+The levels do the same work as the Hard Bot plus a hash and a distance check per choice; their decisions are as fast (the worst decisions are the same rare long searches, and vary with the machine's load).
+
+### Choices made without the owner
+
+- The lobby picker is three buttons (Easy, Medium, Hard), easiest first, with the chosen level's line under the seat and a "Bot levels" list of all three lines below the seats (host only) and on the solo set-up. A seat from an older save that names a bot no longer offered shows that bot as a fourth, lit button until the host picks a level.
+- A new bot seat and the stand-in for an away or removed player are the Medium Bot (`DEFAULT_BOT_ID` in `src/bots/registry.ts`, `STAND_IN_BOT` in `src/session/room.ts`). An unknown id plays as the Medium Bot.
+- Names older rooms gave their bots ("Smart Bot 2", "Random Bot") still count as automatic names, so they are renamed when the host changes the level; names stored in old saves are kept otherwise.
+- The network test bench and the dev table (`autoplay`, `dev/table.html`) keep using the Hard Bot by default.
+- `investorClimb` became a number (0–1) rather than on/off, so the owner's choice above is one value; partial values were measured (round 10) and change little.

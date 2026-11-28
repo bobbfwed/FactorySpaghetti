@@ -2,7 +2,7 @@
 // still needed, in plain words. Mirrors the host session's own start checks.
 
 import type { BotType } from '../bots/registry';
-import { BOT_TYPES, botById } from '../bots/registry';
+import { BOT_TYPES, DEFAULT_BOT_ID, botById } from '../bots/registry';
 import type { Room, Seat, SeatColor } from '../session/room';
 import { SEAT_COLORS } from '../session/room';
 
@@ -96,18 +96,24 @@ function capitalise(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** The kind of bot a new bot seat gets: Smart Bot. */
-export const DEFAULT_BOT_ID = 'greedy';
+/** The kind of bot a new bot seat gets: the Medium Bot (bots/registry.ts). */
+export { DEFAULT_BOT_ID };
 
 /** The kind of bot playing a seat, as the host runs it (an unknown id plays as the default). */
 export function botKindOf(seat: Seat): BotType {
   return botById(seat.botId ?? DEFAULT_BOT_ID);
 }
 
-/** Every kind of bot the host may choose for a bot seat, in registry order, marking the current one. */
-export function botChoices(seat: Seat): { id: string; label: string; current: boolean }[] {
-  const cur = botKindOf(seat).id;
-  return BOT_TYPES.map(b => ({ id: b.id, label: b.label, current: b.id === cur }));
+/**
+ * The levels the host may choose for a bot seat (Easy, Medium, Hard), marking the current one.
+ * A seat of an older room or save that names a bot the lobby no longer offers (a play style,
+ * Random Bot) keeps that bot: it is listed last, as the current choice, until the host picks a level.
+ */
+export function botChoices(seat: Seat): { id: string; label: string; description: string; current: boolean }[] {
+  const cur = botKindOf(seat);
+  const list = BOT_TYPES.map(b => ({ id: b.id, label: b.label, description: b.description ?? '', current: b.id === cur.id }));
+  if (!list.some(c => c.current)) list.push({ id: cur.id, label: cur.label, description: 'An older kind of bot, kept for this game', current: true });
+  return list;
 }
 
 /** Colours this seat may switch to: free, or held only by an open or bot seat (they swap). */
@@ -120,8 +126,9 @@ export function colorChoices(room: Room, seat: number): { color: SeatColor; free
 }
 
 // Timer steps for the lobby steppers, in milliseconds (within the host session's clamped ranges).
-export const OPERATE_STEPS = [0, 4_000, 6_000, 8_000, 10_000, 15_000, 20_000, 30_000, 45_000, 60_000, 90_000, 120_000];
-export const ROUND_END_STEPS = [0, 10_000, 15_000, 20_000, 30_000, 45_000, 60_000, 90_000, 120_000, 180_000, 300_000, 600_000];
+// Each list holds its default (FACTORY_OP_TIMEOUT_MS 16 s, ROUND_END_TIMEOUT_MS 40 s).
+export const OPERATE_STEPS = [0, 4_000, 6_000, 8_000, 10_000, 12_000, 16_000, 20_000, 30_000, 45_000, 60_000, 90_000, 120_000];
+export const ROUND_END_STEPS = [0, 10_000, 15_000, 20_000, 30_000, 40_000, 60_000, 90_000, 120_000, 180_000, 300_000, 600_000];
 export const GRACE_STEPS = [0, 15_000, 30_000, 60_000, 90_000, 120_000, 180_000, 300_000, 600_000];
 
 /** The next value up or down a list of steps from `current` (which need not be on the list). */

@@ -1,4 +1,4 @@
-// The play-style bots: registered for the lobby, finish whole games at every table size without
+// The play-style bots: kept for the simulator and older saves (the lobby offered them until 2026-11-28), finish whole games at every table size without
 // a single refused move, only ever send moves the move list offers, and are deterministic.
 // Set FS_LONG_SIM=1 to run the long version (a few hundred seeded games per bot).
 
@@ -8,7 +8,7 @@ import type { GameState, PlayerId } from '../../engine/state';
 import { createGame } from '../../engine/rules/setup';
 import { applyAction } from '../../engine/reducer';
 import { isListedMove } from '../../engine/rules/legalActions';
-import { BOT_TYPES, botById } from '../registry';
+import { BOT_TYPES, SIM_ONLY_BOTS, botById } from '../registry';
 import type { BotFn } from '../botInterface';
 import { STYLES, STYLE_BOTS } from '../styles/profiles';
 import { makeStyleBot } from '../styles/styleBot';
@@ -20,13 +20,13 @@ const ids = STYLES.map(s => s.id);
 const entrants = new Map<string, BotFn>(STYLE_BOTS.map(b => [b.style.id, b.fn]));
 
 describe('registry', () => {
-  it('keeps Smart Bot first (the default) and Random Bot, and adds at least five styles', () => {
-    expect(BOT_TYPES[0]).toMatchObject({ id: 'greedy', label: 'Smart Bot' });
-    expect(BOT_TYPES.some(b => b.id === 'random' && b.label === 'Random Bot')).toBe(true);
+  it('keeps Random Bot and at least five styles for the simulator and older saves (the lobby offers only the levels)', () => {
+    expect(SIM_ONLY_BOTS.some(b => b.id === 'random' && b.label === 'Random Bot')).toBe(true);
     expect(STYLES.length).toBeGreaterThanOrEqual(5);
-    const all = BOT_TYPES.map(b => b.id);
+    const all = [...BOT_TYPES, ...SIM_ONLY_BOTS].map(b => b.id);
     expect(new Set(all).size).toBe(all.length);
     for (const s of STYLES) {
+      expect(BOT_TYPES.some(b => b.id === s.id)).toBe(false);
       expect(botById(s.id).label).toBe(s.label);
       expect(s.label).toMatch(/ Bot$/);
     }

@@ -12,7 +12,7 @@ import { shownRound } from './rounds';
 import type { JournalData } from './journal';
 import { parseJournal } from './journal';
 import { versionDisplay } from './versionText';
-import { BadLinkData, decodeSave, encodeSave } from './linkCodec';
+import { BadLinkData, NewerLinkLayout, decodeSave, encodeSave } from './linkCodec';
 
 export const SAVE_FORMAT = 'factory-spaghetti-save';
 
@@ -325,7 +325,7 @@ async function packCompactLink(save: SaveEnvelope): Promise<string | null> {
   // Written only when it reads back as this very save, to the same JSON text (key order too:
   // game states are compared as JSON text, journal.ts journalMatches), as a v1 link does.
   let back: unknown;
-  try { back = decodeSave(payload); } catch { return null; }
+  try { back = decodeSave(payload, ROOM_FORMAT); } catch { return null; }
   if (JSON.stringify(back) !== JSON.stringify(save)) return null;
   const { bytes: deflated, error } = await pipeAll(Uint8Array.from(payload), new CompressionStream('deflate-raw'));
   const useDeflate = !error && deflated.length < payload.length;
@@ -348,7 +348,6 @@ async function unpackCompact(text: string): Promise<SaveEnvelope> {
   try { bytes = fromBase64Url(text); } catch { fail('corrupt', 'bad encoding'); }
   if (bytes.length === 0) fail('truncated', 'empty link');
   if ((bytes[0]! & MARKER_MASK) !== MARKER) fail('corrupt', 'no marker');
-  if ((bytes[0]! & ~MARKER_MASK & ~DEFLATED) !== 0) fail('unsupported-version', 'link flags');
   let length = 0;
   let at = 1;
   for (let scale = 1; ; scale *= 128, at++) {
@@ -362,6 +361,8 @@ async function unpackCompact(text: string): Promise<SaveEnvelope> {
   if (bytes.length < end + 4) fail('truncated');
   if (bytes.length > end + 4) fail('corrupt', 'data after the save');
   if (new DataView(bytes.buffer).getUint32(end) !== fnv1a(bytes.subarray(0, end))) fail('corrupt', 'checksum');
+  // Only an undamaged link may say it was made by a newer version.
+  if ((bytes[0]! & ~MARKER_MASK & ~DEFLATED) !== 0) fail('unsupported-version', 'link flags');
   let payload: Uint8Array = bytes.slice(at, end);
   if (bytes[0]! & DEFLATED) {
     const { bytes: out, error, overflow } = await pipeAll(bytes.slice(at, end), new DecompressionStream('deflate-raw'), MAX_COMPACT_BYTES);
@@ -371,8 +372,9 @@ async function unpackCompact(text: string): Promise<SaveEnvelope> {
   }
   let decoded: unknown;
   try {
-    decoded = decodeSave(payload);
+    decoded = decodeSave(payload, ROOM_FORMAT);
   } catch (e) {
+    if (e instanceof NewerLinkLayout) fail('unsupported-version', e.message);
     fail('invalid', e instanceof BadLinkData ? e.message : 'unreadable');
   }
   return validateSave(decoded);
@@ -425,14 +427,86 @@ function parseJsonSave(json: string): SaveEnvelope {
 }
 
 // --- File form -------------------------------------------------------------------
+// A save as plain JSON text: what saves stored on the device hold, and what every save file made
+// up to app 0.1.05 holds (file format 1; still read).
 
 export function serializeSaveFile(save: SaveEnvelope): string {
   return JSON.stringify(save);
 }
 
+/** A save in plain JSON text (a stored save, or a save file of format 1). Throws SaveError. */
 export function parseSaveFile(text: string): SaveEnvelope {
   if (typeof text !== 'string' || text.length > MAX_SAVE_BYTES) fail('invalid', 'save too large');
   return parseJsonSave(text);
+}
+
+// --- Compressed file form (file format 2) ------------------------------------------
+// What "Download save file" writes since app 0.1.6: plain text, so the download, sharing, the
+// file picker and the "copy this text" fallback all work as with JSON files, and the same text
+// can be pasted where the start menu asks for a save link:
+//
+//   fsgame.2.<base64url of: the length of the compressed data (4 bytes, big-endian), then the
+//   JSON text of serializeSaveFile compressed with zlib deflate (its Adler-32 checksum catches
+//   damage)>
+//
+// The header names the format and its number; the length tells a cut-off file from a damaged one.
+// Whitespace inside the text (a hand copy that wrapped lines) is ignored.
+
+export const SAVE_FILE_HEADER = 'fsgame.';
+export const SAVE_FILE_FORMAT = 2;
+const FILE_FORMAT_RE = /^fsgame\.(\d{1,9})\./;
+
+/** True when the text starts like a compressed save file (whatever its format number). */
+export function isCompressedSaveText(text: string): boolean {
+  return text.trimStart().startsWith(SAVE_FILE_HEADER);
+}
+
+/** The text of a downloaded save file: the save compressed (see above), with its journal and log. */
+export async function packSaveFile(save: SaveEnvelope): Promise<string> {
+  const json = new TextEncoder().encode(serializeSaveFile(save));
+  const { bytes, error } = await pipeAll(json, new CompressionStream('deflate'));
+  if (error) throw new Error('Compression failed');
+  const out = new Uint8Array(4 + bytes.length);
+  new DataView(out.buffer).setUint32(0, bytes.length);
+  out.set(bytes, 4);
+  return `${SAVE_FILE_HEADER}${SAVE_FILE_FORMAT}.${toBase64Url(out)}`;
+}
+
+/** The JSON text inside a compressed save file, not yet checked as a save. Throws SaveError. */
+export async function compressedSaveJson(text: string): Promise<string> {
+  if (typeof text !== 'string' || text.length > MAX_SAVE_BYTES) fail('invalid', 'save too large');
+  const t = text.trim();
+  const m = FILE_FORMAT_RE.exec(t);
+  if (!m) fail(t.length > 0 && SAVE_FILE_HEADER.startsWith(t) ? 'truncated' : 'corrupt', 'no file header');
+  const format = Number(m[1]);
+  if (format > SAVE_FILE_FORMAT) fail('unsupported-version', `save file format ${format}`);
+  if (format !== SAVE_FILE_FORMAT) fail('corrupt', `save file format ${format}`);
+  const body = t.slice(m[0].length).replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9_-]*$/.test(body)) fail('corrupt', 'unexpected characters');
+  let bytes: Uint8Array<ArrayBuffer>;
+  try { bytes = fromBase64Url(body); } catch { fail('corrupt', 'bad encoding'); }
+  if (bytes.length < 4) fail('truncated', 'no length');
+  const length = new DataView(bytes.buffer).getUint32(0);
+  if (bytes.length - 4 < length) fail('truncated');
+  if (bytes.length - 4 > length) fail('corrupt', 'data after the save');
+  const { bytes: out, error, overflow } = await pipeAll(bytes.slice(4), new DecompressionStream('deflate'), MAX_SAVE_BYTES);
+  if (overflow) fail('invalid', 'save too large');
+  if (error) fail('corrupt', 'cannot decompress');
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(out);
+  } catch {
+    fail('corrupt', 'not text');
+  }
+}
+
+/** A save file of either form: compressed (format 2, told by its header) or plain JSON (format 1). Throws SaveError. */
+export async function readSaveFile(text: string): Promise<SaveEnvelope> {
+  const start = typeof text === 'string' ? text.trim() : '';
+  // The start of the header alone is a compressed file cut off (compressedSaveJson says so).
+  if (isCompressedSaveText(start) || (start.length > 0 && SAVE_FILE_HEADER.startsWith(start))) {
+    return parseJsonSave(await compressedSaveJson(text));
+  }
+  return parseSaveFile(text);
 }
 
 /**

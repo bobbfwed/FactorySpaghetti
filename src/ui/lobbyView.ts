@@ -1,11 +1,13 @@
 // The room lobby (mock-up 05), and the same screen in "resuming" mode for a held saved game.
 // Rebuilt whole on every change: it has buttons only, no text fields.
 
+import { ROUND_END_FOLLOW_UP_CUT_MS } from '../engine/config';
 import type { BotSpeed } from '../session/pacing';
 import { botSpeedOf } from '../session/pacing';
 import type { AppController } from '../app/controller';
 import { GRACE_STEPS, OPERATE_STEPS, ROUND_END_STEPS, botChoices, botKindOf, canRemovePlayer, colorChoices, durationWords, lobbyInfo, stepValue } from '../app/lobby';
 import type { Room, RoomSettings, Seat } from '../session/room';
+import { BOT_TYPES } from '../bots/registry';
 import { roundLabel } from '../session/rounds';
 import type { Child } from './dom';
 import { actionButton, append, h, morph } from './dom';
@@ -39,17 +41,34 @@ function syncSelects(root: HTMLElement): void {
   }
 }
 
-/** The host's choice of bot kind for a bot seat: every bot in the registry, Smart Bot first. */
-function botKindSelect(ctrl: AppController, s: Seat): HTMLElement {
-  const choices = botChoices(s);
-  const cur = choices.find(c => c.current)!;
-  const sel = h('select', {
-    class: 'bot-kind-select',
-    attrs: { 'aria-label': `Kind of bot for ${s.name}`, 'data-value': cur.id, 'data-bot-kind': String(s.index) },
-    onchange: () => { void ctrl.setBotKind(s.index, sel.value); },
-  }, choices.map(c => h('option', { value: c.id, ...(c.current ? { attrs: { selected: '' } } : {}) }, c.label)));
-  sel.value = cur.id;
-  return sel;
+/** "Medium Bot" → "Medium" on the level buttons (the seat's name and meta line say "Bot"). */
+const levelWord = (label: string): string => label.replace(/ Bot$/, '');
+
+/**
+ * The host's choice of level for a bot seat: Easy, Medium, Hard as three buttons (44 px touch
+ * targets), the chosen one lit. A seat of an older saved game that names a bot the lobby no
+ * longer offers shows it as a fourth, lit button until the host picks a level.
+ */
+function botLevelPicker(ctrl: AppController, s: Seat): HTMLElement {
+  return h('span', { class: 'seg bot-level', attrs: { role: 'group', 'aria-label': `Level of ${s.name}`, 'data-bot-kind': String(s.index) } },
+    botChoices(s).map(c => {
+      const b = actionButton(levelWord(c.label), c.current ? 'on' : '', () => (c.current ? undefined : ctrl.setBotKind(s.index, c.id)), { title: `${c.label}: ${c.description}` });
+      b.setAttribute('aria-pressed', String(c.current));
+      b.setAttribute('data-bot-id', c.id);
+      return b;
+    }));
+}
+
+/** One line in plain words about the level playing a bot seat. */
+function botDescription(s: Seat): string {
+  return botChoices(s).find(c => c.current)?.description ?? '';
+}
+
+/** What each level does, so the choice can be made without trying it (no hover needed). */
+function levelLegend(): HTMLElement {
+  return h('div', { class: 'level-legend', attrs: { 'aria-label': 'Bot levels' } },
+    h('div', { class: 'label', text: 'Bot levels' }),
+    BOT_TYPES.map(b => h('div', { class: 'lvl' }, h('b', { text: b.label }), ` · ${b.description ?? ''}`)));
 }
 
 function render(ctrl: AppController, room: Room): Child[] {
@@ -68,7 +87,10 @@ function render(ctrl: AppController, room: Room): Child[] {
         h('h2', { text: resuming ? 'Saved seats' : 'Seats' }),
         messageStrip(ctrl),
         h('div', { class: 'seats' }, room.seats.map(s => seatCard(ctrl, room, s, info.isHost, resuming))),
+        info.isHost && room.seats.some(s => s.kind === 'bot') ? levelLegend() : null,
         resuming ? waitingList(ctrl, room, info.isHost) : settingsBlock(ctrl, room.settings, info.isHost),
+        // A saved game keeps its own timers; the host may change them before it continues.
+        resuming ? h('div', { class: `settings${info.isHost ? '' : ' readonly'}` }, timerSteppers(ctrl, room.settings, info.isHost && room.hold)) : null,
         footer(ctrl, room, info))),
   ];
 }
@@ -111,6 +133,7 @@ function seatCard(ctrl: AppController, room: Room, s: Seat, isHost: boolean, res
   const nameLine: Child[] = [];
   let meta = COLOR_NAME[s.color];
   let state: HTMLElement | null = null;
+  let desc: string | null = null;
   const controls: Child[] = [];
 
   if (s.kind === 'open') {
@@ -121,8 +144,9 @@ function seatCard(ctrl: AppController, room: Room, s: Seat, isHost: boolean, res
     nameLine.push(h('span', { text: s.name }), icon('bot', undefined, 'ic small muted'));
     // Everyone sees which kind of bot plays the seat; only the host can change it.
     meta += ` · ${botKindOf(s).label}`;
+    desc = botDescription(s);
     state = h('span', { class: 'state bot', text: 'Bot · ready' });
-    if (isHost) controls.push(botKindSelect(ctrl, s));
+    if (isHost) controls.push(botLevelPicker(ctrl, s));
     if (isHost && !resuming && !ctrl.state.solo) controls.push(actionButton('Open seat', 'btn btn-quiet', () => ctrl.openSeat(s.index)));
   } else {
     nameLine.push(h('span', { text: s.name }));
@@ -160,7 +184,8 @@ function seatCard(ctrl: AppController, room: Room, s: Seat, isHost: boolean, res
   const card = h('div', { class: `seatcard well${s.kind === 'open' ? ' open' : ''}${mine ? ' mine' : ''}`, style: `--seat:${color}` },
     h('span', { class: 'bar' }),
     h('span', { class: 'av' }, icon('meeple', s.kind === 'open' ? undefined : s.color)),
-    h('div', { class: 'who' }, h('div', { class: 'nm' }, nameLine), h('div', { class: 'meta' }, h('span', { text: meta }), state)),
+    h('div', { class: 'who' }, h('div', { class: 'nm' }, nameLine), h('div', { class: 'meta' }, h('span', { text: meta }), state),
+      desc ? h('div', { class: 'bot-desc', text: desc }) : null),
     controls.length ? h('div', { class: 'seat-controls' }, controls) : null);
 
   if (mine && !resuming && room.phase === 'lobby') {
@@ -199,6 +224,16 @@ const BOT_SPEED_HINT: Record<BotSpeed, string> = {
   instant: 'Bots move at once',
 };
 
+/** The operate timer and the round-end timer (the lobby, and a saved game before it continues). */
+function timerSteppers(ctrl: AppController, st: RoomSettings, editable: boolean): HTMLElement[] {
+  const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
+  return [
+    stepper('Operate timer', 'Time to answer an off-turn operate-or-skip prompt', st.factoryOpTimeoutMs, OPERATE_STEPS, editable, v => cfg({ factoryOpTimeoutMs: v })),
+    stepper('Round-end timer', `Time for your first move in a round-end turn, then ${durationWords(ROUND_END_FOLLOW_UP_CUT_MS)} less after each move`,
+      st.roundEndTimeoutMs, ROUND_END_STEPS, editable, v => cfg({ roundEndTimeoutMs: v })),
+  ];
+}
+
 function settingsBlock(ctrl: AppController, st: RoomSettings, isHost: boolean): HTMLElement {
   const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
   const seg = <T extends string | number>(items: { v: T; label: string }[], cur: T, set: (v: T) => unknown, name: string): HTMLElement =>
@@ -214,8 +249,7 @@ function settingsBlock(ctrl: AppController, st: RoomSettings, isHost: boolean): 
       h('div', { class: 'v' }, seg([
         { v: 'instant' as const, label: 'Instant' }, { v: 'fast' as const, label: 'Fast' }, { v: 'normal' as const, label: 'Normal' },
       ], botSpeedOf(st), v => ctrl.setBotSpeed(v), 'Bot speed'))),
-    stepper('Operate timer', 'Time to answer an off-turn operate-or-skip prompt', st.factoryOpTimeoutMs, OPERATE_STEPS, isHost, v => cfg({ factoryOpTimeoutMs: v })),
-    stepper('Round-end timer', 'An idle round-end turn ends after this', st.roundEndTimeoutMs, ROUND_END_STEPS, isHost, v => cfg({ roundEndTimeoutMs: v })),
+    timerSteppers(ctrl, st, isHost),
     h('div', { class: 'set wide' },
       h('div', { class: 'k' }, 'If a player drops', h('small', {
         text: st.awayPolicy === 'bot'
@@ -267,8 +301,9 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
         // Each opponent, and which kind of bot plays it.
         bots.map(b => h('div', { class: 'set wide bot-set', attrs: { 'data-bot-seat': String(b.index) } },
           h('div', { class: 'k' }, h('span', { class: 'sw', style: `--seat:${COLORS[b.color]}` }), ' ', h('b', { text: b.name, style: `color:${COLORS[b.color]}` }),
-            h('small', { text: `${COLOR_NAME[b.color]} · computer player` })),
-          h('div', { class: 'v' }, botKindSelect(ctrl, b))))),
+            h('small', { text: `${COLOR_NAME[b.color]} · ${botDescription(b)}` })),
+          h('div', { class: 'v' }, botLevelPicker(ctrl, b)))),
+        bots.length > 0 ? h('div', { class: 'set wide' }, levelLegend()) : null),
       h('div', { class: 'row end' },
         h('button', { class: 'btn btn-quiet btn-lg', onclick: () => ctrl.leave() }, 'Back'),
         actionButton([icon('play'), 'Start'], 'btn btn-gold btn-xl', () => ctrl.start(), { disabled: !info.canStart }))),

@@ -65,6 +65,7 @@ import { fitHand } from './handFit';
 import { carve } from './freeArea';
 import { icon } from '../icons';
 import { W } from '../../play/words';
+import { PlacePreview } from './placePreview';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
 const PHONE_MAX_W = 760;
@@ -275,6 +276,9 @@ export function tableGameView(ctrl: AppController): View {
   };
   const play = new PlayController({ send, names: (id): string => seatName(room ?? ctrl.room!, id) });
   offs.push(play.subscribe(() => { onPlayChange(); schedule(); }));
+  // The piece to place, pictured in the bottom-right corner (placePreview.ts).
+  const placePreview = new PlacePreview({ azimuth: (): number => table?.azimuth?.() ?? 0, point: (t): { x: number; y: number } | null => debug.point(t), redraw: (): void => schedule() });
+  offs.push(() => placePreview.dispose());
 
   function onPlayChange(): void {
     const v = play.view;
@@ -617,6 +621,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('bmenu', buildingMenu(ctx)), slot('confirm', confirmBar(ctx, confirmAnchor(ctx))),
         slot('choices', choicesPanel(ctx)), slot('sheet', phoneSheet(ctx)),
         slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)),
+        slot('place', placePreview.view(ctx)),
       ]
       : [
         slot('banner', connectionBanner(ctrl)), slot('err', notes(ctx)),
@@ -629,6 +634,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('confirm', confirmBar(ctx, confirmAnchor(ctx))), slot('choices', choicesPanel(ctx)),
         slot('turnbar', turnBar(ctx)), slot('yours', yourPanel(ctx)), slot('handpop', handPopover(ctx)),
         slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)),
+        slot('place', placePreview.view(ctx)),
       ];
     const fresh = h('div', { class: `tg-hud ${phone ? 'phone' : 'desk'}${ctx.ui.sheetOpen ? ' sheet-open' : ''}${ctx.view.myTurn && !ended ? ' my-turn' : ''}${ctx.busy ? ' busy' : ''}${ended ? ' ended' : ''}` }, ...parts);
     morph(hud, fresh);
@@ -639,6 +645,7 @@ export function tableGameView(ctrl: AppController): View {
     syncRollTimer();
     measureFree();
     placeAnchors();
+    placePreview.place(hud, phone);
     syncTable(ctx);
     tick();
     promptCue(ctx);
@@ -1055,6 +1062,7 @@ export function tableGameView(ctrl: AppController): View {
         schedule();
       }));
       offs.push(t.onFrame(placeAnchors));
+      offs.push(t.onFrame(() => placePreview.onFrame()));
       measureFree();
       if (room) {
         const colors = room.seats.map(s => s.color as PlayerColor);
