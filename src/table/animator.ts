@@ -177,6 +177,11 @@ export class Animator implements SceneFx {
           material: s.material, x: s.from.x + (s.to.x - s.from.x) * e, y: TILE_TOP + 0.05 + 3 * Math.sin(Math.PI * e),
           z: s.from.z + (s.to.z - s.from.z) * e, yaw: piece ? piecePlacement(piece).yaw : 0, s: BUFFER_MATERIAL_SCALE,
         });
+      } else if (s.kind === 'flow' && p <= 0 && s.toBuffer !== undefined) {
+        // Going back (#59): until it sets off, it still lies in the input it leaves.
+        const piece = s.fromPieceId ? this.prev?.board.find(b => b.id === s.fromPieceId) : undefined;
+        const at = s.path[0];
+        if (piece && at) this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + 0.05, z: at.z, yaw: piecePlacement(piece).yaw, s: BUFFER_MATERIAL_SCALE });
       } else if (s.kind === 'flow' && p > 0 && p < 1) {
         const e = easeInOut(p);
         const at = pointAlong(s.path, e);
@@ -325,7 +330,8 @@ export class Animator implements SceneFx {
     for (const s of this.steps) {
       // Sliding aside: drawn as an extra (update) until it arrives.
       if (s.kind === 'slide' && s.pieceId === pieceId && s.buffer === buffer && s.slot === index && this.progress(s) < 1) return 0;
-      if ((s.kind === 'flow' && s.toPieceId === pieceId && buffer === 'input' && s.slot === index)
+      // A flow lands in an input, or (going back, #59) in an output or nowhere (back into a Mine).
+      if ((s.kind === 'flow' && s.toPieceId === pieceId && buffer === (s.toBuffer === undefined ? 'input' : s.toBuffer) && s.slot === index)
         || (s.kind === 'appear' && s.pieceId === pieceId && s.buffer === buffer && s.slot === index)) {
         const p = this.progress(s);
         if (p >= 1) continue;

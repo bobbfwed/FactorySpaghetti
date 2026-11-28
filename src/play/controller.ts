@@ -1629,6 +1629,13 @@ export class PlayController {
   private buildMeeple(b: Builder, g: GameState, me: PlayerId, player: Player, legal: readonly Action[]): boolean {
     const v = b.view;
     v.step = 'meeple';
+    // Back to the actions step, right after Done with actions (#59): offered only when the engine
+    // lists it; a meeple spot being chosen is dropped.
+    const back = legal.find(a => a.type === 'UNDO_END_ACTIONS');
+    if (back) {
+      v.back = b.item({ id: 'back:actions', label: W.backToActions, detail: W.backToActionsDetail, enabled: true },
+        () => { this.queue = []; this.send(back); });
+    }
     const end = legal.find(a => a.type === 'END_TURN');
     const places = ofType(legal, 'PLACE_MEEPLE');
     // Leverage cards (or a Production Increase) are still playable here, before and after the meeple is down.

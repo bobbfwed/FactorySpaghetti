@@ -30,7 +30,7 @@ import { realScheduler } from '../session/scheduler';
 import type { BotSpeed } from '../session/pacing';
 import { botPauseMs, lastMoveOf } from '../session/pacing';
 import type { JournalData } from '../session/journal';
-import { journalFrom, journalMatches, partialJournal } from '../session/journal';
+import { journalFrom, journalMatches, partialJournal, sameGame } from '../session/journal';
 import type { RefusedMove } from '../session/clientSession';
 import type { ReplayCursor, ReplayFile } from '../session/replay';
 import { ReplayError, makeReplay, replayFileName, serializeReplay, verifyReplay } from '../session/replay';
@@ -951,7 +951,7 @@ export class AppController {
     if (cur?.replay !== opened.replay) return; // closed (or replaced) while checking
     const reported = opened.report?.room.room.game ?? null;
     const matchesReport = reported && !cursor.refused
-      ? JSON.stringify(cursor.stateAt(cursor.length)) === JSON.stringify(reported) : null;
+      ? sameGame(cursor.stateAt(cursor.length), reported) : null;
     this.set({ replay: { ...cur, status: 'ready', progress: 1, cursor, matchesReport } });
   }
 

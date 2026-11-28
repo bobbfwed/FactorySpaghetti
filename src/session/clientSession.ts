@@ -16,7 +16,7 @@ import type { JournalData } from './journal';
 import type { AheadEntry } from './recovery';
 import { RECOVERY_WAIT_MS, aheadEntries, resendable, sameAction } from './recovery';
 import {
-  capJournal, copyJournal, extendJournal, journalEnd, journalFrom, journalSeed, partialJournal, replayTo,
+  capJournal, copyJournal, extendJournal, journalEnd, journalFrom, journalSeed, partialJournal, replayTo, sameGame,
 } from './journal';
 import type { HostOptions } from './hostSession';
 import { HostSession } from './hostSession';
@@ -744,7 +744,7 @@ export class ClientSession {
       }
       // A journal made of our beginning and the host's moves must lead to the room's game (our
       // beginning may differ further back than the overlap shows).
-      if (spliced && journalEnd(theirs) === room.seq && JSON.stringify(replayTo(theirs, room.seq)) !== JSON.stringify(game)) {
+      if (spliced && journalEnd(theirs) === room.seq && !sameGame(replayTo(theirs, room.seq), game)) {
         this.unverified = false;
         this.journalUnavailable();
         this.stepRecovery();

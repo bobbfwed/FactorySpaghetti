@@ -3,6 +3,7 @@
 
 import type { PieceType, Material, CardType } from './config';
 import type { RngState } from './rng';
+import type { ActionsUndo } from './rules/goBack';
 
 export type { PieceType, Material, CardType, RngState };
 
@@ -179,6 +180,11 @@ export interface GameState {
   readonly productionIncreaseBudget: number;
   // Production Increase allows at most 1 CLAIM regardless of remaining budget.
   readonly productionIncreaseClaimedThisTurn: boolean;
+  // Set by END_ACTIONS when it leads to the meeple step: what the move changed, so the player may
+  // go back to their actions exactly as they were (UNDO_END_ACTIONS, rules/goBack.ts; a digital-game
+  // allowance, RULES_CHANGES.md #59). Dropped by every other move, and when a room is saved or
+  // taken over (session/save.ts toSave, the host's start): absent in older saves.
+  readonly actionsUndo?: ActionsUndo;
   // ── End-game ──────────────────────────────────────────────────────────────────
   // gameOver: true once the game has ended (either win condition).
   // winner: set to the winning PlayerId on an outright win; null if tied or ongoing.

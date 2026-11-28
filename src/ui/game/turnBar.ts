@@ -158,6 +158,16 @@ export function undoBeltsButton(ctx: Ctx): HTMLElement | null {
   return h('button', { class: 'btn btn-dark tg-undo', title: it.detail ?? it.label, attrs: { 'data-act': it.id }, onclick: () => ctx.play.choose(it.id) }, icon('undo'), it.label);
 }
 
+/**
+ * "Back to actions" in my meeple step, right after Done with actions (#59): a quiet button beside
+ * the meeple prompt, only when the engine lists going back (PlayView.back).
+ */
+export function backToActionsButton(ctx: Ctx): HTMLElement | null {
+  const it = ctx.view.back;
+  if (!it || !it.enabled) return null;
+  return h('button', { class: 'btn btn-dark tg-undo tg-back', title: it.detail ?? it.label, attrs: { 'data-act': it.id }, onclick: () => ctx.play.choose(it.id) }, icon('undo'), it.label);
+}
+
 /** ✕ ⟳ ✓ beside the ghost (or the last touched piece); docked when there is nothing to point at. */
 export function confirmBar(ctx: Ctx, anchor: string | null): HTMLElement | null {
   const v = ctx.view;
