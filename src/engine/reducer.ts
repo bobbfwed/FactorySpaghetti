@@ -1,5 +1,6 @@
 import type { GameState, PlayerId } from './state';
-import { TESSERACTS_TO_WIN } from './config';
+import { GO_BACK_AFTER_ACTIONS, TESSERACTS_TO_WIN } from './config';
+import { goBackError, goBackRecord, restoreActions, withoutGoBack } from './rules/goBack';
 import type { Action, RulesError, SkipFactoryRollAction, ExchangeMaterialsAction } from './actions';
 import { applySetupClaim } from './rules/setupClaim';
 import { applyDrawPiece, applyPlacePiece, skipEmptyPlacePiece } from './rules/pieces';
@@ -51,6 +52,8 @@ function dispatch(state: GameState, action: Action): ApplyResult {
     case 'PLACE_BELT':           return applyPlaceBelt(state, action);
     case 'REMOVE_BELT':          return applyRemoveBelt(state, action);
     case 'UNDO_BELTS':           return applyUndoBelts(state);
+    // Handled in applyAction before any other move (it bypasses the checks after a move).
+    case 'UNDO_END_ACTIONS':     return { ok: false, error: { code: 'INTERNAL', message: 'Going back is handled by applyAction' } };
     case 'PLACE_TELEPORTER':     return applyPlaceTeleporter(state, action);
     case 'CLAIM_BUILDING':       return applyClaimBuilding(state, action);
     case 'UPGRADE_BUILDING':     return applyUpgradeBuilding(state, action);
@@ -90,10 +93,34 @@ export function applyAction(incoming: GameState, action: Action): ApplyResult {
   // back to their placers, and a decision about a building its player does not own is dropped
   // (#58). The same object comes back when nothing needs settling (every state the engine makes);
   // legalActions judges the same settled state, so the two agree.
-  const state = settleLostClaims(incoming);
-  const pending = decisionPending(state, action);
+  const settledState = settleLostClaims(incoming);
+  const pending = decisionPending(settledState, action);
   if (pending) return pending;
 
+  // Going back to the actions step returns exactly the state from before Done with actions (#59).
+  if (action.type === 'UNDO_END_ACTIONS') {
+    const refused = goBackError(settledState, GO_BACK_AFTER_ACTIONS);
+    return refused ? { ok: false, error: refused } : { ok: true, state: restoreActions(settledState) };
+  }
+  // Every other move drops the record: one step back only (an END_ACTIONS below makes a new one).
+  const state = withoutGoBack(settledState);
+  if (action.type === 'END_ACTIONS') return withGoBackRecord(state, applyAfterChecks(state, action));
+  return applyAfterChecks(state, action);
+}
+
+// The record that lets the player go back, on an END_ACTIONS that ends their actions step and leads
+// to their meeple step (not at the round end, not when the game ended) — #59.
+function withGoBackRecord(before: GameState, result: ApplyResult): ApplyResult {
+  if (!result.ok || !GO_BACK_AFTER_ACTIONS) return result;
+  const after = result.state;
+  if (before.phase !== 'actions' || after.phase !== 'placeMeeple' || after.gameOver) return result;
+  if (after.activePlayerIndex !== before.activePlayerIndex || after.round !== before.round) return result;
+  const record = goBackRecord(before, after);
+  return record ? { ok: true, state: { ...after, actionsUndo: record } } : result;
+}
+
+// A move (other than going back) on the settled state, with the checks every move gets.
+function applyAfterChecks(state: GameState, action: Action): ApplyResult {
   // END_TURN is special: Tesseract victory is checked for the player ENDING their turn,
   // before the turn pointer advances to the next player.
   if (action.type === 'END_TURN') {

@@ -11,7 +11,14 @@ function canonicalBelts(s: GameState): GameState {
     ids.set(b.id, id);
     return { ...b, id, fromPoint: lo, toPoint: hi };
   });
-  return { ...s, belts, beltsPlacedThisTurn: s.beltsPlacedThisTurn.map(id => ids.get(id) ?? id) };
+  const rename = (list: readonly string[]): string[] => list.map(id => ids.get(id) ?? id);
+  // The record for going back to the actions (#59) holds the list of belts laid this turn as well.
+  const undo = s.actionsUndo;
+  const laid = undo?.fields.beltsPlacedThisTurn as readonly string[] | undefined;
+  return {
+    ...s, belts, beltsPlacedThisTurn: rename(s.beltsPlacedThisTurn),
+    ...(undo ? { actionsUndo: { ...undo, fields: { ...undo.fields, ...(laid ? { beltsPlacedThisTurn: rename(laid) } : {}) } } } : {}),
+  };
 }
 
 /** True when the states are equal once every belt is written lower point first. */

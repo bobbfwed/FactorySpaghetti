@@ -64,6 +64,7 @@ export function normalizeAction(raw: unknown): Action | null {
       case 'BUY_BELT': return { type: 'BUY_BELT' };
       case 'BUY_CARD': return { type: 'BUY_CARD' };
       case 'UNDO_BELTS': return { type: 'UNDO_BELTS' };
+      case 'UNDO_END_ACTIONS': return { type: 'UNDO_END_ACTIONS' };
       case 'PLACE_MEEPLE': return { type: 'PLACE_MEEPLE', pieceId: str(a.pieceId), ...opt(a, { slotIndex: x => int(x, 0, 1) }) };
       case 'PLACE_BELT': return { type: 'PLACE_BELT', pieceId: str(a.pieceId), fromPoint: point(a.fromPoint), toPoint: point(a.toPoint) };
       case 'REMOVE_BELT': return { type: 'REMOVE_BELT', beltId: str(a.beltId) };

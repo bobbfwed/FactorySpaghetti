@@ -50,7 +50,9 @@ export function roll(r: Rand, s: GameState): Action {
 /** A random move: first a random action type, then one of its actions (so rare kinds happen). */
 export function randomMove(r: Rand, s: GameState, p: PlayerId): Action | null {
   if (s.phase === 'roll' && active(s) === p && s.pendingFactoryOps.length === 0) return roll(r, s);
-  const legal = legalActions(s, p);
+  // Going back to the actions (#59) is never chosen: it only replays a step, and leaving it out
+  // keeps every seeded game the same as before it existed.
+  const legal = legalActions(s, p).filter(a => a.type !== 'UNDO_END_ACTIONS');
   if (legal.length === 0) return null;
   const types = [...new Set(legal.map(a => a.type))];
   // Keep turns moving: removing belts is offered for every belt and would loop forever.
@@ -126,7 +128,7 @@ export function isLit(v: PlayView, t: Target): boolean {
 export function allItems(v: PlayView): { id: string; enabled: boolean; label: string; reason?: string; detail?: string }[] {
   return [
     ...v.bank, ...v.inventory, ...v.hand, ...(v.menu?.items ?? []), ...(v.choices?.items ?? []),
-    ...v.prompts.flatMap(p => p.options),
+    ...v.prompts.flatMap(p => p.options), ...(v.back ? [v.back] : []),
     ...v.tray.filter(t => t.state === 'lit').map(t => ({ id: `module:${t.module}`, enabled: true, label: `${t.module}` })),
   ];
 }
@@ -210,6 +212,7 @@ export function gesturesFor(c: PlayController, a: Action): void {
       return;
     case 'REMOVE_BELT': pick(c, 'bank:removeBelt'); tapLit(c, { kind: 'belt', beltId: a.beltId }); ok(c); return;
     case 'UNDO_BELTS': pick(c, 'bank:undoBelts'); return;
+    case 'UNDO_END_ACTIONS': pick(c, 'back:actions'); return;
     case 'BUY_BELT': pick(c, 'bank:buyBelt'); return;
     case 'BUY_CARD': pick(c, 'bank:buyCard'); return;
     case 'EXCHANGE_MATERIALS': pick(c, 'bank:exchange'); pick(c, `exchange:${a.give}`); return;

@@ -45,8 +45,13 @@ export type StepBody =
   | { kind: 'slide'; pieceId: string; buffer: Buf; slot: number; material: Material; from: XZ; to: XZ }
   /** A meeple walks (or drops) onto its piece. */
   | { kind: 'meeple'; player: number; fromPieceId: string | null; fromSlot: number | null }
-  /** A material travels along `path` (world mm) into input `slot` of `toPieceId`. */
-  | { kind: 'flow'; material: Material; path: readonly XZ[]; toPieceId: string; slot: number; fromPieceId: string | null }
+  /**
+   * A material travels along `path` (world mm) into input `slot` of `toPieceId`. `toBuffer`: set
+   * when it travels back the way it came on going back to the actions (#59): into output `slot`
+   * of `toPieceId` ('output'), or back into a Mine, where it is gone (null); such a material is
+   * drawn in the input it leaves until its step starts.
+   */
+  | { kind: 'flow'; material: Material; path: readonly XZ[]; toPieceId: string; slot: number; fromPieceId: string | null; toBuffer?: Buf | null }
   /**
    * A material in a buffer is used up (shrinks away). `late`: it was not there before the step
    * (it came out of a Teleporter's portal just now), so it is not drawn before the step starts.
@@ -289,6 +294,8 @@ export function planTransition(prev: GameState, next: GameState, events: readonl
     return i < 0 ? null : list.splice(i, 1)[0]!;
   };
 
+  if (prev.phase === 'placeMeeple' && next.phase === 'actions') goingBack(prev, next, filled, emptied, inv, take, phases);
+
   // Operated buildings: power goes in, inputs are used, the product appears (or is teleported).
   for (const e of events) {
     if (e.kind !== 'operated') continue;
@@ -434,6 +441,66 @@ export function planTransition(prev: GameState, next: GameState, events: readonl
   }
 
   return schedule(phases, roll);
+}
+
+/**
+ * Going back from the meeple step to the actions (UNDO_END_ACTIONS, #59; the only move from the
+ * meeple step to the actions step): what Done with actions moved travels back the way it came.
+ * Material in an input goes back along the belts (or across the touching edge) into the output it
+ * came from, Ore back into its Mine, and material an output Teleporter had passed to its owner
+ * flies back to that portal (it then appears in the output). Takes what it shows out of `filled`
+ * and `emptied`; anything left is shown as any other change.
+ */
+function goingBack(
+  prev: GameState, next: GameState, filled: Slot[], emptied: Slot[],
+  inv: Array<{ d: Record<Material, number> }>, take: (player: number, m: Material, n: number) => boolean,
+  phases: StepBody[][],
+): void {
+  const drop = (list: Slot[], s: Slot): void => { const i = list.indexOf(s); if (i >= 0) list.splice(i, 1); };
+  const back = (s: Slot, path: readonly XZ[], toPieceId: string, slot: number, toBuffer: Buf | null): void => {
+    phases[PHASE.P_FLOW]!.push({ kind: 'flow', material: s.material, path: [...path].reverse(), toPieceId, slot, fromPieceId: s.pieceId, toBuffer });
+    drop(emptied, s);
+  };
+  const mines = next.board.filter(p => p.type === 'mine').map(m => ({ pieceId: m.id, kind: 'mine' as const, slot: 0 }));
+  for (const s of emptied.filter(x => x.buffer === 'input')) {
+    const dest = next.board.find(p => p.id === s.pieceId);
+    if (!dest) continue;
+    // Into the output it came from: the way the engine's flow went (traced on the board as it is
+    // again now), or straight across when the way cannot be drawn.
+    const outs = filled.filter(x => x.buffer === 'output' && x.material === s.material && x.pieceId !== s.pieceId);
+    let done = false;
+    for (const o of outs) {
+      const trace = traceFlow(next, s.pieceId, s.slot, [{ pieceId: o.pieceId, kind: 'output', slot: o.slot }]);
+      if (!trace) continue;
+      back(s, trace.points, o.pieceId, o.slot, 'output');
+      drop(filled, o);
+      done = true;
+      break;
+    }
+    if (done) continue;
+    const near = outs.find(o => {
+      const from = next.board.find(p => p.id === o.pieceId);
+      return !!from && directFlowAllowed(from, dest) && !teleporterCutsOff(from, 'output') && !teleporterCutsOff(dest, 'input', s.slot);
+    });
+    const from = near && next.board.find(p => p.id === near.pieceId);
+    if (near && from) {
+      back(s, [bufferSlotWorld(from, 'output', near.slot), bufferSlotWorld(prev.board.find(p => p.id === s.pieceId) ?? dest, 'input', s.slot)], near.pieceId, near.slot, 'output');
+      drop(filled, near);
+      continue;
+    }
+    // Ore back into the Mine it came from.
+    if (s.material === 'ore') {
+      const trace = traceFlow(next, s.pieceId, s.slot, mines);
+      if (trace) back(s, trace.points, mines[trace.source]!.pieceId, 0, null);
+    }
+  }
+  // Back from an owner's materials through their output Teleporter: it flies to the portal and
+  // then appears in the output (with the other material appearing, P_FLOW).
+  for (const s of filled.filter(x => x.buffer === 'output')) {
+    const owner = teleporterOn(next.board.find(p => p.id === s.pieceId)?.output);
+    if (owner === null || (inv[owner]?.d[s.material] ?? 0) >= 0 || !take(owner, s.material, -1)) continue;
+    phases[PHASE.P_SUPPLY]!.push({ kind: 'fromPlayer', player: owner, item: s.material, count: 1, to: { kind: 'buffer', pieceId: s.pieceId, buffer: 'output', slot: 0, portal: true } });
+  }
 }
 
 interface ClaimsChange {
