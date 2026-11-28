@@ -71,7 +71,9 @@ export default defineConfig({
   server: {
     // Work in progress lives in copies of the repo under .claude/worktrees. The dev server must not
     // watch them: a build running in one of them locks files and the watcher stops the server.
-    watch: { ignored: ['**/.claude/**'] },
+    // The same happens while the browser is still writing a downloaded replay into the owner's
+    // folder of replays, which is not part of the game either.
+    watch: { ignored: ['**/.claude/**', '**/replays for troubleshooting/**'] },
   },
   build: {
     outDir: 'dist',
