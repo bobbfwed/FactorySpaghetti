@@ -343,7 +343,25 @@ What each level does (per game; from the 2-player head-to-heads, 2,000 seats eac
 | Meeple: Mine resource / Mine upgrade / Plate F. / Sphere F. / Tesseract F. / Power Plant | 21 / 48 / 4 / 5 / 11 / 11% | 23 / 37 / 7 / 5 / 12 / 17% | 36 / 31 / 8 / 3 / 7 / 15% |
 | First real Tesseract (round; share of games with one) | 16.6; 100% | 16.4; 94% | 17.3; 70% |
 
-MIRROR_AND_SPEED
+Tables of one level only (mirror games, 200 seeds per player count, 1,800 games; seeds 2130000–2130199). No game hit the action limit and no bot sent a refused move:
+
+| Level | Players | Ended by four Tesseracts | Rounds (mean) | Real Tesseracts per player |
+|---|---|---|---|---|
+| Hard | 2 / 3 / 4 | 99.5% / 98.5% / 81.0% | 21.8 / 21.2 / 20.2 | 1.61 / 1.70 / 1.74 |
+| Medium | 2 / 3 / 4 | 100% / 94.0% / 78.0% | 24.0 / 22.4 / 20.4 | 1.92 / 2.15 / 2.12 |
+| Easy | 2 / 3 / 4 | 98.0% / 87.5% / 54.5% | 22.9 / 22.2 / 20.8 | 1.92 / 1.96 / 1.86 |
+
+Easy-only games are about a round longer than Hard-only games at 2 and 3 players and the same at 4; at 4 players nearly half of them end on points when the stacks run out. Easy against Random Bot: 400 of 400 won, in 25.6 rounds on average (Random Bot makes no Tesseracts).
+
+Speed: one process, `npm run sim -- --mode gauntlet --bots greedy,medium,easy --players 2,3,4 --seeds 6 --start 2140000 --timing` (each level alone at tables of play styles; 162 games). The machine was running other workers' simulations at the same time, so every figure is several times the idle figures above (the Hard Bot's worst decision there was 29 ms idle); compare the levels with each other:
+
+| Players | Hard: median / 95th / worst (ms) | Medium | Easy |
+|---|---|---|---|
+| 2 | 0.15 / 1.71 / 13.5 | 0.14 / 2.40 / 20.5 | 0.13 / 2.71 / 15.2 |
+| 3 | 0.24 / 5.66 / 136.1 | 0.26 / 8.80 / 88.8 | 0.20 / 7.50 / 108.9 |
+| 4 | 0.37 / 12.60 / 150.2 | 0.28 / 9.45 / 97.0 | 0.26 / 9.92 / 159.0 |
+
+The levels do the same work as the Hard Bot plus a hash and a distance check per choice; their decisions are as fast (the worst decisions are the same rare long searches, and vary with the machine's load).
 
 ### Choices made without the owner
 
