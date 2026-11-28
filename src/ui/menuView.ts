@@ -10,6 +10,7 @@ import { icon, mark } from './icons';
 import { askConfirm } from './confirmDialog';
 import { versionTag } from './version';
 import { openGuide } from './guide/open';
+import { tutorSwitch } from './tutorSwitch';
 
 export interface View {
   el: HTMLElement;
@@ -150,6 +151,7 @@ export function menuView(ctrl: AppController, version: string): View {
       h('div', { class: 'join' }, codeWrap, joinBtn),
       soloBtn,
       guideBtn,
+      tutorSwitch('menu'),
       savesBox,
       h('p', { class: 'old-saves-note', text: oldSavesText(), attrs: { 'data-old-saves': '1' } }),
       loadBtn,

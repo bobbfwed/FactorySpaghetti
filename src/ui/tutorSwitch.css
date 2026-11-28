@@ -1,0 +1,6 @@
+/* The "Tutorial mode" switch on the start menu and in the lobby (tutorSwitch.ts). */
+.tutor-row { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.tutor-row .switch { min-height: 44px; }
+.tutor-row .tutor-note { margin: 0; font-size: 13px; }
+.tutor-row.lobby { margin: 14px 0 4px; }
+.tutor-row.menu { padding: 2px 2px 4px; }

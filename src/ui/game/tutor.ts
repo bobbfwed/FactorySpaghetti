@@ -1,0 +1,191 @@
+// Tutorial mode on the game screen: the tip card (what to do and why), the "suggested" marks on the
+// table and in the interface (the next thing to tap for the suggested move), and the top-right
+// button that turns the mode on and off. The advice comes from src/advice (the Smart Bot's move
+// for this seat, explained from facts); nothing here decides what is legal: marks only land on
+// what the play controller already offers.
+
+import './tutor.css';
+import type { PlayGesture } from '../../play';
+import { advise, deciding, hasMarks, marksFor, type Advice, type Marks } from '../../advice';
+import type { GameState, PlayerId } from '../../engine/state';
+import type { Target } from '../../table/types';
+import { h } from '../dom';
+import { icon } from '../icons';
+import { setTutorCardFolded, setTutorMode, tutorCardFolded, tutorMode } from '../tutorPref';
+import type { Ctx } from './context';
+import { activePlayer, seatName } from './context';
+
+export interface TutorNow {
+  /** Tutorial mode is on and this device has a seat in a running game. */
+  readonly on: boolean;
+  /** The suggestion for this device's seat, or null (no decision now, or none could be worked out). */
+  readonly advice: Advice | null;
+  /** Where the suggestion is marked now (null without a suggestion). */
+  readonly marks: Marks | null;
+  /** Whom the game waits for when there is no suggestion. */
+  readonly waitingFor: string | null;
+}
+
+const OFF: TutorNow = { on: false, advice: null, marks: null, waitingFor: null };
+
+let memo: { game: GameState; me: number; names: string; view: unknown; gesture: unknown; out: TutorNow } | null = null;
+
+/**
+ * The tutor's state for this redraw. Advice is worked out once per game state (advise memoises on
+ * the state object), marks once per change of the view or gesture; never per frame.
+ */
+export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>): TutorNow {
+  if (!tutorMode() || ctx.me === null || ctx.game.gameOver) return OFF;
+  const me = ctx.me as PlayerId;
+  const seat = ctx.room.seats[me];
+  // A bot plays this seat (autoplay, or the host's stand-in): nothing to suggest to anyone.
+  if (ctx.ctrl.state.autoplay || seat?.autopilot) return OFF;
+  // While the picture catches up with the newest state, the tip waits for it.
+  if (ctx.busy) return { on: true, advice: null, marks: null, waitingFor: null };
+  const names = ctx.room.seats.map((s, i) => seatName(ctx.room, i) || s.name);
+  const key = names.join('\u0001');
+  if (memo && memo.game === ctx.game && memo.me === me && memo.names === key && memo.view === ctx.view && memo.gesture === gesture) return memo.out;
+  const who = deciding(ctx.game, [me]);
+  const advice = who === null ? null : advise(ctx.game, who, { names });
+  const marks = advice ? marksFor(advice.action, gesture, ctx.view) : null;
+  const active = activePlayer(ctx.game);
+  const out: TutorNow = {
+    on: true, advice, marks,
+    waitingFor: advice || active === null || active === me ? null : seatName(ctx.room, active),
+  };
+  memo = { game: ctx.game, me, names: key, view: ctx.view, gesture, out };
+  return out;
+}
+
+// ── The card ──────────────────────────────────────────────────────────────────
+
+const BULB = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8a6.6 6.6 0 0 0-3.9 11.9c.7.5 1.1 1.3 1.1 2.1v.7h5.6v-.7c0-.8.4-1.6 1.1-2.1A6.6 6.6 0 0 0 12 2.8z" fill="currentColor"/><path d="M9.4 19.3h5.2M10.2 21.3h3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const BULB_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.6a5.8 5.8 0 0 0-3.4 10.5c.9.6 1.4 1.6 1.4 2.6v.2h4v-.2c0-1 .5-2 1.4-2.6A5.8 5.8 0 0 0 12 3.6z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.4 19.3h5.2M10.2 21.3h3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+function bulb(on = true): HTMLElement {
+  const el = h('i', { class: 'ic tip-ic' });
+  el.innerHTML = on ? BULB : BULB_OFF; // constant markup of this file
+  return el;
+}
+
+/** The tip card: the suggestion with its reasons, or a quiet line while others play. */
+export function tutorCard(ctx: Ctx, t: TutorNow): HTMLElement | null {
+  if (!t.on) return null;
+  const a = t.advice;
+  if (!a) {
+    if (!t.waitingFor) return null;
+    return h('div', { class: 'tg-tutor tray quiet', attrs: { role: 'status', 'data-tutor-card': 'waiting' } },
+      bulb(), h('span', { class: 'tx', text: `Tutorial mode: waiting for ${t.waitingFor}.` }));
+  }
+  const folded = tutorCardFolded();
+  const fold = h('button', {
+    class: 'round small tg-tutorfold',
+    title: folded ? 'Show the whole tip' : 'Fold the tip to one line',
+    attrs: { 'aria-expanded': String(!folded), 'aria-label': folded ? 'Show the whole tip' : 'Fold the tip to one line', 'data-tutor-fold': '1' },
+    onclick: () => { setTutorCardFolded(!folded); ctx.redraw(); },
+  }, icon('chevron', undefined, `ic chev${folded ? '' : ' up'}`));
+  const next = t.marks && !t.marks.offPath && hasMarks(t.marks) ? t.marks.next : t.marks?.offPath ? t.marks.next : null;
+  return h('section', {
+    class: `tg-tutor tray${folded ? ' folded' : ''}`,
+    attrs: { role: 'region', 'aria-label': 'Tutorial mode tip', 'aria-live': 'polite', 'data-tutor-card': 'tip' },
+  },
+  h('div', { class: 'hd' },
+    h('span', { class: 'tip-badge' }, bulb(), h('span', { text: 'Tip' })),
+    h('b', { class: 'headline', text: a.headline }),
+    fold),
+  folded ? null : [
+    h('ul', { class: 'why' }, a.reasons.map(r => h('li', { text: r }))),
+    a.plan ? h('p', { class: 'plan' }, h('b', { text: 'Plan ahead: ' }), a.plan) : null,
+    next ? h('p', { class: `next${t.marks?.offPath ? ' off' : ''}`, text: next }) : null,
+  ]);
+}
+
+/** Markers on the table things to tap (placed by the screen's anchor code, like the roll markers). */
+export function tutorMarkers(t: TutorNow): HTMLElement[] {
+  const m = t.marks;
+  if (!m || m.offPath) return [];
+  return m.targets.map((target: Target) => h('div', {
+    class: `tg-tipmark k-${target.kind}`,
+    attrs: { 'data-anchor': JSON.stringify(target), 'data-place': 'center', 'aria-hidden': 'true' },
+  }, h('span', { class: 'ring' }), h('span', { class: 'lbl' }, bulb(), 'Tip'),
+  // Shown instead when the marked thing is off the screen: an arrow at the edge pointing to it.
+  h('span', { class: 'edge', hidden: true }, h('span', { class: 'arr' }), h('span', { class: 'elbl' }, bulb(), 'Drag the table'))));
+}
+
+/**
+ * After the screen has placed its anchored markers (every frame the camera moves): a marker whose
+ * table spot lies outside the visible table shows an arrow at the edge of the table area instead,
+ * pointing to it, so the player can drag the table there.
+ */
+export function placeTipEdges(hud: HTMLElement): void {
+  const marks = hud.querySelectorAll<HTMLElement>('.tg-tipmark');
+  if (marks.length === 0) return;
+  const hr = hud.getBoundingClientRect();
+  const bottomH = parseFloat(getComputedStyle(hud).getPropertyValue('--bottom-h')) || 0;
+  const minX = 80, maxX = hr.width - 80, minY = 120, maxY = Math.max(minY + 40, hr.height - bottomH - 40);
+  for (const m of marks) {
+    const edge = m.querySelector<HTMLElement>(':scope > .edge');
+    if (!edge) continue;
+    const t = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(m.style.transform);
+    if (m.style.visibility !== 'hidden' || !t) { edge.hidden = true; continue; }
+    const x = Number(t[1]), y = Number(t[2]);
+    const cx = Math.min(maxX, Math.max(minX, x)), cy = Math.min(maxY, Math.max(minY, y));
+    edge.hidden = false;
+    edge.style.transform = `translate(${Math.round(cx - x)}px, ${Math.round(cy - y)}px)`;
+    const arr = edge.querySelector<HTMLElement>('.arr');
+    if (arr) arr.style.transform = `rotate(${Math.round((Math.atan2(y - cy, x - cx) * 180) / Math.PI)}deg)`;
+  }
+}
+
+const q = (v: string): string => `"${v.replace(/["\\]/g, '\\$&')}"`;
+
+/** CSS selectors of the interface controls the marks point at. */
+export function markSelectors(m: Marks): string[] {
+  const out: string[] = [];
+  for (const id of m.items) {
+    out.push(`[data-item=${q(id)}]`);
+    if (id.startsWith('card:')) { const c = id.slice(5); out.push(`[data-card=${q(c)}]`, `[data-play=${q(c)}]`); }
+  }
+  for (const n of m.modules) out.push(`[data-module=${q(String(n))}]`);
+  if (m.primary) out.push('[data-primary="1"]');
+  if (m.confirm) out.push('[data-confirm="ok"]', '[data-primary="confirm"]');
+  if (m.rotate) out.push('[data-confirm="rotate"]');
+  return out;
+}
+
+/**
+ * Put the "suggested" mark on the interface controls (after each redraw: the redraw rebuilds the
+ * classes). On a phone, a control inside the folded-down sheet is reached through the sheet: its
+ * handle (or "Tray & bank") is marked instead.
+ */
+export function applyTutorMarks(root: HTMLElement, t: TutorNow, phone: boolean): void {
+  for (const el of root.querySelectorAll('.tutor-pick')) el.classList.remove('tutor-pick', 'tutor-rel');
+  const m = t.marks;
+  if (!m || m.offPath) return;
+  const sels = markSelectors(m);
+  if (sels.length === 0) return;
+  const els = [...root.querySelectorAll<HTMLElement>(sels.join(', '))];
+  let shown = false;
+  for (const el of els) {
+    el.classList.add('tutor-pick');
+    if (getComputedStyle(el).position === 'static') el.classList.add('tutor-rel');
+    if (el.getClientRects().length > 0) shown = true;
+  }
+  if (!shown && phone) {
+    const way = root.querySelector<HTMLElement>('[data-quicktray]') ?? root.querySelector<HTMLElement>('[data-grab]');
+    if (way) { way.classList.add('tutor-pick'); if (getComputedStyle(way).position === 'static') way.classList.add('tutor-rel'); }
+  }
+}
+
+// ── The top-right button ──────────────────────────────────────────────────────
+
+/** Turns tutorial mode on and off at any time; shows whether it is on (icon, gold ring, pressed state). */
+export function tutorButton(ctx: Ctx): HTMLElement {
+  const on = tutorMode();
+  return h('button', {
+    class: `round tg-tutorbtn${on ? ' on' : ''}`,
+    title: on ? 'Tutorial mode is on: tap to turn it off' : 'Tutorial mode is off: tap to turn it on',
+    attrs: { 'aria-label': 'Tutorial mode', 'aria-pressed': String(on), 'data-tutor': '1' },
+    onclick: () => { setTutorMode(!tutorMode()); ctx.redraw(); },
+  }, bulb(on));
+}

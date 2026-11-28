@@ -83,6 +83,7 @@ These were drawn before the game was built, as the target for its look. They are
 | Animation and feel (`src/table`, `src/ui/game`) | Each move plays as a short transition; sound is made in code; speed, sound and vibration settings; "Bot speed" so bots do not outrun the picture. |
 | Replays and reports (`src/session`, `src/ui/replayView.ts`) | Every device keeps the list of moves. "Save replay", a replay viewer on the 3D table, and "Report a rules problem", which writes one file and sends nothing anywhere. |
 | Install and offline (`public/sw.js`, `src/app`) | "Install app" on the start menu; after one online visit a solo game works with no connection; the screen stays on during a game. |
+| Tutorial mode (`src/advice`, `src/ui/game/tutor.ts`) | A per-device switch (start menu, lobby, bulb button in the game): at each of your decisions the Hard Bot's move is suggested and marked, with reasons built from facts of the position. |
 
 Not done yet: testing on real phones and networks, a relay for networks where browsers cannot reach each other directly (two phones on the same wifi are the likely case), and choosing rule variants per game.
 

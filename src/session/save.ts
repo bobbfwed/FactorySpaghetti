@@ -6,6 +6,7 @@ import * as config from '../engine/config';
 import type { GameState, PieceType } from '../engine/state';
 import { makeBuffers } from '../engine/rules/pieces';
 import { settleLostClaims } from '../engine/rules/ownership';
+import { withoutGoBack } from '../engine/rules/goBack';
 import type { Room, SeatColor } from './room';
 import { LOG_TEXT_MAX, NAME_MAX, SEAT_COLORS, cleanName } from './room';
 import { shownRound } from './rounds';
@@ -115,6 +116,8 @@ export function toSave(
     opDeadline: null,
     roundEndDeadline: null,
     log: opts.forLink ? [] : room.log,
+    // Going back to the actions (#59) is not kept in a save: a resumed game does not offer it.
+    game: room.game && withoutGoBack(room.game),
   };
   const save: SaveEnvelope = { format: SAVE_FORMAT, v: 1, savedAt: meta.savedAt, app: meta.app, rules: rulesFingerprint(), room: clean };
   // The journal grows with the game, so it never goes into a link (links must stay short).
@@ -605,7 +608,7 @@ function validateUnsafe(x: unknown): SaveEnvelope {
 }
 
 /** Check a room's shape, versions, seat count against the game, and that the pieces add up. */
-function checkRoom(room: unknown): Room {
+function checkRoom(room: unknown, keepGoBack = false): Room {
   check(isObj(room), 'room');
   if (isInt(room.v) && room.v > ROOM_FORMAT) fail('unsupported-version', `room format ${room.v}`);
   check(room.v === 1 || room.v === ROOM_FORMAT, 'room format');
@@ -652,7 +655,7 @@ function checkRoom(room: unknown): Room {
     check(isObj(room.game), 'game');
     check(!seats.some(s => (s as Obj).kind === 'open'), 'open seat in a game');
     checkGame(room.game, pc, room.v === 1);
-    const game = settled(withUsableDraw(withTeleporterSlots(room.game)));
+    const game = settled(withUsableDraw(withTeleporterSlots(goBackChecked(room.game, keepGoBack))));
     if (game !== room.game) return { ...current, game } as unknown as Room;
   }
   return current as unknown as Room;
@@ -697,10 +700,23 @@ const isCanonicalBuffer = (b: unknown): boolean => {
   return t.length === 0 || t[t.length - 1] != null;
 };
 
-/** A room from outside, checked the same way as a save's room. Throws SaveError('invalid'). */
-export function validateRoom(x: unknown): Room {
+/**
+ * The game without its record for going back to the actions (#59), which a save or a room from
+ * outside never brings in (it would restore a state nobody checked); kept, when well formed, only
+ * in a room the host sends during play (`keep`), whose moves the host alone applies.
+ */
+function goBackChecked(g: Obj, keep: boolean): Obj {
+  const rec = g.actionsUndo;
+  if (rec === undefined) return g;
+  const wellFormed = isObj(rec) && isObj(rec.fields) && Array.isArray(rec.pieces) && rec.pieces.every(isPiece)
+    && Array.isArray(rec.players) && rec.players.every(isObj) && (rec.added === undefined || Array.isArray(rec.added));
+  return keep && wellFormed ? g : withoutGoBack(g as unknown as GameState) as unknown as Obj;
+}
+
+/** A room from outside, checked the same way as a save's room. Throws SaveError('invalid'). `keepGoBack`: see goBackChecked. */
+export function validateRoom(x: unknown, keepGoBack = false): Room {
   try {
-    return checkRoom(x);
+    return checkRoom(x, keepGoBack);
   } catch (e) {
     if (e instanceof SaveError) throw e;
     fail('invalid', 'unreadable');
@@ -740,7 +756,7 @@ export function acceptHostRoom(x: unknown): Room | null {
   const lastEvents = list(x.lastEvents).filter(e => isTableEvent(e, typeof pc === 'number' ? pc : 4)).slice(-LIST_LIMITS.events);
   const recent = list(x.recent).filter(r => isObj(r) && isInt(r.seat) && isStr(r.id, MAX_ID)).slice(-LIST_LIMITS.recent);
   try {
-    return validateRoom({ ...x, seats, waiting, log, lastEvents, recent });
+    return validateRoom({ ...x, seats, waiting, log, lastEvents, recent }, true);
   } catch {
     return null;
   }

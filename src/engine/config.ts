@@ -167,6 +167,12 @@ export const PLAY_ON_DRAW_CARDS: ReadonlySet<CardType> = new Set<CardType>([
 // and still resolves when none are left; buying cards is never blocked by the limit.
 export const PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT = true;
 
+// Digital-game allowance (RULES_CHANGES.md #59): after Done with actions, while the meeple is not
+// placed yet, the player may go back to their actions step exactly as it was, with the material
+// that moved back where it was (UNDO_END_ACTIONS, rules/goBack.ts). Only one step back. Not a rule
+// of the printed game, so it is not part of the rules fingerprint; off removes the option.
+export const GO_BACK_AFTER_ACTIONS = true;
+
 // ── Leverage card counts ──────────────────────────────────────────────────────
 
 export const CARD_COUNTS: Record<CardType, number> = {

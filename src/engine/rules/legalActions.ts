@@ -14,6 +14,8 @@ import { minePlacementError } from './buildings';
 import type { CardType } from '../config';
 import { MINE_COSTS, cardCost, pieceTemplate, BELT_COST, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, MAX_CLAIMS_PER_BUILDING, teleporterCost } from '../config';
 import type { Material } from '../config';
+import { GO_BACK_AFTER_ACTIONS } from '../config';
+import { goBackError } from './goBack';
 import { canAfford, beltEndpointFacesOreExit, beltEndpointBlocked } from './flow';
 import { applyOperateBuilding, canLoadMaterial, meepleTargets, operateSupplies } from './production';
 import {
@@ -66,7 +68,9 @@ export function legalActions(incoming: GameState, playerId: PlayerId): Action[] 
     // played (and a Production Increase spent) before rolling.
     case 'roll':         return ownTurnExtras(state, playerId);
     case 'actions':      return computeActions(state, playerId);
-    case 'placeMeeple':  return [...computePlaceMeeple(state, playerId), ...ownTurnExtras(state, playerId)];
+    // Going back to the actions step (#59) is listed LAST, so a bot that falls back on the first
+    // listed move never picks it.
+    case 'placeMeeple':  return [...computePlaceMeeple(state, playerId), ...ownTurnExtras(state, playerId), ...goBack(state)];
     case 'roundEnd':     return computeRoundEnd(state, playerId);
   }
 }
@@ -609,6 +613,11 @@ function addExchangeMaterials(state: GameState, playerId: PlayerId, out: Action[
 }
 
 // ── placeMeeple phase ─────────────────────────────────────────────────────────
+
+// Back to the actions step, right after Done with actions and before the meeple is placed (#59).
+function goBack(state: GameState): Action[] {
+  return goBackError(state, GO_BACK_AFTER_ACTIONS) === null ? [{ type: 'UNDO_END_ACTIONS' }] : [];
+}
 
 function computePlaceMeeple(state: GameState, playerId: PlayerId): Action[] {
   const player = state.players[playerId];

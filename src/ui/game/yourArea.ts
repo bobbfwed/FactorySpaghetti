@@ -17,7 +17,7 @@ import { promptList } from './prompts';
 import { storageStrip } from './feedback';
 import { bonusLabels, tallyRow } from './bonusUi';
 import { cachedBonuses, cachedLog, cachedRules } from './memo';
-import { finalRoundNote, primaryButton, stepLine, undoBeltsButton } from './turnBar';
+import { backToActionsButton, finalRoundNote, primaryButton, stepLine, undoBeltsButton } from './turnBar';
 
 function meepleWords(ctx: Ctx): string {
   const p = ctx.game.players[ctx.me!]!;
@@ -172,7 +172,7 @@ export function yourPanel(ctx: Ctx): HTMLElement | null {
         class: `btn btn-dark tg-handopen${ctx.ui.handOpen ? ' on' : ''}`, attrs: { 'aria-expanded': String(ctx.ui.handOpen), 'data-handopen': '1' },
         onclick: () => { ctx.ui.handOpen = !ctx.ui.handOpen; ctx.redraw(); },
       }, icon('card'), h('span', { text: `Show all ${p.hand.length}` })) : null),
-    h('div', { class: 'tg-act' }, autoplayNote(ctx), undoBeltsButton(ctx),
+    h('div', { class: 'tg-act' }, autoplayNote(ctx), undoBeltsButton(ctx), backToActionsButton(ctx),
       // Where the fanned hand does not fit (narrow touch screens) this button opens the whole hand.
       h('button', {
         class: `btn btn-dark tg-handbtn${ctx.ui.handOpen ? ' on' : ''}`, attrs: { 'aria-expanded': String(ctx.ui.handOpen), 'data-handbtn': '1' },
@@ -307,5 +307,5 @@ export function phoneSheet(ctx: Ctx): HTMLElement {
         h('div', { class: 'tg-sheetbody', attrs: { role: 'tabpanel' } }, tabContent(ctx)),
       ]
       : [stepLine(ctx), ctx.me !== null ? strip(ctx) : null, quickRow(ctx)],
-    ctx.me !== null ? h('div', { class: 'tg-sheetact' }, autoplayNote(ctx), undoBeltsButton(ctx), primaryButton(ctx)) : null);
+    ctx.me !== null ? h('div', { class: 'tg-sheetact' }, autoplayNote(ctx), undoBeltsButton(ctx), backToActionsButton(ctx), primaryButton(ctx)) : null);
 }

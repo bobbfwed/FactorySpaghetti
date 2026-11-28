@@ -245,6 +245,13 @@ export interface UndoBeltsAction {
   readonly type: 'UNDO_BELTS';
 }
 
+// Go back from the meeple step to the actions step, exactly as it was before END_ACTIONS (the
+// material that moved goes back too). Only right after END_ACTIONS, before the meeple is placed;
+// one step back. A digital-game allowance (RULES_CHANGES.md #59; rules/goBack.ts).
+export interface UndoEndActionsAction {
+  readonly type: 'UNDO_END_ACTIONS';
+}
+
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
 // S7 interactive setup: active player claims a building (type enforced by phase).
@@ -265,6 +272,7 @@ export type Action =
   | PlaceBeltAction
   | RemoveBeltAction
   | UndoBeltsAction
+  | UndoEndActionsAction
   | PlaceTeleporterAction
   | ClaimBuildingAction
   | UpgradeBuildingAction

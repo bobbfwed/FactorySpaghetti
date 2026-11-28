@@ -10,6 +10,7 @@ import { playtestItems } from '../playtestMenu';
 import { askLeave } from '../common';
 import { versionTag } from '../version';
 import { guideRoundButton, openGuide } from '../guide/open';
+import { tutorButton } from './tutor';
 
 export function menuButton(ctx: Ctx): HTMLElement {
   return h('button', {
@@ -61,6 +62,7 @@ export function gameMenu(ctx: Ctx): HTMLElement | null {
 
 export function cameraButtons(ctx: Ctx): HTMLElement {
   return h('div', { class: 'tg-cam', attrs: { role: 'toolbar', 'aria-label': 'Camera' } },
+    tutorButton(ctx),
     h('button', { class: 'round', title: 'Turn the table 60°', attrs: { 'aria-label': 'Turn the table 60 degrees' }, onclick: () => ctx.camera.rotate() }, icon('rotate')),
     h('button', { class: 'round', title: 'Re-centre', attrs: { 'aria-label': 'Re-centre the table' }, onclick: () => ctx.camera.recenter() }, icon('recenter')),
     h('button', {

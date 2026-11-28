@@ -19,6 +19,7 @@ import { packLink, parseSaveFile, serializeSaveFile, toSave, unpackLink } from '
 import type { Room } from '../room';
 import type { Joined } from './helpers';
 import { ManualScheduler, driveHumans, join, newLobby, rejoin, settle } from './helpers';
+import { withoutGoBack } from '../../engine/rules/goBack';
 
 const QUIET = { factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, botDelayMs: 0 };
 
@@ -365,7 +366,7 @@ describe('the journal in saves', () => {
     const base = JSON.parse(serializeSaveFile(toSave(room, { savedAt: 5, app: 't' }))) as Record<string, unknown>;
     const damaged = parseSaveFile(JSON.stringify({ ...base, journal: { start: 'x', moves: 3 } }));
     expect(damaged.journal).toBeUndefined();
-    expect(damaged.room.game).toEqual(room.game);
+    expect(damaged.room.game).toEqual(withoutGoBack(room.game!)); // a save never holds the going-back record (#59)
     const short = parseSaveFile(JSON.stringify({ ...base, journal: { ...journal, moves: journal.moves.slice(1) } }));
     expect(short.journal).toBeUndefined();
   });
