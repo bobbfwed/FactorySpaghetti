@@ -9,7 +9,7 @@ import type { Action } from '../actions';
 import type { PointRole } from '../config';
 import type { GameState, BoardPiece, PieceType, PlayerId, Belt, HexCoord } from '../state';
 
-// Same fixture style as routing.test.ts. A horizontal row of blanks at q=2,3,4,â€¦ each
+// Same fixture style as routing.test.ts. A horizontal row of blanks at q=2,3,4,… each
 // carrying a {0,7} belt forms a continuous chain: point 7 of blank q seams to point 0 of
 // blank q+1. Point 0 of the first blank faces the mine's east ore output; point 7 of the
 // last blank faces a factory input to its right (a rotation-0 Plate, Sphere or Tesseract
@@ -40,7 +40,7 @@ function blankRow(n: number, startQ = 2, prefix = 'bk'): { blanks: BoardPiece[];
   return { blanks, belts: blanks.map(b => beltOn(b.id)) };
 }
 
-// â”€â”€ Free-form fixtures: runs of belts that leave a point in any direction â”€â”€
+// ── Free-form fixtures: runs of belts that leave a point in any direction ──
 
 interface Pt { piece: BoardPiece; pos: number }
 const HEX6: readonly HexCoord[] = [{ q: 1, r: 0 }, { q: -1, r: 0 }, { q: 0, r: 1 }, { q: 0, r: -1 }, { q: 1, r: -1 }, { q: -1, r: 1 }];
@@ -93,6 +93,21 @@ function attach(id: string, type: PieceType, at: Pt, role: PointRole, claims = c
   }
   throw new Error(`no rotation of ${type} faces ${role}`);
 }
+/** `board` with player 0's Teleporters on piece `id`: on the given inputs (engine slot order) and/or its output. */
+function teleport(board: BoardPiece[], id: string, t: { inputs?: number[]; output?: boolean }): BoardPiece[] {
+  const inputs = (type: PieceType): number => (type === 'sphereFact' ? 2 : type === 'tesseractFact' ? 3 : 1);
+  return board.map(p => {
+    if (p.id !== id) return p;
+    const n = inputs(p.type);
+    const tele: Array<PlayerId | null> = Array.from({ length: n }, (_, i) => ((t.inputs ?? []).includes(i) ? 0 : null));
+    while (tele.length > 0 && tele[tele.length - 1] === null) tele.pop();
+    return {
+      ...p,
+      input: { slots: Array.from({ length: n }, () => null), teleporters: tele },
+      output: { slots: [null], teleporters: t.output ? [0] : [] },
+    };
+  });
+}
 function faces(at: Pt, board: BoardPiece[]): { id: string; role: PointRole } | null {
   const a = adjAt(at.piece.coord, at.piece.rotation ?? 0, at.pos, board);
   return a ? { id: a.piece.id, role: getRole(a.piece, a.pos) } : null;
@@ -108,9 +123,9 @@ describe('longestBeltChain (Belt Weaver metric)', () => {
     expect(longestBeltChain(state, 0)).toBe(8); // mine + building, 8 belts
   });
 
-  it('counts belts through a claimed factory pass-through (input â†’ factory â†’ output)', () => {
+  it('counts belts through a claimed factory pass-through (input → factory → output)', () => {
     // mine, 4 blanks, plate factory (claimed), 4 blanks, tesseract factory (claimed).
-    const left = blankRow(4, 2);                 // q=2..5  â†’ plate input at q=6
+    const left = blankRow(4, 2);                 // q=2..5  → plate input at q=6
     const right = blankRow(4, 7, 'rk');          // q=7..10
     const state = fixture(
       [
@@ -132,7 +147,7 @@ describe('longestBeltChain (Belt Weaver metric)', () => {
     expect(longestBeltChain(state, 0)).toBe(0);
   });
 
-  it('ignores another playerâ€™s belts', () => {
+  it('ignores another player’s belts', () => {
     const { blanks, belts } = blankRow(8);
     const oppBelts = belts.map(b => ({ ...b, ownerId: 1 as PlayerId }));
     const state = fixture(
@@ -187,9 +202,9 @@ describe('a chain follows the way material travels (#60)', () => {
     const east = straight('e', { piece: X, pos: 7 }, 3, true);
     const Z = attach('Z', 'plateFact', east.end, 'output_buffer');
     expect(longestBeltChain(fixture([X, ...east.blanks, Z], east.belts), 0)).toBe(0);
-    // Turned the right way round, the same run counts.
+    // Turned the right way round, the same run counts (Plates into a Sphere Factory).
     const east2 = straight('e', { piece: X, pos: 7 }, 3);
-    const Zin = attach('Z', 'plateFact', east2.end, 'input_buffer');
+    const Zin = attach('Z', 'sphereFact', east2.end, 'input_buffer');
     expect(longestBeltChain(fixture([X, ...east2.blanks, Zin], east2.belts), 0)).toBe(3);
   });
 
@@ -197,10 +212,10 @@ describe('a chain follows the way material travels (#60)', () => {
     const { blanks, belts } = blankRow(8);
     const mine = mk('mine', 'mine', { q: 0, r: 0 });
     expect(longestBeltChain(fixture([mine, ...blanks, mk('pf', 'plateFact', { q: 10, r: 0 })], belts), 0)).toBe(0);
-    // Unclaimed Plate Factory at q=1 feeding 8 belts to a claimed one at q=10.
+    // Unclaimed Plate Factory at q=1 feeding 8 belts to a claimed Sphere Factory at q=10.
     const src = mk('src', 'plateFact', { q: 1, r: 0 });
-    expect(longestBeltChain(fixture([src, ...blanks, mk('pf', 'plateFact', { q: 10, r: 0 }, 0, claimMe)], belts), 0)).toBe(0);
-    expect(longestBeltChain(fixture([{ ...src, claims: claimMe }, ...blanks, mk('pf', 'plateFact', { q: 10, r: 0 }, 0, claimMe)], belts), 0)).toBe(8);
+    expect(longestBeltChain(fixture([src, ...blanks, mk('sf', 'sphereFact', { q: 10, r: 0 }, 0, claimMe)], belts), 0)).toBe(0);
+    expect(longestBeltChain(fixture([{ ...src, claims: claimMe }, ...blanks, mk('sf', 'sphereFact', { q: 10, r: 0 }, 0, claimMe)], belts), 0)).toBe(8);
   });
 
   it('passes through a building only with a claim on it', () => {
@@ -215,54 +230,112 @@ describe('a chain follows the way material travels (#60)', () => {
   });
 
   it('buildings of the player\'s touching directly pass the chain on; anyone else\'s do not', () => {
-    // mine â†’ 3 belts â†’ P (q=5) touching Q (q=6) â†’ 2 belts â†’ S (q=9)
-    const run = (q: typeof claimMe | [], extra: BoardPiece[] = [], shift = 0): number => {
+    // mine → 3 belts → Plate Factory P (q=5) touching Sphere Factory Q (q=6) → 2 belts → Tesseract Factory S (q=9)
+    const run = (q: typeof claimMe | [], qType: PieceType = 'sphereFact'): number => {
       const A = blankRow(3, 2, 'a');
       const P = mk('P', 'plateFact', { q: 5, r: 0 }, 0, claimMe);
-      const Q = mk('Q', 'plateFact', { q: 6, r: 0 }, 0, q);
-      const B = blankRow(2, 7 + shift, 'b');
-      const S = mk('S', 'sphereFact', { q: 9 + shift, r: 0 }, 0, claimMe);
-      return longestBeltChain(fixture([mk('mine', 'mine', { q: 0, r: 0 }), ...A.blanks, P, Q, ...extra, ...B.blanks, S], [...A.belts, ...B.belts]), 0);
+      const Q = mk('Q', qType, { q: 6, r: 0 }, 0, q);
+      const B = blankRow(2, 7, 'b');
+      const S = mk('S', 'tesseractFact', { q: 9, r: 0 }, 0, claimMe);
+      return longestBeltChain(fixture([mk('mine', 'mine', { q: 0, r: 0 }), ...A.blanks, P, Q, ...B.blanks, S], [...A.belts, ...B.belts]), 0);
     };
     expect(run(claimMe)).toBe(5);
     expect(run([])).toBe(3);
     expect(run(claimOther)).toBe(3);
-    // Three in a row.
-    expect(run(claimMe, [mk('R', 'plateFact', { q: 7, r: 0 }, 0, claimMe)], 1)).toBe(5);
-    expect(run(claimMe, [mk('R', 'plateFact', { q: 7, r: 0 }, 0, [])], 1)).toBe(3);
+    // A Plate Factory touching a Plate Factory passes nothing on: it can never take a Plate.
+    expect(run(claimMe, 'plateFact')).toBe(3);
   });
 
   it('touching buildings at the end of a chain add nothing', () => {
     const A = blankRow(3, 2, 'a');
     const board = [mk('mine', 'mine', { q: 0, r: 0 }), ...A.blanks,
-      mk('P', 'plateFact', { q: 5, r: 0 }, 0, claimMe), mk('Q', 'plateFact', { q: 6, r: 0 }, 0, claimMe)];
+      mk('P', 'plateFact', { q: 5, r: 0 }, 0, claimMe), mk('Q', 'sphereFact', { q: 6, r: 0 }, 0, claimMe)];
     expect(longestBeltChain(fixture(board, A.belts), 0)).toBe(3);
   });
 
-  it('teleporters play no part: a teleported input or output is an input or output like any other', () => {
-    const { board, belts } = ownersShape({ c: false });
-    const tele = board.map(p => (p.id === 'P' || p.id === 'S'
-      ? { ...p, input: { slots: p.id === 'S' ? [null, null] : [null], teleporters: [0 as PlayerId] }, output: { slots: [null], teleporters: [0 as PlayerId] } }
-      : p));
-    expect(longestBeltChain(fixture(tele, belts), 0)).toBe(5);
+  it('a run counts only into a building that can ever take its material (by the recipes, not by what lies there)', () => {
+    // 3 belts from a claimed building's output (or Mine 1) along r=0 into a claimed building at q=5.
+    const link = (from: PieceType, to: PieceType, filled = false): number => {
+      const A = blankRow(3, 2, 'a');
+      const src = from === 'mine' ? mk('mine', 'mine', { q: 0, r: 0 }) : mk('src', from, { q: 1, r: 0 }, 0, claimMe);
+      const dst = mk('dst', to, { q: 5, r: 0 }, 0, claimMe);
+      // Whatever lies in the inputs now does not matter: full of the very material, or empty.
+      const n = to === 'sphereFact' ? 2 : to === 'tesseractFact' ? 3 : 1;
+      const dstNow: BoardPiece = filled ? { ...dst, input: { slots: Array.from({ length: n }, () => 'sphere' as const), teleporters: [] } } : dst;
+      return longestBeltChain(fixture([src, ...A.blanks, dstNow], A.belts), 0);
+    };
+    for (const to of ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant'] as const) expect(link('mine', to), `Mine → ${to}`).toBe(3);
+    expect(link('plateFact', 'plateFact')).toBe(0);
+    expect(link('sphereFact', 'sphereFact')).toBe(0);
+    expect(link('sphereFact', 'plateFact')).toBe(0);
+    for (const to of ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant'] as const) expect(link('tesseractFact', to), `Tesseract → ${to}`).toBe(0);
+    for (const to of ['sphereFact', 'tesseractFact', 'powerPlant'] as const) expect(link('plateFact', to), `Plate → ${to}`).toBe(3);
+    for (const to of ['tesseractFact', 'powerPlant'] as const) expect(link('sphereFact', to), `Sphere → ${to}`).toBe(3);
+    expect(link('plateFact', 'sphereFact', true)).toBe(3);
   });
 
-  it('a loop through two buildings counts each belt once and ends', () => {
-    // P (0,0) â†’ 1 belt â†’ Q (2,0); Q's output â†’ 6 belts round the top â†’ P's input.
+  it('a Teleporter on an output breaks the chain there: the run after it counts nothing', () => {
+    const shape = ownersShape();
+    const cut = (c: boolean): number => {
+      const { board, belts } = ownersShape({ c });
+      return longestBeltChain(fixture(teleport(board, 'P', { output: true }), belts), 0);
+    };
+    expect(cut(false)).toBe(3); // A alone: B starts at P's teleported output
+    expect(cut(true)).toBe(4);  // C, 4 belts into S's other input
+    expect(longestBeltChain(fixture(teleport(shape.board, 'S', { output: true }), shape.belts), 0)).toBe(5); // nothing after S
+  });
+
+  it('a Teleporter on an input cuts off only the run into that input; the chain still passes through by another input', () => {
+    const { board, belts } = ownersShape();
+    expect(longestBeltChain(fixture(teleport(board, 'S', { inputs: [0] }), belts), 0)).toBe(4); // B into input 1 cut: A 3, C 4
+    expect(longestBeltChain(fixture(teleport(board, 'S', { inputs: [1] }), belts), 0)).toBe(5); // C into input 2 cut: A + B
+    // On from S's output to a Tesseract Factory: the chain enters S by its untouched input 1.
+    const on = blankRow(2, 9, 'h');
+    const T = mk('T', 'tesseractFact', { q: 11, r: 0 }, 0, claimMe);
+    expect(longestBeltChain(fixture([...teleport(board, 'S', { inputs: [1] }), ...on.blanks, T], [...belts, ...on.belts]), 0)).toBe(7);
+    expect(longestBeltChain(fixture([...teleport(board, 'S', { inputs: [0] }), ...on.blanks, T], [...belts, ...on.belts]), 0)).toBe(6); // C 4 + 2
+  });
+
+  it('a building fed only by Teleporters still starts a chain at its output', () => {
+    const { board, belts } = ownersShape({ c: false });
+    expect(longestBeltChain(fixture(teleport(board, 'P', { inputs: [0] }), belts), 0)).toBe(2); // A cut; B from P's output
+  });
+
+  it('a Teleporter on either side of two touching buildings stops the chain passing from one to the other', () => {
+    const touching = (tp: { at: 'P' | 'Q'; output?: boolean; inputs?: number[] } | null): number => {
+      const A = blankRow(3, 2, 'a');
+      const B = blankRow(2, 7, 'b');
+      let board = [mk('mine', 'mine', { q: 0, r: 0 }), ...A.blanks, mk('P', 'plateFact', { q: 5, r: 0 }, 0, claimMe),
+        mk('Q', 'sphereFact', { q: 6, r: 0 }, 0, claimMe), ...B.blanks, mk('S', 'tesseractFact', { q: 9, r: 0 }, 0, claimMe)];
+      if (tp) board = teleport(board, tp.at, tp);
+      return longestBeltChain(fixture(board, [...A.belts, ...B.belts]), 0);
+    };
+    expect(touching(null)).toBe(5);
+    expect(touching({ at: 'P', output: true })).toBe(3);
+    expect(touching({ at: 'Q', inputs: [0] })).toBe(3);
+  });
+
+  it('a loop of belts through two buildings ends, and counts only the runs material can travel', () => {
+    // Plate Factory P (0,0) → 1 belt → Sphere Factory Q (2,0); Q's output → 6 belts round the top → P's
+    // input. No recipe lets material go round a loop (a Plate Factory never takes a Sphere), so only the
+    // first run counts; the search still passes each building at most once.
     const P = mk('P', 'plateFact', { q: 0, r: 0 }, 0, claimMe);
     const X = mk('X', 'blank', { q: 1, r: 0 });
-    const Q = mk('Q', 'plateFact', { q: 2, r: 0 }, 0, claimMe);
+    const Q = mk('Q', 'sphereFact', { q: 2, r: 0 }, 0, claimMe);
     const back = lay('k', { piece: Q, pos: 7 }, [[3, 0, 3], [3, -1, 1], [2, -1, 1], [1, -1, 1], [0, -1, 11], [-1, 0, 7]]);
     const board = [P, X, Q, ...back.blanks];
     expect(faces(back.end, board)).toEqual({ id: 'P', role: 'input_buffer' });
-    expect(longestBeltChain(fixture(board, [beltOn('X'), ...back.belts]), 0)).toBe(7);
+    expect(longestBeltChain(fixture(board, [beltOn('X'), ...back.belts]), 0)).toBe(1);
+    // With a Power Plant in P's place the 6 belts back are a link too, but a Power Plant has no output: 6.
+    const pp = mk('P', 'powerPlant', { q: 0, r: 0 }, 0, claimMe);
+    expect(longestBeltChain(fixture([pp, X, Q, ...back.blanks], [beltOn('X'), ...back.belts]), 0)).toBe(6);
     // Without P, the same 6 belts leave Q's output and end nowhere: nothing.
     expect(longestBeltChain(fixture([X, Q, ...back.blanks], back.belts), 0)).toBe(0);
   });
 });
 
 describe('Belt Weaver bonus (recomputeBonuses)', () => {
-  it('awards the bonus for a chain â‰¥ threshold and withholds it below', () => {
+  it('awards the bonus for a chain ≥ threshold and withholds it below', () => {
     const big = blankRow(8);
     const won = recomputeBonuses(fixture(
       [mk('mine', 'mine', { q: 0, r: 0 }), ...big.blanks, mk('pf', 'plateFact', { q: 10, r: 0 }, 0, claimMe)],
@@ -276,6 +349,35 @@ describe('Belt Weaver bonus (recomputeBonuses)', () => {
       small.belts,
     ));
     expect(none.players[0]!.bonusTesseracts.beltWeaver).toBe(false);
+  });
+
+  it('a Teleporter placed on the holder\'s chain takes the bonus away at once, to a player still above the threshold', () => {
+    // Player 0: 9 belts from Mine 1 into their Plate Factory pf. Player 1: 8 belts from their own
+    // Plate Factory X's output into their Sphere Factory Y, further down the board.
+    const mine = blankRow(9);
+    const pf: BoardPiece = { ...mk('pf', 'plateFact', { q: 11, r: 0 }, 0, claimMe), input: { slots: [null], teleporters: [] }, output: { slots: [null], teleporters: [] } };
+    const X = mk('X', 'plateFact', { q: 0, r: 6 }, 0, claimOther);
+    const run = straight('x', { piece: X, pos: 7 }, 8);
+    const Y = attach('Y', 'sphereFact', run.end, 'input_buffer', claimOther);
+    const g = createGame(1, 2);
+    let s: GameState = {
+      ...fixture([mk('mine', 'mine', { q: 0, r: 0 }), ...mine.blanks, pf, X, ...run.blanks, Y],
+        [...mine.belts, ...run.belts.map(b => ({ ...b, ownerId: 1 as PlayerId }))]),
+      turnOrder: [0, 1], activePlayerIndex: 0, phase: 'actions', pendingFactoryOps: [],
+      players: g.players.map(p => ({ ...p, inventory: { ...p.inventory, ore: 6 } })),
+    };
+    s = recomputeBonuses(s);
+    expect([longestBeltChain(s, 0), longestBeltChain(s, 1)]).toEqual([9, 8]);
+    expect(s.players.map(p => p.bonusTesseracts.beltWeaver)).toEqual([true, false]);
+    // Player 0 puts a Teleporter on pf's input: their 9 belts no longer carry anything there.
+    const r = applyAction(s, { type: 'PLACE_TELEPORTER', pieceId: 'pf', bufferType: 'input', inputIndex: 0 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(longestBeltChain(r.state, 0)).toBe(0);
+    expect(r.state.players.map(p => p.bonusTesseracts.beltWeaver)).toEqual([false, true]);
+    // Alone at the table, the holder would simply lose it (below 8).
+    const alone = applyAction({ ...s, belts: s.belts.filter(b => b.ownerId === 0) }, { type: 'PLACE_TELEPORTER', pieceId: 'pf', bufferType: 'input', inputIndex: 0 });
+    expect(alone.ok && alone.state.players.map(p => p.bonusTesseracts.beltWeaver)).toEqual([false, false]);
   });
 });
 

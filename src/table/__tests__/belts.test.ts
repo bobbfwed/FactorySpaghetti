@@ -118,7 +118,7 @@ describe('belts on a tile', () => {
         expect(Math.max(...chain.map(p => p.y))).toBeCloseTo(TILE_TOP + BELT_THICKNESS, 2);
         expect(Math.min(...pegs.map(p => p.y))).toBeGreaterThanOrEqual(0);
         expect(Math.min(...pegs.map(p => p.y))).toBeLessThan(0.1);
-        // Each peg vertex lies in one of the two holes (holes span 2.17-7.13 mm in from the edge, Â±3.4 mm along it).
+        // Each peg vertex lies in one of the two holes (holes span 2.17-7.13 mm in from the edge, ±3.4 mm along it).
         let a = 0, b = 0;
         for (const p of pegs) {
           const fa = holeFrame(piece, from, p), fb = holeFrame(piece, to, p);

@@ -50,4 +50,12 @@ describe('belt routes and Teleporters', () => {
     const s = state([F(), B, G([0, 0])]);
     expect(longRoute(s, 0, 1, 3)).toBeNull();
   });
+
+  it('a long (Belt Weaver) route ends only at an input that can take its material (#60)', () => {
+    expect(longRoute(state([F(), B, G()]), 0, 1, 3)).toEqual([{ pieceId: 'B', fromPoint: 0, toPoint: 7 }]);
+    // A Plate Factory in G's place can never take a Plate: no route.
+    // (A new id: in a game a piece's id names its type, and longRoute remembers answers by id.)
+    const H: BoardPiece = { ...G(), id: 'H', type: 'plateFact', input: { slots: [null], teleporters: [] } };
+    expect(longRoute(state([F(), B, H]), 0, 1, 3)).toBeNull();
+  });
 });
