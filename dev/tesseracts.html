@@ -25,8 +25,9 @@
       <li><a href="?case=bonus">bonus</a>: one move before a Bonus Tesseract changes hands. Your move (shown below before it opens) takes it from another player. Add <code>&amp;players=4</code> for 4 players.</li>
       <li><a href="?case=made">made</a>: one move before a real Tesseract is made. Your move (shown below) collects it.</li>
       <li><a href="?case=last">last</a>: one move before the last piece is placed. Your move (shown below) starts the last round: every screen shows "Last round".</li>
+      <li><a href="?case=held">held</a>: a quiet mid-game state on your turn with the Bonus Tesseracts handed out by hand, to look at the bonus tags on the player chips. <code>held=3:ibf,1:i</code> says who holds what (seat, then <b>i</b> The Investor, <b>b</b> Belt Weaver, <b>f</b> Factory Empire); by default the last seat holds all three. You are seat 0.</li>
     </ul>
-    <p>Options: <code>players=2|3|4</code>, <code>seed=N</code> (first seed tried), <code>go=0</code> (show the move and the link, do not open it).</p>
+    <p>Options: <code>players=2|3|4</code>, <code>seed=N</code> (first seed tried), <code>round=N</code> (held: earliest round), <code>go=0</code> (show the move and the link, do not open it).</p>
     <div id="status">Choose a case.</div>
   </main>
   <script type="module" src="./tesseracts.ts"></script>

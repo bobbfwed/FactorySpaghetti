@@ -50,7 +50,8 @@ export function bonusClosed(): void {
 /**
  * The card-shaped labels of the bonuses a player holds: the full name, or only the first letter
  * where the chips are crowded (`letter`). Each one opens the details. `hang` puts them under a chip
- * without taking room (they overlay the table edge), `inline` lays them out in a panel.
+ * or plate (they overlay the table edge; on a phone the things below the chips move down to leave
+ * them a band, tesseracts.css), `inline` lays them out in a panel.
  */
 export function bonusLabels(ctx: Ctx, seat: number, opts: { letter?: boolean; place: 'hang' | 'inline' }): HTMLElement | null {
   const held = heldBonuses(ctx.game, seat);

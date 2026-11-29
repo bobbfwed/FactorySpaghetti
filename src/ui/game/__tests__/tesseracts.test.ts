@@ -111,6 +111,22 @@ describe('the bonus labels under the player chips', () => {
     expect(roomy.querySelector('.tg-blabel')!.querySelector('.nm')!.textContent).toBe('The Investor');
   });
 
+  it('show each bonus once on a crowded phone row: the letter tag under the chip, the pips plain', () => {
+    const chips = el(seatChips(ctxFor(g, 0)));
+    expect(chips.querySelectorAll('.tg-ptag')).toHaveLength(0);
+    // The bonus pips are still there (green, after the real ones), just without letters.
+    const pipsOf = (seat: number): FakeEl => chips.querySelector(`[data-seat="${seat}"]`)!.querySelector('.tg-pips')!;
+    expect(pipsOf(2).querySelectorAll('.tg-pipb').map(p => p.dataset.bonus)).toEqual(['beltWeaver', 'factoryEmpire']);
+    expect(pipsOf(2).getAttribute('aria-label')).toContain('2 bonus (Belt Weaver, Factory Empire)');
+    for (const [seat, held] of [[1, ['investor']], [2, ['beltWeaver', 'factoryEmpire']]] as const) {
+      const letters = chips.querySelectorAll(`[data-seat-of="${seat}"]`).map(b => b.querySelector('.lt')!.textContent);
+      expect(letters).toEqual(held.map(k => ({ investor: 'I', beltWeaver: 'B', factoryEmpire: 'F' })[k]));
+    }
+    // With one opponent the pips keep their letters, as on desktop, and the names hang below.
+    const two = el(seatChips(ctxFor(hold(createGame(5, 2), 1, 0, { investor: true }), 0)));
+    expect(two.querySelectorAll('.tg-ptag').map(x => x.textContent)).toEqual(['I']);
+  });
+
   it('hang under the desktop plates too, and your own are in your area (not at the top)', () => {
     const plates = el(seatPlates(ctxFor(g, 2, false)));
     expect(plates.querySelectorAll('[data-seat-of="2"]')).toHaveLength(0);
