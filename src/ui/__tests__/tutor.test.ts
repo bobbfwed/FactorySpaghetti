@@ -194,6 +194,18 @@ describe('the top-right button, the card and the marks', () => {
     expect(tutorMode()).toBe(true);
     expect(btn.getAttribute('aria-checked')).toBe('true');
   });
+
+  it('the switch row never carries the page class of the screen it stands on', async () => {
+    // `.menu` and `.lobby` style the whole screen (`.menu` is a full screen tall); on the row they
+    // pushed the saved games and "Load a save" a screen below the switch.
+    fakeDocument();
+    vi.stubGlobal('localStorage', memory());
+    const { tutorSwitch } = await import('../tutorSwitch');
+    for (const place of ['menu', 'lobby'] as const) {
+      const row = tutorSwitch(place) as unknown as FakeEl;
+      expect(row.className.split(/\s+/)).toEqual(['tutor-row', `in-${place}`]);
+    }
+  });
 });
 
 describe('nothing about tutorial mode is stored in the room or a save', () => {

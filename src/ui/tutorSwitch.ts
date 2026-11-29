@@ -27,7 +27,9 @@ export function tutorSwitch(place: 'menu' | 'lobby'): HTMLElement {
       paint(ev.currentTarget as Element, next);
     },
   }, h('span', { class: 'knob' }), 'Tutorial mode');
-  const wrap = h('div', { class: `tutor-row ${place}` }, btn, h('p', { class: 'hint tutor-note', id: noteId, text: TUTOR_NOTE }));
+  // "in-menu" / "in-lobby", never the bare place name: `.menu` and `.lobby` are the page classes of
+  // those screens (app.css), and `.menu` would make this row a full screen tall.
+  const wrap = h('div', { class: `tutor-row in-${place}` }, btn, h('p', { class: 'hint tutor-note', id: noteId, text: TUTOR_NOTE }));
   if (place === 'menu') {
     let seen = false;
     const off = onTutorModeChange(() => {
