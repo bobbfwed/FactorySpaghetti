@@ -7,6 +7,8 @@
 //   bonus  one move before a Bonus Tesseract changes hands (your move takes it from another player)
 //   made   one move before a real Tesseract is made (your move collects it)
 //   last   one move before the last piece is placed (your move starts the last round)
+//   held   a quiet mid-game state on your turn where the Bonus Tesseracts are handed out as asked
+//          (`held` option, e.g. "3:ibf,1:i"), to look at the bonus tags on the player chips
 //
 // The state is wrapped in a solo room (you plus bots) so the game screen can resume it.
 
@@ -20,7 +22,7 @@ import { diceRngFromSeed, rollDice } from '../src/session/dice';
 import type { Room, Seat } from '../src/session/room';
 import { SEAT_COLORS, defaultSettings, newLobbyRoom, openSeat } from '../src/session/room';
 
-export type Case = 'mixed' | 'bonus' | 'made' | 'last';
+export type Case = 'mixed' | 'bonus' | 'made' | 'last' | 'held';
 type Key = 'investor' | 'beltWeaver' | 'factoryEmpire';
 const KEYS: readonly Key[] = ['investor', 'beltWeaver', 'factoryEmpire'];
 
@@ -102,6 +104,42 @@ export function find(kind: Case, players: 2 | 3 | 4 = 4, firstSeed = 1): Found |
         const move = moveWhere(s, (a, b, me) => b.players[me]!.inventory.tesseract > a.players[me]!.inventory.tesseract);
         if (move) return { state: s, seat: actor, move, seed };
       }
+    }
+  }
+  return null;
+}
+
+const LETTER_KEY: Readonly<Record<string, Key>> = { i: 'investor', b: 'beltWeaver', f: 'factoryEmpire' };
+
+/**
+ * Parse "3:ibf,1:i" (seat, then the first letters of the bonuses it holds: i The Investor,
+ * b Belt Weaver, f Factory Empire). A bonus named twice goes to the last seat that names it.
+ */
+export function parseHeld(text: string, players: number): Map<Key, number> {
+  const out = new Map<Key, number>();
+  for (const part of text.split(',')) {
+    const [seat, letters = ''] = part.split(':');
+    const s = Number(seat);
+    if (!Number.isInteger(s) || s < 0 || s >= players) continue;
+    for (const ch of letters.toLowerCase()) { const k = LETTER_KEY[ch]; if (k) out.set(k, s); }
+  }
+  return out;
+}
+
+/**
+ * A mid-game state (round `round` or later, so the board has some pieces) where seat 0 is about to
+ * act in the actions step (nothing moves until you do: the bots wait), with the Bonus Tesseracts
+ * handed out as `held` says (by hand, not earned: the next move may recompute them).
+ */
+export function findHeld(players: 2 | 3 | 4, held: Map<Key, number>, firstSeed = 1, round = 5): Found | null {
+  for (let seed = firstSeed; seed < firstSeed + 40; seed++) {
+    for (const s of states(seed, players)) {
+      if (s.round < round || s.phase !== 'actions' || s.pendingFactoryOps.length > 0 || actorOf(s) !== 0) continue;
+      const state: GameState = {
+        ...s,
+        players: s.players.map(p => ({ ...p, bonusTesseracts: { ...p.bonusTesseracts, ...Object.fromEntries(KEYS.map(k => [k, held.get(k) === p.id])) } })),
+      };
+      return { state, seat: 0, move: null, seed };
     }
   }
   return null;

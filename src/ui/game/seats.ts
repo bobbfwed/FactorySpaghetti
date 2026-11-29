@@ -112,7 +112,8 @@ export function seatChips(ctx: Ctx): HTMLElement {
     const remove = removeOnSeat(ctx.room, ctx.me, s.index);
     const name = s.name || `Player ${s.index + 1}`;
     // Bonus cards under the chip: by name with one opponent, by first letter where three or four
-    // players share the row (the details give the name).
+    // players share the row (the details give the name). There each bonus is shown once, as the
+    // letter tag under the chip: the pips stay plain (no letter tags of their own).
     const crowded = opponents(ctx).length > 1;
     return h('div', { class: 'tg-li', attrs: { role: 'listitem' } }, h('button', {
       class: `tg-chip tray${s.index === a && !ctx.game.gameOver ? ' turn' : ''}${remove ? ' can-remove' : ''}`,
@@ -132,7 +133,7 @@ export function seatChips(ctx: Ctx): HTMLElement {
         // With three opponents the stars give way to a short count under the name (game.css), so
         // the names keep the chip's whole width.
         remove ? null : h('span', { class: 'tg-tcount', attrs: { 'aria-hidden': 'true' } }, icon(t > 0 ? 'pipOn' : 'pipOff', undefined, `tg-pip ${t > 0 ? 'on' : 'off'}`), String(t)))),
-    remove ? h('span', { class: 'tg-rmtag', attrs: { 'aria-hidden': 'true' } }, icon('cross')) : tallyPips(tally)),
+    remove ? h('span', { class: 'tg-rmtag', attrs: { 'aria-hidden': 'true' } }, icon('cross')) : tallyPips(tally, 'Tesseracts', { tags: !crowded })),
     bonusLabels(ctx, s.index, { place: 'hang', letter: crowded }));
   }));
 }

@@ -114,6 +114,65 @@ describe('the top row on desktop', () => {
   });
 });
 
+describe('the bonus tags under the phone chips', () => {
+  // The phone top row as game.css draws it: 8 px from the edges, the 48 px menu button, then the
+  // chips (48 px tall) sharing the rest; the round buttons in a column at the right below it.
+  const g = css('game.css'), t = css('tesseracts.css');
+  const num = (re: RegExp, text: string): number => {
+    const m = re.exec(text);
+    if (!m) throw new Error(`not found: ${re}`);
+    return Number(m[1]);
+  };
+  const chipBottom = 8 + num(/\.tg-chip \{[^}]*height: (\d+)px/, g);
+  const rowTop = chipBottom - num(/\.tg-hud\.phone \.tg-blabels\.hang \{[^}]*top: calc\(100% - (\d+)px\)/, t);
+  const letter = /\.tg-hud\.phone \.tg-blabels\.hang\.letter \.tg-blabel \{([^}]*)\}/.exec(t)![1]!;
+  const tapH = num(/height: (\d+)px/, letter);
+  const cardTop = rowTop + num(/padding: (\d+)px/, letter);
+  const card = /\.tg-hud\.phone \.tg-blabels\.hang\.letter \.tg-blabel \.lt \{([^}]*)\}/.exec(t)![1]!;
+  const cardH = num(/height: (\d+)px/, card), cardW = num(/width: (\d+)px/, card);
+  const shifted = (sel: string): number => num(new RegExp(`:has\\(\\.tg-chips \\.tg-blabels\\) ${sel.replace(/\./g, '\\.')} \\{ top: (\\d+)px`), t);
+
+  it('give each letter a touch area 44 px tall that starts below the chip\'s text, the card just under the chip', () => {
+    expect(tapH).toBeGreaterThanOrEqual(44);
+    // The chip's two lines of text end about 6.5 px above its lower edge (measured: 49.5 of 56).
+    expect(rowTop).toBeGreaterThanOrEqual(chipBottom - 6);
+    expect(cardTop).toBeGreaterThan(chipBottom);
+    expect(cardTop - chipBottom).toBeLessThanOrEqual(4);
+    expect(cardTop + cardH).toBeLessThanOrEqual(rowTop + tapH);
+  });
+
+  it('move the turn order, the roll and the round buttons below the touch areas while any chip has tags', () => {
+    const tapBottom = rowTop + tapH;
+    expect(shifted('.tg-queue.phone')).toBeGreaterThanOrEqual(tapBottom);
+    expect(shifted('.tg-cam')).toBeGreaterThanOrEqual(tapBottom);
+    // Each by the same amount, so they keep their places to each other.
+    const move = shifted('.tg-queue.phone') - num(/\.tg-queue\.phone \{[^}]*top: (\d+)px/, g);
+    expect(shifted('.tg-cam') - num(/\.tg-hud\.phone \.tg-cam \{ top: (\d+)px/, g)).toBe(move);
+    expect(shifted('.tg-roll') - num(/\.tg-hud\.phone \.tg-roll \{ top: (\d+)px; \}/, g)).toBe(move);
+    expect(shifted('.tg-overpill') - num(/\.tg-hud\.phone \.tg-overpill \{ top: (\d+)px/, g)).toBe(move);
+    expect(shifted('.tg-notes') - num(/\.tg-hud\.phone \.tg-notes \{ top: (\d+)px/, g)).toBe(move);
+  });
+
+  it('keep every letter\'s touch area inside its own chip\'s width at 360, 390 and 412 px with 2 or 3 opponents', () => {
+    const menu = 48, toprowGap = 6;
+    for (const W of [360, 390, 412]) {
+      for (const n of [2, 3]) {
+        const gap = n === 3 ? 4 : 6; // three chips sit closer (game.css)
+        const chipW = (W - 16 - menu - toprowGap - gap * (n - 1)) / n;
+        for (let tags = 1; tags <= 3; tags++) {
+          // flex: 0 1 44px, never narrower than the card plus a little.
+          const each = Math.min(44, chipW / tags);
+          expect(each, `${W} px, ${n} opponents, ${tags} tags`).toBeGreaterThanOrEqual(cardW + 2);
+          expect(each * tags).toBeLessThanOrEqual(chipW);
+        }
+      }
+    }
+    expect(letter).toMatch(/flex: 0 1 44px/);
+    expect(letter).toMatch(new RegExp(`min-width: ${cardW + 2}px`));
+    expect(/\.tg-hud\.phone \.tg-blabels\.hang \{([^}]*)\}/.exec(t)![1]).toMatch(/left: 0; right: 0;/);
+  });
+});
+
 describe('the "Tip" label on a marked spot', () => {
   it('goes below the ring when there is no room above it inside the table area', () => {
     expect(tipLabelFlips(100, false, 96)).toBe(true);
