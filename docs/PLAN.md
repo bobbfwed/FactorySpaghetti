@@ -81,6 +81,7 @@ interface Room {
   recent: { seat: number; id: string }[];  // last ~32 accepted move ids
   log: LogEntry[];              // capped
   lastEvents: TableEvent[];     // what just happened, for animation (roll, card drawn, production)
+  chat: ChatEntry[];            // the last 40 chat messages (section 4.9); never part of the game
 }
 ```
 
@@ -174,6 +175,19 @@ The save is a snapshot of the state, not a list of moves. A list of moves grows 
 - Service worker: cache the hashed build files, fetch the page itself from the network first. Reloading online always gets the newest version; solo play against bots works offline.
 - When a newer version is available, a small "Update ready — reload" notice appears.
 - The screen is kept awake during a game (Wake Lock) where the browser allows it.
+
+### 4.9 Chat
+
+Built for app 0.1.10 (decided by the owner on 2026-11-29). Everyone in a room can send short text messages that everyone in the room sees: in the lobby (also the lobby of a resumed game), during the game, while a resumed game waits for the host, and at game over. No private messages, reactions, emoji picker or quick phrases.
+
+- **In the room.** The host keeps the last 40 messages in `room.chat` (`ChatEntry`: id 1, 2, 3 … within the room, the sender's seat or none for a visitor, the sender's name, the text, the host's clock). Chat is not a move: a message never changes `seq`, the game, the log, the dice or the move journal, and a chat-only broadcast replays no animation.
+- **Protocol.** One new client message, `{ t: 'chat', text }` (at most 1,000 characters before cleaning; protocol version 3, so builds of different versions are kept apart at `hello` and told to reload). No new host message: the host adds the entry and sends the room as usual.
+- **Who sent it** comes from the connection, never from the message: a seated player's seat and name, or a waiting visitor's shown name (visitors may chat). Bots never chat. A message before `hello` is refused.
+- **Cleaning** (`src/session/chat.ts`): control characters and line breaks become spaces, direction overrides, zero-width characters and the byte-order mark are removed, runs of spaces become one, trimmed, cut to 200 characters (by character, never splitting one). Nothing left: ignored without an answer.
+- **Rate limit:** at most 5 messages in any 10 seconds per connection. The host refuses more with `CHAT_TOO_FAST`; the client applies the same limit first and says "You are sending messages too quickly." while keeping the draft.
+- **Saves.** Device saves and save files keep the whole chat (up to 40). A save link carries only the newest messages: at most 10, whose texts total at most 600 characters (`LINK_CHAT_MAX`, `LINK_CHAT_CHARS` in `save.ts`); the compact link form carries them since layout revision 2, and revision 1 links still open, with no chat. Saves from before chat load with an empty chat, so no save stopped loading. The heaviest 4-player link (3,449 characters) grows to 4,927 with a full chat of 200-character messages of text that compresses badly, still under 6,000.
+- **Solo games** (bots only, on one device) have no chat; their saves carry an empty chat.
+- **Interface** (`src/ui/chat/`): one chat button, one panel and one toast, made once in their own layer and updated in place, so a redraw of the screen never loses the typed draft, the focus or a phone's keyboard. The button moves into a place each screen keeps for it: the lobby's top bar beside Leave, the end of the phone table's row of player chips, left of the desktop table's camera buttons, the text view's top bar beside the game menu. It shows the unread count (9+ above 9). A message from someone else while the panel is closed shows a toast for 4 seconds (over the row of chips on the phone table, under the top of the screen elsewhere). **Mute** in the panel, remembered per device, turns off the toast and the count. The first room seen counts as read, so a resumed game never shows old messages as unread. Names in the player's colour, plain text only, links not made clickable.
 
 ## 5. Look and feel
 
@@ -334,6 +348,7 @@ Each has a default the work will follow unless changed.
 | D7 | Rules values that differ between `RULES.md` and the card-text spreadsheet | Follow `RULES.md` and the engine: mines cost 6 and 18, Investor ≥10, Factory Empire ≥6, no "draw a card" step. | The spreadsheet lists 5 and 15, Investor 14+, Factory Empire 8+, and a card-draw step each turn. |
 | D8 | Rules questions in `RULES_CHANGES.md` (OQ-1 to OQ-9) | Closed: the designer answered all of them on 2026-11-24; the engine follows the answers (`RULES_CHANGES.md` #35–#43). | — |
 | D9 | Spectators | Not in the first version. | Read-only joiners beyond four. |
+| D11 | Chat | Closed (2026-11-29, 0.1.10): everyone to everyone, in the lobby, the game and at game over; the last 40 messages kept in the room, device saves and save files; links carry the newest 10 (600 characters at most); 5 messages in 10 seconds per connection; visitors without a seat may chat; no chat in solo games; mute per device (section 4.9). | Private messages, reactions or quick phrases; chat in the game log. |
 | D10 | How a save travels between devices | Save link first (about 400–1,700 characters, never more than about 2,800), save file beside it, and automatic saves on every player's device. | Link only; or a short code backed by a small paid storage service, which would make links short but adds a server. |
 
 ## 8. Some day

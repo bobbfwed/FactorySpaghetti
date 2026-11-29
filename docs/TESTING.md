@@ -26,8 +26,9 @@ Use the phone on mobile data (wifi off) and the second device on home wifi.
 1. Device A: enter a name, tap **Host a game**. Note the five-letter room code. Tap **Copy invite link** and send it to device B (message or email).
 2. Device B: open the link. *Expected:* the code is filled in; enter a name and tap **Join a game**. Both devices show both players in the lobby.
 3. Both tap **Ready**; device A taps **Start**. Play a few turns. *Expected:* every move appears on the other device within a second or two.
+4. Chat: on device B tap the chat button (speech bubble: beside **Leave** in the lobby; at the right end of the row of players at the top of the game on a phone). Type a message and tap **Send**. *Expected:* it appears on both devices with B's name in B's colour; on device A, with its chat closed, the chat button shows **1** and a short note with the message appears for a few seconds; tapping it opens the chat. On the phone, the text field stays above the keyboard, and a half-typed message is still there after the other player makes a move. Turn on **Mute** on one device: new messages then show no note and no count there, but are listed when the chat is opened.
 
-Write down: how long joining took, and any error message word for word (it says whether the room was not found, the matchmaking service could not be reached, or the room was found but the devices could not connect).
+Write down: whether the chat button covers anything on either device, how long joining took, and any error message word for word (it says whether the room was not found, the matchmaking service could not be reached, or the room was found but the devices could not connect).
 
 ## 3. Two devices on the same wifi
 

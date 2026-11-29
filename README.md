@@ -29,6 +29,7 @@ More screens of the built game are in [docs/screens](docs/screens); the converte
 ## What it does and what is planned
 
 - **Play online with a room code.** One player hosts in their browser; the others join with a 5-letter code or an invite link. There is no game server: browsers connect to each other directly.
+- **Chat with the others at the table.** In an online room everyone can send short text messages to everyone, in the lobby, during the game and at game over: a chat button with an unread count, a brief toast for new messages, and **Mute** per device. The last messages are kept in the saved game.
 - **Save and resume anywhere.** A game can be saved as a link or a small file, sent to another device, and resumed on a later day.
 - **A 3D table that matches the printed game.** Hex tiles with belt holes, black belt stubs, green material symbols and yellow power bolts, numbered Control Modules in a tray, chain-link belts, meeples and materials, modelled from the designer's own print files.
 - **An interface that follows the rulebook.** The four steps of a turn are always on screen, the pieces you may touch light up, and each move is "pick up, see where it can go, put down, confirm".
@@ -74,6 +75,7 @@ These were drawn before the game was built, as the target for its look. They are
 | Sessions and saves (`src/session`) | The host's browser runs the engine and rolls seeded dice; clients send move requests. Bots, stand-in bots for players who are away, timers, host take-over, save links and save files. |
 | Network (`src/net`, `src/online`) | Browser-to-browser connections through PeerJS with 5-letter room codes, automatic host hand-over under the same code, a same-browser transport for testing, and a network check page (`net-check.html`). |
 | Menu, lobby, resume (`src/app`, `src/ui`) | Host, join, solo, invite link, seats, colours, settings; resume from this device, a save link or a save file. |
+| Chat (`src/session/chat.ts`, `src/ui/chat`) | Text messages to everyone in an online room (lobby, game, game over; not in solo games). The host keeps the last 40 in the room; save links carry the newest 10. Unread count, toast, **Mute** per device. A look at the panel without two browsers: `/dev/chat.html` with `npm run dev`. |
 | Piece models (`tools`, `public/models`) | 18 pieces converted from the designer's print file with its colours. |
 | 3D table (`src/table`) | Draws any game state with those models; pan, zoom, rotate, top-down. |
 | Move logic (`src/play`) | Turns the engine's list of legal moves into what may be touched and what each touch does. |
@@ -120,7 +122,7 @@ npm run sim -- --players 2,3,4 --seeds 10 --jobs 4   # bot tournament; options a
 - `main` — the online version. GitHub Pages serves the game from here at https://bobbfwed.github.io/FactorySpaghetti/.
 - `vite-prototype` — the frozen 2D prototype with LAN play.
 
-To try two players on one computer, open the game in two tabs with `?t=local` added to the address, host in one and join with the code in the other.
+To try two players on one computer, open the game in two tabs with `?t=local` added to the address, host in one and join with the code in the other. The chat button (speech bubble, beside **Leave** in the lobby) works between the two tabs too.
 
 ## License
 
