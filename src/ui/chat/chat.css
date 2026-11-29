@@ -54,6 +54,7 @@
 }
 .chat-panel[hidden] { display: none; }
 .chat-panel.sheet { border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+.chat-panel.sheet.full { border-radius: 0; }
 .chat-head { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 16px; border-bottom: 1px solid var(--line); flex: none; }
 .chat-title { font-size: 15px; margin-right: auto; }
 .chat-mute {
@@ -70,7 +71,8 @@
 .chat-mute:hover, .chat-close:hover { background: #232327; }
 
 .chat-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.chat-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 14px 10px; overscroll-behavior: contain; touch-action: pan-y; }
+/* overflow-anchor: none: the dock keeps the reading position itself when old messages leave (chatDock.ts syncList). */
+.chat-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 14px 10px; overscroll-behavior: contain; touch-action: pan-y; overflow-anchor: none; }
 .chat-list:focus-visible { outline-offset: -2px; }
 .chat-empty { margin: 16px; color: var(--text-2); }
 .chat-empty[hidden] { display: none; }
@@ -78,6 +80,8 @@
 .chat-msg.cont { padding-top: 2px; }
 .chat-name { font-weight: 800; font-size: 13.5px; overflow-wrap: anywhere; }
 .chat-name.visitor { color: var(--text-2); }
+/* Names and texts are isolated from each other, so neither can reorder the other (right-to-left text). */
+.chat-who, .chat-text, .chat-toast-name, .chat-toast-text { unicode-bidi: isolate; }
 .chat-line { display: flex; align-items: baseline; gap: 8px; }
 .chat-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .chat-time { flex: none; font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }

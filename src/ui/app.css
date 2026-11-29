@@ -217,7 +217,9 @@ h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.12em; text-transform: 
 .topbar { display: flex; align-items: center; gap: 10px; margin: 0 auto 16px; max-width: 1180px; }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand .mark { width: 36px; height: 36px; flex: none; }
-.brand .wm { font-weight: 900; font-size: 17px; letter-spacing: 0.02em; white-space: nowrap; min-width: 0; overflow: hidden; }
+.brand .wm { font-weight: 900; font-size: 17px; letter-spacing: 0.02em; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A narrow phone (the top bar also holds the chat button): the name takes two shorter lines. */
+@media (max-width: 400px) { .brand { gap: 8px; } .brand .mark { width: 30px; height: 30px; } .brand .wm { white-space: normal; font-size: 15px; line-height: 1.1; } }
 .brand .wm small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; letter-spacing: 0.14em; color: var(--text-2); font-weight: 700; text-transform: uppercase; }
 .topbar .right { margin-left: auto; display: flex; gap: 8px; align-items: center; color: var(--text-2); font-size: 13px; min-width: 0; }
 .conn { display: inline-flex; align-items: center; gap: 6px; }

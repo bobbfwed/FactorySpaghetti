@@ -12,13 +12,13 @@
 // over); hidden in solo games, on the start menu and in the replay viewer (ChatSource.chatAvailable).
 
 import './chat.css';
-import type { ChatSend } from '../../session/clientSession';
+import type { ChatRefusal, ChatSend } from '../../session/clientSession';
 import type { ChatEntry, Room } from '../../session/room';
 import { ChatUnread } from '../../session/chatUnread';
 import { h } from '../dom';
 import { icon } from '../icons';
 import { chatMuted, onChatMuteChange, setChatMuted } from './mutePref';
-import { TOO_FAST_TEXT, badgeText, chatButtonLabel, chatTime, senderColor, sharesNameLine, toastText } from './chatText';
+import { NOT_SENT_TEXT, TOO_FAST_TEXT, badgeText, chatButtonLabel, chatTime, senderColor, sharesNameLine, toastText } from './chatText';
 
 /** What the chat needs from the app (AppController has all of it). */
 export interface ChatSource {
@@ -29,6 +29,8 @@ export interface ChatSource {
   sendChat(text: string): ChatSend;
   isOwnChat(e: ChatEntry): boolean;
   subscribe(fn: () => void): () => void;
+  /** Messages of ours the host refused (they were not kept). */
+  onChatRefused?(fn: (r: ChatRefusal) => void): () => void;
 }
 
 export interface ChatDock {
@@ -40,7 +42,9 @@ export interface ChatDock {
 
 const SLOT_CLASS = 'chat-slot';
 const TOAST_MS = 4000;
-const TOO_FAST_MS = 3500;
+const NOTE_MS = 3500;
+/** A visible height this low or lower gets the whole height for the phone sheet. */
+const SHORT_SCREEN = 450;
 /** How close to the end of the list counts as "at the newest message". */
 const BOTTOM_SLACK = 24;
 
@@ -59,7 +63,7 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
   let lastCode: string | null = null;
   let shown: ChatEntry[] = [];
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
-  let tooFastTimer: ReturnType<typeof setTimeout> | null = null;
+  let noteTimer: ReturnType<typeof setTimeout> | null = null;
   let frame = 0;
 
   // ── The button ────────────────────────────────────────────────────────────────────
@@ -102,7 +106,7 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
   const toast = h('button', {
     class: 'chat-toast', hidden: true, attrs: { 'aria-label': 'Open the chat' },
     onclick: () => setOpen(true),
-  }, icon('chat'), h('span', { class: 'chat-toast-line' }, toastName, toastBody));
+  }, icon('chat'), h('span', { class: 'chat-toast-line' }, toastName, ': ', toastBody));
 
   const floatHome = h('div', { class: 'chat-float' });
   root.replaceChildren(floatHome, toast, panel);
@@ -131,7 +135,7 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
   // Pressing Send must not take the focus (and the phone keyboard) away from the text field.
   sendBtn.addEventListener('pointerdown', (e) => { if (document.activeElement === input) e.preventDefault(); });
   list.addEventListener('scroll', () => {
-    if (atBottom()) { jump.hidden = true; if (open) markRead(); }
+    if (open && atBottom()) { jump.hidden = true; markRead(); }
   }, { passive: true });
 
   // ── Behaviour ─────────────────────────────────────────────────────────────────────
@@ -140,16 +144,28 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
     if (input.disabled) return;
     const res = src.sendChat(input.value);
     if (res === 'sent' || res === 'empty') input.value = '';
-    if (res === 'too-fast') showTooFast();
+    if (res === 'too-fast') showNote(TOO_FAST_TEXT);
     input.focus({ preventScroll: true });
   }
 
-  function showTooFast(): void {
-    status.textContent = TOO_FAST_TEXT;
-    status.hidden = false;
-    status.classList.add('warn');
-    if (tooFastTimer) clearTimeout(tooFastTimer);
-    tooFastTimer = setTimeout(() => { tooFastTimer = null; status.classList.remove('warn'); refreshInput(); }, TOO_FAST_MS);
+  /** The status line, written only when its text changes (it is a live region). */
+  function setStatus(text: string, warn: boolean): void {
+    if (status.textContent !== text) status.textContent = text;
+    status.hidden = !text;
+    status.classList.toggle('warn', warn);
+  }
+
+  /** A note under the list for a few seconds ("too quickly", "not sent"); the draft stays. */
+  function showNote(text: string): void {
+    setStatus(text, true);
+    if (noteTimer) clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { noteTimer = null; refreshInput(); }, NOTE_MS);
+  }
+
+  /** The host refused a message of ours: say so, and give the text back if the field is empty. */
+  function refused(r: ChatRefusal): void {
+    showNote(r.code === 'CHAT_TOO_FAST' ? TOO_FAST_TEXT : NOT_SENT_TEXT);
+    if (input.value === '') input.value = r.text;
   }
 
   function setOpen(next: boolean): void {
@@ -161,9 +177,11 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
     button.setAttribute('aria-expanded', String(open));
     if (open) {
       hideToast();
+      // Its size first, then the newest message: opening always shows the newest.
+      sizePanel();
       toBottom();
+      requestAnimationFrame(() => { if (open) toBottom(); });
       markRead();
-      place();
       // A phone keyboard opens only when the player taps the field; elsewhere it is ready to type in.
       if (!coarsePointer()) input.focus({ preventScroll: true });
     } else if (panel.contains(document.activeElement)) {
@@ -184,6 +202,7 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
 
   function toBottom(): void {
     list.scrollTop = list.scrollHeight;
+    jump.hidden = true;
   }
 
   function hideToast(): void {
@@ -193,7 +212,7 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
 
   function showToast(e: ChatEntry): void {
     const color = senderColor(src.room, e);
-    toastName.textContent = `${e.name}: `;
+    toastName.textContent = e.name;
     toastName.style.color = color ?? '';
     toastBody.textContent = toastText(e.text);
     toast.hidden = false;
@@ -205,11 +224,13 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
   function refreshButton(): void {
     const chat = src.room?.chat ?? [];
     const count = muted ? 0 : unread.count(chat, (e) => src.isOwnChat(e));
-    badge.textContent = badgeText(count);
+    const label = chatButtonLabel(count, muted, open);
+    const text = badgeText(count);
+    if (badge.textContent !== text) badge.textContent = text;
     badge.hidden = muted || count === 0;
     mutedMark.hidden = !muted;
     button.classList.toggle('muted', muted);
-    button.setAttribute('aria-label', chatButtonLabel(count, muted, open));
+    if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
     muteBtn.setAttribute('aria-pressed', String(muted));
     muteBtn.classList.toggle('on', muted);
   }
@@ -218,10 +239,8 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
     const connected = src.chatConnected;
     input.disabled = !connected;
     sendBtn.disabled = !connected;
-    if (tooFastTimer && connected) return; // the "too quickly" line stays for its few seconds
-    const text = connected ? '' : src.banner?.text ?? 'Not connected to the host.';
-    status.textContent = text;
-    status.hidden = !text;
+    if (noteTimer && connected) return; // a note stays for its few seconds
+    setStatus(connected ? '' : src.banner?.text ?? 'Not connected to the host.', false);
   }
 
   /** One message as a list item: the sender's name in their colour (unless it shares the line above), the text, the time. */
@@ -229,35 +248,50 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
     const own = src.isOwnChat(e);
     const cont = sharesNameLine(prev, e);
     const color = senderColor(room, e);
-    const name = cont ? null : h('div', { class: `chat-name${color ? '' : ' visitor'}`, text: own ? `${e.name} (you)` : e.name, ...(color ? { style: `color:${color}` } : {}) });
+    const name = cont ? null : h('div', { class: `chat-name${color ? '' : ' visitor'}`, ...(color ? { style: `color:${color}` } : {}) },
+      h('span', { class: 'chat-who', text: e.name }), own ? ' (you)' : null);
     return h('div', { class: `chat-msg${cont ? ' cont' : ''}${own ? ' own' : ''}`, attrs: { 'data-id': String(e.id) } },
       name,
       h('div', { class: 'chat-line' }, h('span', { class: 'chat-text', text: e.text }), h('time', { class: 'chat-time', text: chatTime(e.at) })));
   }
 
-  /** Bring the list in step with the room: append new messages; rebuild only when older ones left or the room changed. */
-  function syncList(room: Room | null, chat: readonly ChatEntry[]): boolean {
-    const wasBottom = atBottom();
-    const prevLast = shown[shown.length - 1]?.id ?? 0;
-    const sameStart = shown.length === 0 || chat.length === 0 || (chat[0]!.id === shown[0]!.id);
-    const grows = chat.length >= shown.length && sameStart && shown.every((e, i) => chat[i]?.id === e.id);
-    let added = false;
-    if (grows) {
-      for (let i = shown.length; i < chat.length; i++) {
-        list.appendChild(messageEl(chat[i]!, chat[i - 1], room));
-        added = true;
-      }
-    } else {
+  /**
+   * Bring the list in step with the room, by message id: nodes of messages that left the room (the
+   * oldest, past the cap) are removed, new messages appended, and the new first message gets its
+   * name line back if it shared one; nothing else is touched (a reader's selection, what a screen
+   * reader has read). For a reader scrolled up, the height removed above is taken off the scroll
+   * position so the text stays where it is. Rebuilt whole only when the list does not continue
+   * (another room, a host behind this device).
+   */
+  function syncList(room: Room | null, chat: readonly ChatEntry[]): { added: ChatEntry[]; wasBottom: boolean } {
+    // Measured only while the panel is shown: a hidden panel has no layout.
+    const wasBottom = !open || atBottom();
+    const ids = new Set(chat.map(e => e.id));
+    const keptFrom = shown.findIndex(e => ids.has(e.id));
+    const kept = keptFrom < 0 ? [] : shown.slice(keptFrom);
+    const lastShown = shown[shown.length - 1]?.id ?? 0;
+    const continues = kept.every((e, i) => chat[i]?.id === e.id)
+      && (kept.length > 0 || shown.length === 0 || (chat[0]?.id ?? 0) > lastShown);
+    const added: ChatEntry[] = [];
+    if (!continues) {
       list.replaceChildren(...chat.map((e, i) => messageEl(e, chat[i - 1], room)));
-      added = (chat[chat.length - 1]?.id ?? 0) > prevLast;
+      added.push(...chat.filter(e => e.id > lastShown));
+    } else {
+      const before = open && !wasBottom ? list.scrollHeight : 0;
+      const gone = shown.length - kept.length;
+      for (let i = 0; i < gone; i++) list.firstElementChild?.remove();
+      // The new first message may have shared the name line of one that left.
+      const first = list.firstElementChild;
+      if (gone > 0 && first?.classList.contains('cont') && chat[0]) list.replaceChild(messageEl(chat[0], undefined, room), first);
+      if (before > 0) list.scrollTop = Math.max(0, list.scrollTop - (before - list.scrollHeight));
+      for (let i = kept.length; i < chat.length; i++) {
+        list.appendChild(messageEl(chat[i]!, chat[i - 1], room));
+        added.push(chat[i]!);
+      }
     }
     shown = [...chat];
     empty.hidden = chat.length > 0;
-    if (added) {
-      if (wasBottom || !open) toBottom();
-      else jump.hidden = false;
-    }
-    return added && wasBottom;
+    return { added, wasBottom };
   }
 
   function update(): void {
@@ -280,24 +314,39 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
     }
     const chat = room.chat ?? [];
     const fresh = unread.observe(room.code, chat, (e) => src.isOwnChat(e));
-    const stuck = syncList(room, chat);
-    if (open && stuck) markRead();
+    const { added, wasBottom } = syncList(room, chat);
+    if (added.length > 0) {
+      // Our own message always brings the list to the newest; others' only when it was there.
+      if (wasBottom || added.some(e => src.isOwnChat(e))) {
+        toBottom();
+        if (open) markRead();
+      } else if (open) {
+        jump.hidden = false;
+      }
+    }
     if (fresh.length > 0 && !open && !muted) showToast(fresh[fresh.length - 1]!);
     refreshInput();
     refreshButton();
-    place();
+    // Layout is read only while something that depends on it is showing, or when the button moved.
+    const moved = placeButton();
+    if (open || !toast.hidden || moved) { placePanel(); placeToast(); }
   }
 
   // ── Where things go ───────────────────────────────────────────────────────────────
 
-  /** The button into the current screen's slot (or floating at the top right when there is none). */
-  function placeButton(): void {
+  /**
+   * The button into the current screen's slot (or floating at the top right when there is none).
+   * True when it moved.
+   */
+  function placeButton(): boolean {
     const slots = [...document.querySelectorAll<HTMLElement>(`.${SLOT_CLASS}`)].filter(s => !root.contains(s) && s.isConnected);
     // The last slot in the page is the current screen's (a screen being replaced may still hold one).
     const slot = slots[slots.length - 1] ?? null;
     const home = slot ?? floatHome;
-    if (button.parentElement !== home) home.appendChild(button);
     floatHome.hidden = slot !== null;
+    if (button.parentElement === home) return false;
+    home.appendChild(button);
+    return true;
   }
 
   function coarsePointer(): boolean {
@@ -314,22 +363,32 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
     return Math.min(window.innerWidth, window.innerHeight) < 500;
   }
 
+  /** Size and place the open panel; a list at its newest message stays there. */
   function placePanel(): void {
     if (!open) return;
+    const stay = atBottom();
+    sizePanel();
+    if (stay) list.scrollTop = list.scrollHeight;
+  }
+
+  function sizePanel(): void {
     const vp = viewport();
     const s = panel.style;
     if (phoneLayout()) {
-      // A sheet across the width, about 60% of the visible height, its input row above the keyboard.
-      const height = Math.min(vp.height - 8, Math.max(220, Math.round(vp.height * 0.6)));
+      // A sheet across the width, about 60% of the visible height, its input row above the
+      // keyboard; on a short screen (a phone held sideways, or with its keyboard up) all of it.
+      const short = vp.height <= SHORT_SCREEN;
+      const height = short ? vp.height : Math.min(vp.height - 8, Math.max(220, Math.round(vp.height * 0.6)));
       const bottom = Math.max(0, window.innerHeight - (vp.top + vp.height));
       panel.classList.add('sheet');
+      panel.classList.toggle('full', short);
       s.left = '0px'; s.right = '0px'; s.width = ''; s.top = ''; s.maxHeight = '';
-      s.bottom = `${bottom}px`;
-      s.height = `${height}px`;
+      s.bottom = `${Math.round(bottom)}px`;
+      s.height = `${Math.round(height)}px`;
       return;
     }
     // A floating panel near the button, above the turn bar.
-    panel.classList.remove('sheet');
+    panel.classList.remove('sheet', 'full');
     const b = button.getBoundingClientRect();
     const visible = b.width > 0 && b.bottom > 0 && b.top < vp.height;
     const top = visible ? Math.round(b.bottom + 8) : 16;
@@ -381,20 +440,15 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
     s.transform = 'translateX(-50%)';
   }
 
-  function place(): void {
-    placeButton();
-    placePanel();
-    placeToast();
-  }
-
   const schedule = (): void => {
     if (frame) return;
     frame = requestAnimationFrame(update);
   };
 
   src.subscribe(schedule);
+  src.onChatRefused?.(refused);
   onChatMuteChange(() => { muted = chatMuted(); if (muted) hideToast(); refreshButton(); });
-  window.addEventListener('resize', () => place());
+  window.addEventListener('resize', () => { placeButton(); placePanel(); placeToast(); });
   window.visualViewport?.addEventListener('resize', () => placePanel());
   window.visualViewport?.addEventListener('scroll', () => placePanel());
   // The game redraws on its own clock; when a redraw took the button's slot away or made a new one,

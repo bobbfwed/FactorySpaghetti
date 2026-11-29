@@ -45,3 +45,6 @@ export function senderColor(room: Room | null, e: ChatEntry): string | null {
 
 /** Said in the chat when a message was refused by the local rate limit. */
 export const TOO_FAST_TEXT = 'You are sending messages too quickly.';
+
+/** Said in the chat when the host refused a message for another reason. */
+export const NOT_SENT_TEXT = 'Your message was not sent.';

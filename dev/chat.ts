@@ -1,6 +1,7 @@
 // Development page for checking the chat's look without two browsers (not part of the production
 // build). A made-up room of four players (one of each colour) and a visitor, with sample messages;
-// buttons add a message from someone else, a burst of messages, a long one, or drop the connection.
+// buttons add a message from someone else, a burst of messages, a long one, 40 at once (the cap),
+// make the host refuse the next message, or drop the connection.
 // Run: npx vite, then open /dev/chat.html (?open=1 opens the panel, ?empty=1 starts with no messages,
 // ?muted=1 starts muted). window.__chat is the fake source.
 
@@ -9,7 +10,7 @@ import '../src/ui/app.css';
 import type { ChatEntry, Room } from '../src/session/room';
 import { SEAT_COLORS, newLobbyRoom } from '../src/session/room';
 import { appendChat, cleanChatText, nextChatId } from '../src/session/chat';
-import type { ChatSend } from '../src/session/clientSession';
+import type { ChatRefusal, ChatSend } from '../src/session/clientSession';
 import { chatSlot, createChatDock, type ChatSource } from '../src/ui/chat/chatDock';
 import { setChatMuted } from '../src/ui/chat/mutePref';
 import { h } from '../src/ui/dom';
@@ -42,6 +43,8 @@ if (params.get('muted') === '1') setChatMuted(true);
 const listeners = new Set<() => void>();
 const emit = (): void => { for (const fn of [...listeners]) fn(); };
 let connected = true;
+let refuseNext: string | null = null;
+const refusedListeners = new Set<(r: ChatRefusal) => void>();
 const src: ChatSource = {
   chatAvailable: true,
   get chatConnected() { return connected; },
@@ -51,11 +54,15 @@ const src: ChatSource = {
     const text = cleanChatText(raw);
     if (!text) return 'empty';
     if (!connected) return 'offline';
-    setTimeout(() => add(0, text), 150); // as if the room came back from the host
+    const code = refuseNext;
+    refuseNext = null;
+    // As if the room (or the host's refusal) came back from the host.
+    setTimeout(() => { if (code) for (const fn of refusedListeners) fn({ code, text }); else add(0, text); }, 150);
     return 'sent';
   },
   isOwnChat: (e: ChatEntry) => e.seat === 0,
   subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+  onChatRefused(fn) { refusedListeners.add(fn); return () => { refusedListeners.delete(fn); }; },
 };
 function add(seat: number | null, text: string): void {
   room = { ...room, chat: appendChat(room.chat, { id: nextChatId(room.chat), seat, name: seat === null ? 'Visitor' : names[seat]!, text, at: Date.now() }) };
@@ -73,7 +80,10 @@ const tools = h('div', { class: 'row', style: 'padding:0 16px' },
   h('button', { class: 'btn btn-dark', onclick: () => add(null, 'A visitor says hello') }, 'From the visitor'),
   h('button', { class: 'btn btn-dark', onclick: () => { for (let i = 0; i < 5; i++) add((i % 3) + 1, `Burst ${++n}`); } }, 'Burst of 5'),
   h('button', { class: 'btn btn-dark', onclick: () => add(2, 'x'.repeat(40) + ' ' + 'This is a long message that fills most of the two hundred characters allowed, to see how it wraps in the panel and how the toast cuts it off after about eighty.') }, 'Long message'),
-  h('button', { class: 'btn btn-dark', onclick: () => { connected = !connected; emit(); } }, 'Drop / restore connection'));
+  h('button', { class: 'btn btn-dark', onclick: () => { connected = !connected; emit(); } }, 'Drop / restore connection'),
+  h('button', { class: 'btn btn-dark', onclick: () => { for (let i = 0; i < 40; i++) add((i % 4), `Filler message ${++n}: a line of text long enough to wrap onto a second line in the phone panel.`); } }, 'Add 40'),
+  h('button', { class: 'btn btn-dark', onclick: () => { refuseNext = 'CHAT_TOO_FAST'; } }, 'Host refuses next (too fast)'),
+  h('button', { class: 'btn btn-dark', onclick: () => { refuseNext = 'NO_SEAT'; } }, 'Host refuses next (other)'));
 const chatRoot = h('div', { class: 'chat-root', id: 'chat-root' });
 root.replaceChildren(bar, tools, chatRoot);
 const dock = createChatDock(chatRoot, src);
