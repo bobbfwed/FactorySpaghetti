@@ -20,14 +20,35 @@
 // in the flow (#53, per input #55; teleporterCutsOff): a run out of an output carrying one, or into
 // an input carrying one, is no link, and such an output passes nothing on. A building whose inputs
 // are all teleported still starts a chain at its output. Material must be able to travel along it.
+// So also: a run is a link only if the building it ends at can ever take the material its source
+// gives (Ore from a Mine, a factory's product), judged by the recipe table alone (canLoadMaterial
+// with every input empty, as the flow uses it), never by what lies in the inputs now; the same holds
+// for buildings touching directly. A Plate Factory's output into a Plate Factory's input is no link.
 //
 // Implementation: each belt end is classified by what faces it; belts of one player join only
 // end to end (one belt per connection point), so runs are paths (or loops, which have no ends).
 // The runs that are links are then chained through the player's buildings by a depth-first search.
 
-import type { BoardPiece, GameState, PlayerId } from '../state';
-import { pieceTemplate } from '../config';
+import type { BoardPiece, GameState, Material, PlayerId } from '../state';
+import { FACTORY_RECIPES, pieceTemplate } from '../config';
 import { adjAt, directFlowAllowed, getRole, inputIndexAt, teleporterCutsOff } from './flow';
+import { canLoadMaterial } from './recipes';
+
+/** The material a source gives: Ore from a Mine, a factory's product; null for anything else. */
+function materialOf(piece: BoardPiece): Material | null {
+  if (piece.type === 'mine') return 'ore';
+  return FACTORY_RECIPES[piece.type]?.product ?? null;
+}
+
+/**
+ * Whether `piece` can ever take `material` into an input: some recipe of its type uses it (judged
+ * with its inputs empty, by the flow's canLoadMaterial). Exported for the bots' Belt Weaver plans.
+ */
+export function canEverTake(piece: BoardPiece, material: Material | null): boolean {
+  if (material === null) return false;
+  const slots = pieceTemplate(piece).points.filter(p => p.role === 'input_buffer').map((): Material | null => null);
+  return slots.length > 0 && canLoadMaterial(piece.type, slots, material);
+}
 
 const MAX_DFS_STEPS = 200_000; // safety cap for pathological belt graphs
 
@@ -92,19 +113,21 @@ export function longestBeltChain(state: GameState, playerId: PlayerId): number {
     const dst = outer.find(e => e.kind === 'input');
     if (!src || !dst || src.kind !== 'source' || dst.kind !== 'input') continue;
     const fromPiece = pieceById.get(src.pieceId);
+    const toPiece = pieceById.get(dst.pieceId);
+    if (!fromPiece || !toPiece || !canEverTake(toPiece, materialOf(fromPiece))) continue; // nothing could travel along it
     links.push({ fromBuilding: fromPiece && fromPiece.type !== 'mine' ? fromPiece.id : null, to: dst.pieceId, belts: group.length });
   }
   if (links.length === 0) return 0;
 
   // The building of the player's whose input `piece`'s output touches directly, if any (flow.ts's direct contact).
-  // A Teleporter on that output, or on the input it touches, passes nothing on.
+  // A Teleporter on that output, or on the input it touches, passes nothing on; nor does an input that can never take the product.
   const touchedByOutput = (piece: BoardPiece): BoardPiece | null => {
     if (teleporterCutsOff(piece, 'output')) return null;
     for (const pt of pieceTemplate(piece).points) {
       if (pt.role !== 'output_buffer') continue;
       const adj = adjAt(piece.coord, piece.rotation ?? 0, pt.position, state.board);
       if (adj && getRole(adj.piece, adj.pos) === 'input_buffer' && mine(adj.piece) && !inputCut(adj.piece, adj.pos)
-        && directFlowAllowed(piece, adj.piece)) return adj.piece;
+        && directFlowAllowed(piece, adj.piece) && canEverTake(adj.piece, materialOf(piece))) return adj.piece;
     }
     return null;
   };

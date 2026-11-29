@@ -12,6 +12,7 @@ import type { BoardPiece, GameState, Material, PlayerId } from '../../engine/sta
 import type { BeltPlacement } from '../../engine/routing';
 import { pieceTemplate } from '../../engine/config';
 import { adjAt, getRole, beltEndpointBlocked, inputIndexAt, teleporterCutsOff } from '../../engine/rules/flow';
+import { canEverTake } from '../../engine/rules/beltWeaver';
 import { PRODUCT, feedAt, owns } from './analysis';
 
 export interface PlannedRoute {
@@ -252,26 +253,35 @@ function longRouteSearch(
   }
   if (destKeys.size === 0) return null;
 
-  const starts: Array<{ piece: BoardPiece; pos: number; src: string }> = [];
-  // Continue the chain begun this turn: its end is the only start, and its belts count.
+  const starts: Array<{ piece: BoardPiece; pos: number; src: string; material: Material | null }> = [];
+  // Continue the chain begun this turn: its end is the only start, and its belts count. Its material
+  // is what reaches that end along those belts (null when nothing does: then any input will do, as before).
   const offset = cont ? cont.length : 0;
-  if (cont && usable(c, cont.piece, cont.pos)) starts.push({ piece: cont.piece, pos: cont.pos, src: '' });
+  if (cont && usable(c, cont.piece, cont.pos)) {
+    starts.push({ piece: cont.piece, pos: cont.pos, src: '', material: feedAt(state, cont.piece, cont.pos, me)?.material ?? null });
+  }
   for (const piece of cont ? [] : state.board) {
     if (piece.type === 'mine') continue;
     for (const pos of c.beltPts.get(piece.id) ?? []) {
       if (!usable(c, piece, pos)) continue;
       const n = seam(c, piece, pos);
-      if (!n || !sourceMaterial(c, n)) continue;
-      starts.push({ piece, pos, src: n.piece.id });
+      const material = n ? sourceMaterial(c, n) : null;
+      if (!n || !material) continue;
+      starts.push({ piece, pos, src: n.piece.id, material });
     }
   }
+  // The chain counts only into an input that can ever take the material (RULES_CHANGES.md #60).
+  const takes = (pieceId: string, material: Material | null): boolean => {
+    const p = c.byId.get(pieceId);
+    return !!p && (material === null || canEverTake(p, material));
+  };
 
   let steps = 0;
   const path: BeltPlacement[] = [];
   const usedPts = new Set<string>();
   const visitedPieces = new Map<string, number>();
 
-  const dfs = (piece: BoardPiece, pos: number, src: string): boolean => {
+  const dfs = (piece: BoardPiece, pos: number, src: string, material: Material | null): boolean => {
     if (++steps > budget) return false;
     const total = pieceTemplate(piece).hexCount * 12;
     const options: Array<{ r: number; rn: { piece: BoardPiece; pos: number } }> = [];
@@ -287,7 +297,7 @@ function longRouteSearch(
     for (const { r, rn } of options) {
       const belt: BeltPlacement = { pieceId: piece.id, fromPoint: pos, toPoint: r };
       const len = offset + path.length + 1;
-      if (destKeys.has(`${rn.piece.id}:${rn.pos}`) && rn.piece.id !== src) {
+      if (destKeys.has(`${rn.piece.id}:${rn.pos}`) && rn.piece.id !== src && takes(rn.piece.id, material)) {
         if (len >= minBelts) { path.push(belt); return true; }
         continue;
       }
@@ -297,7 +307,7 @@ function longRouteSearch(
       path.push(belt);
       usedPts.add(`${piece.id}:${pos}`); usedPts.add(`${piece.id}:${r}`); usedPts.add(k);
       visitedPieces.set(rn.piece.id, (visitedPieces.get(rn.piece.id) ?? 0) + 1);
-      if (dfs(rn.piece, rn.pos, src)) return true;
+      if (dfs(rn.piece, rn.pos, src, material)) return true;
       visitedPieces.set(rn.piece.id, (visitedPieces.get(rn.piece.id) ?? 1) - 1);
       usedPts.delete(`${piece.id}:${pos}`); usedPts.delete(`${piece.id}:${r}`); usedPts.delete(k);
       path.pop();
@@ -310,7 +320,7 @@ function longRouteSearch(
     usedPts.clear(); visitedPieces.clear(); path.length = 0;
     usedPts.add(`${s.piece.id}:${s.pos}`);
     visitedPieces.set(s.piece.id, 1);
-    if (dfs(s.piece, s.pos, s.src)) return [...path];
+    if (dfs(s.piece, s.pos, s.src, s.material)) return [...path];
     if (steps > budget) break;
   }
   return null;

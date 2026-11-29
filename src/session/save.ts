@@ -168,7 +168,8 @@ function stable(x: unknown): unknown {
  *   5: Belt Weaver counts the longest chain the way material travels (#60): a link runs from a
  *      Mine or an output of the player's to an input of the player's, a chain passes through the
  *      player's buildings (and buildings of theirs that touch directly), loose belts count nothing,
- *      and a Teleporter breaks the chain at the input or output it sits on. Not released yet.
+ *      a Teleporter breaks the chain at the input or output it sits on, and a run counts only into
+ *      a building whose recipes can take its material. Not released yet.
  */
 export const RULES_REVISION = 5;
 
