@@ -164,7 +164,7 @@ The save is a snapshot of the state, not a list of moves. A list of moves grows 
 
 - PeerJS's free public service introduces the browsers; the host registers as `factory-spaghetti-v1-<CODE>`. After the introduction, traffic goes directly between browsers.
 - Public STUN servers (Google, Cloudflare) handle most home connections.
-- A TURN relay passes traffic when a direct link fails. **This matters more for this game than for the reference game**, whose notes record that a phone on the same wifi as the host could not join. In-person game nights, with everyone on one wifi, are a main use here. The plan keeps a slot for a relay of our own and treats choosing one as required before in-person play is relied on. See open decision D5.
+- A TURN relay passes traffic when a direct link fails. **This matters more for this game than for the reference game**, whose notes record that a phone on the same wifi as the host could not join. In-person game nights, with everyone on one wifi, are a main use here. The plan keeps a slot for a relay of our own and treats choosing one as required before in-person play is relied on. The slot was filled on 2026-11-29 (decision D5).
 - A second transport links tabs of one browser (BroadcastChannel), and a third links two sessions in memory. Both hand the session the same connection object as PeerJS, so multiplayer can be tested without the internet and inside Vitest.
 - A network check page reports which servers can be reached from a given device.
 
@@ -329,7 +329,7 @@ Each has a default the work will follow unless changed.
 | D2 | A disconnected player's turn | Wait 90 seconds, then a bot plays until they return. Host can override either way. | Always pause until they return; or skip their turn. |
 | D3 | Tile faces | Printed-plastic tiles with colour inlays, exactly as in the designer's current print file. | Lunar crater artwork from the rulebook diagrams, as a second selectable skin. |
 | D4 | Teleporter piece | Closed: the designer provided `Teleporter.3mf` (2026-11-27). The table draws that model in the owner's colour beside the buffer, in place of the stand-in ring used until then. | — |
-| D5 | TURN relay for same-wifi and strict networks | Ship with the free PeerJS relays and an empty slot; pick a relay account before relying on in-person play. | Keep the LAN WebSocket server from `vite-prototype` as the in-person option. |
+| D5 | TURN relay for same-wifi and strict networks | Closed (2026-11-29, 0.1.09): the slot in `src/net/relay.ts` holds the free relay of ExpressTURN, tried before the free PeerJS relays. Its user name and password ship to every browser, so the provider's free allowance is the only limit; a same-wifi game on real devices is still to be tested (`docs/TESTING.md` section 3). | Keep the LAN WebSocket server from `vite-prototype` as the in-person option. |
 | D6 | GitHub Pages on a private repository | Assumed available on the account's plan. | Make the repository public, or publish from a separate public repository. |
 | D7 | Rules values that differ between `RULES.md` and the card-text spreadsheet | Follow `RULES.md` and the engine: mines cost 6 and 18, Investor ≥10, Factory Empire ≥6, no "draw a card" step. | The spreadsheet lists 5 and 15, Investor 14+, Factory Empire 8+, and a card-draw step each turn. |
 | D8 | Rules questions in `RULES_CHANGES.md` (OQ-1 to OQ-9) | Closed: the designer answered all of them on 2026-11-24; the engine follows the answers (`RULES_CHANGES.md` #35–#43). | — |

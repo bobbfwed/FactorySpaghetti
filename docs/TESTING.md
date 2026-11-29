@@ -33,7 +33,7 @@ Write down: how long joining took, and any error message word for word (it says 
 
 Repeat section 2 with both devices on the same wifi network.
 
-**This is the case most likely to fail** until a relay server is set up: some home routers do not let two devices on the same network reach each other this way. The joining device then waits and shows *"Found the room, but could not connect to the host"*. If that happens, open **Network check** (link at the bottom of the start menu) on both devices and write down what it reports as reachable, plus the router make if you know it.
+**This is the case most likely to fail**: some home routers do not let two devices on the same network reach each other this way. Since 0.1.09 the game has a relay server of its own for exactly this case (set up in `src/net/relay.ts`), so it should now work, but it has not yet been tried on real devices. If it fails, the joining device waits and shows *"Found the room, but could not connect to the host"*. Then open **Network check** (link at the bottom of the start menu) on both devices and write down what it reports as reachable (above all the line "our relay"), plus the router make if you know it.
 
 ## 4. The host leaves and comes back
 

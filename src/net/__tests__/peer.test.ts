@@ -31,7 +31,11 @@ describe('PeerJS transport settings', () => {
   });
 
   it('puts our own relay first only when it is completely filled in', () => {
-    expect(RELAY).toEqual({ urls: [], username: '', credential: '' }); // the shipped slot is empty
+    // The shipped slot is filled in and complete, so the game tries our relay before the public ones.
+    expect(relayProblem(RELAY)).toBeNull();
+    expect(RELAY.urls.every(u => /^turns?:/.test(u))).toBe(true);
+    expect(iceServers()[0]).toEqual(relayIceServer(RELAY));
+    expect(iceServers().slice(1)).toEqual([...PUBLIC_ICE_SERVERS]);
     expect(iceServers(null)).toEqual([...PUBLIC_ICE_SERVERS]);
     const own = relayIceServer({ urls: ['turn:relay.example.com:80'], username: 'u', credential: 'p' });
     expect(own).toEqual({ urls: ['turn:relay.example.com:80'], username: 'u', credential: 'p' });

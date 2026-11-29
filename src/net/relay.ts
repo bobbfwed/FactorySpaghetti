@@ -30,10 +30,13 @@ export interface RelaySettings {
   credential: string;
 }
 
+// Filled in 2026-11-29 (0.1.09): the free relay of ExpressTURN (expressturn.com). The user name and
+// password below are the relay's own, from the provider's dashboard; they are not the login of the
+// ExpressTURN account, which must never be put in this file.
 export const RELAY: RelaySettings = {
-  urls: [],
-  username: '',
-  credential: '',
+  urls: ['turn:free.expressturn.com:3478', 'turn:free.expressturn.com:3478?transport=tcp'],
+  username: '000000002111429644',
+  credential: 'QPOb5LI6ymObLx9riR6npebv3yg=',
 };
 
 /**

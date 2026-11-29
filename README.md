@@ -4,7 +4,7 @@ An online, isometric 3D version of the board game **Factory Spaghetti** (2–4 p
 
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
-The version there to play is **0.1.8**, an early playtest build, and it plays **rules v0.70**. Two numbers are kept: the game's own version (0.1.x) follows the digital game, and the rules version follows the rules themselves. The printed rulebook is rules v0.61 (its footer says so), and every rule change since is listed in [RULES_CHANGES.md](RULES_CHANGES.md); the start menu and the guide show the rules version so you can compare it with your printed copy. The site is rebuilt from the `main` branch on every push, and the start menu shows the version under the title, a large "0.1" followed by a small ".08" for version 0.1.8 (the game menu shows it too), so you can always tell which one you have; save files, replays and rules-problem reports record the exact build.
+The version there to play is **0.1.9**, an early playtest build, and it plays **rules v0.70**. Two numbers are kept: the game's own version (0.1.x) follows the digital game, and the rules version follows the rules themselves. The printed rulebook is rules v0.61 (its footer says so), and every rule change since is listed in [RULES_CHANGES.md](RULES_CHANGES.md); the start menu and the guide show the rules version so you can compare it with your printed copy. The site is rebuilt from the `main` branch on every push, and the start menu shows the version under the title, a large "0.1" followed by a small ".09" for version 0.1.9 (the game menu shows it too), so you can always tell which one you have; save files, replays and rules-problem reports record the exact build.
 
 Versions 0.1.2 (24 Nov 2026) and 0.1.3 (27 Nov 2026) went live still showing 0.1.01, because the version was not raised with those pushes; the release that follows them is 0.1.4.
 
@@ -85,7 +85,9 @@ These were drawn before the game was built, as the target for its look. They are
 | Install and offline (`public/sw.js`, `src/app`) | "Install app" on the start menu; after one online visit a solo game works with no connection; the screen stays on during a game. |
 | Tutorial mode (`src/advice`, `src/ui/game/tutor.ts`) | A per-device switch (start menu, lobby, bulb button in the game): at each of your decisions the Hard Bot's move is suggested and marked, with reasons built from facts of the position. |
 
-Not done yet: testing on real phones and networks, a relay for networks where browsers cannot reach each other directly (two phones on the same wifi are the likely case), and choosing rule variants per game.
+A relay server is set up (`src/net/relay.ts`) for networks where browsers cannot reach each other directly; two phones on the same wifi are the likely case. The "Network check" link on the start menu says whether it answers.
+
+Not done yet: testing on real phones and networks (a same-wifi game through the relay included), and choosing rule variants per game.
 
 The prototype this builds on, mid-game:
 
