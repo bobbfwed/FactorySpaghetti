@@ -8,13 +8,14 @@ import { makeBuffers } from '../engine/rules/pieces';
 import { settleLostClaims } from '../engine/rules/ownership';
 import { HIDDEN as GO_BACK_HIDDEN, restoreActions, withoutGoBack } from '../engine/rules/goBack';
 import { createGame } from '../engine';
-import type { Room, SeatColor } from './room';
+import type { ChatEntry, Room, SeatColor } from './room';
 import { LOG_TEXT_MAX, NAME_MAX, SEAT_COLORS, cleanName } from './room';
 import { shownRound } from './rounds';
 import type { JournalData } from './journal';
 import { parseJournal } from './journal';
 import { versionDisplay } from './versionText';
 import { BadLinkData, NewerLinkLayout, decodeSave, encodeSave } from './linkCodec';
+import { chatLength, normalizeChat } from './chat';
 
 export const SAVE_FORMAT = 'factory-spaghetti-save';
 
@@ -100,12 +101,36 @@ export const MAX_SAVE_BYTES = 2 * 1024 * 1024;
 
 // --- Making a save -------------------------------------------------------------
 
+/** A save link carries at most this many chat messages (the newest)... */
+export const LINK_CHAT_MAX = 10;
+/** ...and their texts at most this many characters in all (links must stay short). */
+export const LINK_CHAT_CHARS = 600;
+
+/**
+ * The chat messages a save link carries: the newest ones, dropping the oldest until at most
+ * LINK_CHAT_MAX remain and their texts total at most LINK_CHAT_CHARS characters. Device saves and
+ * save files keep the room's whole chat.
+ */
+export function linkChat(chat: readonly ChatEntry[]): ChatEntry[] {
+  const out: ChatEntry[] = [];
+  let chars = 0;
+  for (let i = chat.length - 1; i >= 0 && out.length < LINK_CHAT_MAX; i--) {
+    const e = chat[i]!;
+    chars += chatLength(e.text);
+    if (chars > LINK_CHAT_CHARS) break;
+    out.unshift(e);
+  }
+  return out;
+}
+
 /** Strip what must not travel (presence, timers, move ids) and wrap the room. */
 export function toSave(
   room: Room, meta: { savedAt: number; app: string }, opts: { forLink?: boolean; journal?: JournalData | null } = {},
 ): SaveEnvelope {
+  // The chat is always the room's last field in a save (the compact link form reads it back there).
+  const { chat, ...rest } = room;
   const clean: Room = {
-    ...room,
+    ...rest,
     seats: room.seats.map(s => ({
       ...s, connected: false, ready: false, awaySince: null, autopilot: false,
       // The stand-in bot of an away human is presence, not a seat setting.
@@ -119,6 +144,8 @@ export function toSave(
     log: opts.forLink ? [] : room.log,
     // Going back to the actions (#59) is not kept in a save: a resumed game does not offer it.
     game: room.game && withoutGoBack(room.game),
+    // Like the journal and the log, a link carries only part of the chat.
+    chat: Array.isArray(chat) ? (opts.forLink ? linkChat(chat) : [...chat]) : [],
   };
   const save: SaveEnvelope = { format: SAVE_FORMAT, v: 1, savedAt: meta.savedAt, app: meta.app, rules: rulesFingerprint(), room: clean };
   // The journal grows with the game, so it never goes into a link (links must stay short).
@@ -661,7 +688,9 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   check(isInt(room.hostSeat) && room.hostSeat >= 0 && room.hostSeat < pc, 'host seat');
 
   // A room of format 1 (before #55) is read as format 2: its teleporters move to their slots.
-  const current = room.v === ROOM_FORMAT ? room : { ...room, v: ROOM_FORMAT };
+  // Chat (app 0.1.10) is kept when well formed: a room without one (an older save) gets an empty
+  // chat, and malformed messages are dropped, never the room.
+  const current = { ...room, v: ROOM_FORMAT, chat: normalizeChat(room.chat, pc) };
   if (room.phase === 'lobby') {
     check(room.game === null, 'lobby has no game');
   } else {

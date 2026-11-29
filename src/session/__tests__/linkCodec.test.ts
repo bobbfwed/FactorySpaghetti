@@ -204,7 +204,7 @@ describe('the v2 layout', () => {
 
   it('carries its revision; a newer revision or room format is "made by a newer version", never misread', async () => {
     const bytes = encodeSave(save())!;
-    expect(LAYOUT_REVISION).toBe(1);
+    expect(LAYOUT_REVISION).toBe(2);
     expect(bytes[0]! >> 3).toBe(LAYOUT_REVISION << 1); // the first field: the revision, no "more" bit
     expect(await kindOf(container(bytes))).toBe('opened');
     expect(await kindOf(container(withRevision(bytes, LAYOUT_REVISION + 1)))).toBe('unsupported-version');
@@ -215,10 +215,14 @@ describe('the v2 layout', () => {
     expect(await kindOf(container(newerRoom))).toBe('unsupported-version');
   });
 
-  it('is pinned: a link written by app 0.1.6 (kept as text) reads back to the same save, and is written the same way again', async () => {
+  it('is pinned: a link written by app 0.1.6 (layout revision 1, kept as text) reads back to the same save, with no chat', async () => {
     const back = await unpackLink(V2_LINK_FROM_0_1_6);
-    // The whole save, through a hash of its JSON text (so a change of engine rules does not touch this test).
-    const text = JSON.stringify(back);
+    expect(back.room.chat).toEqual([]);
+    // The whole save, through a hash of its JSON text (so a change of engine rules does not touch
+    // this test), without the empty chat a link of revision 1 reads with (the room's last field).
+    const room: Partial<Room> = { ...back.room };
+    delete room.chat;
+    const text = JSON.stringify({ ...back, room });
     let h = 0x811c9dc5;
     for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     expect(h.toString(16)).toBe('a3c856e7');
@@ -228,10 +232,41 @@ describe('the v2 layout', () => {
     expect(back.room.game!.belts.length).toBe(24);
     expect(back.room.game!.globalTeleporterCount).toBe(16);
     expect(back.room.seq).toBe(777);
+    // Today's writer writes it in revision 2 (with its empty chat), which reads back the same.
+    const again = await packLink(back);
+    expect(again).not.toBe(V2_LINK_FROM_0_1_6);
+    expect(JSON.stringify(await unpackLink(again))).toBe(JSON.stringify(back));
+  });
+
+  it('is pinned: a link written by app 0.1.10 (layout revision 2, with chat) reads back to the same save, and is written the same way again', async () => {
+    const back = await unpackLink(V2_LINK_FROM_0_1_10);
+    expect(back.app).toBe('0.1.10+abc1234');
+    expect(back.room.code).toBe('PINV2');
+    expect(back.room.game!.board.length).toBe(93);
+    expect(back.room.chat).toEqual([
+      { id: 41, seat: 0, name: 'Ann', text: 'Good game, see you tomorrow!', at: 1_763_999_880_000 },
+      { id: 42, seat: null, name: 'Guest', text: 'Zoë says: ça va? 工場', at: 1_763_999_939_000 },
+      { id: 44, seat: 3, name: 'Dee', text: `Rematch at 8 ${String.fromCodePoint(0x1f3ed)}`, at: 1_763_999_999_000 },
+    ]);
     // Today's writer writes it bit for bit the same: a change of layout fails here first.
-    expect(await packLink(back)).toBe(V2_LINK_FROM_0_1_6);
+    expect(await packLink(back)).toBe(V2_LINK_FROM_0_1_10);
   });
 });
+
+// The same game as V2_LINK_FROM_0_1_6 with three chat messages, saved as a link by the v2 writer of
+// app 0.1.10 (layout revision 2). Kept as text, for the same reason.
+const V2_LINK_FROM_0_1_10 = [
+  'v2.sKsGIANDftKuzcMC4xLjEwK2FiYzEyMzSDGyMTExmxsyEUoJKcrGSAgAZBbm4AJ4tN-HVkGHMNjm6OWHcNrYzuTKysjyBCIuW3peWgtOOCu',
+  'eODkeOCsuODg-ODhuOCo4BgyIysuACCBfBBOQIEL-FCyCYJhgto7f3hQAE0kAVxikI0hCjBEEqEfsC234IhDUAiOQr0RUthiijGMAADGsBcQDG',
+  'AgQpGgiOljXQUMhX41GMYAAGKBuwAGMBRGxKBiJKjuKhc9RjGAABh0zioBjAUQsjAUPaJ0DEOleNRjGAABisxVVBjAQIMm1DF5SgCUQAAyUwhx',
+  'UShZCZBJCLXErhUnxciulyKjxGSgqmFngE1omUqCWKKTKGtQQlWpiVUqZQqwdOrQhOmQKOiFPSyWNIPgPJNoRKNgHJLYAAAMy6RIqIECrmRpqW',
+  'FrTAAACIXqykIFzrsB2HlTGEDh2aEBWaDbDSB5kQsZS7A0x6WwsMATJ0AHzKwCUGwAAMFqsAAAJ1mwAADGJkAAAqduAEosAB001ieklKGyhBXI',
+  'ygoGyQABbE2QvWSQAABhajAuOegAABDcjAABBejA8UvAlIqoJBkINSJkAXnGsTXppKymrA4C3RQQylqYWjTgAAFx5oCxpbAAAYmNIAAAZNJYAr',
+  'FPYqkRYshZovmZATOPgAAUkbAAAD8xaCpI4SYoMQhowOzlsXRnwTENgAAAYhIkI1CkAANlhwSFDgAABIJ2AABoh0AC0JdCIpWgACc4tAAACS8l',
+  'KIyGGYlSAFYHaAAA3WChAGuRLMSQAAA5A3RGC-wAA-C7RRgiABUUChTYjA9DChgwYAGCKooMDbKgzlCvHl1i3AJHE3GZCQiIiCcxxREQXWgYdB',
+  'kmMQGIQUvEqYSl-LKA5UpQmTtcgsaNpkVV4Eqg1LTmPxeHStsD9oqxCxk1nNgiABAAAAANMkBkFubsiR29vZCBnYW1lLCBzZWUgeW91IHRvbW9',
+  'ycm93ISBTbFpV2YBSO6srm6TEtN-HVkDmwvLmdEGHTsJA7MJ-QctvS8tBaB_nIhTGRGVlGJSZW1hdGNoIGF0IDgg8J-PrQ5TsQFehZrU',
+].join('');
 
 // A heavy 4-player game (heavyGame(6) of heavyGame.ts, room PINV2) saved as a link by the v2 writer
 // of app 0.1.6 (layout revision 1). Kept as text: if this stops opening, links already sent stop

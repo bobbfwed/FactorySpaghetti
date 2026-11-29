@@ -536,3 +536,34 @@ describe('previews', () => {
     stop();
   }, 30_000);
 });
+
+describe('chat', () => {
+  it('is there in an online room (lobby and game) and goes both ways; never in a solo game', async () => {
+    const w = world();
+    const a = device(w, { name: 'Ann' });
+    const b = device(w, { name: 'Bea' });
+    expect(a.ctrl.chatAvailable).toBe(false); // the start menu
+    await run(w, a.ctrl.host());
+    await run(w, b.ctrl.join(a.ctrl.state.online!.code));
+    expect(a.ctrl.chatAvailable && b.ctrl.chatAvailable).toBe(true);
+    expect(b.ctrl.chatConnected).toBe(true);
+    expect(b.ctrl.sendChat('Hello from Bea')).toBe('sent');
+    await until(w, () => a.ctrl.room!.chat.length === 1);
+    const first = a.ctrl.room!.chat[0]!;
+    expect(first).toMatchObject({ id: 1, seat: 1, name: 'Bea', text: 'Hello from Bea' });
+    expect(b.ctrl.isOwnChat(first)).toBe(true);
+    expect(a.ctrl.isOwnChat(first)).toBe(false);
+    expect(a.ctrl.sendChat('Hi Bea')).toBe('sent');
+    await until(w, () => b.ctrl.room!.chat.length === 2);
+    expect(b.ctrl.room!.chat.map(e => e.name)).toEqual(['Bea', 'Ann']);
+    a.ctrl.leave();
+    b.ctrl.leave();
+
+    const s = device(w, { name: 'Sol' });
+    await run(w, s.ctrl.solo());
+    expect(s.ctrl.screen).toBe('lobby');
+    expect(s.ctrl.chatAvailable).toBe(false);
+    expect(s.ctrl.sendChat('anyone?')).toBe('offline');
+    s.ctrl.leave();
+  }, 60_000);
+});

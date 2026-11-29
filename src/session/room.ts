@@ -86,7 +86,26 @@ export interface Room {
   lastEvents: TableEvent[];     // what the last accepted move(s) caused (for animation)
   opDeadline: number | null;        // host clock ms: off-turn operate-or-skip default fires
   roundEndDeadline: number | null;  // host clock ms: idle round-end turn auto-ends
+  chat: ChatEntry[];            // the last CHAT_CAP chat messages (see chat.ts); never part of the game
 }
+
+/**
+ * One chat message, to everyone in the room. Chat is not a game move: adding one never changes
+ * seq, the game, the log or the journal. The host fills in everything but the text from the
+ * connection that sent it.
+ */
+export interface ChatEntry {
+  id: number;           // 1, 2, 3 ... within the room; next id = last entry's id + 1 (1 when empty)
+  seat: number | null;  // seat index of the sender when sent; null for a visitor without a seat
+  name: string;         // sender's name when sent
+  text: string;         // cleaned text (chat.ts cleanChatText), 1..CHAT_TEXT_MAX characters
+  at: number;           // host clock, ms since epoch
+}
+
+/** Chat messages kept in the room (and in device saves and save files; links carry fewer, save.ts). */
+export const CHAT_CAP = 40;
+/** Longest chat message, in characters (code points, counted with Array.from). */
+export const CHAT_TEXT_MAX = 200;
 
 export const LOG_CAP = 60;
 /** Accepted client move ids remembered per seat, so a re-sent move is never applied twice. */
@@ -178,6 +197,7 @@ export function newLobbyRoom(code: string, hostName: string, settings: RoomSetti
     lastEvents: [],
     opDeadline: null,
     roundEndDeadline: null,
+    chat: [],
   };
 }
 

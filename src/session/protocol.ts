@@ -8,6 +8,7 @@ import type { ReplayStart } from './journal';
 import { parseMoves, parseStart } from './journal';
 import type { Preview } from './preview';
 import { jsonSize, normalizePreview, PREVIEW_MAX_BYTES } from './preview';
+import { CHAT_RAW_MAX } from './chat';
 
 // The move journal (N11) only added optional fields and one request/answer pair, which older
 // builds ignore or refuse with BAD_MESSAGE, so the protocol version did not change.
@@ -15,7 +16,10 @@ import { jsonSize, normalizePreview, PREVIEW_MAX_BYTES } from './preview';
 // (room format 2: `teleporters` per slot) that a build from before cannot read or run, so a
 // client or host of the other version is turned away at `hello` instead of joining (or, after a
 // host hand-over, hosting) a game it would misread.
-export const PROTOCOL = 2;
+// 3: chat (the `chat` message, the room's `chat` list). An older host would refuse every chat
+// message with BAD_MESSAGE, so the versions are kept apart at `hello` (the player is told to
+// reload the page to update). Not stored in saves.
+export const PROTOCOL = 3;
 
 /** Error codes the host uses for refusals it makes itself (the engine adds its own codes). */
 export type SessionErrorCode =
@@ -38,6 +42,7 @@ export type SessionErrorCode =
   | 'SEATS_ABSENT'    // start refused: a player's seat has nobody connected
   | 'SEAT_REQUIRED'   // a resumed host could not be matched to a seat
   | 'STALE'           // a re-sent move arrived after the game moved on; it was not applied
+  | 'CHAT_TOO_FAST'   // more than CHAT_RATE_COUNT chat messages in CHAT_RATE_WINDOW_MS from one connection
   | 'INTERNAL'        // the host hit an unexpected error; nothing changed
   | 'BAD_ACTION'      // the move could not be read
   | 'NOT_LISTED'      // the engine would take the move, but it is not one the move list offers now
@@ -66,6 +71,9 @@ export type ClientMsg =
   // command: the host never answers it, it only passes it on (see preview.ts). An older host
   // refuses it with BAD_MESSAGE, echoing `id`, so the sender knows to stop sending them.
   | { t: 'peek'; seq: number; p: Preview | null; id?: string }
+  // A chat message to everyone in the room (chat.ts). The host cleans the text and adds who sent
+  // it from the connection; an empty text after cleaning is ignored without an answer.
+  | { t: 'chat'; text: string; id?: string }
   // host only
   | { t: 'cfg'; settings: Partial<RoomSettings>; id?: string }
   | { t: 'setSeat'; index: number; kind: 'bot' | 'open'; botId?: string; id?: string }
@@ -132,6 +140,8 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       if (raw.p !== null && !p) return null;
       return { t: 'peek', seq: raw.seq, p, ...(typeof raw.id === 'string' ? { id: raw.id } : {}) };
     }
+    case 'chat':
+      return typeof raw.text === 'string' && raw.text.length <= CHAT_RAW_MAX ? (raw as ClientMsg) : null;
     case 'cfg':
       return isObj(raw.settings) ? (raw as ClientMsg) : null;
     case 'setSeat':

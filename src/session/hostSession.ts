@@ -8,7 +8,7 @@ import type { GameState, PlayerId } from '../engine/state';
 import { applyAction, createGame, isListedMove, legalActions } from '../engine';
 import { withoutGoBack } from '../engine/rules/goBack';
 import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, articled, botById } from '../bots/registry';
-import type { LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
+import type { ChatEntry, LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
 import {
   NAME_MAX, STAND_IN_BOT, activeSeat, appendLog, cleanName, clipName, isBotControlled,
   botRoleOf, isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndFollowUpMs, sameName, seatBotId,
@@ -24,6 +24,7 @@ import { cryptoUint32, realScheduler } from './scheduler';
 import type { SaveStore } from './store';
 import { writeSave } from './store';
 import { memoryPair } from './memoryConn';
+import { ChatRateLimit, appendChat, cleanChatText, nextChatId, normalizeChat } from './chat';
 import { normalizeAction } from './normalize';
 import { BOT_SPEEDS, botPauseMs, botSpeedOf, lastMoveOf, normalizeSettings } from './pacing';
 import type { Preview } from './preview';
@@ -133,6 +134,8 @@ export class HostSession {
   private readonly awayTimers = new Map<number, unknown>();
   /** Previews being passed on, by the connection they came from (see preview.ts). */
   private readonly peeks = new Map<Conn, PeekRelay>();
+  /** Each connection's chat rate limit (chat.ts); kept out of the room, like tokens. */
+  private readonly chatLimits = new Map<Conn, ChatRateLimit>();
 
   private burst = false;                 // moves applied since the last broadcast
   private botStalledAt: number | null = null;
@@ -186,7 +189,7 @@ export class HostSession {
       }
       this.room = {
         ...base, settings: normalizeSettings(base.settings), code: opts.code, seats, hostSeat, hold: true, waiting: [], recent: [],
-        lastEvents: [], opDeadline: null, roundEndDeadline: null,
+        lastEvents: [], opDeadline: null, roundEndDeadline: null, chat: normalizeChat(base.chat, base.seats.length),
       };
       this.tokens.set(opts.hostToken, hostSeat);
       this.note(null, 'The game was loaded from a save. It continues when the host says so.');
@@ -202,7 +205,7 @@ export class HostSession {
       });
       this.room = {
         ...base, settings: normalizeSettings(base.settings), code: opts.code, seats, hostSeat, hold: base.hold, waiting: [],
-        opDeadline: null, roundEndDeadline: null,
+        opDeadline: null, roundEndDeadline: null, chat: normalizeChat(base.chat, base.seats.length),
       };
       this.tokens.set(opts.hostToken, hostSeat);
       this.note(null, `${seats[hostSeat]?.name ?? 'A player'} took over as host.`);
@@ -339,6 +342,7 @@ export class HostSession {
     if (info.token === null) { this.nope(conn, id, err('HELLO_FIRST', 'Say hello first.')); return; }
 
     if (msg.t === 'act') { this.onAct(conn, info, msg); return; }
+    if (msg.t === 'chat') { this.onChat(conn, info, msg.text, id); return; }
     if (msg.t === 'sync') { this.sendRoom(conn, id); return; }
     if (msg.t === 'journal') {
       // Only players may ask, and not too often: a whole journal can be large.
@@ -475,6 +479,7 @@ export class HostSession {
 
   private onClose(conn: Conn): void {
     this.dropPeeks(conn);
+    this.chatLimits.delete(conn);
     const info = this.conns.get(conn);
     this.conns.delete(conn);
     this.welcomes.delete(conn);
@@ -489,6 +494,36 @@ export class HostSession {
     this.seatConn.delete(info.seat);
     this.markLeft(info.seat);
     this.afterChange();
+  }
+
+  // --- Chat (chat.ts): to everyone, in every phase; never a move ------------------------
+
+  /**
+   * A chat message from `conn`. The sender is whoever holds the connection: a seated person (their
+   * seat and its name) or a waiting visitor (no seat, their shown name); nothing in the message
+   * says who it is from. Empty after cleaning: ignored without an answer. More than the rate limit
+   * allows: refused (CHAT_TOO_FAST) and not kept.
+   */
+  private onChat(conn: Conn, info: ConnInfo, raw: string, id: string | null): void {
+    const text = cleanChatText(raw);
+    if (!text) return;
+    const r = this.room;
+    let sender: { seat: number | null; name: string } | null = null;
+    if (info.seat !== null && this.seatConn.get(info.seat) === conn) {
+      const s = r.seats[info.seat];
+      if (s?.kind === 'human') sender = { seat: s.index, name: s.name || `Seat ${s.index + 1}` };
+    } else if (info.waitingId !== null) {
+      const w = r.waiting.find(x => x.id === info.waitingId);
+      if (w) sender = { seat: null, name: w.name };
+    }
+    if (!sender) { this.nope(conn, id, err('NO_SEAT', 'You are not in this room.')); return; }
+    let limit = this.chatLimits.get(conn);
+    if (!limit) { limit = new ChatRateLimit(); this.chatLimits.set(conn, limit); }
+    const now = this.sched.now();
+    if (!limit.take(now)) { this.nope(conn, id, err('CHAT_TOO_FAST', 'You are sending messages too quickly.')); return; }
+    const entry: ChatEntry = { id: nextChatId(r.chat), seat: sender.seat, name: sender.name, text, at: now };
+    this.room = { ...r, chat: appendChat(r.chat, entry) };
+    this.afterChange({ conn, id });
   }
 
   // --- Moves -----------------------------------------------------------------------
@@ -612,7 +647,7 @@ export class HostSession {
   // --- Commands --------------------------------------------------------------------
 
   /** Handle a non-move command. Returns a refusal, or null after applying it. */
-  private command(conn: Conn, info: ConnInfo, msg: Exclude<ClientMsg, { t: 'hello' | 'act' | 'sync' | 'journal' }>): WireError | null {
+  private command(conn: Conn, info: ConnInfo, msg: Exclude<ClientMsg, { t: 'hello' | 'act' | 'sync' | 'journal' | 'chat' }>): WireError | null {
     const r = this.room;
     const done = (): null => {
       this.afterChange({ conn, id: msg.id ?? null });
@@ -1224,6 +1259,7 @@ export class HostSession {
   /** Tell a connection why it is being closed, then close it shortly after so the message gets out. */
   private closeWith(conn: Conn, why: ClosedWhy): void {
     this.dropPeeks(conn);
+    this.chatLimits.delete(conn);
     this.conns.delete(conn);
     this.welcomes.delete(conn);
     this.send(conn, { t: 'closed', why });

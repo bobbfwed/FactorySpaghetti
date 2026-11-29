@@ -31,8 +31,9 @@ import { describe, it, expect } from 'vitest';
 
 import { PIECE_TEMPLATES } from '../../engine/config';
 import type { BoardPiece, GameState, PlayerId } from '../../engine/state';
-import { NAME_MAX, defaultSettings, type Room } from '../room';
-import { packLink, packLinkV1, toSave, unpackLink, validateSave, type SaveEnvelope } from '../save';
+import { CHAT_CAP, CHAT_TEXT_MAX, NAME_MAX, defaultSettings, type ChatEntry, type Room } from '../room';
+import { LINK_CHAT_CHARS, LINK_CHAT_MAX, linkChat, packLink, packLinkV1, toSave, unpackLink, validateSave, type SaveEnvelope } from '../save';
+import { chatLength } from '../chat';
 import { playingRoom } from './helpers';
 import { beltsOf, buffered, heavyGame, heaviestGame, maxBelts, teleportersOf } from './heavyGame';
 
@@ -47,8 +48,9 @@ function linkSave(game: GameState, room: Partial<Room> = {}, names = NAMES, meta
 
 describe('heavy 4-player late games from legal play', () => {
   // The lengths move by a character or two when the rules fingerprint in the save changes
-  // (RULES_REVISION 5: 5523, 6077, 7134 before).
-  for (const [beltsEach, v1Length] of [[30, 5522], [40, 6075], [60, 7133]] as const) {
+  // (RULES_REVISION 5: 5523, 6077, 7134 before), and grew by 5 to 7 with the empty chat of app 0.1.10
+  // (5522, 6075, 7133 before).
+  for (const [beltsEach, v1Length] of [[30, 5527], [40, 6082], [60, 7139]] as const) {
     it(`${beltsEach} belts per player: the link is far under ${LIMIT} characters, and it round-trips`, async () => {
       const s = heavyGame(beltsEach);
       // The room's timers as they were when these lengths were measured (8 s and 20 s then).
@@ -124,5 +126,69 @@ describe('the heaviest 4-player game', () => {
     expect(JSON.stringify(await unpackLink(costly))).toBe(JSON.stringify(listed));
     expect(costly.length).toBeGreaterThan(link.length + 500);
     expect(costly.length).toBeLessThan(LIMIT);
+  }, 60_000);
+});
+
+// --- The heaviest game with a full chat ---------------------------------------------------------
+// The costly case above (the heaviest link there is) plus a room chat at its cap: 40 messages of
+// 200 characters of text that compresses badly (seeded pseudo-random letters, digits and non-ASCII
+// characters, some of them outside the basic plane). The link carries only the newest messages
+// (save.ts linkChat: LINK_CHAT_MAX messages, LINK_CHAT_CHARS characters), and must still fit.
+
+/** Seeded pseudo-random text: letters, digits, accented and CJK characters, a few emoji. */
+function noisyText(seed: number, length: number): string {
+  let x = seed >>> 0 || 1;
+  const next = (): number => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x; };
+  const plain = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    const r = next() % 100;
+    if (r < 55) out += plain[next() % plain.length];
+    else if (r < 75) out += String.fromCharCode(0xc0 + (next() % 0x180));    // Latin-1 and Latin Extended
+    else if (r < 95) out += String.fromCharCode(0x4e00 + (next() % 0x5000)); // CJK
+    else out += String.fromCodePoint(0x1f300 + (next() % 0x200));          // emoji, two UTF-16 units
+  }
+  return out;
+}
+
+describe('the heaviest 4-player game with a full chat', () => {
+  it(`still makes a save link under ${LIMIT} characters, with at least 300 to spare`, async () => {
+    const s = heaviestGame();
+    const names = ['工場スパゲッティ', 'ベルトとテレポーター', '鉱山の工場長', 'テッセラクト製造'].map(n => n.padEnd(NAME_MAX, '場').slice(0, NAME_MAX));
+    const base = playingRoom(s, names.map((name, i) => ({ kind: i === 0 ? 'human' as const : 'bot' as const, name })), 0);
+    const room: Room = {
+      ...base,
+      code: 'WWWWW',
+      seats: base.seats.map(seat => (seat.kind === 'bot' ? { ...seat, botId: 'a-bot-id-of-thirty-two-letters--' } : seat)),
+      seq: 10_000_000,
+      diceRng: 0xffffffff,
+    };
+    const meta = { savedAt: 4_102_444_800_000, app: '0.99.99+0123456789ab' };
+    const costly = (r: Room): SaveEnvelope => {
+      const save = toSave(r, meta, { forLink: true });
+      const g = save.room.game!;
+      return { ...save, room: { ...save.room, game: { ...g, beltsPlacedThisTurn: [...g.beltsPlacedThisTurn].reverse() } } };
+    };
+    const without = await packLink(costly(room));
+
+    const chat: ChatEntry[] = Array.from({ length: CHAT_CAP }, (_, i) => ({
+      id: 1000 + i,
+      seat: i % 5 === 4 ? null : i % 4,
+      name: i % 5 === 4 ? 'Visitör ' + 'é'.repeat(12) : names[i % 4]!,
+      text: noisyText(7919 * (i + 1), CHAT_TEXT_MAX),
+      at: meta.savedAt - 3_600_000 + i * 61_337,
+    }));
+    expect(chat.every(e => chatLength(e.text) === CHAT_TEXT_MAX)).toBe(true);
+    const save = costly({ ...room, chat });
+    expect(save.room.chat).toEqual(linkChat(chat));
+    expect(save.room.chat.length).toBeLessThanOrEqual(LINK_CHAT_MAX);
+    expect(save.room.chat.reduce((n, e) => n + chatLength(e.text), 0)).toBeLessThanOrEqual(LINK_CHAT_CHARS);
+    expect(validateSave(save)).toEqual(save);
+    const link = await packLink(save);
+    // eslint-disable-next-line no-console
+    console.log(`heaviest 4-player game, belts listed one by one: v2 link ${without.length} characters without chat, ${link.length} with a full chat (${save.room.chat.length} messages in the link; limit ${LIMIT}, margin ${LIMIT - link.length}); LINK_CHAT_MAX ${LINK_CHAT_MAX}, LINK_CHAT_CHARS ${LINK_CHAT_CHARS}`);
+    expect(link.startsWith('v2.')).toBe(true);
+    expect(JSON.stringify(await unpackLink(link))).toBe(JSON.stringify(save));
+    expect(link.length).toBeLessThanOrEqual(LIMIT - 300);
   }, 60_000);
 });

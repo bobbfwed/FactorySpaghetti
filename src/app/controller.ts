@@ -14,9 +14,9 @@ import type { OnlineOptions, OnlineStatus } from '../online/onlineRoom';
 import { OnlineRoom } from '../online/onlineRoom';
 import { autoplay } from '../online/autoplay';
 import { DEFAULT_BOT_ID } from './lobby';
-import type { ActResult } from '../session/clientSession';
+import type { ActResult, ChatSend } from '../session/clientSession';
 import { chooseSuccessor } from '../session/seating';
-import type { Room, RoomSettings, SeatColor } from '../session/room';
+import type { ChatEntry, Room, RoomSettings, SeatColor } from '../session/room';
 import { NAME_MAX, botRoleOf, cleanName, seatBotId } from '../session/room';
 import type { SaveEnvelope, SaveErrorKind } from '../session/save';
 import {
@@ -671,6 +671,37 @@ export class AppController {
         console.error('AppController: preview listener failed', e);
       }
     }
+  }
+
+  // ── Chat ────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Whether this screen has the chat: a room online (internet or same-browser tabs), in the lobby,
+   * the game and at game over. Never in a solo game, on the start menu or in the replay viewer.
+   */
+  get chatAvailable(): boolean {
+    const s = this.state;
+    return !!s.online && !s.solo && !s.replay && !s.resume && !!s.online.client.room;
+  }
+
+  /** Whether chat messages can be sent now (connected to the host). */
+  get chatConnected(): boolean {
+    const o = this.state.online;
+    return !!o && o.status === 'online' && o.client.status === 'joined';
+  }
+
+  /** Send a chat message to everyone in the room (see ChatSend). Never in a solo game. */
+  sendChat(text: string): ChatSend {
+    if (!this.chatAvailable) return 'offline';
+    return this.client?.sendChat(text) ?? 'offline';
+  }
+
+  /** A chat message this device's player sent: by seat for a seated player, else as the host confirmed it. */
+  isOwnChat(e: ChatEntry): boolean {
+    const client = this.client;
+    if (!client) return false;
+    if (client.ownChat.has(e.id)) return true;
+    return e.seat !== null && e.seat === client.seat;
   }
 
   // ── Lobby ───────────────────────────────────────────────────────────────────────

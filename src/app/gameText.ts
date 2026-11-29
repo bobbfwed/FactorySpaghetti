@@ -456,6 +456,7 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   STALE: 'The game moved on, so that move was not made.',
   BAD_ACTION: 'That move could not be read.',
   NOT_LISTED: 'That move is not available right now.',
+  CHAT_TOO_FAST: 'You are sending messages too quickly.',
   BUSY: 'Still waiting for the host to confirm your last move.',
   CLOSED: 'Not connected to the game.',
 };

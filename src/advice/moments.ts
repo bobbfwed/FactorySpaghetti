@@ -84,6 +84,6 @@ export function momentRoom(m: Moment): Room {
   }));
   return {
     v: 2, code: 'PREPD', phase: 'playing', hold: false, hostSeat: 0, seats, waiting: [], settings,
-    game: g, seq: m.moves, diceRng: m.diceRng, recent: [], log: [], lastEvents: [], opDeadline: null, roundEndDeadline: null,
+    game: g, seq: m.moves, diceRng: m.diceRng, recent: [], log: [], lastEvents: [], opDeadline: null, roundEndDeadline: null, chat: [],
   };
 }

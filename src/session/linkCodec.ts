@@ -21,7 +21,7 @@
 // type), so an older build says "made by a newer version" instead of "damaged".
 
 import type { SaveEnvelope } from './save';
-import type { LogEntry, Room, RoomSettings, Seat } from './room';
+import type { ChatEntry, LogEntry, Room, RoomSettings, Seat } from './room';
 import type { Belt, BoardPiece, Buffer, GameState, PieceStack, Player, PlayerId, UnplacedPiece } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
 import { MINE_COUNT, STACK_COMPOSITION } from '../engine/config';
@@ -59,8 +59,9 @@ export class NewerLinkLayout extends Error {}
  * says "made by a newer version" instead of misreading the bits. linkCodec.test.ts pins revision 1
  * with a link stored as text.
  *   1: the first layout (app 0.1.6).
+ *   2: the room's chat after the game (app 0.1.10); a link of revision 1 reads with no chat.
  */
-export const LAYOUT_REVISION = 1;
+export const LAYOUT_REVISION = 2;
 
 const cannot = (what: string): never => { throw new CannotPack(what); };
 const bad = (what: string): never => { throw new BadLinkData(what); };
@@ -330,6 +331,18 @@ function writeRoom(w: BitWriter, room: Room): void {
   if (room.roundEndDeadline !== null) w.num(room.roundEndDeadline);
   w.bit(room.game !== null);
   if (room.game !== null) writeGame(w, room.game);
+  // Revision 2: the chat (save.ts linkChat keeps a link's chat short). Ids go up by one as a rule
+  // and times by a little, so each is written as the step from the message before.
+  const chat = room.chat as unknown;
+  w.list<ChatEntry>(chat, (e, i) => {
+    const prev = i > 0 ? (chat as ChatEntry[])[i - 1]! : null;
+    w.uint(prev ? e.id - prev.id - 1 : e.id);
+    w.bit(e.seat !== null);
+    if (e.seat !== null) w.uint(e.seat);
+    w.str(e.name);
+    w.str(e.text);
+    if (prev) w.sint(e.at - prev.at); else w.num(e.at);
+  });
 }
 
 function writeGame(w: BitWriter, g: GameState): void {
@@ -512,20 +525,20 @@ export function decodeSave(bytes: Uint8Array, roomFormat: number): unknown {
   const r = new BitReader(bytes);
   const revision = r.uint();
   if (revision > LAYOUT_REVISION) throw new NewerLinkLayout(`link layout ${revision}`);
-  if (revision !== LAYOUT_REVISION) bad('link layout');
+  if (revision < 1) bad('link layout');
   const save = {
     format: SAVE_FORMAT,
     v: 1,
     savedAt: r.num(),
     app: r.str(),
     rules: r.str(),
-    room: readRoom(r, roomFormat),
+    room: readRoom(r, roomFormat, revision),
   };
   r.end();
   return save;
 }
 
-function readRoom(r: BitReader, roomFormat: number): Room {
+function readRoom(r: BitReader, roomFormat: number, revision: number): Room {
   const v = r.uint() as Room['v'];
   // A newer room format may be followed by fields this build cannot read: stop before misreading them.
   if (v > roomFormat) throw new NewerLinkLayout(`room format ${v}`);
@@ -566,7 +579,21 @@ function readRoom(r: BitReader, roomFormat: number): Room {
   const opDeadline = r.bool() ? r.num() : null;
   const roundEndDeadline = r.bool() ? r.num() : null;
   const game = r.bool() ? readGame(r) : null;
-  return { v, code, phase, hold, hostSeat, seats, waiting, settings, game, seq, diceRng, recent, log, lastEvents: [], opDeadline, roundEndDeadline };
+  const chat: ChatEntry[] = [];
+  if (revision >= 2) {
+    const n = r.upTo(64);
+    for (let i = 0; i < n; i++) {
+      const prev = chat[i - 1];
+      const id = prev ? prev.id + 1 + r.uint() : r.uint();
+      const seat = r.bool() ? r.uint() : null;
+      const name = r.str();
+      const text = r.str();
+      const at = prev ? prev.at + r.sint() : r.num();
+      if (!Number.isSafeInteger(id) || !Number.isFinite(at)) bad('chat');
+      chat.push({ id, seat, name, text, at });
+    }
+  }
+  return { v, code, phase, hold, hostSeat, seats, waiting, settings, game, seq, diceRng, recent, log, lastEvents: [], opDeadline, roundEndDeadline, chat };
 }
 
 function readGame(r: BitReader): GameState {

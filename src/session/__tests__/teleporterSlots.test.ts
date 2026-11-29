@@ -242,7 +242,7 @@ describe('moves from before #55', () => {
     expect(normalizeAction(card)).toEqual(card);
   });
 
-  it('the protocol is 2: a build from before #55 is turned away at hello', () => {
-    expect(PROTOCOL).toBe(2);
+  it('the protocol is 2 or later (3 since chat): a build from before #55 is turned away at hello', () => {
+    expect(PROTOCOL).toBeGreaterThanOrEqual(2);
   });
 });

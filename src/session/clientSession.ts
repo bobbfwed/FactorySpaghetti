@@ -23,10 +23,18 @@ import { HostSession } from './hostSession';
 import { chooseSuccessor } from './seating';
 import type { Preview } from './preview';
 import { PREVIEW_INTERVAL_MS, mayPreview } from './preview';
+import { ChatRateLimit, cleanChatText } from './chat';
 
 export { chooseSuccessor };
 
 export type ActResult = { ok: true } | { ok: false; error: WireError };
+
+/**
+ * What became of a chat message: 'sent' (it appears when the room comes back from the host),
+ * 'empty' (nothing left after cleaning), 'too-fast' (over the rate limit; keep the draft),
+ * 'offline' (not connected to the host).
+ */
+export type ChatSend = 'sent' | 'empty' | 'too-fast' | 'offline';
 
 export interface ClientOptions {
   name: string;
@@ -159,6 +167,15 @@ export class ClientSession {
   private peekCount = 0;
   /** The connection whose host refused a preview (an older build): no more are sent on it. */
   private peeksRefusedOn: Conn | null = null;
+  /** The same limit the host applies, so its CHAT_TOO_FAST is only a backstop. */
+  private readonly chatLimit = new ChatRateLimit();
+  /** Ids of chat messages sent and not yet answered by the host. */
+  private readonly chatSent = new Set<string>();
+  /**
+   * Ids of the room's chat entries this device sent, learnt from the host's reply (the room that
+   * answers a chat message ends with it). A visitor without a seat is known by nothing else.
+   */
+  readonly ownChat = new Set<number>();
 
   constructor(conn: Conn, opts: ClientOptions) {
     this.name = opts.name;
@@ -194,6 +211,7 @@ export class ClientSession {
     this.status = 'connecting';
     this.closedWhy = null;
     this.journalAsk = null; // a request to the old connection will not be answered
+    this.chatSent.clear();  // nor will chat messages sent on it
     this.flushJournal();
     this.resetPreviews();
     this.attach(conn);
@@ -362,6 +380,23 @@ export class ClientSession {
     }
   }
 
+  // --- Chat (chat.ts) ---------------------------------------------------------------
+
+  /**
+   * Send a chat message to everyone in the room. Cleaned as the host cleans it; nothing is shown
+   * until the room comes back from the host (no echo of our own). See ChatSend.
+   */
+  sendChat(raw: string): ChatSend {
+    const text = cleanChatText(raw);
+    if (!text) return 'empty';
+    if (this.status !== 'joined' || !this.conn.open) return 'offline';
+    if (!this.chatLimit.take(this.clock())) return 'too-fast';
+    const id = randomId();
+    this.chatSent.add(id);
+    this.conn.send({ t: 'chat', text, id } satisfies ClientMsg);
+    return 'sent';
+  }
+
   // --- Commands --------------------------------------------------------------------
 
   setReady(ready: boolean): Promise<ActResult> { return this.command({ t: 'ready', ready }); }
@@ -440,6 +475,8 @@ export class ClientSession {
           this.finishPending({ ok: false, error: msg.error });
           // A lost move of ours the new host would not take again: recovery stops here.
           if (p.recovery === 'own') this.endRecovery(false);
+        } else if (msg.id !== null && this.chatSent.delete(msg.id)) {
+          // A chat message the host refused (too fast, or no longer in the room): it was not kept.
         } else if (msg.id !== null) this.finishCommand(msg.id, { ok: false, error: msg.error });
         break;
       case 'closed':
@@ -471,6 +508,10 @@ export class ClientSession {
       this.finishPending({ ok: true });
     }
     if (re !== null) this.finishCommand(re, { ok: true });
+    if (re !== null && this.chatSent.delete(re)) {
+      const own = room.chat[room.chat.length - 1];
+      if (own) this.ownChat.add(own.id);
+    }
     if (behind && !this.recovery) this.startRecovery(this.seen!.seq, room.seq);
     this.syncJournal(moves);
     if (this.store && room.phase !== 'lobby' && room.game) {

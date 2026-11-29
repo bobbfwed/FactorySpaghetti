@@ -1,0 +1,103 @@
+// Chat: short text messages from everyone in a room to everyone in it (lobby, game, game over).
+// The pure parts the host and the clients share: cleaning a message, the rate limit, adding a
+// message to the room's list, and checking a list that came from outside (a save, another host).
+// Chat is not a game move: it never touches seq, the game, the log or the journal.
+
+import type { ChatEntry } from './room';
+import { CHAT_CAP, CHAT_TEXT_MAX, cleanName } from './room';
+
+/** Longest text a `chat` message may carry before cleaning (UTF-16 units); longer is BAD_MESSAGE. */
+export const CHAT_RAW_MAX = 1000;
+/** At most this many messages from one connection in any CHAT_RATE_WINDOW_MS. */
+export const CHAT_RATE_COUNT = 5;
+export const CHAT_RATE_WINDOW_MS = 10_000;
+/** Longest sender name kept in a chat entry from outside (the longest name a save may hold). */
+const CHAT_NAME_MAX = 40;
+
+// Control characters (C0, DEL, C1) and the line and paragraph separators become spaces.
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
+// Bidirectional overrides and isolates, zero-width spaces and joiners, and the byte-order mark go.
+const INVISIBLE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200d\ufeff]/g;
+// Half of a surrogate pair on its own (not text) becomes the replacement character.
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
+/** The number of characters (code points) in a text, as CHAT_TEXT_MAX counts them. */
+export function chatLength(text: string): number {
+  return Array.from(text).length;
+}
+
+/**
+ * A chat text as it is shown and stored: control characters and line breaks become spaces;
+ * direction overrides, zero-width characters and the byte-order mark are removed; runs of
+ * whitespace become one space; trimmed; cut to CHAT_TEXT_MAX characters (by code point, so a
+ * character outside the basic plane is never split). '' means "nothing to send".
+ */
+export function cleanChatText(raw: string): string {
+  if (typeof raw !== 'string') return '';
+  const text = raw
+    .replace(LONE_SURROGATE, '\ufffd')
+    .replace(CONTROL, ' ')
+    .replace(INVISIBLE, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = Array.from(text);
+  return chars.length > CHAT_TEXT_MAX ? chars.slice(0, CHAT_TEXT_MAX).join('').trimEnd() : text;
+}
+
+/** The id of the next message: the last one's id + 1, or 1 for an empty list. */
+export function nextChatId(chat: readonly ChatEntry[]): number {
+  const last = chat[chat.length - 1];
+  return last ? last.id + 1 : 1;
+}
+
+/** The list with `entry` added, keeping only the newest CHAT_CAP messages. */
+export function appendChat(chat: readonly ChatEntry[], entry: ChatEntry): ChatEntry[] {
+  const next = [...chat, entry];
+  return next.length > CHAT_CAP ? next.slice(next.length - CHAT_CAP) : next;
+}
+
+/**
+ * At most CHAT_RATE_COUNT messages in any CHAT_RATE_WINDOW_MS. The host keeps one per connection
+ * (a refused message gets CHAT_TOO_FAST); a client keeps one so that refusal is only a backstop.
+ */
+export class ChatRateLimit {
+  private times: number[] = [];
+
+  /** Whether a message may go now; when it may, it is counted. */
+  take(now: number): boolean {
+    this.times = this.times.filter(t => now - t < CHAT_RATE_WINDOW_MS && t <= now);
+    if (this.times.length >= CHAT_RATE_COUNT) return false;
+    this.times.push(now);
+    return true;
+  }
+}
+
+function isObj(x: unknown): x is Record<string, unknown> {
+  return typeof x === 'object' && x !== null && !Array.isArray(x);
+}
+
+/**
+ * A chat list from outside (a save, a room another browser sent), made safe: anything that is not
+ * a list is an empty list (older saves have none); malformed entries are dropped, names and texts
+ * cleaned, ids kept strictly increasing, and only the newest CHAT_CAP kept. A well-formed list
+ * comes back equal to itself.
+ */
+export function normalizeChat(raw: unknown, playerCount: number): ChatEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ChatEntry[] = [];
+  let lastId = 0;
+  for (const e of raw.slice(-4 * CHAT_CAP)) {
+    if (!isObj(e)) continue;
+    const { id, seat, name, text, at } = e;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= lastId) continue;
+    if (seat !== null && !(typeof seat === 'number' && Number.isInteger(seat) && seat >= 0 && seat < playerCount)) continue;
+    if (typeof name !== 'string' || typeof text !== 'string' || text.length > CHAT_RAW_MAX) continue;
+    if (typeof at !== 'number' || !Number.isFinite(at)) continue;
+    const clean = cleanChatText(text);
+    if (!clean) continue;
+    const who = cleanName(name).slice(0, CHAT_NAME_MAX).trim() || (seat === null ? 'Guest' : `Seat ${seat + 1}`);
+    out.push({ id, seat, name: who, text: clean, at });
+    lastId = id;
+  }
+  return out.length > CHAT_CAP ? out.slice(out.length - CHAT_CAP) : out;
+}
