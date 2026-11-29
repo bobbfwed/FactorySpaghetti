@@ -6,6 +6,7 @@ import type { Child } from './dom';
 import { h } from './dom';
 import { icon, mark } from './icons';
 import { askConfirm } from './confirmDialog';
+import { chatSlot } from './chat/chatDock';
 
 export function connectionWords(ctrl: AppController): string {
   const online = ctrl.state.online;
@@ -25,6 +26,8 @@ export function topBar(ctrl: AppController, subtitle: string, extra: Child = nul
     h('div', { class: 'right' },
       h('span', { class: `conn ${ok ? 'ok' : 'warn'}` }, icon('wifi'), h('span', { class: 'conn-text', text: connectionWords(ctrl) })),
       extra,
+      // The chat button (chat/chatDock.ts) beside Leave, in an online room's lobby.
+      ctrl.chatAvailable ? chatSlot('top', true) : null,
       h('button', {
         class: 'btn btn-quiet', title: 'Leave this room',
         onclick: () => {

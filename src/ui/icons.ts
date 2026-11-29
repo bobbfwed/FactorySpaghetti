@@ -71,6 +71,9 @@ const ICONS = {
   // TESSERACT_PIP_FILL); the gold edge is about 1 px at 15 px; the soft gold glow is CSS.
   pipOn: (): string => svg(`<path d="M12 2.5l2.6 6.9 6.9 2.6-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6z" fill="${TESSERACT_PIP_FILL}" stroke="${PIP_GOLD}" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 8.4l1.1 2.5 2.5 1.1-2.5 1.1L12 15.6l-1.1-2.5-2.5-1.1 2.5-1.1z" fill="${MATERIAL_COLOR.ore}" fill-opacity=".4"/>`),
   pipOff: (): string => svg('<path d="M12 2.5l2.6 6.9 6.9 2.6-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6z" fill="none" stroke="#6d6a64" stroke-width="1.8" stroke-linejoin="round"/>'),
+  // Chat: a speech bubble; crossed out while chat is muted on this device.
+  chat: (): string => svg('<path d="M5 4.5h14A2 2 0 0 1 21 6.5v9a2 2 0 0 1-2 2h-8.2L6 21v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M7.5 9.5h9M7.5 13h6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'),
+  chatOff: (): string => svg('<path d="M5 4.5h14A2 2 0 0 1 21 6.5v9a2 2 0 0 1-2 2h-8.2L6 21v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M3.5 3.5l17 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
   dice: (): string => svg('<rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="8.5" r="1.5" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>'),
 };
 

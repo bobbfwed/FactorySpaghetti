@@ -69,6 +69,7 @@ import { applyTutorMarks, placeTipEdges, placeTutorCard, tutorCard, tutorMarkers
 import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
 import { PlacePreview, litBoxes } from './placePreview';
+import { chatSlot } from '../chat/chatDock';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
 const PHONE_MAX_W = 760;
@@ -621,7 +622,7 @@ export function tableGameView(ctrl: AppController): View {
       : phone
       ? [
         slot('banner', connectionBanner(ctrl)), slot('err', notes(ctx)),
-        slot('top', h('div', { class: 'tg-toprow' }, menuButton(ctx), seatChips(ctx))), slot('queue', queueView(ctx)),
+        slot('top', h('div', { class: 'tg-toprow' }, menuButton(ctx), seatChips(ctx), ctrl.chatAvailable ? chatSlot('row') : null)), slot('queue', queueView(ctx)),
         slot('menu', gameMenu(ctx)), slot('seatpop', seatDetails(ctx)), slot('bonuspop', bonusPopover(ctx)),
         slot('cam', cameraButtons(ctx)), slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)),
         slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('prompts', ctx.ui.sheetOpen && !ctx.landscape ? null : promptCards(ctx)),
@@ -643,6 +644,8 @@ export function tableGameView(ctrl: AppController): View {
         slot('turnbar', turnBar(ctx)), slot('yours', yourPanel(ctx)), slot('handpop', handPopover(ctx)),
         slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)),
         slot('place', placePreview.view(ctx)),
+        // The chat button (chat/chatDock.ts) sits left of the camera buttons.
+        slot('chat', ctrl.chatAvailable ? chatSlot('desk') : null),
       ];
     const fresh = h('div', { class: `tg-hud ${phone ? 'phone' : 'desk'}${ctx.ui.sheetOpen ? ' sheet-open' : ''}${ctx.view.myTurn && !ended ? ' my-turn' : ''}${ctx.busy ? ' busy' : ''}${ended ? ' ended' : ''}` }, ...parts);
     morph(hud, fresh);

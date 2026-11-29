@@ -25,6 +25,7 @@ import { openGuide } from './guide/open';
 import { canRemovePlayer } from '../app/lobby';
 import { removePlayerButton } from './removePlayer';
 import { tutorTextBlock } from './tutorText';
+import { chatSlot } from './chat/chatDock';
 
 const LOG_LINES = 15;
 
@@ -85,6 +86,8 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
         turn !== null && !g.gameOver ? h('span', { class: 'sw' }) : null, turnText),
       h('div', { class: 'muted', text: g.gameOver ? '' : phaseWords(g) }),
       !g.gameOver && piecesExhausted(g) ? h('div', { class: 'final-round', attrs: { role: 'note' }, text: W.finalRound }) : null),
+    // The chat button (chat/chatDock.ts) beside the game menu.
+    ctrl.chatAvailable ? chatSlot('bar', true) : null,
     h('button', {
       class: 'btn btn-quiet icon-only', title: 'Game menu',
       attrs: { 'aria-label': 'Game menu', 'aria-expanded': String(ui.menuOpen) },
