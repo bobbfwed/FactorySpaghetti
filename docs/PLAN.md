@@ -335,3 +335,60 @@ Each has a default the work will follow unless changed.
 | D8 | Rules questions in `RULES_CHANGES.md` (OQ-1 to OQ-9) | Closed: the designer answered all of them on 2026-11-24; the engine follows the answers (`RULES_CHANGES.md` #35–#43). | — |
 | D9 | Spectators | Not in the first version. | Read-only joiners beyond four. |
 | D10 | How a save travels between devices | Save link first (about 400–1,700 characters, never more than about 2,800), save file beside it, and automatic saves on every player's device. | Link only; or a short code backed by a small paid storage service, which would make links short but adds a server. |
+
+## 8. Some day
+
+Features the owner wants later. None is scheduled and none belongs to a milestone in section 6. Each entry records what was asked, what was found out, and what is still to decide, so the work can start from here.
+
+### 8.1 Several people on one device
+
+**Asked by the owner on 2026-11-28. Not built.** Today one device holds exactly one seat.
+
+**The goal.** Any mix of devices and people in one room of 2 to 4 players: one host with three guests who share a single remote device; two people on the host's device and two on one remote device; all four on the host's device; or any other split. A device holds one to four seats.
+
+**Why the game suits it.**
+- The only hidden thing is the Leverage hand. Everything else (inventories, tokens, Control Modules, the board) is on public display, as on the real table.
+- Leverage cards are played only in the owner's own turn, never in another player's turn and never in a round-end turn. So a hand has to be readable only while its owner holds the device for their own turn.
+- Every device already receives the whole game state (section 4.3, decision D1). Sharing a device needs no new privacy or network work, only a change in what the interface shows.
+
+**Who must touch the device, and when.** In every step of the game the player who decides is the player whose turn it is, with one exception: after a dice roll, the owner of a building the roll activated answers an operate-or-skip prompt. Setup claims and round-end turns are turns like any other.
+
+Measured on 2026-11-28 with 200 Hard Bot games per player count (averages per game, rounded; people will play differently, so read these as sizes, not promises):
+
+| | 2 players | 3 players | 4 players |
+|---|---|---|---|
+| Normal turns | 42 | 60 | 76 |
+| Round-end turns | 40 | 58 | 74 |
+| Operate-or-skip prompts answered in another player's turn | 2 | 6 | 10 |
+| Share of normal turns with such a prompt | 5% | 9% | 13% |
+| Everyone on one device: times the device changes hands, in total | 68 | 134 | 177 |
+| ... of which because a turn starts | 63 | 122 | 157 |
+| ... of which for a prompt and back | 5 | 11 | 20 |
+
+Two people sharing one device in a 3- or 4-player game with the others remote: the device changes hands about 72 times a game, about 65 of them because the other person's turn starts, and 6 to 8 around prompts. One of the two has to answer a prompt in the middle of the other's turn about twice a game.
+
+What follows from the numbers:
+- Decisions outside a player's own turn are rare. They are not what makes sharing a device laborious.
+- The ordinary turns are. Every player has a normal turn and a round-end turn in each of about 20 rounds, and the round-end turns are half of all hand-overs. Passing over round-end turns in which the player has nothing they can do would cut the passing most; whether that is acceptable is a rules-adjacent question for the owner.
+- A device lying on the table (a tablet, a laptop) needs no passing for prompts at all, since a prompt shows nothing private. Four people on one phone means a pass about every four moves for a whole game, which is possible but tiring.
+
+**How it would work (proposal, to be confirmed before building).**
+- *Lobby.* An open seat gets **Add a player on this device** beside **Add bot**, asking for a name and a colour. The host's device and every joined device can do this. One **Ready** press covers all seats of a device.
+- *All four on one device.* This needs no network and no room code. Offer it from **Play solo vs bots**, which becomes "play on this device" with any mix of people and bots.
+- *Cards.* On a device with more than one seat the hand lies face down. The player whose turn it is taps it to look, and it turns face down again by itself at the dice roll (prompts for other players can follow a roll), when a prompt for another player appears, and when the turn ends. With that, no "pass the device" screen has to block the game.
+- *Whose view.* The device shows the tray and the moves of whichever of its seats must decide, under a banner in that player's colour and name. While none of its seats must decide, the players can switch between their seats' areas, all of which are public.
+- *Prompts.* An operate-or-skip prompt for a seat on the device appears with the player's name and colour, over whatever is on screen, with the hand face down.
+- *Timers.* The operate timer (16 s by default) and the round-end timer (40 s) are too short when the device is in someone else's hands. For a seat on a shared device the countdown should be longer, or start when that player taps to show they have the device.
+- *Leaving.* When a device drops, all its seats are away together and the away rule applies to each; coming back returns all of them. One person leaving a shared device hands their seat to a bot (**Autoplay my seat** becomes a choice per seat). **Remove player** stays per seat.
+- *Per-device settings that are really per person.* Tutorial mode and Autoplay are per device today; on a shared device they must be per seat.
+
+**What it changes in the code (sizes are estimates, nothing was prototyped).**
+- Session: identity is one token and one seat per device (`hello {name, token}` then `welcome {seat, room}`). It becomes one token and a list of seats; the host accepts a move for a seat only from the device that holds it. Rules, engine, save format and dice are untouched. Whether a save remembers which seats shared a device is to be decided (simplest: it does not, and the resume lobby asks again).
+- Interface: the game view assumes one seat for "me" throughout (tray, hand, prompts, legal moves, tutorial mode, autoplay). It has to follow the deciding seat instead. This is the larger part of the work.
+- Tests: full games over the in-memory transport with two and four seats on one session, including a prompt for one seat during another seat's turn on the same device, a device dropping with two seats, and a resume.
+
+**To decide before building.**
+1. Whether a blocking "pass the device to …" screen is wanted anyway, or the face-down hand and the banner are enough (proposal: no blocking screen).
+2. Timers for seats on a shared device: longer, started by a tap, or off.
+3. Whether round-end turns with nothing to do are passed over on a shared device, or in every game.
+4. Whether any joined device may add people, or only when the host allows it with a lobby setting.
