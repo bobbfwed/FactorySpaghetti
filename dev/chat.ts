@@ -1,0 +1,81 @@
+// Development page for checking the chat's look without two browsers (not part of the production
+// build). A made-up room of four players (one of each colour) and a visitor, with sample messages;
+// buttons add a message from someone else, a burst of messages, a long one, or drop the connection.
+// Run: npx vite, then open /dev/chat.html (?open=1 opens the panel, ?empty=1 starts with no messages,
+// ?muted=1 starts muted). window.__chat is the fake source.
+
+import '../src/app/style.css';
+import '../src/ui/app.css';
+import type { ChatEntry, Room } from '../src/session/room';
+import { SEAT_COLORS, newLobbyRoom } from '../src/session/room';
+import { appendChat, cleanChatText, nextChatId } from '../src/session/chat';
+import type { ChatSend } from '../src/session/clientSession';
+import { chatSlot, createChatDock, type ChatSource } from '../src/ui/chat/chatDock';
+import { setChatMuted } from '../src/ui/chat/mutePref';
+import { h } from '../src/ui/dom';
+
+declare global {
+  interface Window { __chat?: unknown }
+}
+
+const params = new URLSearchParams(location.search);
+const names = ['Ann', 'Bea', 'Cyrus', 'Dee'];
+const base = newLobbyRoom('DEVCH', 'Ann');
+let room: Room = {
+  ...base,
+  seats: base.seats.map((s, i) => ({ ...s, kind: 'human' as const, name: names[i]!, color: SEAT_COLORS[i]!, connected: true })),
+  waiting: [{ id: 'w1', name: 'Visitor' }],
+};
+const now = Date.now();
+const samples: [number | null, string][] = [
+  [1, 'Hello everyone!'], [1, 'Ready when you are.'], [2, 'One moment, getting coffee.'], [null, 'Can I join the next game?'],
+  [3, 'Sure, there is room after this one.'], [0, 'Good luck all'],
+  [2, 'averyveryveryveryveryveryveryveryverylongwordwithoutanyspacesatallthatmustwrapsomewhere'],
+];
+if (params.get('empty') !== '1') {
+  samples.forEach(([seat, text], i) => {
+    room = { ...room, chat: appendChat(room.chat, { id: nextChatId(room.chat), seat, name: seat === null ? 'Visitor' : names[seat]!, text, at: now - (samples.length - i) * 40_000 }) };
+  });
+}
+if (params.get('muted') === '1') setChatMuted(true);
+
+const listeners = new Set<() => void>();
+const emit = (): void => { for (const fn of [...listeners]) fn(); };
+let connected = true;
+const src: ChatSource = {
+  chatAvailable: true,
+  get chatConnected() { return connected; },
+  get room() { return room; },
+  get banner() { return connected ? null : { text: 'Lost the connection to the host. Reconnecting… If the host has left, Bea will take over.' }; },
+  sendChat(raw: string): ChatSend {
+    const text = cleanChatText(raw);
+    if (!text) return 'empty';
+    if (!connected) return 'offline';
+    setTimeout(() => add(0, text), 150); // as if the room came back from the host
+    return 'sent';
+  },
+  isOwnChat: (e: ChatEntry) => e.seat === 0,
+  subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+};
+function add(seat: number | null, text: string): void {
+  room = { ...room, chat: appendChat(room.chat, { id: nextChatId(room.chat), seat, name: seat === null ? 'Visitor' : names[seat]!, text, at: Date.now() }) };
+  emit();
+}
+
+let n = 0;
+const root = document.getElementById('app')!;
+document.body.style.cssText = 'font:15px/1.5 system-ui,sans-serif';
+const bar = h('header', { class: 'topbar', style: 'padding:16px' },
+  h('b', { text: 'Chat dev page' }),
+  h('div', { class: 'right' }, chatSlot('top', true), h('button', { class: 'btn btn-quiet' }, 'Leave')));
+const tools = h('div', { class: 'row', style: 'padding:0 16px' },
+  h('button', { class: 'btn btn-dark', onclick: () => add((++n % 3) + 1, `Message ${n} from someone else`) }, 'Message from someone'),
+  h('button', { class: 'btn btn-dark', onclick: () => add(null, 'A visitor says hello') }, 'From the visitor'),
+  h('button', { class: 'btn btn-dark', onclick: () => { for (let i = 0; i < 5; i++) add((i % 3) + 1, `Burst ${++n}`); } }, 'Burst of 5'),
+  h('button', { class: 'btn btn-dark', onclick: () => add(2, 'x'.repeat(40) + ' ' + 'This is a long message that fills most of the two hundred characters allowed, to see how it wraps in the panel and how the toast cuts it off after about eighty.') }, 'Long message'),
+  h('button', { class: 'btn btn-dark', onclick: () => { connected = !connected; emit(); } }, 'Drop / restore connection'));
+const chatRoot = h('div', { class: 'chat-root', id: 'chat-root' });
+root.replaceChildren(bar, tools, chatRoot);
+const dock = createChatDock(chatRoot, src);
+if (params.get('open') === '1') dock.setOpen(true);
+window.__chat = { src, add, dock };
