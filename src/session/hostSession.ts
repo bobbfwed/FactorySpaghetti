@@ -24,7 +24,7 @@ import { cryptoUint32, realScheduler } from './scheduler';
 import type { SaveStore } from './store';
 import { writeSave } from './store';
 import { memoryPair } from './memoryConn';
-import { ChatRateLimit, appendChat, cleanChatText, nextChatId, normalizeChat } from './chat';
+import { ChatRateLimit, appendChat, cleanChatName, cleanChatText, nextChatId, normalizeChat } from './chat';
 import { normalizeAction } from './normalize';
 import { BOT_SPEEDS, botPauseMs, botSpeedOf, lastMoveOf, normalizeSettings } from './pacing';
 import type { Preview } from './preview';
@@ -521,7 +521,8 @@ export class HostSession {
     if (!limit) { limit = new ChatRateLimit(); this.chatLimits.set(conn, limit); }
     const now = this.sched.now();
     if (!limit.take(now)) { this.nope(conn, id, err('CHAT_TOO_FAST', 'You are sending messages too quickly.')); return; }
-    const entry: ChatEntry = { id: nextChatId(r.chat), seat: sender.seat, name: sender.name, text, at: now };
+    const name = cleanChatName(sender.name) || (sender.seat === null ? 'Guest' : `Seat ${sender.seat + 1}`);
+    const entry: ChatEntry = { id: nextChatId(r.chat), seat: sender.seat, name, text, at: Math.round(now) };
     this.room = { ...r, chat: appendChat(r.chat, entry) };
     this.afterChange({ conn, id });
   }

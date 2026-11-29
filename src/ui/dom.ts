@@ -101,13 +101,24 @@ export function morph(cur: Element, next: Element): void {
     if (!x) { cur.appendChild(y); continue; }
     if (x.nodeType === Node.TEXT_NODE && y.nodeType === Node.TEXT_NODE) {
       if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue;
-    } else if (x instanceof Element && y instanceof Element && x.tagName === y.tagName && x.namespaceURI === y.namespaceURI) {
+    } else if (x instanceof Element && y instanceof Element && x.tagName === y.tagName && x.namespaceURI === y.namespaceURI
+      // A kept subtree is never turned into something else (nor something else into one): when the
+      // data-keep marks are of different kinds, or only one node has one, the node is replaced, so
+      // what a kept node holds (the chat button) never becomes another control. A mark is
+      // "kind:version" (memo.ts); a new version of the same kind is still morphed.
+      && keepKind(x) === keepKind(y)) {
       morph(x, y);
     } else {
       cur.replaceChild(y, x);
     }
   }
   for (let i = b.length; i < a.length; i++) a[i]!.remove();
+}
+
+/** The kind of an element's data-keep mark (the part before the first ':'), or null without one. */
+function keepKind(el: Element): string | null {
+  const keep = el.getAttribute('data-keep');
+  return keep === null ? null : keep.split(':', 1)[0]!;
 }
 
 /** A button that runs an async action once at a time (disabled while it runs). */

@@ -14,10 +14,10 @@ import type { OnlineOptions, OnlineStatus } from '../online/onlineRoom';
 import { OnlineRoom } from '../online/onlineRoom';
 import { autoplay } from '../online/autoplay';
 import { DEFAULT_BOT_ID } from './lobby';
-import type { ActResult, ChatSend } from '../session/clientSession';
+import type { ActResult, ChatRefusal, ChatSend } from '../session/clientSession';
 import { chooseSuccessor } from '../session/seating';
 import type { ChatEntry, Room, RoomSettings, SeatColor } from '../session/room';
-import { NAME_MAX, botRoleOf, cleanName, seatBotId } from '../session/room';
+import { NAME_MAX, botRoleOf, cleanName, sameName, seatBotId } from '../session/room';
 import type { SaveEnvelope, SaveErrorKind } from '../session/save';
 import {
   SaveError, compressedSaveJson, isCompressedSaveText, oldSavesText, packLink, packSaveFile, parseSaveFile, readSaveFile, sameRules, saveFromHash,
@@ -357,6 +357,8 @@ export class AppController {
   private readonly listeners = new Set<() => void>();
   private offRoom: (() => void) | null = null;
   private offPreview: (() => void) | null = null;
+  private offChatRefused: (() => void) | null = null;
+  private readonly chatRefusedListeners = new Set<(r: ChatRefusal) => void>();
   private readonly previewListeners = new Set<(seat: number, p: Preview | null) => void>();
   /** Seats whose preview the listeners were last told is showing. */
   private readonly livePreviews = new Set<number>();
@@ -536,6 +538,7 @@ export class AppController {
     this.offRoom = online.subscribe(() => this.onRoomChange());
     // The room's ClientSession stays the same across reconnects and a host change.
     this.offPreview = online.client.onPreview((seat, p) => this.emitPreview(seat, p));
+    this.offChatRefused = online.client.onChatRefused((r) => { for (const fn of [...this.chatRefusedListeners]) fn(r); });
     this.set({ online, connection: online.status, solo, busy: null, error: null, resume: null, moveError: null, autoplay: false });
   }
 
@@ -544,6 +547,8 @@ export class AppController {
     this.offRoom = null;
     this.offPreview?.();
     this.offPreview = null;
+    this.offChatRefused?.();
+    this.offChatRefused = null;
     for (const seat of [...this.livePreviews]) this.emitPreview(seat, null);
     this.stopAutoplay();
   }
@@ -696,12 +701,26 @@ export class AppController {
     return this.client?.sendChat(text) ?? 'offline';
   }
 
-  /** A chat message this device's player sent: by seat for a seated player, else as the host confirmed it. */
+  /**
+   * A chat message of the host's refusing (too fast, or this device is no longer in the room): its
+   * code and text. Follows whichever room is open; the returned function stops listening.
+   */
+  onChatRefused(fn: (r: ChatRefusal) => void): () => void {
+    this.chatRefusedListeners.add(fn);
+    return () => { this.chatRefusedListeners.delete(fn); };
+  }
+
+  /**
+   * A chat message this device's player sent: one the host confirmed as ours, or one from our seat
+   * under our seat's name (a person who takes over a seat is not the one who wrote before).
+   */
   isOwnChat(e: ChatEntry): boolean {
     const client = this.client;
     if (!client) return false;
     if (client.ownChat.has(e.id)) return true;
-    return e.seat !== null && e.seat === client.seat;
+    if (e.seat === null || e.seat !== client.seat) return false;
+    const name = client.room?.seats[e.seat]?.name;
+    return name !== undefined && sameName(name, e.name);
   }
 
   // ── Lobby ───────────────────────────────────────────────────────────────────────

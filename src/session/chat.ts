@@ -11,13 +11,21 @@ export const CHAT_RAW_MAX = 1000;
 /** At most this many messages from one connection in any CHAT_RATE_WINDOW_MS. */
 export const CHAT_RATE_COUNT = 5;
 export const CHAT_RATE_WINDOW_MS = 10_000;
+/** The client's window is a little longer than the host's, so the host's refusal stays rare (clocks and delays differ). */
+export const CHAT_CLIENT_WINDOW_MS = 10_500;
 /** Longest sender name kept in a chat entry from outside (the longest name a save may hold). */
 const CHAT_NAME_MAX = 40;
 
 // Control characters (C0, DEL, C1) and the line and paragraph separators become spaces.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
-// Bidirectional overrides and isolates, zero-width spaces and joiners, and the byte-order mark go.
-const INVISIBLE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200d\ufeff]/g;
+// Bidirectional embeddings, overrides and isolates go (one could reorder the text around it).
+const BIDI_CONTROLS = /[\u202a-\u202e\u2066-\u2069]/g;
+// So do the zero-width space, the word joiner and the byte-order mark. The zero-width non-joiner
+// and joiner (U+200C, U+200D: needed in Persian and other scripts, and in emoji such as family and
+// profession emoji) and the direction marks (U+200E, U+200F, U+061C) stay.
+const INVISIBLE = /[\u202a-\u202e\u2066-\u2069\u200b\u2060\ufeff]/g;
+// A visible character: anything but white space and invisible format characters.
+const VISIBLE = /[^\s\p{Cf}]/u;
 // Half of a surrogate pair on its own (not text) becomes the replacement character.
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 
@@ -28,9 +36,10 @@ export function chatLength(text: string): number {
 
 /**
  * A chat text as it is shown and stored: control characters and line breaks become spaces;
- * direction overrides, zero-width characters and the byte-order mark are removed; runs of
- * whitespace become one space; trimmed; cut to CHAT_TEXT_MAX characters (by code point, so a
- * character outside the basic plane is never split). '' means "nothing to send".
+ * direction embeddings, overrides and isolates, the zero-width space, the word joiner and the
+ * byte-order mark are removed; runs of whitespace become one space; trimmed; cut to CHAT_TEXT_MAX
+ * characters (by code point, so a character outside the basic plane is never split). A text with
+ * no visible character left counts as empty: '' means "nothing to send".
  */
 export function cleanChatText(raw: string): string {
   if (typeof raw !== 'string') return '';
@@ -40,8 +49,18 @@ export function cleanChatText(raw: string): string {
     .replace(INVISIBLE, '')
     .replace(/\s+/g, ' ')
     .trim();
+  if (!VISIBLE.test(text)) return '';
   const chars = Array.from(text);
   return chars.length > CHAT_TEXT_MAX ? chars.slice(0, CHAT_TEXT_MAX).join('').trimEnd() : text;
+}
+
+/**
+ * A sender's name as a chat entry keeps it: cleaned as names are (room.ts cleanName), without
+ * direction embeddings, overrides and isolates, and cut to CHAT_NAME_MAX characters by code point.
+ */
+export function cleanChatName(raw: unknown): string {
+  const name = cleanName(raw).replace(BIDI_CONTROLS, '');
+  return Array.from(name).slice(0, CHAT_NAME_MAX).join('').trim();
 }
 
 /** The id of the next message: the last one's id + 1, or 1 for an empty list. */
@@ -63,9 +82,11 @@ export function appendChat(chat: readonly ChatEntry[], entry: ChatEntry): ChatEn
 export class ChatRateLimit {
   private times: number[] = [];
 
+  constructor(private readonly windowMs: number = CHAT_RATE_WINDOW_MS) {}
+
   /** Whether a message may go now; when it may, it is counted. */
   take(now: number): boolean {
-    this.times = this.times.filter(t => now - t < CHAT_RATE_WINDOW_MS && t <= now);
+    this.times = this.times.filter(t => now - t < this.windowMs && t <= now);
     if (this.times.length >= CHAT_RATE_COUNT) return false;
     this.times.push(now);
     return true;
@@ -92,11 +113,11 @@ export function normalizeChat(raw: unknown, playerCount: number): ChatEntry[] {
     if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= lastId) continue;
     if (seat !== null && !(typeof seat === 'number' && Number.isInteger(seat) && seat >= 0 && seat < playerCount)) continue;
     if (typeof name !== 'string' || typeof text !== 'string' || text.length > CHAT_RAW_MAX) continue;
-    if (typeof at !== 'number' || !Number.isFinite(at)) continue;
+    if (typeof at !== 'number' || !Number.isSafeInteger(Math.round(at))) continue;
     const clean = cleanChatText(text);
     if (!clean) continue;
-    const who = cleanName(name).slice(0, CHAT_NAME_MAX).trim() || (seat === null ? 'Guest' : `Seat ${seat + 1}`);
-    out.push({ id, seat, name: who, text: clean, at });
+    const who = cleanChatName(name) || (seat === null ? 'Guest' : `Seat ${seat + 1}`);
+    out.push({ id, seat, name: who, text: clean, at: Math.round(at) });
     lastId = id;
   }
   return out.length > CHAT_CAP ? out.slice(out.length - CHAT_CAP) : out;

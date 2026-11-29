@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { CHAT_CAP, CHAT_TEXT_MAX, type ChatEntry } from '../room';
 import {
-  CHAT_RATE_COUNT, CHAT_RATE_WINDOW_MS, ChatRateLimit, appendChat, chatLength, cleanChatText, nextChatId, normalizeChat,
+  CHAT_CLIENT_WINDOW_MS, CHAT_RATE_COUNT, CHAT_RATE_WINDOW_MS, ChatRateLimit, appendChat, chatLength, cleanChatName, cleanChatText, nextChatId, normalizeChat,
 } from '../chat';
 import { PROTOCOL, parseClientMsg, type HostMsg } from '../protocol';
 import { HostSession } from '../hostSession';
@@ -29,9 +29,9 @@ describe('cleanChatText', () => {
     expect(cleanChatText('lots     of\n\n\n   space')).toBe('lots of space');
   });
 
-  it('removes direction overrides, isolates, zero-width characters and the byte-order mark', () => {
+  it('removes direction embeddings, overrides and isolates, the zero-width space, the word joiner and the byte-order mark', () => {
     expect(cleanChatText(`${RLO}evil${ISOLATE}text${String.fromCharCode(0x2069)}`)).toBe('eviltext');
-    expect(cleanChatText(`a${ZW}b${String.fromCharCode(0x200c)}c${String.fromCharCode(0x200d)}d${BOM}e`)).toBe('abcde');
+    expect(cleanChatText(`a${ZW}b${String.fromCharCode(0x2060)}c${BOM}d`)).toBe('abcd');
     for (let c = 0x202a; c <= 0x202e; c++) expect(cleanChatText(`x${String.fromCharCode(c)}y`)).toBe('xy');
     for (let c = 0x2066; c <= 0x2069; c++) expect(cleanChatText(`x${String.fromCharCode(c)}y`)).toBe('xy');
   });
@@ -52,8 +52,22 @@ describe('cleanChatText', () => {
     expect(cleanChatText(`${'y'.repeat(199)} zzz`)).toBe('y'.repeat(199));
   });
 
+  it('keeps the zero-width non-joiner and joiner and the direction marks, which some scripts and emoji need', () => {
+    const cp = (...codes: number[]): string => codes.map(c => String.fromCodePoint(c)).join('');
+    const family = cp(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
+    const pilot = cp(0x1f9d1, 0x200d, 0x2708, 0xfe0f);
+    expect(cleanChatText(family)).toBe(family);
+    expect(cleanChatText(`hello ${pilot}!`)).toBe(`hello ${pilot}!`);
+    const persian = cp(0x0645, 0x06cc, 0x200c, 0x062e, 0x0648, 0x0627, 0x0647, 0x0645); // "mi-khaham", with a non-joiner
+    expect(cleanChatText(persian)).toBe(persian);
+    const marks = `a${cp(0x200e)}b${cp(0x200f)}c${cp(0x061c)}d`;
+    expect(cleanChatText(marks)).toBe(marks);
+  });
+
   it('gives an empty text for nothing but spaces and invisible characters', () => {
-    for (const t of ['', '   ', '\n\n', `${ZW}${BOM} ${RLO}`, '\u0000\u0001']) expect(cleanChatText(t)).toBe('');
+    const only = [0x200d, 0x200c, 0x200e, 0x200f, 0x061c].map(c => String.fromCharCode(c));
+    const cases = ['', '   ', '\n\n', `${ZW}${BOM} ${RLO}`, '\u0000\u0001', only.join(''), ` ${only.join(' ')} `];
+    for (const t of cases) expect(cleanChatText(t)).toBe('');
   });
 
   it('replaces half a surrogate pair on its own', () => {
@@ -92,6 +106,19 @@ describe('the chat list', () => {
     expect(normalizeChat(bad, 2)).toEqual([entry(1), { ...entry(7), text: 'hi there', name: 'Seat 1' }]);
     const many = Array.from({ length: 70 }, (_, i) => entry(i + 1));
     expect(normalizeChat(many, 2).map(e => e.id)).toEqual(many.slice(-CHAT_CAP).map(e => e.id));
+  });
+
+  it('names lose direction controls and are cut by character; times are whole milliseconds', () => {
+    const emoji = String.fromCodePoint(0x1f3ed);
+    const out = normalizeChat([
+      { id: 1, seat: 0, name: `${RLO}Ann${ISOLATE}`, text: 'hi', at: 1000.6 },
+      { id: 2, seat: null, name: `a${emoji.repeat(45)}`, text: 'hi', at: 2000 },
+      { id: 3, seat: null, name: 'Cy', text: 'hi', at: 1e300 },
+    ], 2);
+    expect(out[0]).toEqual({ id: 1, seat: 0, name: 'Ann', text: 'hi', at: 1001 });
+    expect(out[1]!.name).toBe(`a${emoji.repeat(39)}`);
+    expect(out).toHaveLength(2); // a time beyond a safe integer is dropped
+    expect(cleanChatName(`${RLO}  Bea ${String.fromCharCode(0x202c)}`)).toBe('Bea');
   });
 
   it('a host room with a damaged chat is still accepted, without the damaged messages', () => {
@@ -249,10 +276,32 @@ describe('chat through the host', () => {
     expect(bea.sendChat('one too many')).toBe('too-fast');
     await settle();
     expect(host.room.chat).toHaveLength(5);
+    // The client's window is a little longer than the host's, so the host's refusal stays rare.
     sched.t += CHAT_RATE_WINDOW_MS;
+    expect(bea.sendChat('still too soon here')).toBe('too-fast');
+    sched.t += CHAT_CLIENT_WINDOW_MS - CHAT_RATE_WINDOW_MS;
     expect(bea.sendChat('later')).toBe('sent');
     bea.dispose();
     expect(bea.sendChat('gone')).toBe('offline');
+    host.dispose();
+  });
+
+  it('a message the host refuses reaches the client as a refusal, with its text', async () => {
+    const { host } = await newLobby();
+    // This device's clock runs ahead of the host's, so its own limit lets a sixth message through.
+    let deviceNow = 0;
+    const bea = new ClientSession(memoryEnd(host), { name: 'Bea', token: 'tok-bea-0123456789', now: (): number => deviceNow });
+    await settle();
+    const refused: { code: string; text: string }[] = [];
+    bea.onChatRefused(r => refused.push(r));
+    for (let i = 1; i <= 6; i++) {
+      expect(bea.sendChat(`  m${i}  `)).toBe('sent');
+      deviceNow += 2_200;
+      await settle();
+    }
+    expect(host.room.chat.map(e => e.text)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
+    expect(refused).toEqual([{ code: 'CHAT_TOO_FAST', text: 'm6' }]);
+    expect(bea.room!.chat).toHaveLength(5);
     host.dispose();
   });
 

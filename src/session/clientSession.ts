@@ -23,7 +23,7 @@ import { HostSession } from './hostSession';
 import { chooseSuccessor } from './seating';
 import type { Preview } from './preview';
 import { PREVIEW_INTERVAL_MS, mayPreview } from './preview';
-import { ChatRateLimit, cleanChatText } from './chat';
+import { CHAT_CLIENT_WINDOW_MS, ChatRateLimit, cleanChatText } from './chat';
 
 export { chooseSuccessor };
 
@@ -35,6 +35,9 @@ export type ActResult = { ok: true } | { ok: false; error: WireError };
  * 'offline' (not connected to the host).
  */
 export type ChatSend = 'sent' | 'empty' | 'too-fast' | 'offline';
+
+/** A chat message the host refused (it was not kept): the refusal's code and the text that was sent. */
+export interface ChatRefusal { code: string; text: string }
 
 export interface ClientOptions {
   name: string;
@@ -168,9 +171,10 @@ export class ClientSession {
   /** The connection whose host refused a preview (an older build): no more are sent on it. */
   private peeksRefusedOn: Conn | null = null;
   /** The same limit the host applies, so its CHAT_TOO_FAST is only a backstop. */
-  private readonly chatLimit = new ChatRateLimit();
-  /** Ids of chat messages sent and not yet answered by the host. */
-  private readonly chatSent = new Set<string>();
+  private readonly chatLimit = new ChatRateLimit(CHAT_CLIENT_WINDOW_MS);
+  /** Chat messages sent and not yet answered by the host: id → text. */
+  private readonly chatSent = new Map<string, string>();
+  private readonly chatRefusedListeners = new Set<(r: ChatRefusal) => void>();
   /**
    * Ids of the room's chat entries this device sent, learnt from the host's reply (the room that
    * answers a chat message ends with it). A visitor without a seat is known by nothing else.
@@ -392,9 +396,15 @@ export class ClientSession {
     if (this.status !== 'joined' || !this.conn.open) return 'offline';
     if (!this.chatLimit.take(this.clock())) return 'too-fast';
     const id = randomId();
-    this.chatSent.add(id);
+    this.chatSent.set(id, text);
     this.conn.send({ t: 'chat', text, id } satisfies ClientMsg);
     return 'sent';
+  }
+
+  /** Chat messages of ours the host refused (too fast, or no longer in the room): they were not kept. */
+  onChatRefused(fn: (r: ChatRefusal) => void): () => void {
+    this.chatRefusedListeners.add(fn);
+    return () => { this.chatRefusedListeners.delete(fn); };
   }
 
   // --- Commands --------------------------------------------------------------------
@@ -475,8 +485,16 @@ export class ClientSession {
           this.finishPending({ ok: false, error: msg.error });
           // A lost move of ours the new host would not take again: recovery stops here.
           if (p.recovery === 'own') this.endRecovery(false);
-        } else if (msg.id !== null && this.chatSent.delete(msg.id)) {
+        } else if (msg.id !== null && this.chatSent.has(msg.id)) {
           // A chat message the host refused (too fast, or no longer in the room): it was not kept.
+          const text = this.chatSent.get(msg.id)!;
+          this.chatSent.delete(msg.id);
+          for (const fn of [...this.chatRefusedListeners]) {
+            try { fn({ code: msg.error.code, text }); } catch (e) {
+              // eslint-disable-next-line no-console
+              console.error('ClientSession: chat listener failed', e);
+            }
+          }
         } else if (msg.id !== null) this.finishCommand(msg.id, { ok: false, error: msg.error });
         break;
       case 'closed':

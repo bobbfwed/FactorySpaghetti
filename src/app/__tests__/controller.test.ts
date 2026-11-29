@@ -553,6 +553,9 @@ describe('chat', () => {
     expect(first).toMatchObject({ id: 1, seat: 1, name: 'Bea', text: 'Hello from Bea' });
     expect(b.ctrl.isOwnChat(first)).toBe(true);
     expect(a.ctrl.isOwnChat(first)).toBe(false);
+    // Someone who sat in Bea's seat before, under another name, is not Bea; by seat and name it is.
+    expect(b.ctrl.isOwnChat({ ...first, id: 999, name: 'Old Bea' })).toBe(false);
+    expect(b.ctrl.isOwnChat({ ...first, id: 998 })).toBe(true);
     expect(a.ctrl.sendChat('Hi Bea')).toBe('sent');
     await until(w, () => b.ctrl.room!.chat.length === 2);
     expect(b.ctrl.room!.chat.map(e => e.name)).toEqual(['Bea', 'Ann']);
