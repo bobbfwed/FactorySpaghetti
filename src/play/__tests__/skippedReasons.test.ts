@@ -12,6 +12,7 @@ import { PlayController } from '../controller';
 import { skippedNote } from '../skipped';
 import { W } from '../words';
 import {
+  caseClaimNow, caseLoadFirst, caseSymbols, caseTeleporterOut,
   caseClaimWaits, caseFinished, caseNotFirst, caseSkippedCanUpgrade, caseSkippedOutOfReach, caseSkippedTied, caseSkippedUsed, caseWinWaits, nameOf, play,
 } from './roundEndFixtures';
 import { parseSaveFile, serializeSaveFile, toSave } from '../../session/save';
@@ -99,7 +100,8 @@ describe('a Control Module that cannot be rolled: can it be upgraded now?', () =
 describe('the prepared states load as saves (the browser check page opens them)', () => {
   it('every case passes the save checks', () => {
     const seats = [{ kind: 'human' as const, name: 'Ann' }, { kind: 'human' as const, name: 'Bea' }, { kind: 'human' as const, name: 'Cy' }];
-    for (const make of [caseSkippedCanUpgrade, (): GameState => caseSkippedOutOfReach(1), caseSkippedTied, caseSkippedUsed, caseNotFirst, caseClaimWaits, caseWinWaits, caseFinished]) {
+    for (const make of [caseSkippedCanUpgrade, (): GameState => caseSkippedOutOfReach(1), caseSkippedTied, caseSkippedUsed, caseNotFirst, caseClaimWaits, caseWinWaits, caseFinished,
+      caseSymbols, caseClaimNow, caseTeleporterOut, caseLoadFirst]) {
       const g = make();
       const room = playingRoom(g, seats.slice(0, g.playerCount), 0);
       expect(() => parseSaveFile(serializeSaveFile(toSave(room, { savedAt: 1, app: '0.1.10' }))), make.name).not.toThrow();

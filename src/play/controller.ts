@@ -35,6 +35,7 @@ import {
 import { claimWaitingFor, roundEndFacts, roundEndNotes, tesseractWaitText, waitingLine, waitingMoves } from './roundEnd';
 import { skippedNote, skippedOn, skippedUpgrades } from './skipped';
 import { ABOUT_ITEM, aboutLabel } from './about';
+import { collectAfterRun, tileSymbols, type TileSymbol } from './tileSymbols';
 
 // ── Modes (what is "picked up") ───────────────────────────────────────────────
 
@@ -72,7 +73,9 @@ type Mode =
   | { k: 'meeple'; pieceId: string; slot: 0 | 1 | null }
   | { k: 'pi' }
   /** Finish pressed at a round end taken together while the free claim waits: asked once (#61). */
-  | { k: 'finishAsk' };
+  | { k: 'finishAsk' }
+  /** "Run and collect" on the meeple's building with several ways to run it: which supply first. */
+  | { k: 'runCollect'; pieceId: string };
 
 /** What is picked up now, as the tutorial reads it (PlayController.gesture). */
 export type PlayGesture = Mode;
@@ -529,7 +532,7 @@ export class PlayController {
       : legal.find(a => actionKey(a) === actionKey(next));
     if (!match) {
       this.queue = [];
-      this.hintText = W.routeStopped;
+      this.hintText = next.type === 'COLLECT_OUTPUT' ? W.collectAfterRunFailed : W.routeStopped;
       return;
     }
     this.queue.shift();
@@ -549,7 +552,19 @@ export class PlayController {
         && ((b.fromPoint === a.fromPoint && b.toPoint === a.toPoint) || (b.fromPoint === a.toPoint && b.toPoint === a.fromPoint)));
     }
     if (a.type === 'REMOVE_BELT') return !next.belts.some(b => b.id === a.beltId);
+    // The run of "Run and collect": my meeple's building has run (other players' round-end moves
+    // arriving in between change nothing of mine and are waited through).
+    if (a.type === 'OPERATE_BUILDING' && a.ownerId === undefined) return next.players[me]?.meepleOperatedThisRound === true;
     return true;
+  }
+
+  /** "Run and collect": the run, then (once it shows in the state) the collect the engine lists after it. */
+  private runAndCollect(run: Of<'OPERATE_BUILDING'>): void {
+    const g = this.game, me = this.me;
+    if (!g || me === null) return;
+    const collect = collectAfterRun(g, me, run);
+    this.mode = IDLE;
+    this.startQueue(collect ? [run, collect] : [run]);
   }
 
   // ── The view ────────────────────────────────────────────────────────────────
@@ -1176,6 +1191,17 @@ export class PlayController {
       const pv = runPreview(piece, player);
       const detail = pv ? (pv.product ? W.runDetail(pv.power, materialList(pv.consumed), pv.product)
         : W.runPowerPlant(pv.gain, materialList(pv.consumed))) : undefined;
+      // Run and collect (owner's item 13), first: offered when a listed run is followed by a
+      // listed collect (the engine's answer, tileSymbols.ts collectAfterRun). With several ways to
+      // run (the supply chooser) the way is chosen first.
+      const rc = runs.filter(a => collectAfterRun(g, player.id, a) !== null);
+      if (rc.length > 0) {
+        const only = rc.length === 1 ? rc[0]! : null;
+        items.unshift(b.item({
+          id: 'menu:runCollect', label: W.menuRunCollect, symbol: 'runCollect', enabled: true,
+          ...(detail && only && (only.supply?.length ?? 0) === 0 ? { detail: W.runCollectDetail(detail) } : {}),
+        }, () => (only ? this.runAndCollect(only) : this.setMode({ k: 'runCollect', pieceId: id }))));
+      }
       if (canSupply(piece, player.id)) {
         // My teleporter is on its input: one item per listed way to run it (the supply chooser).
         const opts = this.supplyOptions(b, 'menu', piece, player, runs, undefined);
@@ -1245,6 +1271,8 @@ export class PlayController {
         enabled: true, danger: true,
       }, () => (several ? this.setMode({ k: 'teleporter', pick: spot, whichOn: null }) : this.send(tp))));
     }
+    // At the end of the round each entry carries the symbol its tile shows (owner's item 13).
+    if (g.phase === 'roundEnd') for (const it of items) { const s = it.symbol ?? menuSymbol(it.id); if (s) it.symbol = s; }
     return items;
   }
 
@@ -1866,16 +1894,46 @@ export class PlayController {
       if (a.type === 'LOAD_BUILDING_INPUT' || a.type === 'OPERATE_BUILDING' || a.type === 'COLLECT_OUTPUT'
         || a.type === 'CLAIM_BUILDING' || a.type === 'UPGRADE_BUILDING') pieces.add(a.pieceId);
     }
+    // While "Run and collect" is on its way (two moves), its building takes no other choice.
+    const chaining = this.queue.length > 0 || this.queueSent !== null
+      ? new Set([...this.queue, ...(this.queueSent ? [this.queueSent] : [])].flatMap(a => ('pieceId' in a && typeof a.pieceId === 'string' ? [a.pieceId] : [])))
+      : null;
+    for (const id of chaining ?? []) pieces.delete(id);
     // The meeple's building is lit only when something can be done there; a tap on it otherwise
     // says why it cannot run (whyNot).
     this.lightMenus(b, g, player, legal, pieces);
+    // What can be done at each lit tile, as symbols (owner's item 13); none on a building in a chain.
+    v.tileSymbols = tileSymbols(g, me, legal).filter(r => !chaining?.has(r.pieceId));
     const m = this.mode;
-    switch (m.k) {
+    if (chaining && (m.k === 'menu' || m.k === 'runCollect') && chaining.has(m.pieceId)) this.mode = IDLE;
+    const cur = this.mode;
+    switch (cur.k) {
       case 'idle': return true;
-      case 'menu': return this.buildMenu(b, g, me, player, legal, m.pieceId);
-      case 'claim': return this.buildClaim(b, g, legal, m);
-      case 'upgradeOld': return this.buildUpgradeOld(b, g, legal, m);
-      case 'upgrade': return this.buildUpgrade(b, g, legal, m);
+      case 'runCollect': {
+        // Several ways to run the meeple's building: choose one; each is followed by the collect.
+        const pieceId = cur.pieceId;
+        const piece = pieceById(g, pieceId);
+        const runs = ofType(legal, 'OPERATE_BUILDING').filter(a => a.pieceId === pieceId && a.ownerId === undefined && collectAfterRun(g, me, a) !== null);
+        if (!piece || runs.length === 0) return false;
+        const plant = piece.type === 'powerPlant';
+        v.choices = {
+          title: W.runCollectPick,
+          items: runs.map(a => {
+            const sup = a.supply ?? [];
+            return b.item({
+              id: `runCollect:${sup.join(',') || 'plain'}`, symbol: 'runCollect', enabled: true, materials: [...sup],
+              label: sup.length === 0 ? (plant ? W.runPlantAsIs(runPreview(piece, player)?.gain ?? 0) : W.runAsIs) : W.provide(supplyWords(sup)),
+            }, () => this.runAndCollect(a));
+          }),
+        };
+        v.selection = { kind: 'building', label: selectionLabel.building(pieceName(piece.type)) };
+        v.confirmBar = { confirm: false, rotate: false, cancel: true };
+        return true;
+      }
+      case 'menu': return this.buildMenu(b, g, me, player, legal, cur.pieceId);
+      case 'claim': return this.buildClaim(b, g, legal, cur);
+      case 'upgradeOld': return this.buildUpgradeOld(b, g, legal, cur);
+      case 'upgrade': return this.buildUpgrade(b, g, legal, cur);
       case 'exchange': {
         const items = this.exchangeItems(b, player, legal);
         if (!items.some(i => i.enabled)) return false;
@@ -1883,7 +1941,7 @@ export class PlayController {
         v.confirmBar = { confirm: false, rotate: false, cancel: true };
         return true;
       }
-      case 'exchangeOne': return this.buildExchangeOne(b, g, me, legal, m);
+      case 'exchangeOne': return this.buildExchangeOne(b, g, me, legal, cur);
       case 'finishAsk': {
         if (!end || !claimWaits) return false;
         v.choices = {
@@ -2136,6 +2194,17 @@ export class PlayController {
 }
 
 // ── Module-level helpers ──────────────────────────────────────────────────────
+
+/** The round-end symbol of a building menu entry, by its id (tileSymbols.ts), or null. */
+function menuSymbol(id: string): TileSymbol | null {
+  if (id === 'menu:runCollect') return 'runCollect';
+  if (id === 'menu:run' || id.startsWith('menu:run:')) return 'run';
+  if (id === 'menu:collect') return 'collect';
+  if (id.startsWith('menu:load:')) return 'load';
+  if (id.startsWith('menu:claim:')) return 'claim';
+  if (id.startsWith('menu:upgrade:')) return 'upgrade';
+  return null;
+}
 
 /** The belt points of a piece's template (config data), to ask the engine about a tapped point. */
 function piecePoints(g: GameState, pieceId: string): number[] {

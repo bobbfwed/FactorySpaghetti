@@ -75,6 +75,7 @@ import { beltWire, routeFromWire } from './beltPreview';
 import { hoverFor, liveOther, ownWireStep, resendAfter } from './previewSync';
 import { chatSlot } from '../chat/chatDock';
 import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
+import { symbolPills } from './symbolPills';
 import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
 import { aboutPanel, aboutTap, askAbout, syncAboutFocus } from './aboutCard';
 
@@ -739,7 +740,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('top', h('div', { class: 'tg-toprow' }, menuButton(ctx), seatChips(ctx), ctrl.chatAvailable ? chatSlot('row') : null)), slot('queue', queueView(ctx)),
         slot('menu', gameMenu(ctx)), slot('seatpop', seatDetails(ctx)), slot('bonuspop', bonusPopover(ctx)),
         slot('cam', cameraButtons(ctx)), slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)),
-        slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('prompts', ctx.ui.sheetOpen && !ctx.landscape ? null : promptCards(ctx)),
+        slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('syms', symbolPills(ctx)), slot('prompts', ctx.ui.sheetOpen && !ctx.landscape ? null : promptCards(ctx)),
         slot('bmenu', buildingMenu(ctx)), slot('confirm', confirmBar(ctx, confirmAnchor(ctx))),
         slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)), slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)), slot('sheet', phoneSheet(ctx)),
         slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)), slot('about', aboutPanel(ctx, showToast)),
@@ -751,7 +752,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('seats', seatPlates(ctx)), slot('bstrip', bonusStrip(ctx)), slot('seatpop', seatDetails(ctx)), slot('bonuspop', bonusPopover(ctx)),
         slot('cam', cameraButtons(ctx)), slot('bank', bankPanel(ctx)),
         slot('tabs', edgeTabs(ctx)), slot('side', sidePanel(ctx)),
-        slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)), slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)),
+        slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)), slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('syms', symbolPills(ctx)),
         slot('prompts', promptCards(ctx)), slot('bmenu', buildingMenu(ctx)),
         slot('confirm', confirmBar(ctx, confirmAnchor(ctx))), slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)),
         slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)),

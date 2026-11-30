@@ -5,8 +5,11 @@
 export interface Pt { readonly x: number; readonly y: number }
 export interface Rect { left: number; top: number; right: number; bottom: number }
 export type Side = 'left' | 'right' | 'above' | 'below';
-/** 'center': a marker centred on its piece; 'below': the confirm bar; 'side': a panel beside its piece. */
-export type PlaceKind = 'center' | 'below' | 'side';
+/**
+ * 'center': a marker centred on its piece; 'below': the confirm bar; 'side': a panel beside its
+ * piece; 'over': a small label just above its piece (the round end's symbols), nudged off others.
+ */
+export type PlaceKind = 'center' | 'below' | 'side' | 'over';
 
 export interface AnchorItem {
   kind: PlaceKind;
@@ -77,10 +80,38 @@ export function placeConfirm(env: PlaceEnv, p: Pt, w: number, h: number, lit: re
   return out;
 }
 
+/**
+ * Labels just above their pieces ('over'): centred above the piece, clear of the piece's middle;
+ * where two would overlap, the later one is nudged up, then sideways, then left as it is. Hidden
+ * when the piece is outside the free area. Pure (tested in anchors.test.ts).
+ */
+export function placeOver(items: readonly { p: Pt | null; w: number; h: number }[], env: PlaceEnv): Placement[] {
+  const done: Rect[] = [];
+  const lift = env.tile * 0.42 + 4;
+  return items.map((it): Placement => {
+    const { w, h, p } = it;
+    if (!p) return { visible: false, x: 0, y: 0, side: 'above', ptr: null };
+    const inside = p.x > env.free.left && p.x < env.free.right && p.y > env.free.top && p.y < env.free.bottom;
+    const x0 = p.x - w / 2, y0 = p.y - lift - h;
+    const cands: [number, number][] = [[x0, y0], [x0, y0 - h - 3], [x0 + w / 2 + 3, y0], [x0 - w / 2 - 3, y0], [x0, y0 + h + 3]];
+    const hits = (x: number, y: number): boolean => done.some(r => x < r.right + 2 && x + w > r.left - 2 && y < r.bottom + 2 && y + h > r.top - 2);
+    let [x, y] = cands[0]!;
+    for (const [cx, cy] of cands) { if (!hits(cx, cy)) { x = cx; y = cy; break; } }
+    x = Math.max(4, Math.min(x, env.W - 4 - w));
+    y = Math.max(4, Math.min(y, env.H - 4 - h));
+    done.push({ left: x, top: y, right: x + w, bottom: y + h });
+    return { visible: inside, x, y, side: 'above', ptr: null };
+  });
+}
+
 /** Place every anchored item (panels first so they avoid each other, markers last). Same order as given. */
 export function placeAll(items: readonly AnchorItem[], env: PlaceEnv): Placement[] {
   const out: Placement[] = items.map(() => ({ visible: false, x: 0, y: 0, side: 'below', ptr: null }));
-  const order = items.map((_, i) => i).sort((a, b) => Number(items[a]!.kind === 'center') - Number(items[b]!.kind === 'center'));
+  // Labels above pieces are placed together, apart from the panels.
+  const overIdx = items.map((it, i) => (it.kind === 'over' ? i : -1)).filter(i => i >= 0);
+  placeOver(overIdx.map(i => items[i]!), env).forEach((pl, k) => { out[overIdx[k]!] = pl; });
+  const order = items.map((_, i) => i).filter(i => items[i]!.kind !== 'over')
+    .sort((a, b) => Number(items[a]!.kind === 'center') - Number(items[b]!.kind === 'center'));
   const placed: Rect[] = [];
   const { free } = env;
   for (const i of order) {

@@ -9,6 +9,7 @@ import type { Ctx } from './context';
 import { seatHex } from './context';
 import { cardFace } from './pieces';
 import { supplyBlock, supplyButtons } from './supply';
+import { symbolIcon } from './symbolPills';
 
 /** A way to run the building (plain, supplied) or skip it: shown as supply buttons beside the chooser. */
 function isRun(it: { id: string }): boolean {
@@ -37,8 +38,10 @@ export function buildingMenu(ctx: Ctx): HTMLElement | null {
     attrs: { role: 'menuitem', 'aria-disabled': String(!it.enabled), 'data-item': it.id, 'data-act': `${JSON.stringify(m.anchor)}|${it.id}` },
     onclick: () => ctx.play.choose(it.id),
   },
-  // "About the …" (information card, src/play/about.ts) carries the information sign.
-  it.id.startsWith(`${ABOUT_ITEM}:`) ? h('span', { class: 'lb' }, icon('info', undefined, 'ic small'), ` ${it.label}`) : h('span', { class: 'lb', text: it.label }),
+  // "About the …" (information card, src/play/about.ts) carries the information sign; at the end of the round an
+  // entry starts with the symbol its tile shows (symbolPills.ts).
+  it.id.startsWith(`${ABOUT_ITEM}:`) ? h('span', { class: 'lb' }, icon('info', undefined, 'ic small'), ` ${it.label}`)
+    : it.symbol ? h('span', { class: 'lb' }, symbolIcon(it.symbol), it.label) : h('span', { class: 'lb', text: it.label }),
   it.enabled ? (it.detail ? h('span', { class: 'dt', text: it.detail }) : null) : h('span', { class: 'dt', text: it.reason ?? '' }),
   it.danger && it.enabled ? h('span', { class: 'warnline', text: 'You cannot take it back.' }) : null)));
 }
@@ -71,7 +74,7 @@ export function choicesPanel(ctx: Ctx): HTMLElement | null {
       attrs: { 'aria-disabled': String(!it.enabled), 'data-item': it.id, 'data-act': `${c.title}|${it.id}` },
       onclick: () => ctx.play.choose(it.id),
     },
-    h('span', { class: 'lb', text: it.label }),
+    it.symbol ? h('span', { class: 'lb' }, symbolIcon(it.symbol), it.label) : h('span', { class: 'lb', text: it.label }),
     it.enabled ? (it.detail ? h('span', { class: 'dt', text: it.detail }) : null) : h('span', { class: 'dt', text: it.reason ?? '' })))));
 }
 

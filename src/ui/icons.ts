@@ -78,6 +78,21 @@ const ICONS = {
   chat: (): string => svg('<path d="M5 4.5h14A2 2 0 0 1 21 6.5v9a2 2 0 0 1-2 2h-8.2L6 21v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M7.5 9.5h9M7.5 13h6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'),
   chatOff: (): string => svg('<path d="M5 4.5h14A2 2 0 0 1 21 6.5v9a2 2 0 0 1-2 2h-8.2L6 21v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M3.5 3.5l17 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
   dice: (): string => svg('<rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="8.5" r="1.5" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>'),
+  // The end of the round: what can be done at a lit tile (owner's item 13; play/tileSymbols.ts).
+  // Claim: a Control Module (the tray's rounded square) going down onto the building.
+  symClaim: (): string => svg('<rect x="6" y="9.5" width="12" height="11" rx="2.4" fill="currentColor"/><path d="M12 2.5v5M9.6 5.4 12 7.8l2.4-2.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
+  // Upgrade: a Control Module with an upward arrow (a higher number).
+  symUpgrade: (): string => svg('<rect x="4" y="4" width="16" height="16" rx="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 16.5v-9M8.3 11 12 7.3l3.7 3.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
+  // Run: a start button (a circle with a play triangle): the building runs.
+  symRun: (): string => svg('<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 7.8v8.4l6.4-4.2z" fill="currentColor"/>'),
+  // Collect: an arrow out of the building's output into your materials (an open tray).
+  symCollect: (): string => svg('<path d="M12 3.5v10M8 9.8l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 14.5v4.5h15v-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
+  // Run and collect: the play triangle, then the arrow down into the tray (the two symbols in one).
+  symRunCollect: (): string => svg('<path d="M1.8 4.5v9l7-4.5z" fill="currentColor"/><path d="M16.5 2.5v10M12.8 8.8l3.7 3.7 3.7-3.7" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 15.5v5h19v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
+  // Load: a material going into the building's input (an arrow into an open box from the side).
+  symLoad: (): string => svg('<path d="M2.5 12h10M9 8.5l3.5 3.5L9 15.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 5h5.5v14H15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
+  // Waiting: an hourglass.
+  hourglass: (): string => svg('<path d="M6.5 3.5h11M6.5 20.5h11M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5s8 4 8 8.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'),
 };
 
 export type IconName = keyof typeof ICONS;

@@ -3,6 +3,7 @@
 import type { CardType, Material } from '../engine/config';
 import type { PieceType, PlayerId } from '../engine/state';
 import type { Ghost, Target } from '../table/types';
+import type { TileSymbol, TileSymbolRow } from './tileSymbols';
 
 export interface Item {
   id: string;
@@ -17,6 +18,8 @@ export interface Item {
   count?: number;
   /** Running a building: the materials this choice hands over from my inventory (none for a plain run). */
   materials?: Material[];
+  /** At the end of the round: the symbol of this entry, the same as on the lit tile (tileSymbols.ts). */
+  symbol?: TileSymbol;
 }
 
 /**
@@ -80,6 +83,11 @@ export interface PlayView {
    * cannot be rolled but can be upgraded now. Empty otherwise.
    */
   notes: string[];
+  /**
+   * My round-end steps: what can be done at each lit tile, as rows of symbols (tileSymbols.ts).
+   * Absent outside them.
+   */
+  tileSymbols?: TileSymbolRow[];
   /** The big button. */
   primary: { label: string; enabled: boolean; hint?: string } | null;
   /** Everything that should glow on the table. */
