@@ -44,6 +44,8 @@ interface SeatRoute {
   key: string;
   objects: THREE.Object3D[];
   marker: THREE.MeshBasicMaterial | null;
+  /** The state and preview the key was last worked out for (nothing to do while both are the same). */
+  builtFor?: { game: GameState | null; preview: RoutePreview } | null;
 }
 
 interface Pose { x: number; y: number; z: number; yaw: number; fade: number }
@@ -183,6 +185,9 @@ export class PreviewLayer {
     const board = game?.board ?? [];
     for (const r of this.seatRoutes.values()) {
       const p = r.preview;
+      // Worked out once per state and preview (this runs every frame), like the own route.
+      if (r.builtFor && r.builtFor.game === game && r.builtFor.preview === p && r.key !== '') continue;
+      r.builtFor = { game, preview: p };
       const segs = orientRoute(game, p.segments.filter(s => {
         const piece = board.find(b => b.id === s.pieceId);
         return !!piece && s.from >= 0 && s.to >= 0 && s.from < pointCount(piece) && s.to < pointCount(piece) && s.from !== s.to;
