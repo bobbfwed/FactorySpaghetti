@@ -128,7 +128,9 @@ export function claimWaitsFor(state: GameState, playerId: PlayerId): PlayerId | 
 /** Whether a move by `actor` is one that takes a Tesseract out of their inventory. */
 function spendsTesseract(action: Action): boolean {
   return (action.type === 'EXCHANGE_MATERIALS' && action.give === 'tesseract') ||
-    (action.type === 'LOAD_BUILDING_INPUT' && action.material === 'tesseract');
+    (action.type === 'LOAD_BUILDING_INPUT' && action.material === 'tesseract') ||
+    // A supply through an input teleporter (no recipe takes a Tesseract today; kept for safety).
+    (action.type === 'OPERATE_BUILDING' && (action.supply ?? []).includes('tesseract'));
 }
 
 // Why `actor` may not make `action` now (state with its record), or null.
@@ -243,7 +245,7 @@ export interface RoundEndPlayerStatus {
   readonly finished: boolean;
   /** The earlier player their free claim waits for (claimWaitsFor), or null. */
   readonly claimWaitsFor: PlayerId | null;
-  /** May not break down a Tesseract yet (not the pointer player and not finished). */
+  /** Holds a Tesseract and may not break it down yet (not the pointer player and not finished). */
   readonly tesseractWaits: boolean;
   /** Their upgrades and claims count for the Bonus Tesseracts now (at or before the pointer). */
   readonly countsNow: boolean;
@@ -276,7 +278,7 @@ export function roundEndStatus(incoming: GameState): RoundEndStatus | null {
         player,
         finished,
         claimWaitsFor: finished ? null : claimWaitsFor(state, player),
-        tesseractWaits: !finished && player !== pointer,
+        tesseractWaits: !finished && player !== pointer && (state.players[player]?.inventory.tesseract ?? 0) > 0,
         countsNow,
         changesWaiting: !!live && !!b && (live.investor !== b.investor || live.empire !== b.empire || live.chain !== b.chain),
       };
