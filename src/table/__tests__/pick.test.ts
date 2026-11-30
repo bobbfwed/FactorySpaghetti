@@ -150,10 +150,13 @@ describe('picking', () => {
     expect(tap(pointTarget, new Set([targetKey({ kind: 'piece', pieceId: piece.id })]))).toEqual({ kind: 'piece', pieceId: piece.id });
   });
 
-  it('stacks and the deck are hit by rays from above', () => {
+  it('stacks, the deck and the discard pile are hit by rays from above', () => {
     const side = sideLayout(boardBounds(game.board), game.mineCount);
-    const boxes = sideBoxes(side, heights, game);
-    expect(boxes.map(b => targetKey(b.target))).toEqual(['stack:0', 'stack:1', 'stack:2', 'deck']);
+    // The discard pile is a target only while a card lies on it (a tap shows the cards played).
+    expect(sideBoxes(side, heights, { ...game, cardDiscard: [] }).map(b => targetKey(b.target))).toEqual(['stack:0', 'stack:1', 'stack:2', 'deck']);
+    const boxes = sideBoxes(side, heights, { ...game, cardDiscard: ['sinkHole'] });
+    expect(boxes.map(b => targetKey(b.target))).toEqual(['stack:0', 'stack:1', 'stack:2', 'deck', 'discard']);
+    expect(targetAnchor(game, side, heights, { kind: 'discard' })).toMatchObject({ x: side.discard.x, z: side.discard.z });
     for (const b of boxes) {
       const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
       const down = { x: 0, y: -1, z: 0 };
