@@ -133,6 +133,8 @@ describe('the top row on desktop', () => {
     const side = /\.tg\.landscape \.tg-hud\.phone \.tg-cam \{([^}]*)\}/.exec(g)![1]!;
     expect(side).toMatch(/grid-auto-flow: column/);
     expect(side).toMatch(/grid-template-rows: repeat\(3, auto\)/);
+    // The turn order beside them stops short of the two columns (8 + 2 x 44 + 8 + 12 px).
+    expect(Number(/\.tg\.landscape \.tg-hud\.phone \.tg-queue\.phone \{ right: calc\(var\(--side-w\) \+ (\d+)px\)/.exec(g)?.[1])).toBeGreaterThanOrEqual(8 + 2 * 44 + 8 + 12);
   });
 
   it('shows the bonus names on desktop at every width (no rule turns them into letters)', () => {

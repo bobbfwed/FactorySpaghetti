@@ -566,8 +566,11 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg.landscape .tg-sheet { left: auto; top: calc(-1 * env(safe-area-inset-top, 0px)); right: calc(-1 * env(safe-area-inset-right, 0px)); bottom: calc(-1 * env(safe-area-inset-bottom, 0px)); width: calc(var(--side-w) + env(safe-area-inset-right, 0px)); max-height: none; border-radius: 22px 0 0 22px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-right: calc(14px + env(safe-area-inset-right, 0px)); }
 .tg.landscape .tg-sheet .tg-instr2 { margin: 6px 2px 8px; font-size: 14px; }
 .tg.landscape .tg-hud.phone .tg-toprow { right: calc(var(--side-w) + 8px); }
-/* Sideways the screen is too short for a column of six round buttons: two columns of three. */
+/* Sideways the screen is too short for a column of six round buttons: two columns of three
+   (2 x 44 + 8 = 96 px). The turn order beside them stops short of them (8 + 96 + 12 px), so it
+   neither covers a button nor runs under the panel on the right. */
 .tg.landscape .tg-hud.phone .tg-cam { right: calc(var(--side-w) + 8px); display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); }
+.tg.landscape .tg-hud.phone .tg-queue.phone { right: calc(var(--side-w) + 116px); }
 .tg.landscape .tg-hud.phone .tg-menu, .tg.landscape .tg-hud.phone .tg-seatpop { right: calc(var(--side-w) + 8px); }
 .tg.landscape .tg-hud.phone .tg-choices { left: calc((100% - var(--side-w)) / 2); width: calc(100% - var(--side-w) - 24px); max-height: 70vh; }
 .tg.landscape .tg-hud.phone .tg-confirm.docked { left: calc((100% - var(--side-w)) / 2); }
