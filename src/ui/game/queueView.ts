@@ -43,7 +43,8 @@ function chip(ctx: Ctx, it: Extract<QueueItem, { kind: 'turn' }>, compact: boole
     class: `tg-q ${it.status}${you ? ' you' : ''}`, style: `--seat:${seatHex(ctx.room, it.seat)}`, title: words,
     attrs: { 'aria-label': words, 'data-q-seat': String(it.seat), ...(it.status === 'active' || together ? { 'aria-current': 'step' } : {}) },
   },
-  h('span', { class: 'dot' }, it.status === 'done' ? icon('check') : compact ? label : null),
+  // On the phone's row of letters a waiting chip also carries "…" (not colour alone); a finished one a tick.
+  h('span', { class: 'dot' }, it.status === 'done' ? icon('check') : compact ? (it.status === 'waiting' ? `${label}…` : label) : null),
   h('span', { class: 'nm', text: label }),
   !compact && (it.status === 'active' || together) && it.step ? h('span', { class: 'st', text: it.step }) : null,
   !compact && it.status === 'next' ? h('span', { class: 'tag', text: 'next' }) : null,

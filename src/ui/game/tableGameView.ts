@@ -202,7 +202,9 @@ export function tableGameView(ctrl: AppController): View {
   let free: Rect = { left: 8, top: 80, right: window.innerWidth - 8, bottom: window.innerHeight - 260 };
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   /** Where the last table tap was (a hint it causes is shown there). */
-  let tapToastAt: { x: number; y: number; t: number } | null = null;
+  let tapToastAt: { x: number; y: number; t: number; target: Target | null } | null = null;
+  /** The spot the shown toast stands beside (null: its default place), to place it again after a resize. */
+  let toastAnchor: { target: Target | null; x: number; y: number } | null = null;
   let lastHint: string | null = null;
   /** The phone sheet was closed by the player while these modules were lit: do not reopen it for them. */
   let sheetDismissedFor: string | null = null;
@@ -333,31 +335,60 @@ export function tableGameView(ctrl: AppController): View {
     // Right after a tap on the table: beside the tapped spot (above it, or below near the top).
     const at = tapToastAt && performance.now() - tapToastAt.t < 600 ? tapToastAt : null;
     tapToastAt = null;
-    toast.classList.toggle('at-tap', !!at);
-    if (at) {
-      const rr = root.getBoundingClientRect();
-      // Measure with the whole width available (at left: 50% it could only take half of it).
-      toast.style.left = '0px';
-      toast.style.top = '0px';
-      const w = toast.offsetWidth, hh = toast.offsetHeight;
-      const x = Math.min(Math.max(at.x - rr.left, 12 + w / 2), rr.width - 12 - w / 2);
-      const above = at.y - rr.top - hh - 22;
-      toast.style.left = `${x}px`;
-      toast.style.top = `${above >= 8 ? above : at.y - rr.top + 22}px`;
-    } else if (phone && !isLandscapePhone()) {
-      // Phone: below everything in the top-left corner (top row, turn order, the roll chip, notices),
-      // so the toast never covers the "Rolled" chip.
-      const rr = root.getBoundingClientRect();
-      toast.style.left = '';
-      toast.style.top = `${Math.round(Math.max(122, bottomOf('.tg-toprow, .tg-queue.phone .tg-qbtn, .tg-roll, .tg-notes') - rr.top + 8))}px`;
-    } else {
-      toast.style.left = '';
-      toast.style.top = '';
-    }
+    toastAnchor = at ? { target: at.target, x: at.x, y: at.y } : null;
+    toast.hidden = false;
+    placeToast();
     void toast.offsetWidth; // restart the fade
     toast.classList.add('show');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toast.hidden = true; toast.classList.remove('show'); }, TOAST_MS);
+  }
+
+  /**
+   * Where the toast stands: beside the tapped spot (above it, or below it when there is no room),
+   * else its default place. Always inside the window and clear of the side tabs, the side panel,
+   * the bank and the player's own panel; placed again after a resize or rotation.
+   */
+  function placeToast(): void {
+    if (toast.hidden) return;
+    const at = toastAnchor;
+    const rr = root.getBoundingClientRect();
+    toast.classList.toggle('at-tap', !!at);
+    if (!at) {
+      if (phone && !isLandscapePhone()) {
+        // Phone: below everything in the top-left corner (top row, turn order, the roll chip, notices),
+        // so the toast never covers the "Rolled" chip.
+        toast.style.left = '';
+        toast.style.top = `${Math.round(Math.max(122, bottomOf('.tg-toprow, .tg-queue.phone .tg-qbtn, .tg-roll, .tg-notes') - rr.top + 8))}px`;
+      } else {
+        toast.style.left = '';
+        toast.style.top = '';
+      }
+      return;
+    }
+    // The tapped spot now (it moves with a resize), else where it was.
+    const p = at.target && table ? table.screenPosition(at.target) : null;
+    const ax = (p ? p.x : at.x) - rr.left, ay = (p ? p.y : at.y) - rr.top;
+    // Measure with the whole width available (at left: 50% it could only take half of it).
+    toast.style.left = '0px';
+    toast.style.top = '0px';
+    const w = toast.offsetWidth, hh = toast.offsetHeight;
+    const above = ay - hh - 22;
+    let top = above >= 8 ? above : ay + 22;
+    top = Math.max(8, Math.min(top, rr.height - hh - 8));
+    let lo = 12, hi = rr.width - 12;
+    // Keep clear of the panels at the sides that the toast would overlap at this height.
+    for (const el of hud.querySelectorAll<HTMLElement>('.tg-tabs, .tg-side, .tg-bank, .tg-yours')) {
+      const b = el.getBoundingClientRect();
+      if (b.width < 1 || b.height < 1 || b.bottom - rr.top < top || b.top - rr.top > top + hh) continue;
+      const l = b.left - rr.left, r = b.right - rr.left;
+      if (l > rr.width / 2) hi = Math.min(hi, l - 8);
+      else if (r < rr.width / 2) lo = Math.max(lo, r + 8);
+    }
+    if (hi - lo < w) { lo = 12; hi = rr.width - 12; }
+    const x = Math.min(Math.max(ax, lo + w / 2), hi - w / 2);
+    toast.style.left = `${Math.round(x)}px`;
+    toast.style.top = `${Math.round(top)}px`;
   }
 
   // ── Room → stage (table + panels) and play ─────────────────────────────────
@@ -1082,7 +1113,7 @@ export function tableGameView(ctrl: AppController): View {
     }
     // The explanation of a tap on something that is not lit appears next to what was tapped.
     const p = table?.screenPosition(hit) ?? null;
-    tapToastAt = p ? { x: p.x, y: p.y, t: performance.now() } : null;
+    tapToastAt = p ? { x: p.x, y: p.y, t: performance.now(), target: hit } : null;
     play.tap(hit);
     // The confirm bar stands by the last tap that chose something: a refused tap does not move it
     // (it would look like a Confirm for the empty spot just tapped).
@@ -1145,6 +1176,8 @@ export function tableGameView(ctrl: AppController): View {
     portrait = nowPortrait;
     if (flipped) insetsKey = '';
     schedule();
+    // The toast stays inside the window (and beside its spot) after a resize or rotation.
+    requestAnimationFrame(() => placeToast());
   }
 
   let ticker: ReturnType<typeof setInterval> | null = null;
