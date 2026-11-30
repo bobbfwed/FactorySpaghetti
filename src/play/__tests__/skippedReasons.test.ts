@@ -12,8 +12,10 @@ import { PlayController } from '../controller';
 import { skippedNote } from '../skipped';
 import { W } from '../words';
 import {
-  caseSkippedCanUpgrade, caseSkippedOutOfReach, caseSkippedTied, caseSkippedUsed, nameOf, play,
+  caseClaimWaits, caseFinished, caseNotFirst, caseSkippedCanUpgrade, caseSkippedOutOfReach, caseSkippedTied, caseSkippedUsed, caseWinWaits, nameOf, play,
 } from './roundEndFixtures';
+import { parseSaveFile, serializeSaveFile, toSave } from '../../session/save';
+import { playingRoom } from '../../session/__tests__/helpers';
 
 const DEFAULT = ROUND_END_PROCEDURE.together;
 beforeEach(() => { ROUND_END_PROCEDURE.together = true; });
@@ -91,6 +93,17 @@ describe('a Control Module that cannot be rolled: can it be upgraded now?', () =
     expect(W.skippedOutOfReach('free', 1, 2, [], false, 3)).toBe('Your 1 free upgrade can raise it to a 2 at most, and a 2 cannot be rolled with 3 Mines in play either.');
     expect(W.skippedOutOfReach('credits', 1, 3, [3], false, 3)).toBe('Your 1 Mine credit can raise it to a 3 at most, and your 3 is on another building.');
     expect(W.skippedOutOfReach('free', 2, 4, [3, 4], true, 3)).toBe('Your 2 free upgrades can raise it to a 4 at most, and your 3 and 4 are already on your buildings.');
+  });
+});
+
+describe('the prepared states load as saves (the browser check page opens them)', () => {
+  it('every case passes the save checks', () => {
+    const seats = [{ kind: 'human' as const, name: 'Ann' }, { kind: 'human' as const, name: 'Bea' }, { kind: 'human' as const, name: 'Cy' }];
+    for (const make of [caseSkippedCanUpgrade, () => caseSkippedOutOfReach(1), caseSkippedTied, caseSkippedUsed, caseNotFirst, caseClaimWaits, caseWinWaits, caseFinished]) {
+      const g = make();
+      const room = playingRoom(g, seats.slice(0, g.playerCount), 0);
+      expect(() => parseSaveFile(serializeSaveFile(toSave(room, { savedAt: 1, app: '0.1.10' }))), make.name).not.toThrow();
+    }
   });
 });
 

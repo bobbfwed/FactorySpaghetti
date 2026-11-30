@@ -76,7 +76,8 @@ export function status(ctx: Ctx, s: Seat, short = false): { text: Child[]; warn:
       out.push(out.length ? ' · deciding' : 'deciding');
       if (s.index !== a && room.opDeadline !== null) out.push(' ', countdownText(ctx.ctrl, room.opDeadline, '', 'tg-cd-inline'));
     } else if (together) {
-      const word = together === 'finished' ? 'finished' : together === 'waiting' ? 'waiting to claim' : 'round-end steps';
+      // Short words: the plate's status line is narrow (the turn order says it in full).
+      const word = together === 'finished' ? 'finished' : together === 'waiting' ? 'claim waits' : 'busy';
       out.push(out.length ? ' · ' : '', h('span', { class: `tg-restate${together === 'finished' ? ' done' : ''}`, text: together === 'finished' ? `✓ ${word}` : word }));
       // Their own countdown (room.roundEndDeadlines by seat); none for a seat without one.
       const d = together === 'finished' ? null : seatDeadline(room, g, s.index);

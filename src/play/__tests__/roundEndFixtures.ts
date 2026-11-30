@@ -35,14 +35,20 @@ export interface Seat {
 export function roundEndState(pieces: BoardPiece[], seats: Seat[], opts: { order?: PlayerId[]; pointer?: number; mines?: number } = {}): GameState {
   const pc = seats.length as 2 | 3 | 4;
   const g = createGame(1, pc);
+  // More Mines in play: the unplaced ones go on the board, far from everything (a save checks that
+  // the Mine count matches the Mines on the board).
+  const mine1 = g.board.find(p => p.id === 'mine-1')!;
+  const extra = g.unplacedMines.slice(0, Math.max(0, (opts.mines ?? 1) - 1))
+    .map((m, i): BoardPiece => ({ ...mine1, id: m.id, coord: { q: -40 - 6 * i, r: 0 }, rotation: 0 }));
   return recomputeBonuses({
     ...g,
-    board: [g.board.find(p => p.id === 'mine-1')!, ...pieces],
+    board: [mine1, ...extra, ...pieces],
+    unplacedMines: g.unplacedMines.slice(extra.length),
     turnOrder: opts.order ?? seats.map((_, i) => i as PlayerId),
     activePlayerIndex: opts.pointer ?? 0,
     phase: 'roundEnd',
     round: 3,
-    mineCount: opts.mines ?? g.mineCount,
+    mineCount: 1 + extra.length,
     players: g.players.map((p, i) => ({
       ...p,
       controlModules: seats[i]!.hand ?? [1, 2, 4, 5, 6, 7, 8],
