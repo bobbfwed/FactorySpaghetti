@@ -307,20 +307,25 @@ export class ClientSession {
    * Show the other players what this player is considering (null: nothing any more). Sent only
    * while it is this seat's turn to place a piece, a Mine or the meeple, for the current move
    * number, and at most one every PREVIEW_INTERVAL_MS (the latest wins). Never throws.
+   * Returns true when it was taken (sent, waiting its turn, or the same as the last one sent);
+   * false when it may not be sent now (the room on hold, in recovery, a move in flight, not this
+   * seat's turn, ...), so the caller can offer it again later.
    */
-  sendPreview(p: Preview | null): void {
+  sendPreview(p: Preview | null): boolean {
     try {
       const room = this.room;
-      if (!room?.game || !this.mayPreviewNow(p)) return;
+      if (!room?.game || !this.mayPreviewNow(p)) return false;
       const key = JSON.stringify(p);
-      if (!this.peekNext && this.peekSent?.seq === room.seq && this.peekSent.key === key) return; // nothing new
+      if (!this.peekNext && this.peekSent?.seq === room.seq && this.peekSent.key === key) return true; // nothing new
       this.peekNext = { seq: room.seq, p };
-      if (this.peekTimer !== null) return;
+      if (this.peekTimer !== null) return true;
       const wait = this.peekLast + PREVIEW_INTERVAL_MS - this.sched.now();
-      if (wait <= 0) { this.flushPreview(); return; }
+      if (wait <= 0) { this.flushPreview(); return true; }
       this.peekTimer = this.sched.setTimeout(() => { this.peekTimer = null; this.flushPreview(); }, wait);
+      return true;
     } catch {
       // A preview is never worth an error.
+      return false;
     }
   }
 

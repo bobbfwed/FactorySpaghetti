@@ -70,6 +70,7 @@ import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
 import { PlacePreview, litBoxes } from './placePreview';
 import { beltWire, routeFromWire } from './beltPreview';
+import { liveOther, ownWireStep, resendAfter } from './previewSync';
 import { chatSlot } from '../chat/chatDock';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
@@ -351,6 +352,8 @@ export function tableGameView(ctrl: AppController): View {
   function syncRoom(r: Room): void {
     const prev = room;
     room = r;
+    // Put on hold or continued: what I am considering may not have left; send it again.
+    if (resendAfter(prev, r)) ownWireKey = '';
     const g = r.game!;
     const json = prev?.game === g ? gameJson : JSON.stringify(g);
     const gameChanged = json !== gameJson;
@@ -757,12 +760,10 @@ export function tableGameView(ctrl: AppController): View {
       ownPreviewKey = tp ? key : '';
       table.setPreview(me, tp);
     }
-    // Sent when it changes; nothing leaves while a move is in flight (the session would drop it),
-    // so the latest goes once the move is answered. A new move number sends it again (onShown).
-    const wk = JSON.stringify(wire);
-    if (wk === ownWireKey || (ownWireKey === '' && !wire) || pending) return;
-    ownWireKey = wire ? wk : '';
-    ctrl.sendPreview(wire);
+    // Sent when it changes (previewSync.ts); remembered only once the session has taken it, so one
+    // it could not take (on hold, in recovery) is offered again on the next redraw.
+    const step = ownWireStep(ownWireKey, wire, { busy: ctx.busy, pending });
+    if (step && ctrl.sendPreview(wire)) ownWireKey = step.key;
   }
 
   /** Other players' unconfirmed choices and belts being planned, only for the move number the picture shows. */
@@ -772,8 +773,7 @@ export function tableGameView(ctrl: AppController): View {
     const seats = new Set<number>([...otherPreviews.keys(), ...shownPreviewKeys.keys(), ...shownRouteKeys.keys()]);
     for (const seat of seats) {
       if (seat === ctx.me) continue;
-      const e = otherPreviews.get(seat);
-      const live = e && !ctx.busy && e.seq === shownSeq ? e.p : null;
+      const live = liveOther(otherPreviews.get(seat), { busy: ctx.busy, shownSeq });
       const tp = live && live.k !== 'belt' ? toTable(ctx.game, live) : null;
       const key = JSON.stringify(tp);
       if ((shownPreviewKeys.get(seat) ?? 'null') !== key) {

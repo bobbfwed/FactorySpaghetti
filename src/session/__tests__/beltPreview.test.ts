@@ -146,6 +146,32 @@ describe('belt previews', () => {
     for (const d of u.seats) if (d) expect(d.seen).toEqual([]);
   });
 
+  it('say whether they were taken: not while the game is on hold, a move is in flight, or for a player not on turn', async () => {
+    const game = inActions();
+    const active = activeSeat(game)!;
+    // A resumed game waits on hold until the host continues it.
+    const sched = new ManualScheduler();
+    const held = { ...playingRoom(game, NAMES.map(name => ({ kind: 'human' as const, name })), (active + 1) % 4, QUIET), hold: true };
+    const host = new HostSession({
+      code: 'ROOMA', hostName: NAMES[(active + 1) % 4]!, hostToken: tokenOf((active + 1) % 4), room: held, mode: 'takeover', hostSeat: (active + 1) % 4, scheduler: sched,
+    });
+    const [h, c] = memoryPair();
+    host.accept(h);
+    const me = new ClientSession(c, { name: NAMES[active]!, token: tokenOf(active), scheduler: sched });
+    await settle();
+    expect(me.room?.hold).toBe(true);
+    expect(me.sendPreview(START)).toBe(false);
+    expect(me.sendPreview(null)).toBe(false);
+
+    const t = await table(game, (active + 1) % 4);
+    expect(t.seats[active]!.client.sendPreview(START)).toBe(true);
+    expect(t.seats[active]!.client.sendPreview(START)).toBe(true); // the same again: nothing new, but taken
+    expect(t.seats[(active + 2) % 4]!.client.sendPreview(START)).toBe(false);
+    const move = t.seats[active]!.client.act(greedy(t.host.room.game!, active as 0 | 1 | 2 | 3));
+    expect(t.seats[active]!.client.sendPreview(null)).toBe(false); // a move in flight
+    await move;
+  });
+
   it('a route of the longest size fits; the limit is only raised for belt previews', () => {
     const longest: Preview = { k: 'belt', s: [255, 23], r: new Array<number>(3 * BELT_PREVIEW_MAX_SEGS).fill(0).map((_, i) => (i % 3 === 0 ? 255 : 23)), plan: 1 };
     expect(normalizePreview(longest)).toEqual(longest);
