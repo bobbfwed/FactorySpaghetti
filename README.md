@@ -75,7 +75,7 @@ These were drawn before the game was built, as the target for its look. They are
 | Sessions and saves (`src/session`) | The host's browser runs the engine and rolls seeded dice; clients send move requests. Bots, stand-in bots for players who are away, timers, host take-over, save links and save files. |
 | Network (`src/net`, `src/online`) | Browser-to-browser connections through PeerJS with 5-letter room codes, automatic host hand-over under the same code, a same-browser transport for testing, and a network check page (`net-check.html`). |
 | Menu, lobby, resume (`src/app`, `src/ui`) | Host, join, solo, invite link, seats, colours, settings; resume from this device, a save link or a save file. |
-| Chat (`src/session/chat.ts`, `src/ui/chat`) | Text messages to everyone in an online room (lobby, game, game over; not in solo games). The host keeps the last 40 in the room; save links carry the newest 10. Unread count, toast, **Mute** per device. A look at the panel without two browsers: `/dev/chat.html` with `npm run dev`. |
+| Chat (`src/session/chat.ts`, `src/ui/chat`) | Text messages to everyone in an online room (lobby, game, game over; not in solo games). The host keeps the last 100 in the room; save links carry the newest 10. Unread count, toast, **Mute** per device. A look at the panel without two browsers: `/dev/chat.html` with `npm run dev`. |
 | Piece models (`tools`, `public/models`) | 18 pieces converted from the designer's print file with its colours. |
 | 3D table (`src/table`) | Draws any game state with those models; pan, zoom, rotate, top-down. |
 | Move logic (`src/play`) | Turns the engine's list of legal moves into what may be touched and what each touch does. |
