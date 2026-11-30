@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameState, PlayerId } from '../../engine/state';
 import { turnQueue, type QueueItem } from '../queue';
 import { findState } from './helpers';
+import { ROUND_END_PROCEDURE } from '../../engine/config';
 
 const names = (p: PlayerId): string => ['Ann', 'Bea', 'Cid', 'Dot'][p]!;
 const turns = (items: QueueItem[]): Extract<QueueItem, { kind: 'turn' }>[] => items.filter((x): x is Extract<QueueItem, { kind: 'turn' }> => x.kind === 'turn');
@@ -37,14 +38,35 @@ describe('turn queue', () => {
     expect(turns(q.items).at(-1)!.status).toBe('active');
   });
 
-  it('end of round: the round-end turns in the (new) order, then who starts the round', () => {
-    const { state } = findState(s => s.phase === 'roundEnd' && s.activePlayerIndex === 0);
-    const q = turnQueue(state, names);
-    expect(q.items[0]).toMatchObject({ kind: 'mark', text: 'End of round', status: 'active' });
-    const t = turns(q.items);
-    expect(t.map(x => x.seat)).toEqual([...state.turnOrder]);
-    expect(t[0]).toMatchObject({ status: 'active', step: 'End-of-round turn' });
-    expect(marks(q.items).at(-1)).toBe(`Round ${state.round}: ${names(state.turnOrder[0]!)} starts`);
+  it('end of round, one at a time (toggle off): the round-end turns in the (new) order, then who starts the round', () => {
+    const was = ROUND_END_PROCEDURE.together;
+    ROUND_END_PROCEDURE.together = false;
+    try {
+      const { state } = findState(s => s.phase === 'roundEnd' && s.activePlayerIndex === 0);
+      const q = turnQueue(state, names);
+      expect(q.items[0]).toMatchObject({ kind: 'mark', text: 'End of round', status: 'active' });
+      const t = turns(q.items);
+      expect(t.map(x => x.seat)).toEqual([...state.turnOrder]);
+      expect(t[0]).toMatchObject({ status: 'active', step: 'End-of-round turn' });
+      expect(marks(q.items).at(-1)).toBe(`Round ${state.round}: ${names(state.turnOrder[0]!)} starts`);
+    } finally { ROUND_END_PROCEDURE.together = was; }
+  });
+
+  it('end of round taken together (#61): everyone busy at once, in the (new) order, then who starts the round', () => {
+    const was = ROUND_END_PROCEDURE.together;
+    ROUND_END_PROCEDURE.together = true;
+    try {
+      const { state } = findState(s => s.phase === 'roundEnd' && s.activePlayerIndex === 0);
+      const q = turnQueue(state, names);
+      expect(q.items[0]).toMatchObject({ kind: 'mark', text: 'End of round', status: 'active' });
+      const t = turns(q.items);
+      expect(t.map(x => x.seat)).toEqual([...state.turnOrder]);
+      // No single active chip: each player not finished is busy (or waiting with a claim).
+      expect(t.every(x => x.status === 'busy' || x.status === 'waiting')).toBe(true);
+      expect(t.some(x => x.status === 'active' || x.status === 'next')).toBe(false);
+      expect(q.next).toBeNull();
+      expect(marks(q.items).at(-1)).toBe(`Round ${state.round}: ${names(state.turnOrder[0]!)} starts`);
+    } finally { ROUND_END_PROCEDURE.together = was; }
   });
 
   it('set-up: Plate Factory claims in order, then Power Plant claims back the other way', () => {

@@ -1,0 +1,129 @@
+// Hand-made round-end states for the interface of the round end taken together (#61) and the
+// hints for a Control Module that cannot be rolled. Used by the play-controller tests and by the
+// browser check page dev/roundend.ts.
+
+import type { Action } from '../../engine/actions';
+import type { BoardPiece, GameState, Material, PlayerId } from '../../engine/state';
+import { applyAction, createGame } from '../../engine';
+import { recomputeBonuses } from '../../engine/rules/scoring';
+
+export type Inv = Record<Material, number>;
+export const inv = (ore = 0, plate = 0, sphere = 0, tesseract = 0): Inv => ({ ore, plate, sphere, tesseract });
+
+/** A building far from the Mine (nothing flows into it), owned by `owner` with `module`, at column q. */
+export function building(id: string, type: BoardPiece['type'], owner: PlayerId | null, module: number | number[], q: number): BoardPiece {
+  const slots = type === 'sphereFact' ? 2 : type === 'tesseractFact' ? 3 : 1;
+  const mods = Array.isArray(module) ? module : [module];
+  return {
+    id, type, coord: { q, r: 0 }, rotation: 0,
+    claims: owner === null ? [] : mods.map(m => ({ ownerId: owner, controlModule: m })),
+    input: { slots: Array.from({ length: slots }, () => null), teleporters: [] },
+    output: type === 'powerPlant' ? null : { slots: [null], teleporters: [] },
+  };
+}
+
+export interface Seat {
+  hand?: number[]; inventory?: Inv; freeUpgrades?: number; credits?: number; freeUpgradePieceId?: string | null;
+  meeple?: string | null;
+}
+
+/**
+ * A round end of `seats.length` players, round-end order 0, 1, 2…, at its start, on Mine 1 plus
+ * `pieces`; `order` changes the round-end order, `pointer` where the engine's pointer stands (the
+ * players before it count as finished), `mines` the number of Mines in play.
+ */
+export function roundEndState(pieces: BoardPiece[], seats: Seat[], opts: { order?: PlayerId[]; pointer?: number; mines?: number } = {}): GameState {
+  const pc = seats.length as 2 | 3 | 4;
+  const g = createGame(1, pc);
+  return recomputeBonuses({
+    ...g,
+    board: [g.board.find(p => p.id === 'mine-1')!, ...pieces],
+    turnOrder: opts.order ?? seats.map((_, i) => i as PlayerId),
+    activePlayerIndex: opts.pointer ?? 0,
+    phase: 'roundEnd',
+    round: 3,
+    mineCount: opts.mines ?? g.mineCount,
+    players: g.players.map((p, i) => ({
+      ...p,
+      controlModules: seats[i]!.hand ?? [1, 2, 4, 5, 6, 7, 8],
+      inventory: seats[i]!.inventory ?? inv(),
+      freeUpgradesRemaining: seats[i]!.freeUpgrades ?? 1,
+      freeUpgradePieceId: seats[i]!.freeUpgradePieceId ?? null,
+      freeActionCredits: seats[i]!.credits ?? 0,
+      freeClaimUsed: false,
+      meepleOnPieceId: seats[i]!.meeple ?? null,
+      meepleSlotIndex: null,
+    })),
+  });
+}
+
+/** Applies the moves in order; each must be accepted. */
+export function play(s: GameState, ...moves: Action[]): GameState {
+  return moves.reduce((acc, m) => {
+    const r = applyAction(acc, m);
+    if (!r.ok) throw new Error(`refused: ${r.error.code} ${JSON.stringify(m)}`);
+    return r.state;
+  }, s);
+}
+
+export const by = <A extends Action>(a: A, p: PlayerId): A => ({ ...a, by: p });
+export const END: Action = { type: 'END_ACTIONS' };
+export const NAMES = ['Ann', 'Bea', 'Cy', 'Dee'] as const;
+export const nameOf = (p: PlayerId): string => NAMES[p] ?? `Player ${p + 1}`;
+
+// ── The cases of the browser check (dev/roundend.ts) ─────────────────────────
+
+/** Three players; each owns a Plate Factory (module 3) with a free upgrade and modules 4… in the tray. */
+export const BASE_PIECES = (): BoardPiece[] => [
+  building('a', 'plateFact', 0, 3, 50), building('b', 'plateFact', 1, 3, 53), building('c', 'plateFact', 2, 3, 56),
+];
+
+/** Player 1 ("Bea") is second in round-end order and can act while Ann (the pointer) is busy. */
+export function caseNotFirst(): GameState {
+  return roundEndState([...BASE_PIECES(), building('m', 'powerPlant', 1, 4, 59)],
+    [{ inventory: inv(1, 1) }, { inventory: inv(2, 1, 1), meeple: 'm', freeUpgrades: 1, credits: 2 }, { inventory: inv(1) }]);
+}
+
+/** Ann and Bea both hold Mine credits; Bea's free claim waits for Ann; two unclaimed buildings. */
+export function caseClaimWaits(): GameState {
+  return roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 62), building('v', 'sphereFact', null, 0, 65)],
+    [{ credits: 2 }, { credits: 2 }, {}]);
+}
+
+/** Bea holds 4 Tesseracts but Ann is still busy: the win waits. */
+export function caseWinWaits(): GameState {
+  return roundEndState(BASE_PIECES(), [{ inventory: inv(0, 1) }, { inventory: inv(0, 0, 0, 4) }, {}]);
+}
+
+/** Bea has finished: round-end order Bea, Ann, Cy with the pointer on Ann (Bea, before it, counts as finished); Ann and Cy are busy. */
+export function caseFinished(): GameState {
+  return roundEndState(BASE_PIECES(), [{}, {}, {}], { order: [1, 0, 2] as PlayerId[], pointer: 1 });
+}
+
+// Item B: a Control Module that cannot be rolled any more (3 Mines in play: a 2 can no longer be
+// rolled). Seat 0 is the pointer. Its 2 is on the Power Plant 'p'; its 3, 4 and 5 are on other buildings.
+const B_PIECES = (): BoardPiece[] => [
+  building('p', 'powerPlant', 0, 2, 50), building('f3', 'plateFact', 0, 3, 53), building('f4', 'sphereFact', 0, 4, 56),
+  building('f5', 'plateFact', 0, 5, 59), building('o', 'plateFact', 1, 3, 62),
+];
+const B_HAND = [1, 6, 7, 8, 9, 10];
+
+/** The 2 can be upgraded now: a 4 is back in the tray and 3 free upgrades are left. */
+export function caseSkippedCanUpgrade(): GameState {
+  return roundEndState(B_PIECES(), [{ hand: [1, 4, ...B_HAND.slice(1)], freeUpgrades: 3 }, {}], { mines: 3 });
+}
+
+/** (a) The 3 free upgrades reach a 5 at most; 3, 4 and 5 are on other buildings. */
+export function caseSkippedOutOfReach(credits = 0): GameState {
+  return roundEndState(B_PIECES(), [{ hand: B_HAND, freeUpgrades: 3, credits }, {}], { mines: 3 });
+}
+
+/** (b) The free upgrades of this round end are tied to another building. */
+export function caseSkippedTied(): GameState {
+  return roundEndState(B_PIECES(), [{ hand: [1, 4, ...B_HAND.slice(1)], freeUpgrades: 2, freeUpgradePieceId: 'f3' }, {}], { mines: 3 });
+}
+
+/** (c) The free upgrades are used. */
+export function caseSkippedUsed(): GameState {
+  return roundEndState(B_PIECES(), [{ hand: [1, 4, ...B_HAND.slice(1)], freeUpgrades: 0, freeUpgradePieceId: 'f3' }, {}], { mines: 3 });
+}

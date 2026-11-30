@@ -127,11 +127,11 @@ describe('a skipped Control Module on a building, in words', () => {
     const { s: s1, pieceId } = moduleOnMyBuilding(s0, p, 1);
     const s = { ...s1, productionIncreaseBudget: 5 };
     const { c } = harness(s, p);
-    const others = s.board.find(b => b.id === pieceId)!.claims.filter(x => x.ownerId === p && x.controlModule !== 1).length;
     c.tap({ kind: 'piece', pieceId });
     expect(c.view.menu).not.toBeNull();
     expect(c.view.menu!.subtitle).toContain('1 (cannot be rolled)');
-    expect(c.view.menu!.note).toBe(W.moduleSkippedOnBuilding([1], 2, others > 0));
+    // It can be upgraded now (with the Production Increase): the note says how.
+    expect(c.view.menu!.note).toBe('Control Module 1 cannot be rolled with 2 Mines in play. Upgrade it now: tap Upgrade a Control Module.');
     // Upgrade with the Production Increase: the old module is named as one that cannot be rolled.
     c.choose('menu:upgrade:pi');
     expect(c.view.choices?.items.map(i => i.label)).toContain('Control Module 1 (cannot be rolled)');
@@ -144,9 +144,10 @@ describe('a skipped Control Module on a building, in words', () => {
   });
 
   it('the note words', () => {
-    expect(W.moduleSkippedOnBuilding([1], 2, false)).toBe('Control Module 1 cannot be rolled with 2 Mines in play. Upgrade it to make this building run again.');
-    expect(W.moduleSkippedOnBuilding([1], 2, true)).toBe('Control Module 1 cannot be rolled with 2 Mines in play. Upgrade it to use it again.');
-    expect(W.moduleSkippedOnBuilding([1, 2], 3, false)).toBe('Control Modules 1 and 2 cannot be rolled with 3 Mines in play. Upgrade them to make this building run again.');
+    expect(W.moduleSkippedHead([1], 2)).toBe('Control Module 1 cannot be rolled with 2 Mines in play.');
+    expect(W.moduleSkippedHead([1, 2], 3)).toBe('Control Modules 1 and 2 cannot be rolled with 3 Mines in play.');
+    expect(W.skippedUpgradeLater(false)).toBe('Upgrade it to make this building run again.');
+    expect(W.skippedUpgradeLater(true)).toBe('Upgrade them to make this building run again.');
   });
 
   it('a building of mine with nothing to do: a tap says so', () => {
@@ -157,6 +158,8 @@ describe('a skipped Control Module on a building, in words', () => {
     expect(c.view.targets.some(t => t.kind === 'piece' && t.pieceId === pieceId)).toBe(false);
     c.tap({ kind: 'piece', pieceId });
     expect(c.view.hint).toMatch(/^Control Module 1 cannot be rolled with 2 Mines in play\./);
+    // In the actions step with no Production Increase, nothing pays for an upgrade: said plainly.
+    expect(c.view.hint).toBe(`Control Module 1 cannot be rolled with 2 Mines in play. ${W.skippedNoSource}`);
   });
 
   it('a player\'s details mark it in both lists', () => {

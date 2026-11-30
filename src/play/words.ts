@@ -413,13 +413,6 @@ export const W = {
   /** What would make it possible: a Mine-credit upgrade elsewhere puts a module back in the tray. */
   skippedCreditFirst: (module: number, building: string): string =>
     `Upgrading your ${module} on the ${building} with Mine credits first would put it back in your tray.`,
-  /** In the menu of my building that holds modules that cannot be rolled. `runs`: another module of mine there still can be. */
-  moduleSkippedOnBuilding: (ns: readonly number[], mines: number, runs: boolean): string => {
-    const one = ns.length === 1;
-    const which = one ? `Control Module ${ns[0]}` : `Control Modules ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`;
-    return `${which} cannot be rolled with ${mines} Mines in play. `
-      + (runs ? `Upgrade ${one ? 'it' : 'them'} to use ${one ? 'it' : 'them'} again.` : `Upgrade ${one ? 'it' : 'them'} to make this building run again.`);
-  },
 
   // Run / operate
   runDetail: (power: number, consumed: string, product: Material): string =>
