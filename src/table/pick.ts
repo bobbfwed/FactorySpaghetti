@@ -46,7 +46,14 @@ interface Candidate { target: Target; score: number }
 const R_POINT = 4.5;
 const R_BELT = 3.5;
 const R_BUFFER = 7.5;
-const R_SLOT = 12;
+/**
+ * A Mine's meeple point: 24 mm, so the circle is about 44 CSS pixels across at a phone's starting
+ * view (a tile of 68.8 mm is drawn at least 64 px wide there). The points are about 31 mm apart:
+ * where the circles overlap, the nearer point wins.
+ */
+export const R_SLOT = 24;
+/** The printed icon of a Mine's meeple point (its glow is 13 mm). */
+const R_SLOT_ICON = 12;
 
 /**
  * Everything on the board that a tap at table point (x, z) could mean, most specific first.
@@ -100,10 +107,15 @@ export function boardCandidates(
     if (best < R_BUFFER) out.push({ target: { kind: 'buffer', pieceId: piece.id, buffer: which }, score: best / R_BUFFER + 0.1 });
   }
   if (piece.type === 'mine') {
-    for (const slot of [0, 1]) {
-      const s = mineSlotWorld(piece, slot);
-      const d = Math.hypot(s.x - x, s.z - z);
-      if (d < R_SLOT) out.push({ target: { kind: 'mineSlot', pieceId: piece.id, slot }, score: d / R_SLOT + 0.1 });
+    // The two meeple points are closer together than two finger-sized circles: each takes the
+    // half of the Mine nearer to it (within R_SLOT), so neither swallows the other.
+    const d = [0, 1].map(slot => { const s = mineSlotWorld(piece, slot); return Math.hypot(s.x - x, s.z - z); });
+    // Off its icon (R_SLOT_ICON) it ranks after the Mine itself: the wider circle is for a lit
+    // point (a lit target wins wherever it ranks); with nothing lit, the Mine is the hit there.
+    const slot = d[1]! < d[0]! ? 1 : 0;
+    const ds = d[slot]!;
+    if (ds < R_SLOT) {
+      out.push({ target: { kind: 'mineSlot', pieceId: piece.id, slot }, score: ds < R_SLOT_ICON ? ds / R_SLOT_ICON + 0.1 : 1 + ds / R_SLOT });
     }
   }
   out.push({ target: { kind: 'piece', pieceId: piece.id }, score: 1 });

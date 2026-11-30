@@ -67,7 +67,6 @@ type Mode =
   | { k: 'card'; card: CardType; a: string | null; b: string | null; module: number | null; spot: TpSpot | null; whichOn: string | null }
   | { k: 'drone' }
   | { k: 'meeple'; pieceId: string; slot: 0 | 1 | null }
-  | { k: 'meepleSlot'; pieceId: string }
   | { k: 'pi' };
 
 /** What is picked up now, as the tutorial reads it (PlayController.gesture). */
@@ -305,7 +304,7 @@ export class PlayController {
     if (fn) { this.hintText = null; fn(); this.render(false); return; }
     // Step 4: a tap anywhere but a glowing spot puts back the spot chosen so far, so Confirm is
     // only ever offered for the spot the player pressed last.
-    if (this.mode.k === 'meeple' || this.mode.k === 'meepleSlot') {
+    if (this.mode.k === 'meeple') {
       this.mode = IDLE;
       this.hintText = W.meepleOffTarget;
       this.render(false);
@@ -320,7 +319,7 @@ export class PlayController {
    * back a meeple spot awaiting confirmation; anything else stays as it is.
    */
   tapNothing(): void {
-    if (this.current.view.menu || this.mode.k === 'meeple' || this.mode.k === 'meepleSlot') this.cancel();
+    if (this.current.view.menu || this.mode.k === 'meeple') this.cancel();
   }
 
   choose(id: string): void {
@@ -1708,40 +1707,21 @@ export class PlayController {
     v.primary = { label: W.meepleChoose, enabled: false, hint: W.meepleChooseWhy };
     v.instruction = W.meeplePlace;
     if (isExtraMode(this.mode)) return this.buildExtra(b, g, me, player, legal);
-    const minePieces = new Set<string>();
+    // A building is lit as a whole; on a Mine only the points the engine lists (its resource and
+    // upgrade point, each its own target): the Mine itself is not lit, so a tap on the point
+    // chooses it at once and a tap elsewhere on the Mine chooses nothing.
     for (const a of places) {
       if (a.slotIndex === undefined) {
         b.lit({ kind: 'piece', pieceId: a.pieceId }, () => this.setMode({ k: 'meeple', pieceId: a.pieceId, slot: null }));
       } else {
         const slot = a.slotIndex;
         b.lit({ kind: 'mineSlot', pieceId: a.pieceId, slot }, () => this.setMode({ k: 'meeple', pieceId: a.pieceId, slot }));
-        minePieces.add(a.pieceId);
       }
-    }
-    for (const id of minePieces) {
-      const slots = places.filter(a => a.pieceId === id).map(a => a.slotIndex!);
-      b.lit({ kind: 'piece', pieceId: id }, () => this.setMode(slots.length === 1
-        ? { k: 'meeple', pieceId: id, slot: slots[0]! }
-        : { k: 'meepleSlot', pieceId: id }));
     }
     const m = this.mode;
     if (m.k === 'idle') return true;
     v.selection = { kind: 'meeple', label: selectionLabel.meeple };
     v.confirmBar = { confirm: false, rotate: false, cancel: true };
-    if (m.k === 'meepleSlot') {
-      const slots = places.filter(a => a.pieceId === m.pieceId && a.slotIndex !== undefined);
-      if (slots.length === 0) return false;
-      v.instruction = W.meepleWhich;
-      v.choices = {
-        title: W.meepleWhich,
-        items: slots.map(a => {
-          const gain = this.mineGain(g, m.pieceId, a.slotIndex!);
-          return b.item({ id: `slot:${a.slotIndex}`, label: a.slotIndex === 1 ? W.upgradePoint : W.resourcePoint, ...(gain ? { detail: W.meepleSlotDetail(gain.what) } : {}), enabled: true },
-            () => this.setMode({ k: 'meeple', pieceId: m.pieceId, slot: a.slotIndex! }));
-        }),
-      };
-      return true;
-    }
     if (m.k !== 'meeple') return false;
     const a = places.find((x: PlaceMeepleAction) => x.pieceId === m.pieceId && (m.slot === null ? x.slotIndex === undefined : x.slotIndex === m.slot));
     const piece = pieceById(g, m.pieceId);
@@ -1986,6 +1966,9 @@ export class PlayController {
       case 'piece': case 'buffer': case 'mineSlot': {
         // In a belt mode a tap there was meant for a connection point: explain the point.
         if (this.inBeltMode()) return t.kind === 'buffer' ? W.bufferNoBelt : W.noBeltEndsHere;
+        // Step 4: on a Mine only its glowing points take the meeple.
+        if (g.phase === 'placeMeeple' && pieceById(g, t.pieceId)?.type === 'mine'
+          && legalFor(g, me).some(a => a.type === 'PLACE_MEEPLE')) return W.meepleOffTarget;
         // A building with only greyed-out entries (the meeple's building that already ran): say why.
         const greyed = this.menuReason(g, me, t.pieceId);
         if (greyed) return greyed;
