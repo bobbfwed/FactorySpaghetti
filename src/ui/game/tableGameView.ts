@@ -77,7 +77,7 @@ import { chatSlot } from '../chat/chatDock';
 import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
 import { rowAt, rowBoxes, symbolPills } from './symbolPills';
 import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
-import { aboutPanel, aboutTap, askAbout, syncAboutFocus } from './aboutCard';
+import { aboutPanel, aboutTap, askAbout, phoneCardHalf, syncAboutFocus } from './aboutCard';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
 const PHONE_MAX_W = 760;
@@ -91,6 +91,8 @@ const ROLL_OPEN_MS = 6000;
 const DESK_PANELS = '.tg-roll.has-line, .tg-bank, .tg-choices, .tg-confirm.docked, .tg-tutor, .tg-bstrip';
 // On the phone the column of camera buttons is cut away too, so no lit target ends up under one.
 const PHONE_PANELS = '.tg-roll.has-line, .tg-choices, .tg-confirm.docked, .tg-hud.phone .tg-cam, .tg-tutor';
+/** Below this room (px) a desktop information card takes its compact form (one-row footer, small picture). */
+const ABOUT_TIGHT_PX = 360;
 /** Smallest tile size when framing on a phone, so tiles stay comfortable to tap (pinch out for more). */
 const PHONE_MIN_TILE_PX = 64;
 
@@ -203,6 +205,8 @@ export function tableGameView(ctrl: AppController): View {
   let queued = 0;
   let insetsKey = '';
   let free: Rect = { left: 8, top: 80, right: window.innerWidth - 8, bottom: window.innerHeight - 260 };
+  /** The information card's room on a desktop (measureFree): the free area, also clear of the side tabs, the bank and the player's panel. */
+  let cardFree: Rect = free;
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   /** Where the last table tap was (a hint it causes is shown there). */
   let tapToastAt: { x: number; y: number; t: number; target: Target | null } | null = null;
@@ -969,6 +973,19 @@ export function tableGameView(ctrl: AppController): View {
     // Opaque panels floating over the board are cut out of its area (freeArea.ts), so the board
     // is framed clear of them and no lit target sits underneath one.
     free = carve(base, panelRects(phone ? PHONE_PANELS : DESK_PANELS));
+    // The information card's room (aboutCard.ts): the same area, also clear of the side tabs, the
+    // player's own panel and the bank; its height caps the card, whose middle part scrolls beyond it.
+    // Not carved like the board's area (that may cut a whole band off the top): the full height
+    // between the top row and the turn bar (or the player's panel), left of the bank and the tabs.
+    if (phone) cardFree = free;
+    else {
+      const leftOf = (sel: string): number => { const r = hud.querySelector<HTMLElement>(sel)?.getBoundingClientRect(); return r && r.width > 0 ? r.left - 8 : W; };
+      const yoursTop = topOf('.tg-yours', H) - 8;
+      cardFree = { left: base.left, top: base.top, right: Math.min(base.right, leftOf('.tg-bank'), leftOf('.tg-edgetabs')), bottom: Math.min(base.bottom, yoursTop) };
+    }
+    root.style.setProperty('--about-max', `${Math.max(160, Math.round(cardFree.bottom - cardFree.top))}px`);
+    // A low desktop window (little room for the card): the card's compact form, as on a phone.
+    root.classList.toggle('about-tight', !phone && cardFree.bottom - cardFree.top < ABOUT_TIGHT_PX);
     // Panels that float just above the bottom panel or sheet read its height from here.
     root.style.setProperty('--bottom-h', `${Math.round(H - bottom - 8)}px`);
     // Frame the camera to the free area. On the phone, use the collapsed sheet so pulling it up
@@ -1064,7 +1081,25 @@ export function tableGameView(ctrl: AppController): View {
     q.classList.toggle('under', under);
   }
 
+  /**
+   * Phone: the information card stands just above the sheet (aboutCard.css); when it fits in half
+   * the room, it goes to the half that does not hold the part tapped, so that part stays in view.
+   */
+  function placeAboutPhone(): void {
+    const card = hud.querySelector<HTMLElement>('.tg-about.phone');
+    if (!card) return;
+    const hr = hud.getBoundingClientRect();
+    const sheet = isLandscapePhone() ? null : hud.querySelector<HTMLElement>('.tg-sheet')?.getBoundingClientRect();
+    const room = { top: free.top, bottom: sheet && sheet.height > 0 ? sheet.top - 10 : window.innerHeight - 8 };
+    const t = ui.about?.target;
+    const p = t ? debug.point(t) : null;
+    const half = phoneCardHalf(room, card.offsetHeight, p ? p.y : null);
+    if (half === 'top') { card.style.top = `${Math.round(room.top - hr.top)}px`; card.style.bottom = 'auto'; }
+    else { card.style.top = ''; card.style.bottom = ''; }
+  }
+
   function placeAnchors(): void {
+    placeAboutPhone();
     fadeQueue();
     const els = [...hud.querySelectorAll<HTMLElement>('[data-anchor]')];
     if (els.length === 0) return;
@@ -1080,7 +1115,11 @@ export function tableGameView(ctrl: AppController): View {
         : undefined;
       return { kind, p, w: el.offsetWidth, h: el.offsetHeight, ...(lit ? { lit } : {}), hasPointer: !!el.querySelector(':scope > .tg-ptr') };
     });
-    const out = placeAll(items, { free, W: window.innerWidth, H: window.innerHeight, tile, phone });
+    const env = { free, W: window.innerWidth, H: window.innerHeight, tile, phone };
+    const out = placeAll(items, env);
+    // An information card keeps to its own room (clear of the side tabs, the bank and the player's panel).
+    const asideIdx = items.map((it, i) => (it.kind === 'aside' ? i : -1)).filter(i => i >= 0);
+    if (asideIdx.length > 0) placeAll(asideIdx.map(i => items[i]!), { ...env, free: cardFree }).forEach((pl, k) => { out[asideIdx[k]!] = pl; });
     // The HUD sits inside the safe area: positions are written relative to it.
     const hr = hud.getBoundingClientRect();
     // … then write every position.
