@@ -66,7 +66,9 @@ function beltButton(ctx: Ctx, cls: string): HTMLElement {
     title: it ? (it.enabled ? `${it.label}: tap, then tap a glowing connection point` : it.reason ?? it.label) : 'Belts',
     attrs: { 'aria-label': `Belts: ${p.beltsRemaining}. ${it?.enabled ? 'Tap to lay a belt' : it?.reason ?? ''}`, 'aria-disabled': String(!it?.enabled), 'data-item': 'bank:placeBelt' },
     onclick: () => ctx.play.choose('bank:placeBelt'),
-  }, icon('belt', color), h('span', { class: 'nm', text: it?.enabled ? 'Lay a belt' : 'Belts' }), h('span', { class: 'num', text: String(p.beltsRemaining) }));
+    // "a belt" is kept together (no-break space): where the label wraps it takes two lines, never
+    // three, and it needs no more width than "Belts" (game.css, the tray's belt row).
+  }, icon('belt', color), h('span', { class: 'nm', text: it?.enabled ? 'Lay a belt' : 'Belts' }), h('span', { class: 'num', text: String(p.beltsRemaining) }));
 }
 
 /** Remove a belt: its own mode, beside Lay a belt (my removable belts light up). */
