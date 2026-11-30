@@ -48,10 +48,12 @@ export interface UiState {
   rollOpen: boolean;
   /** The Bonus Tesseract details open (bonusUi.ts): the bonuses shown, or null. */
   bonus: readonly BonusKey[] | null;
+  /** The Leverage cards played are shown (cardPlaysPanel.ts): the play shown by its move number, or null for the card on top of the discard pile. */
+  plays: { seq: number | null } | null;
 }
 
 export function initialUi(): UiState {
-  return { menuOpen: false, side: null, sheetOpen: false, sheetTab: 'tray', card: null, seat: null, overHidden: false, topDown: false, diceRolling: false, sheetUserClosed: false, storeDismissed: false, rollOutcome: null, rollNotes: {}, queueOpen: false, handOpen: false, announce: null, rollOpen: false, bonus: null };
+  return { menuOpen: false, side: null, sheetOpen: false, sheetTab: 'tray', card: null, seat: null, overHidden: false, topDown: false, diceRolling: false, sheetUserClosed: false, storeDismissed: false, rollOutcome: null, rollNotes: {}, queueOpen: false, handOpen: false, announce: null, rollOpen: false, bonus: null, plays: null };
 }
 
 /** What the interface may ask of the play controller (the moves a player makes). */

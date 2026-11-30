@@ -24,7 +24,9 @@ export type Target =
   | { kind: 'mineSlot'; pieceId: string; slot: number }
   | { kind: 'belt'; beltId: string }
   | { kind: 'stack'; index: number }
-  | { kind: 'deck' };
+  | { kind: 'deck' }
+  // The discard pile: tapped only to look at the Leverage cards played (never a move, never lit).
+  | { kind: 'discard' };
 
 export interface ViewInsets { top: number; right: number; bottom: number; left: number }
 

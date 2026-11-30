@@ -437,7 +437,8 @@ export function planTransition(prev: GameState, next: GameState, events: readonl
       phases[P_PLACE]!.push({ kind: 'toPlayer', player: pl.id, item: 'card', count: gained, from: { kind: 'deck' }, card: b[0] ?? null });
     }
     const p = played.get(pl.id) ?? [];
-    for (const c of p) phases[P_PULSE]!.push({ kind: 'fromPlayer', player: pl.id, item: 'card', count: 1, to: { kind: 'deck' }, card: c });
+    // A played card lands on the discard pile, where it then lies.
+    for (const c of p) phases[P_PULSE]!.push({ kind: 'fromPlayer', player: pl.id, item: 'card', count: 1, to: { kind: 'discard' }, card: c });
   }
 
   return schedule(phases, roll);

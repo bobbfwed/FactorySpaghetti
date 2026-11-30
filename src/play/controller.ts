@@ -137,6 +137,7 @@ export function targetKey(t: Target): string {
     case 'belt': return `belt:${t.beltId}`;
     case 'stack': return `stack:${t.index}`;
     case 'deck': return 'deck';
+    case 'discard': return 'discard';
   }
 }
 
@@ -294,6 +295,9 @@ export class PlayController {
   }
 
   tap(target: Target): void {
+    // The discard pile is only looked at (the game screen shows the cards played): never a move,
+    // and what the player was doing stays as it was.
+    if (target.kind === 'discard') return;
     const fn = this.current.taps.get(targetKey(target))
       // One input of a buffer (#55) stands for its whole buffer where only the buffer is lit.
       ?? (target.kind === 'buffer' && target.slot !== undefined
@@ -2002,6 +2006,7 @@ export class PlayController {
       // The deck: the same reason the bank's Leverage card gives (empty deck, price, not now).
       case 'deck': return this.current.reasons.get('bank:buyCard')
         ?? (legalFor(g, me).some(a => a.type === 'BUY_CARD') ? W.deckFinishFirst : W.nothingHere);
+      case 'discard': return null;
     }
   }
 }

@@ -57,6 +57,7 @@ const TARGET_WORDS: Record<Target['kind'], string> = {
   belt: 'Tap the marked belt.',
   stack: 'Tap the marked stack.',
   deck: 'Tap the Leverage deck.',
+  discard: 'Tap the discard pile.',
 };
 
 function target(v: PlayView, t: Target): Marks {

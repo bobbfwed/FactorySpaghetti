@@ -161,6 +161,7 @@ export class Overlay {
       return;
     }
     if (t.kind === 'deck') { this.rectGlow.push(m4(side.deck.x, h.pile('deck') + 0.3, side.deck.z, CARD.w, CARD.d)); return; }
+    if (t.kind === 'discard') { this.rectGlow.push(m4(side.discard.x, h.pile('discard') + 0.3, side.discard.z, CARD.w, CARD.d)); return; }
     if (!game) return;
     if (t.kind === 'belt') {
       const b = game.belts.find(x => x.id === t.beltId);

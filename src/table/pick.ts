@@ -33,6 +33,7 @@ export function targetKey(t: Target): string {
     case 'belt': return `belt:${t.beltId}`;
     case 'stack': return `stack:${t.index}`;
     case 'deck': return 'deck';
+    case 'discard': return 'discard';
   }
 }
 
@@ -123,8 +124,11 @@ export function choose(cands: readonly Candidate[], targets: ReadonlySet<string>
   return cands[0]!.target;
 }
 
-/** Axis-aligned boxes of the things beside the board, for ray picking. */
-export function sideBoxes(side: SideLayout, h: SideHeights, game: Pick<GameState, 'stacks'>): Array<{ target: Target; min: V3; max: V3 }> {
+/**
+ * Axis-aligned boxes of the things beside the board, for ray picking. The discard pile has one
+ * while a card lies on it (a tap there shows the Leverage cards played).
+ */
+export function sideBoxes(side: SideLayout, h: SideHeights, game: Pick<GameState, 'stacks'> & Partial<Pick<GameState, 'cardDiscard'>>): Array<{ target: Target; min: V3; max: V3 }> {
   const boxes: Array<{ target: Target; min: V3; max: V3 }> = [];
   side.stacks.forEach((s, i) => {
     if (!game.stacks[i]) return;
@@ -133,6 +137,10 @@ export function sideBoxes(side: SideLayout, h: SideHeights, game: Pick<GameState
   });
   const d = side.deck;
   boxes.push({ target: { kind: 'deck' }, min: { x: d.x - CARD.w / 2, y: 0, z: d.z - CARD.d / 2 }, max: { x: d.x + CARD.w / 2, y: h.pile('deck'), z: d.z + CARD.d / 2 } });
+  if ((game.cardDiscard?.length ?? 0) > 0) {
+    const x = side.discard;
+    boxes.push({ target: { kind: 'discard' }, min: { x: x.x - CARD.w / 2, y: 0, z: x.z - CARD.d / 2 }, max: { x: x.x + CARD.w / 2, y: h.pile('discard'), z: x.z + CARD.d / 2 } });
+  }
   return boxes;
 }
 
@@ -164,6 +172,7 @@ export function targetAnchor(game: GameState | null, side: SideLayout, h: SideHe
     return s ? { x: s.x, y: h.stackTop(t.index), z: s.z } : null;
   }
   if (t.kind === 'deck') return { x: side.deck.x, y: h.pile('deck'), z: side.deck.z };
+  if (t.kind === 'discard') return { x: side.discard.x, y: h.pile('discard'), z: side.discard.z };
   if (!game) return null;
   if (t.kind === 'belt') {
     const b = game.belts.find(x => x.id === t.beltId);

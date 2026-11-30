@@ -19,6 +19,7 @@ import type { Ctx } from './context';
 import { seatHex, seatName } from './context';
 import { MATERIAL_ICON } from './pieces';
 import { BONUS_KEYS, BONUS_NAME, bonusEarns, type BonusKey } from './bonusInfo';
+import { playsButton } from './cardPlaysPanel';
 
 // The bonus names and their wording live in bonusInfo.ts (the pips, labels and strip use them too).
 export { BONUS_NAME, type BonusKey } from './bonusInfo';
@@ -74,6 +75,8 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
     h('p', { class: 'muted', text: W.playOnDrawRule([...PLAY_ON_DRAW_CARDS].map(c => CARD_NAME[c]))
       + (PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT ? ` They count toward the ${MAX_CARDS_PLAYED_PER_TURN} cards played per turn, but always take effect.` : '') }),
     h('p', { class: 'muted', text: `Leverage deck: ${plural(g.cardDeck.length, 'card', 'cards')}; discard pile: ${plural(g.cardDiscard.length, 'card', 'cards')}. When the deck is empty, the discard pile is shuffled into a new deck; cards run out only when both are empty.` }),
+    // The cards played and how each was used (also a tap on the discard pile).
+    playsButton(ctx),
     row([icon('mine'), 'Mine'], `${MINE_COSTS.join(' then ')}; either half may touch the board`),
     row('Meeple on a Mine', `resource point: ${MINE_RESOURCE_REWARDS.map(r => `${r.amount} ${MATERIAL_NAME[r.material]}`).join(' / ')}; upgrade point: ${MINE_UPGRADE_REWARDS.join(' / ')} upgrades (Mine 1 / 2 / 3)`),
     row([icon('teleporter'), 'Teleporter'], `teleporters on the board + 1 (now ${teleporterCost(g.globalTeleporterCount)})`),
