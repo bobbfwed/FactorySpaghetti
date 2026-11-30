@@ -3,13 +3,16 @@
 // a saved game waiting to continue (resuming). The views share one room, so a setting the host
 // changes shows at once in the guest's and the visitor's summary.
 // Run: npx vite, then open /dev/lobby.html. ?as=host|guest|visitor picks the viewer, ?resume=1 shows
-// the saved game, ?hold=0 a saved game the host can no longer change. window.__lobby has the room.
+// the saved game, ?hold=0 a saved game the host can no longer change, ?chat=1 adds the chat with
+// three lines from others on the screen. window.__lobby has the room.
 
 import '../src/app/style.css';
 import '../src/ui/app.css';
 import type { AppController } from '../src/app/controller';
-import type { Room, RoomSettings } from '../src/session/room';
+import type { ChatEntry, Room, RoomSettings } from '../src/session/room';
 import { SEAT_COLORS, newLobbyRoom } from '../src/session/room';
+import { appendChat, nextChatId } from '../src/session/chat';
+import { createChatDock, type ChatSource } from '../src/ui/chat/chatDock';
 import { botSpeedOf, type BotSpeed } from '../src/session/pacing';
 import { lobbyView } from '../src/ui/lobbyView';
 import { h } from '../src/ui/dom';
@@ -71,6 +74,19 @@ const ctrl = {
   leave: () => undefined, dismissError: () => undefined,
 } as unknown as AppController;
 
+// ?chat=1: the chat as in the app, and three lines from others shown on the screen over the seat
+// list (the "3 chat lines" button adds three more). They stay 10 minutes (?feedms= to change).
+const withChat = params.get('chat') === '1';
+const chatLines = (): void => {
+  const from: [number | null, string][] = [[1, 'Ready in a minute, just getting coffee.'], [2, 'Cyrus here, good luck all!'], [null, 'Can I take the open seat?']];
+  for (const [seat, text] of from) {
+    const name = seat === null ? 'Visitor' : room.seats[seat]?.name || 'Player';
+    room = { ...room, chat: appendChat(room.chat, { id: nextChatId(room.chat), seat, name, text, at: Date.now() }) };
+  }
+  changed();
+};
+if (withChat) (ctrl as unknown as { chatAvailable: boolean }).chatAvailable = true;
+
 const view = lobbyView(ctrl);
 listeners.add(() => view.update());
 
@@ -97,9 +113,27 @@ function drawTabs(): void {
           roundEndTimeoutMs: st.roundEndTimeoutMs > 0 ? 0 : 40_000,
         });
       },
-    }, 'Host changes settings'));
+    }, 'Host changes settings'),
+    ...(withChat ? [h('button', { class: 'btn btn-dark', onclick: chatLines }, '3 chat lines')] : []));
 }
 drawTabs();
 document.getElementById('app')!.replaceChildren(tabs, view.el);
 view.update();
+if (withChat) {
+  const chatRoot = h('div', { class: 'chat-root', id: 'chat-root' });
+  document.body.appendChild(chatRoot);
+  const src: ChatSource = {
+    chatAvailable: true,
+    chatConnected: true,
+    get room() { return shown(); },
+    banner: null,
+    sendChat: () => 'offline',
+    isOwnChat: (e: ChatEntry) => e.seat === mySeat(),
+    subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+  };
+  const feedMs = Number(params.get('feedms')) > 0 ? Number(params.get('feedms')) : 600_000;
+  const dock = createChatDock(chatRoot, src, { feedMs });
+  listeners.add(() => dock.update());
+  setTimeout(chatLines, 300);
+}
 window.__lobby = { get room() { return room; }, configure };

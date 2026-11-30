@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import type { ChatEntry, Room } from '../../session/room';
 import { SEAT_COLORS, newLobbyRoom } from '../../session/room';
-import { FEED_BACK, FEED_INK, badgeText, chatButtonLabel, chatTime, hexAlpha, senderColor, sharesNameLine } from '../chat/chatText';
+import { FEED_BACK, FEED_BACK_SOLID, FEED_INK, badgeText, feedBack, chatButtonLabel, chatTime, hexAlpha, senderColor, sharesNameLine } from '../chat/chatText';
 
 /** The colour `hex` at `alpha` over the colour `under` (all #rrggbb), as #rrggbb. */
 function over(hex: string, alpha: number, under: string): string {
@@ -55,6 +55,28 @@ describe('chat words', () => {
       const c = senderColor({ ...room, seats: room.seats.map(s => (s.index === 0 ? { ...s, color } : s)) }, e(i, 0, 0))!;
       expect(contrast(c, over(FEED_BACK.color, FEED_BACK.alpha, '#1d130c')), color).toBeGreaterThanOrEqual(4.5);
       expect(contrast(c, over(FEED_BACK.color, FEED_BACK.alpha, '#808080')), color).toBeGreaterThanOrEqual(3);
+    }
+    expect(feedBack(true)).toBe(hexAlpha(FEED_BACK.color, FEED_BACK.alpha));
+  });
+
+  it('without the table (lobby, text view) the backing is nearly opaque: what lies under a line does not show through', () => {
+    expect(feedBack(false)).toBe(hexAlpha(FEED_BACK_SOLID.color, FEED_BACK_SOLID.alpha));
+    expect(FEED_BACK_SOLID.color).toBe(FEED_BACK.color); // the same shape and colour, only less see-through
+    expect(FEED_BACK_SOLID.alpha).toBeGreaterThanOrEqual(0.9);
+    // White text under the line (a seat name) barely differs from a black background there: it
+    // cannot be read through the backing...
+    expect(contrast(over(FEED_BACK_SOLID.color, FEED_BACK_SOLID.alpha, '#ffffff'), over(FEED_BACK_SOLID.color, FEED_BACK_SOLID.alpha, '#000000'))).toBeLessThan(1.2);
+    // ...while the see-through backing over the table lets it show (which is why it is not used here).
+    expect(contrast(over(FEED_BACK.color, FEED_BACK.alpha, '#ffffff'), over(FEED_BACK.color, FEED_BACK.alpha, '#000000'))).toBeGreaterThan(2);
+    // The text and every player's name colour read on it, whatever lies under it.
+    const room: Room = newLobbyRoom('ROOMA', 'Ann');
+    for (const under of ['#ffffff', '#808080', '#141416']) {
+      const back = over(FEED_BACK_SOLID.color, FEED_BACK_SOLID.alpha, under);
+      expect(contrast(FEED_INK, back), under).toBeGreaterThanOrEqual(7);
+      for (const [i, color] of SEAT_COLORS.entries()) {
+        const c = senderColor({ ...room, seats: room.seats.map(s => (s.index === 0 ? { ...s, color } : s)) }, e(i, 0, 0))!;
+        expect(contrast(c, back), `${color} over ${under}`).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 
