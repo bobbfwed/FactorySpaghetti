@@ -651,10 +651,12 @@ export class AppController {
    * Show the other players the piece, Mine or meeple this player is considering, or the belts they
    * are planning (null: nothing any more). Sent only when it is this player's turn to place one (for
    * belts: their actions step); never in a solo game or while the autopilot plays. Never throws.
+   * Returns false when the session could not take it now (offer it again later); true when it was
+   * taken, or when nothing is to be sent here at all (solo, autopilot, no session).
    */
-  sendPreview(p: Preview | null): void {
-    if (this.state.solo || this.state.autoplay) return;
-    this.client?.sendPreview(p);
+  sendPreview(p: Preview | null): boolean {
+    if (this.state.solo || this.state.autoplay || !this.client) return true;
+    return this.client.sendPreview(p);
   }
 
   /**

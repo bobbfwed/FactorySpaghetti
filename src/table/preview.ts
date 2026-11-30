@@ -44,6 +44,8 @@ interface SeatRoute {
   key: string;
   objects: THREE.Object3D[];
   marker: THREE.MeshBasicMaterial | null;
+  /** The state and preview the key was last worked out for (nothing to do while both are the same). */
+  builtFor?: { game: GameState | null; preview: RoutePreview } | null;
 }
 
 interface Pose { x: number; y: number; z: number; yaw: number; fade: number }
@@ -183,6 +185,9 @@ export class PreviewLayer {
     const board = game?.board ?? [];
     for (const r of this.seatRoutes.values()) {
       const p = r.preview;
+      // Worked out once per state and preview (this runs every frame), like the own route.
+      if (r.builtFor && r.builtFor.game === game && r.builtFor.preview === p && r.key !== '') continue;
+      r.builtFor = { game, preview: p };
       const segs = orientRoute(game, p.segments.filter(s => {
         const piece = board.find(b => b.id === s.pieceId);
         return !!piece && s.from >= 0 && s.to >= 0 && s.from < pointCount(piece) && s.to < pointCount(piece) && s.from !== s.to;
@@ -464,9 +469,13 @@ export class PreviewLayer {
     }
     let hidePile = false;
     let hideMine: string | null = null;
+    const board = scene.game?.board;
     for (const e of [...this.entries.values()]) {
       const done = now - e.t0 >= e.dur;
       if (!e.target && done) { this.drop(e); continue; }
+      // Its piece is on the board in the state shown (shown at once, without a hand-over): the
+      // preview is over; it neither stays nor flies back to a pile.
+      if (e.kind === 'piece' && e.pieceId && board?.some(b => b.id === e.pieceId)) { this.drop(e); continue; }
       const valid = !e.target || this.targetPose(e, scene, az) !== null;
       e.group.visible = valid;
       e.glow.visible = valid && !!e.target;
@@ -551,6 +560,13 @@ export class PreviewLayer {
     this.spotGlowGeo.dispose();
     this.root.clear();
   }
+}
+
+/** Pieces on the board of `next` that were not on the board of `prev` (placed in between). */
+export function placedBetween(prev: GameState | null, next: GameState | null): string[] {
+  if (!prev || !next) return [];
+  const before = new Set(prev.board.map(b => b.id));
+  return next.board.filter(b => !before.has(b.id)).map(b => b.id);
 }
 
 function meepleSpot(piece: BoardPiece, slot: 0 | 1 | null): XZ {

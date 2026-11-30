@@ -13,7 +13,7 @@ import { CameraRig } from './camera';
 import { TableScene } from './scene';
 import { Animator, type PiecePose } from './animator';
 import { Overlay } from './overlay';
-import { PreviewLayer } from './preview';
+import { PreviewLayer, placedBetween } from './preview';
 import { woodTexture } from './textures';
 import { ACROSS_FLATS, TILE_TOP, boardBounds, tableBounds, type Bounds } from './layout';
 import { frameAll, frameArea, freshView, keepInView as keepAreaInView, shownGame, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
@@ -30,6 +30,8 @@ const FAR_KEEP: Readonly<Record<string, number>> = { 'body': 0.3, 'mine-1/body':
 const FAR_SCALE = 0.6;
 /** How often the portals' swirl is redrawn while nothing else moves (frames a second). */
 export const PORTAL_FPS = 15;
+/** After the wheel last turned, the hovered target is picked again after this long (ms). */
+const HOVER_WHEEL_REST_MS = 150;
 
 export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions): Promise<Table> {
   const lib = await loadModels(opts?.modelsBase ?? './models');
@@ -118,6 +120,8 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   // ── Rendering on demand ──────────────────────────────────────────────────────────────────────
   let frameRequested = false;
   let lastAz = NaN;
+  /** The camera was moving at the last frame (hover is picked again when it comes to rest). */
+  let camWasMoving = false;
   let stats: TableStats = { calls: 0, triangles: 0, frameMs: 0, frames: 0 };
 
   /** The WebGL context is gone (Android may take it when the app goes to the background). */
@@ -208,6 +212,9 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     };
     for (const fn of [...frameListeners]) fn();
     if (wasAnimating && !animator.active) for (const fn of [...animEndListeners]) fn();
+    // The camera came to rest (a turn, a re-centre): what is under a resting pointer may have changed.
+    if (camWasMoving && !camMoving) scheduleHover();
+    camWasMoving = camMoving;
     return camMoving || table.animating || previews.animating(now);
   }
 
@@ -353,10 +360,25 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     scheduleHover();
   }
   const onHoverEnd = (): void => { hoverNone(); };
+  /** A button released over the canvas (a tap, or the end of a drag): pick again where the pointer rests. */
+  function onHoverUp(e: PointerEvent): void {
+    if (e.pointerType === 'touch' || pointers.size > 0) return;
+    hoverAt = local(e);
+    scheduleHover();
+  }
+  /** Zooming: nothing while the wheel turns; picked again once it has rested a moment. */
+  let wheelTimer: number | undefined;
+  function onHoverWheel(e: WheelEvent): void {
+    tellHover(null);
+    hoverAt = local(e);
+    if (wheelTimer !== undefined) window.clearTimeout(wheelTimer);
+    wheelTimer = window.setTimeout(() => { wheelTimer = undefined; scheduleHover(); }, HOVER_WHEEL_REST_MS);
+  }
   canvas.addEventListener('pointermove', onHoverMove);
   canvas.addEventListener('pointerleave', onHoverEnd);
   canvas.addEventListener('pointerdown', onHoverEnd);
-  canvas.addEventListener('wheel', onHoverEnd, { passive: true });
+  canvas.addEventListener('pointerup', onHoverUp);
+  canvas.addEventListener('wheel', onHoverWheel, { passive: true });
 
   // Context loss: keep the page (prevent the default), stop drawing; once the browser gives the
   // context back, Three.js uploads everything again on the next draw, so rebuild and draw the
@@ -473,6 +495,9 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   const api: Table = {
     setGame(next) {
       stopAnimation();
+      // Shown at once (animation off, a hidden tab, a resync, Skip): a piece placed in between
+      // still takes over its preview, which neither stays nor flies back to the pile.
+      previews.handOver(placedBetween(game, next), performance.now(), table);
       showGame(next);
     },
     animateTo(next, steps, scale = 1) {
@@ -604,8 +629,10 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       canvas.removeEventListener('pointermove', onHoverMove);
       canvas.removeEventListener('pointerleave', onHoverEnd);
       canvas.removeEventListener('pointerdown', onHoverEnd);
-      canvas.removeEventListener('wheel', onHoverEnd);
+      canvas.removeEventListener('pointerup', onHoverUp);
+      canvas.removeEventListener('wheel', onHoverWheel);
       if (hoverFrame) cancelAnimationFrame(hoverFrame);
+      if (wheelTimer !== undefined) window.clearTimeout(wheelTimer);
       hoverers.clear();
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);

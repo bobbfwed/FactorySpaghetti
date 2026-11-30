@@ -70,6 +70,7 @@ import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
 import { PlacePreview, litBoxes } from './placePreview';
 import { beltWire, routeFromWire } from './beltPreview';
+import { hoverFor, liveOther, ownWireStep, resendAfter } from './previewSync';
 import { chatSlot } from '../chat/chatDock';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
@@ -352,6 +353,8 @@ export function tableGameView(ctrl: AppController): View {
   function syncRoom(r: Room): void {
     const prev = room;
     room = r;
+    // Put on hold or continued: what I am considering may not have left; send it again.
+    if (resendAfter(prev, r)) ownWireKey = '';
     const g = r.game!;
     const json = prev?.game === g ? gameJson : JSON.stringify(g);
     const gameChanged = json !== gameJson;
@@ -614,9 +617,20 @@ export function tableGameView(ctrl: AppController): View {
     return null;
   }
 
+  /**
+   * The last target the table reported under the mouse or pen, given to the play controller only
+   * while moves can be made; applied again on every redraw, so a pointer resting on an end point
+   * shows its route once the picture has caught up or the move in flight is answered.
+   */
+  let lastHover: Target | null = null;
+  function applyHover(): void {
+    play.hover(hoverFor(lastHover, { drained: stage.drained, locked: lockReason() !== null }));
+  }
+
   function render(): void {
     queued = 0;
     if (disposed) return;
+    applyHover();
     // The layout first: the context below carries it (ctx.phone) to every part.
     phone = isPhoneLayout();
     const ctx = context();
@@ -758,12 +772,10 @@ export function tableGameView(ctrl: AppController): View {
       ownPreviewKey = tp ? key : '';
       table.setPreview(me, tp);
     }
-    // Sent when it changes; nothing leaves while a move is in flight (the session would drop it),
-    // so the latest goes once the move is answered. A new move number sends it again (onShown).
-    const wk = JSON.stringify(wire);
-    if (wk === ownWireKey || (ownWireKey === '' && !wire) || pending) return;
-    ownWireKey = wire ? wk : '';
-    ctrl.sendPreview(wire);
+    // Sent when it changes (previewSync.ts); remembered only once the session has taken it, so one
+    // it could not take (on hold, in recovery) is offered again on the next redraw.
+    const step = ownWireStep(ownWireKey, wire, { busy: ctx.busy, pending });
+    if (step && ctrl.sendPreview(wire)) ownWireKey = step.key;
   }
 
   /** Other players' unconfirmed choices and belts being planned, only for the move number the picture shows. */
@@ -773,8 +785,7 @@ export function tableGameView(ctrl: AppController): View {
     const seats = new Set<number>([...otherPreviews.keys(), ...shownPreviewKeys.keys(), ...shownRouteKeys.keys()]);
     for (const seat of seats) {
       if (seat === ctx.me) continue;
-      const e = otherPreviews.get(seat);
-      const live = e && !ctx.busy && e.seq === shownSeq ? e.p : null;
+      const live = liveOther(otherPreviews.get(seat), { busy: ctx.busy, shownSeq });
       const tp = live && live.k !== 'belt' ? toTable(ctx.game, live) : null;
       const key = JSON.stringify(tp);
       if ((shownPreviewKeys.get(seat) ?? 'null') !== key) {
@@ -1110,7 +1121,7 @@ export function tableGameView(ctrl: AppController): View {
       offs.push(onGuideOpen(on => t.setCovered(on)));
       offs.push(t.onPick((hit) => onPick(hit)));
       // Mouse or pen over a lit target: only a look (a belt's route to a hovered end point).
-      offs.push(t.onHover((hit) => play.hover(stage.drained && !lockReason() ? hit : null)));
+      offs.push(t.onHover((hit) => { lastHover = hit; applyHover(); }));
       offs.push(ctrl.onPreview((seat, pv) => {
         if (pv) otherPreviews.set(seat, { p: pv, seq: ctrl.room?.seq ?? -1 });
         else otherPreviews.delete(seat);

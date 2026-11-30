@@ -12,7 +12,8 @@ import type { Target } from '../../../table/types';
 import { allItems, beltPlanning, harness } from '../../../play/__tests__/helpers';
 import { jsonSize, normalizePreview, PREVIEW_BELT_MAX_BYTES } from '../../../session/preview';
 import { parseClientMsg } from '../../../session/protocol';
-import { beltWire, routeFromWire } from '../beltPreview';
+import { beltWire, isChain, routeFromWire } from '../beltPreview';
+import { planRoute, reachableEnds, routeEnds } from '../../../play/route';
 
 const pt = (p: RoutePoint): Target => ({ kind: 'point', pieceId: p.pieceId, point: p.position });
 const segsOf = (r: readonly { pieceId: string; from: number; to: number }[] | null): { pieceId: string; from: number; to: number }[] =>
@@ -122,5 +123,45 @@ describe('belt plans shown to the other players', () => {
     expect(bad).toEqual({ start: { pieceId: start.pieceId, point: start.position }, segments: [], planned: false });
     expect(routeFromWire(s, p, { k: 'belt', r: [s.board.length + 5, 0, 6] })).toBeNull();
     expect(routeFromWire(s, p, { k: 'belt', s: [s.board.length + 5, 0] })).toBeNull();
+  });
+
+  it('a start marker only where a belt of that player can start (not on a Mine spot or a point in use)', () => {
+    const { s, p } = beltPlanning();
+    const ends = routeEnds(s, p);
+    const key = (id: string, pos: number): string => `${id}:${pos}`;
+    const startable = new Set(ends.map(e => key(e.pieceId, e.position)));
+    // Every point of every piece: a marker exactly where the engine says a belt may start.
+    for (let i = 0; i < s.board.length; i++) {
+      const piece = s.board[i]!;
+      for (let pos = 0; pos < (piece.type === 'mine' ? 24 : 12); pos++) {
+        const r = routeFromWire(s, p, { k: 'belt', s: [i, pos] });
+        expect(r !== null, key(piece.id, pos)).toBe(startable.has(key(piece.id, pos)));
+      }
+    }
+  });
+
+  it('a route is drawn only as one chain from its start: legal belts scattered over the board are not', () => {
+    const { s, p, start, far } = beltPlanning();
+    const route = planRoute(s, p, start, far)!;
+    expect(route.length).toBeGreaterThanOrEqual(2);
+    const idx = (id: string): number => s.board.findIndex(b => b.id === id);
+    const flat = (segs: readonly { pieceId: string; from: number; to: number }[]): number[] => segs.flatMap(x => [idx(x.pieceId), x.from, x.to]);
+    const si: [number, number] = [idx(start.pieceId), start.position];
+    expect(routeFromWire(s, p, { k: 'belt', s: si, r: flat(route) })!.segments).toEqual(route);
+    expect(isChain(s, route, { pieceId: start.pieceId, point: start.position })).toBe(true);
+    // The same belts with one missing from the middle: no longer one chain.
+    if (route.length >= 3) {
+      const gap = [route[0]!, ...route.slice(2)];
+      expect(routeFromWire(s, p, { k: 'belt', s: si, r: flat(gap) })!.segments).toEqual([]);
+    }
+    // The chain begins somewhere else than the start sent with it: start only.
+    const other = routeEnds(s, p).find(e => e.pieceId !== start.pieceId)!;
+    const shifted = routeFromWire(s, p, { k: 'belt', s: [idx(other.pieceId), other.position], r: flat(route) });
+    expect(shifted).toEqual({ start: { pieceId: other.pieceId, point: other.position }, segments: [], planned: false });
+    // Two legal single belts far apart, sent as one "plan": not drawn.
+    const singles = routeEnds(s, p).flatMap(e => reachableEnds(s, p, e).map(f => planRoute(s, p, e, f)).filter((r): r is NonNullable<typeof r> => r?.length === 1));
+    const a = singles[0]![0]!;
+    const b = singles.map(x => x[0]!).find(x => x.pieceId !== a.pieceId && !isChain(s, [a, x], null))!;
+    expect(routeFromWire(s, p, { k: 'belt', r: flat([a, b]), plan: 1 })).toBeNull();
   });
 });
