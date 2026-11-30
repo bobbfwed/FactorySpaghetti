@@ -9,6 +9,8 @@ import { activeSeat } from '../../../session/room';
 import { findState, playingRoom } from '../../../session/__tests__/helpers';
 import type { WaitingFacts } from '../waiting';
 import { waitingForMe } from '../waiting';
+import { ROUND_END_PROCEDURE } from '../../../engine/config';
+import { caseFinished } from '../../../play/__tests__/roundEndFixtures';
 
 const SEATS = [{ kind: 'human' as const, name: 'Ann' }, { kind: 'human' as const, name: 'Bea' }, { kind: 'human' as const, name: 'Cy' }];
 
@@ -22,6 +24,19 @@ const other = ((turn + 1) % 3) as PlayerId;
 const room = playingRoom(game, SEATS, 0);
 
 describe('the game waits for this player', () => {
+  it('at a round end taken together: every player with steps left, not one who has finished (#61)', () => {
+    const was = ROUND_END_PROCEDURE.together;
+    ROUND_END_PROCEDURE.together = true;
+    try {
+      // Round-end order Bea, Ann, Cy with the pointer on Ann: Bea has finished; Ann and Cy are busy.
+      const g = caseFinished();
+      const r = playingRoom(g, SEATS, 0);
+      expect(waitingForMe(facts(r, 0))).toBe(true);
+      expect(waitingForMe(facts(r, 2))).toBe(true);
+      expect(waitingForMe(facts(r, 1))).toBe(false);
+    } finally { ROUND_END_PROCEDURE.together = was; }
+  });
+
   it('on their turn in an online game', () => {
     expect(waitingForMe(facts(room, turn))).toBe(true);
   });
