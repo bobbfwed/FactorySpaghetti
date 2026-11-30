@@ -32,7 +32,8 @@ import { activePlayer, clock, initialUi, seatColor, seatHex, seatName } from './
 import type { Flash } from './feedback';
 import { errorStrip, flashMarkers, rollChip, skipButton, storageStrip } from './feedback';
 import { appliedSince, refusalIsStale, type SentMove } from './refusals';
-import { outcomeOf, outcomeText, update as updateOutcome, type RollOutcome } from './rollOutcome';
+import { outcomesOf, outcomeText, rollSeqsIn, update as updateOutcome, type RollOutcome } from './rollOutcome';
+import { journalFrom } from '../../session/journal';
 import { planTransition } from '../../table/transition';
 import { tableSeat } from '../../table/seat';
 import type { Feel, Haptic } from './feel';
@@ -523,7 +524,13 @@ export function tableGameView(ctrl: AppController): View {
         const plan = info.plan ?? (prev?.game && r.game ? planTransition(prev.game, r.game, events) : null);
         ore = plan ? plan.steps.filter(s => s.kind === 'flow' && s.material === 'ore').length : 0;
       } catch { ore = 0; }
-      outcome = outcomeOf(r.seq, events, ore);
+      // Each roll's note is filed under the roll's own move number, so the log shows it right after
+      // that roll even when one broadcast carries later moves too (an instant bot's whole turn).
+      const j = ctrl.state.online?.client.journal ?? null;
+      const seqs = rollSeqsIn(prev?.seq ?? r.seq - 1, r.seq, j ? { from: journalFrom(j), moves: j.moves } : null, r.log);
+      const all = outcomesOf(r.seq, events, seqs, ore);
+      for (const o of all.slice(0, -1)) ui.rollNotes = { ...ui.rollNotes, [o.seq]: outcomeText(o, (seat) => seatName(r, seat), ctrl.mySeat) };
+      outcome = all.at(-1) ?? null;
       // A new roll: its outcome opens in full (and shrinks again after a while or the first tap).
       ui.rollOpen = true;
       if (rollTimer) { clearTimeout(rollTimer); rollTimer = null; }
