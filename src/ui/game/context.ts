@@ -88,7 +88,7 @@ export interface Ctx {
   /** Redraw the interface after a change to `ui`. */
   redraw(): void;
   /** Camera controls (no-ops until the table has loaded). */
-  camera: { rotate(): void; recenter(): void; topDown(on: boolean): void };
+  camera: { rotate(steps: 1 | -1): void; recenter(): void; topDown(on: boolean): void };
 }
 
 export function seatColor(room: Room, seat: number | null | undefined): SeatColor {

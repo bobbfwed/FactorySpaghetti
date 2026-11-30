@@ -60,10 +60,18 @@ export function gameMenu(ctx: Ctx): HTMLElement | null {
   return h('div', { class: 'tg-menu tray', attrs: { role: 'menu' } }, items);
 }
 
+/** The two turn buttons: each press turns the table 30 degrees on the screen, the way its arrow shows. */
+export const TURN_BUTTONS = [
+  { label: 'Turn the table anticlockwise', icon: 'rotateBack', steps: 1 },
+  { label: 'Turn the table clockwise', icon: 'rotate', steps: -1 },
+] as const;
+
 export function cameraButtons(ctx: Ctx): HTMLElement {
   return h('div', { class: 'tg-cam', attrs: { role: 'toolbar', 'aria-label': 'Camera' } },
     tutorButton(ctx),
-    h('button', { class: 'round', title: 'Turn the table 60°', attrs: { 'aria-label': 'Turn the table 60 degrees' }, onclick: () => ctx.camera.rotate() }, icon('rotate')),
+    TURN_BUTTONS.map(b => h('button', {
+      class: 'round', title: b.label, attrs: { 'aria-label': b.label, 'data-turn': String(b.steps) }, onclick: () => ctx.camera.rotate(b.steps),
+    }, icon(b.icon))),
     h('button', { class: 'round', title: 'Re-centre', attrs: { 'aria-label': 'Re-centre the table' }, onclick: () => ctx.camera.recenter() }, icon('recenter')),
     h('button', {
       class: `round${ctx.ui.topDown ? ' on' : ''}`, title: 'Top-down view',

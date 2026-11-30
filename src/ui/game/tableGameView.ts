@@ -582,7 +582,7 @@ export function tableGameView(ctrl: AppController): View {
       upcomingOrder: safeUpcoming(shown.game),
       redraw: schedule,
       camera: {
-        rotate: () => table?.rotateBy(1),
+        rotate: (steps) => table?.rotateBy(steps),
         recenter: (): void => { userCamera = false; table?.recenter(); },
         topDown: (on) => table?.setTopDown(on),
       },

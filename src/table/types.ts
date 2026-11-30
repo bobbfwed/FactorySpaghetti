@@ -79,7 +79,7 @@ export interface Table {
   setPreview(playerId: number, preview: Preview | null): void;
   onPick(fn: (hit: Target | null, ev: { x: number; y: number }) => void): () => void;  // tap/click
   screenPosition(of: Target): { x: number; y: number } | null;      // canvas-relative CSS pixels, for HTML popovers
-  rotateBy(steps: number): void;                    // 60-degree steps, animated
+  rotateBy(steps: number): void;                    // 30-degree steps, animated; positive: the table turns anticlockwise on screen
   recenter(): void;                                 // frame the whole table (board and piles), keeping the rotation
   /**
    * Move the camera only if it must: when the board or the piles beside it have grown out of the

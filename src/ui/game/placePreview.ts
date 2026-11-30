@@ -82,7 +82,10 @@ export function placingInfo(view: PlayView, game: GameState): PlacingInfo | null
   };
 }
 
-/** The camera direction as the guide's pictures count it (60-degree steps, 0 to 6, three decimals). */
+/**
+ * The camera direction as the guide's pictures count it (60-degree steps, 0 to 6, three decimals):
+ * the turn buttons' 30-degree views (and the side seats' views) are the half steps.
+ */
 export function turnOf(azimuth: number): number {
   if (!Number.isFinite(azimuth)) return 0;
   const t = ((-azimuth / (Math.PI / 3)) % 6 + 6) % 6;

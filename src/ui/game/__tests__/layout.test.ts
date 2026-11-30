@@ -19,14 +19,14 @@ const css = (name: string): string => readFileSync(new URL(`../${name}`, import.
 
 /** The desktop screen at width W (800 px tall), as measured in the browser at 1280 px: every panel, tab and button. */
 function desk(W: number, o: { side: boolean; bankTop: boolean }): { area: Box; panels: Box[] } {
-  const plates = W - (o.side ? 392 : o.bankTop ? 328 : 280);
+  const plates = W - (o.side ? 392 : 332);
   const panels = [
     box(16, 16, 60, 60), // menu button
     box(16, 72, 74, 264), // bonus cards
     box(84, 140, 314, 374), // turn order
     box(76, 12, plates, 82), // player plates
     box(plates - 250, 82, plates - 120, 108), // bonus labels under the last plate
-    box(W - 268, 16, W - 16, 60), // Tutorial mode and camera buttons
+    box(W - 320, 16, W - 16, 60), // Tutorial mode, the camera buttons and the guide
     box(16, 540, W - 16, 592), // turn bar
     box(16, 602, W - 16, 786), // your area
   ];
@@ -89,18 +89,50 @@ describe('the top row on desktop', () => {
   beforeAll(() => { undo = installFakeDom(); });
   afterAll(() => undo());
 
-  it('leaves room for every button at the top right (Tutorial mode, camera, guide)', () => {
+  it('leaves room for every button at the top right (Tutorial mode, two turn buttons, Re-centre, Top-down view, guide)', () => {
     const ctx = { ui: initialUi(), camera: {}, redraw: () => undefined } as unknown as Ctx;
     const n = (cameraButtons(ctx) as unknown as FakeEl).children.length;
-    expect(n).toBe(5);
+    expect(n).toBe(6);
     const need = 16 + n * 44 + (n - 1) * 8 + 12;
     const right = Number(/\.tg-seats \{[^}]*right: (\d+)px/.exec(css('game.css'))?.[1]);
     expect(right).toBeGreaterThanOrEqual(need);
     // Where the bank stands at the top right, the plates stop short of it too.
     const withBank = Number(/:has\(\.tg-bank\) \.tg-seats \{ right: (\d+)px/.exec(css('game.css'))?.[1]);
     expect(withBank).toBeGreaterThanOrEqual(16 + 300 + 12);
+    expect(withBank).toBeGreaterThanOrEqual(need);
+    // The chat button sits left of the buttons (8 px gap), and the plates stop short of it too.
+    const chat = css('../chat/chat.css');
+    const chatRight = Number(/\.tg-slot\.chat > \.chat-slot \{[^}]*right: (\d+)px/.exec(chat)?.[1]);
+    expect(chatRight).toBe(16 + n * 44 + (n - 1) * 8 + 8);
+    expect(Number(/:has\(\.tg-slot\.chat > \.chat-slot\) \.tg-seats \{ right: (\d+)px/.exec(chat)?.[1])).toBeGreaterThanOrEqual(chatRight + 44 + 12);
     // The edge tabs start below the bank (72 + 186 px).
     expect(Number(/\.tg-edgetabs \{[^}]*top: (\d+)px/.exec(css('game.css'))?.[1])).toBeGreaterThan(72 + 186);
+  });
+
+  it('has two turn buttons side by side, one each way, in plain words; each press turns the table one step', () => {
+    const turned: number[] = [];
+    const ctx = { ui: initialUi(), camera: { rotate: (s: number) => { turned.push(s); } }, redraw: () => undefined } as unknown as Ctx;
+    const bar = cameraButtons(ctx) as unknown as FakeEl;
+    const turns = bar.querySelectorAll('button[data-turn]');
+    expect(turns.map(b => b.getAttribute('aria-label'))).toEqual(['Turn the table anticlockwise', 'Turn the table clockwise']);
+    expect(turns.map(b => b.title)).toEqual(['Turn the table anticlockwise', 'Turn the table clockwise']);
+    // Next to each other in the toolbar, with different (mirrored) arrows.
+    expect(bar.children.indexOf(turns[1]!) - bar.children.indexOf(turns[0]!)).toBe(1);
+    expect(turns[0]!.children[0]!.innerHTML).not.toBe(turns[1]!.children[0]!.innerHTML);
+    expect(turns[0]!.children[0]!.innerHTML).toContain('matrix(-1 0 0 1 24 0)');
+    for (const b of turns) (b as unknown as { _on: { click: (ev: unknown) => void } })._on.click({ currentTarget: b });
+    // Anticlockwise is +1 (camera.ts rotateBy), clockwise -1.
+    expect(turned).toEqual([1, -1]);
+    for (const b of turns) expect(b.textContent).toBe('');
+    expect(turns.every(b => b.classList.contains('round'))).toBe(true);
+  });
+
+  it('keeps the round buttons 44 px and, on a phone held sideways, in two columns of three', () => {
+    const g = css('game.css');
+    expect(g).toMatch(/\.tg \.round \{\s*width: 44px; height: 44px;/);
+    const side = /\.tg\.landscape \.tg-hud\.phone \.tg-cam \{([^}]*)\}/.exec(g)![1]!;
+    expect(side).toMatch(/grid-auto-flow: column/);
+    expect(side).toMatch(/grid-template-rows: repeat\(3, auto\)/);
   });
 
   it('shows the bonus names on desktop at every width (no rule turns them into letters)', () => {
