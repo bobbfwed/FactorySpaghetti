@@ -166,86 +166,107 @@ function pieceCard(g: GameState, piece: BoardPiece, opts: AboutOptions): AboutCa
 
 // ── Buildings ─────────────────────────────────────────────────────────────────
 
-/** The material in a buffer, in words: "Ore and an empty slot", "empty". */
-function slotWords(slots: readonly (Material | null)[]): string {
-  const held = slots.filter((s): s is Material => s !== null);
-  if (held.length === 0) return 'empty';
-  const empty = slots.length - held.length;
-  const words = held.map(m => MATERIAL_NAME[m]);
-  return empty > 0 ? `${listWords(words)}, ${cnt(empty, 'empty slot', 'empty slots')}` : listWords(words);
+/** What a building's buffers hold, in one line: "Input: Ore; output: Plate.", "Input and output empty." */
+function bufferWords(piece: BoardPiece): string | null {
+  const words = (slots: readonly (Material | null)[]): string => {
+    const held = slots.filter((s): s is Material => s !== null).map(m => MATERIAL_NAME[m]);
+    return held.length === 0 ? 'empty' : listWords(held);
+  };
+  const inp = piece.input ? words(piece.input.slots) : null;
+  const out = piece.output ? words(piece.output.slots) : null;
+  if (inp === null && out === null) return null;
+  if (out === null) return `Input: ${inp!}.`;
+  if (inp === null) return `Output: ${out}.`;
+  if (inp === 'empty' && out === 'empty') return 'Input and output empty.';
+  return `Input: ${inp}; output: ${out}.`;
 }
 
-/** Facts every board piece shares: belts on it, and (for a building) teleporters and meeples. */
+/** "2 belts lie on it: 1 of Ann's, 1 of Bea's." / "1 of your belts lies on it." */
+function beltWords(g: GameState, piece: BoardPiece, opts: AboutOptions): string | null {
+  const belts = g.belts.filter(b => b.pieceId === piece.id);
+  if (belts.length === 0) return null;
+  const by = new Map<number, number>();
+  for (const b of belts) by.set(b.ownerId, (by.get(b.ownerId) ?? 0) + 1);
+  const whose = (id: number): string => (id === opts.me ? 'yours' : `${opts.names(id as PlayerId)}'s`);
+  if (by.size === 1) {
+    const [id, n] = [...by][0]!;
+    const of = id === opts.me ? 'your' : `${opts.names(id as PlayerId)}'s`;
+    return n === 1 ? `1 of ${of} belts lies on it.` : `${n} of ${of} belts lie on it.`;
+  }
+  return `${belts.length} belts lie on it: ${listWords([...by].map(([id, n]) => `${n} of ${whose(id)}`))}.`;
+}
+
+/** Facts every board piece shares, each in one line: teleporters, a meeple, belts. */
 function belongings(g: GameState, piece: BoardPiece, opts: AboutOptions): string[] {
   const out: string[] = [];
+  const tps: string[] = [];
   for (const [buf, name] of [[piece.input, 'input'], [piece.output, 'output']] as const) {
     const n = buf?.slots.length ?? 0;
     for (const t of teleportersOf(buf)) {
       const where = name === 'output' ? 'its output' : n > 1 ? `input ${t.slot + 1}` : 'its input';
-      out.push(`${possessive(t.owner, opts)} teleporter is on ${where}.`);
+      tps.push(`${possessive(t.owner, opts)} teleporter on ${where}`);
     }
   }
+  if (tps.length > 0) out.push(`${listWords(tps)}.`);
   for (const p of g.players) {
-    if (p.meepleOnPieceId === piece.id && p.meepleSlotIndex === null) {
-      out.push(`${possessive(p.id, opts)} meeple stands on it: in the round-end steps ${who(p.id, opts)} may load, run and collect this building.`);
-    }
+    if (p.meepleOnPieceId === piece.id && p.meepleSlotIndex === null) out.push(`${possessive(p.id, opts)} meeple stands on it.`);
   }
-  const belts = g.belts.filter(b => b.pieceId === piece.id);
-  if (belts.length > 0) out.push(`${cnt(belts.length, 'belt lies', 'belts lie')} on it.`);
+  const belts = beltWords(g, piece, opts);
+  if (belts) out.push(belts);
   return out;
 }
 
-function ownerFacts(g: GameState, piece: BoardPiece, opts: AboutOptions): string[] {
-  if (piece.claims.length === 0) return ['Not claimed: nobody owns it yet, so it holds no material and feeds nothing.'];
+/** The owner and Control Modules in one line, with what cannot be rolled now. */
+function ownerFacts(g: GameState, piece: BoardPiece, opts: AboutOptions): string {
+  if (piece.claims.length === 0) return 'Not claimed: it holds no material and feeds nothing.';
   const owner = piece.claims[0]!.ownerId;
   const modules = piece.claims.map(c => c.controlModule).sort((a, b) => a - b);
   // One die per Mine: the dice total at least the number of Mines and at most 6 per Mine.
   const most = DIE_FACES * g.mineCount;
   const runs = modules.filter(m => !moduleBelowFloor(m, g.mineCount) && m <= most);
-  const out = [`Owned by ${who(owner, opts)}, with ${cnt(modules.length, 'Control Module', 'Control Modules')} ${listWords(modules.map(String))}${runs.length > 0 ? `: it runs when ${listWords(runs.map(String), 'or')} is rolled` : ''}.`];
   const skipped = modules.filter(m => moduleBelowFloor(m, g.mineCount));
-  if (skipped.length > 0) {
-    out.push(`Control Module ${listWords(skipped.map(String))} cannot be rolled with ${cnt(g.mineCount, 'Mine', 'Mines')} in play (the dice total at least ${g.mineCount}).`);
-  }
   const high = modules.filter(m => m > most);
-  if (high.length > 0) {
-    out.push(`Control Module ${listWords(high.map(String))} needs more Mines: ${cnt(g.mineCount, 'die totals', 'dice total')} at most ${most}.`);
-  }
-  return out;
+  const notes = [
+    ...(skipped.length > 0 ? [`${listWords(skipped.map(String))} cannot be rolled with ${cnt(g.mineCount, 'Mine', 'Mines')} in play`] : []),
+    ...(high.length > 0 ? [`${listWords(high.map(String))} needs more Mines: ${cnt(g.mineCount, 'die totals', 'dice total')} ${most} at most`] : []),
+  ];
+  const runsOn = runs.length > 0 ? `, runs on a roll of ${listWords(runs.map(String), 'or')}` : '';
+  return `Owned by ${who(owner, opts)} with ${modules.length === 1 ? 'Control Module' : 'Control Modules'} ${listWords(modules.map(String))}${runsOn}${notes.length > 0 ? ` (${notes.join('; ')})` : ''}.`;
 }
 
-/** Recipes of a factory in words: "Ore + Plate or Plate + Plate". */
-function recipeWords(type: PieceType): string {
+/** What a factory takes: its recipes, or for many recipes their size and what they share. */
+function takesWords(type: PieceType): string {
   const r = FACTORY_RECIPES[type];
   if (!r) return '';
-  return listWords(r.inputs.map(set => set.map(m => MATERIAL_NAME[m]).join(' + ')), 'or');
+  if (r.inputs.length <= 2) return listWords(r.inputs.map(set => set.map(m => MATERIAL_NAME[m]).join(' + ')), 'or');
+  const size = r.inputs[0]!.length;
+  const shared = (['ore', 'plate', 'sphere', 'tesseract'] as Material[]).filter(m => r.inputs.every(set => set.includes(m)));
+  return `${size} materials (${r.inputs.length} recipes${shared.length > 0 ? `, each with ${listWords(shared.map(m => article(MATERIAL_NAME[m])))}` : ''})`;
 }
 
 function buildingCard(g: GameState, piece: BoardPiece, opts: AboutOptions): AboutCard {
   const name = BUILDING_NAME[piece.type];
   const owner = piece.claims[0]?.ownerId ?? null;
-  const now = [...ownerFacts(g, piece, opts)];
-  if (piece.claims.length > 0) {
-    if (piece.input) now.push(`Input: ${slotWords(piece.input.slots)}.`);
-    if (piece.output) now.push(`Output: ${slotWords(piece.output.slots)}.`);
-  }
+  const now = [ownerFacts(g, piece, opts)];
+  const buffers = piece.claims.length > 0 ? bufferWords(piece) : null;
+  if (buffers) now.push(buffers);
   now.push(...belongings(g, piece, opts));
   const how: string[] = [];
   if (piece.type === 'powerPlant') {
-    const yields = (Object.entries(POWER_PLANT_MATERIAL_YIELD) as [Material, number][]).map(([m, n]) => `${n} for ${article(MATERIAL_NAME[m])}`);
-    how.push(`It runs when the dice total matches one of its Control Modules, on anyone's turn, and gives its owner Power Tokens: ${POWER_PLANT_BASE_YIELD} with an empty input, or ${listWords(yields)} in its input (the material is used up). A Tesseract never goes in.`);
-    how.push(`Power Tokens pay for running factories. A player holds up to ${POWER_TOKEN_CAP}. A Power Plant has no output.`);
-    how.push('Material reaches its input from a Mine or another building of its owner, by direct contact or along belts, or through its owner\'s teleporter.');
+    const ins = Object.keys(POWER_PLANT_MATERIAL_YIELD) as Material[];
+    how.push('Runs when its Control Module number is rolled, on anyone\'s turn.');
+    how.push(`Gives its owner ${POWER_PLANT_BASE_YIELD} Power Token, or ${ins.map(m => POWER_PLANT_MATERIAL_YIELD[m as keyof typeof POWER_PLANT_MATERIAL_YIELD]).join(' / ')} when its input holds ${ins.map(m => article(MATERIAL_NAME[m])).join(' / ')} (used up).`);
+    how.push(`Power Tokens pay for running factories (up to ${POWER_TOKEN_CAP} held).`);
   } else {
     const r = FACTORY_RECIPES[piece.type];
     if (r) {
       const power = FACTORY_POWER_COST[r.product as Exclude<Material, 'ore'>];
       const product = MATERIAL_NAME[r.product];
-      how.push(`Takes ${recipeWords(piece.type)} and makes 1 ${product} for ${cnt(power, 'Power Token', 'Power Tokens')}. When the dice total matches one of its Control Modules, on anyone's turn, it can run if its input holds a full recipe, its output is empty and its owner has the Power Tokens; its owner chooses Run it or Skip.`);
+      how.push(`Takes ${takesWords(piece.type)}; makes 1 ${product} for ${cnt(power, 'Power Token', 'Power Tokens')}.`);
+      how.push('Runs when its number is rolled, if its input is full and its output empty; its owner chooses Run it or Skip.');
       how.push(taker(r.product, piece.type)
-        ? `The ${product} stays in its output (it holds one) until it moves on: straight into a touching input of another building of the same owner, along the owner's belts, through an output teleporter into the owner's materials, or collected with the meeple.`
-        : `The ${product} stays in its output (it holds one) until its owner collects it with the meeple or an output teleporter sends it into the owner's materials.`);
-      how.push('Its input fills from a Mine or another building of its owner, by direct contact or along belts. Only a claimed building receives material.');
+        ? `The ${product} waits in the output, then moves on to the owner's next building by touch or belt.`
+        : `The ${product} waits in the output for the owner's meeple or output teleporter.`);
     }
   }
   return {
@@ -326,18 +347,18 @@ function meepleOn(g: GameState, mine: BoardPiece, slot: 0 | 1): PlayerId | null 
 
 function mineCard(g: GameState, mine: BoardPiece, opts: AboutOptions): AboutCard {
   const n = mineNumber(g, mine.id);
-  const now = ([0, 1] as const).map((slot) => {
+  const point = (slot: 0 | 1): string => {
     const m = meepleOn(g, mine, slot);
-    const name = POINT_NAME[slot].charAt(0).toUpperCase() + POINT_NAME[slot].slice(1);
-    return `${name} (${rewardWords(g, mine, slot)}): ${m === null ? 'free' : `${possessive(m, opts)} meeple`}.`;
-  });
-  now.push(`${cnt(g.mineCount, 'Mine is', 'Mines are')} in play: ${cnt(g.mineCount, 'die is', 'dice are')} rolled, and no Control Module below ${g.mineCount} can be placed.`);
+    return `${POINT_NAME[slot]} (${rewardWords(g, mine, slot)}): ${m === null ? 'free' : `${possessive(m, opts)} meeple`}`;
+  };
+  const both = `${point(0)}; ${point(1)}.`;
   return {
-    kind: 'mine', title: `Mine ${n}`, seat: null, now,
+    kind: 'mine', title: `Mine ${n}`, seat: null,
+    now: [`${both.charAt(0).toUpperCase()}${both.slice(1)}`],
     how: [
-      'A Mine gives out Ore without end. Whenever material moves, every empty input of a claimed building that touches one of its ore exits gets an Ore, and belts from an ore exit carry Ore further.',
-      `Each Mine in play adds a die to the roll, raises the lowest Control Module that can be placed, adds a free upgrade at the end of each round and raises the Leverage card price (now ${cardCost(g.mineCount)}).`,
-      `Its two meeple points pay out at the end of the round: the resource point gives ${rewardWords(g, mine, 0)}, the upgrade point ${rewardWords(g, mine, 1)}. Tap a point to read more.`,
+      'Gives out Ore without end: into each touching input of a claimed building, and along belts from its ore exits.',
+      `Each Mine adds a die (now ${cnt(g.mineCount, 'die', 'dice')}) and raises the lowest Control Module that can be placed and the Leverage card price (now ${cardCost(g.mineCount)}).`,
+      'Its two meeple points pay out at the end of the round: tap one.',
     ],
     diagram: buildingDiagram('mine'),
     guide: GUIDE_LINKS.mines,
@@ -349,21 +370,21 @@ function minePointCard(g: GameState, mine: BoardPiece, slot: 0 | 1, opts: AboutO
   const n = mineNumber(g, mine.id);
   const m = meepleOn(g, mine, slot);
   const r = mineSlotReward(g, mine.id, slot);
-  const when = 'at the end of the round, when the last player\'s turn of the round ends';
+  const when = 'at the end of the round, when the last player\'s turn ends';
   const how = r?.kind === 'credits'
     ? [
-      `A meeple here gives its owner ${cnt(r.amount, 'Mine credit', 'Mine credits')} ${when}, whatever the number of Mines in play.`,
-      'The credits pay for one claim and for upgrades in that round end\'s steps; credits not used then are lost.',
+      `A meeple here gives its owner ${cnt(r.amount, 'Mine credit', 'Mine credits')} ${when}.`,
+      'They pay for a claim and upgrades in that round end\'s steps; unused credits are lost.',
     ]
-    : [`A meeple here gives its owner ${r ? matCount(r.material, r.amount) : 'nothing'} ${when}, up to the limit of ${INVENTORY_CAP} of each material.`];
-  how.push('Each point holds one meeple. A player puts their meeple on it in step 4 of their turn; it comes back to them when the round is over.');
+    : [`A meeple here gives its owner ${r ? matCount(r.material, r.amount) : 'nothing'} ${when} (up to ${INVENTORY_CAP} of each material).`];
+  how.push('Each point holds one meeple; it goes back to its owner after the round.');
   return {
     kind: 'minePoint',
     title: `${POINT_NAME[slot].charAt(0).toUpperCase()}${POINT_NAME[slot].slice(1)} of Mine ${n}`,
     seat: m,
     now: [m === null
       ? 'Free: a player may put their meeple here in step 4 of their turn.'
-      : `${possessive(m, opts)} meeple stands here until the round is over: ${who(m, opts)} get${m === opts.me ? '' : 's'} ${rewardWords(g, mine, slot)} ${when}.`],
+      : `${possessive(m, opts)} meeple: ${who(m, opts)} get${m === opts.me ? '' : 's'} ${rewardWords(g, mine, slot)} ${when}.`],
     how,
     diagram: [],
     guide: GUIDE_LINKS.minePoints,
@@ -379,8 +400,8 @@ function blankCard(g: GameState, piece: BoardPiece, opts: AboutOptions): AboutCa
     kind: 'blank', title: BUILDING_NAME.blank, seat: null,
     now: facts.length > 0 ? facts : ['No belts lie on it.'],
     how: [
-      'A blank tile makes nothing and cannot be claimed.',
-      'It has a hole at each of its 12 connection points, so belts can be laid across it to carry Ore and products between other pieces.',
+      'Makes nothing and cannot be claimed.',
+      'Belts can be laid across its 12 holes to carry material between other pieces.',
     ],
     diagram: buildingDiagram('blank'),
     guide: GUIDE_LINKS.pieces,
@@ -392,14 +413,14 @@ function beltCard(g: GameState, beltId: string, opts: AboutOptions): AboutCard |
   const belt = g.belts.find(b => b.id === beltId);
   if (!belt) return null;
   const on = g.board.find(p => p.id === belt.pieceId);
-  const now = [`${possessive(belt.ownerId, opts)} belt, on the ${on ? BUILDING_NAME[on.type] : 'board'}.`];
-  if (g.beltsPlacedThisTurn.includes(belt.id)) now.push('It was laid this turn.');
+  const laid = g.beltsPlacedThisTurn.includes(belt.id) ? ', laid this turn' : '';
   return {
-    kind: 'belt', title: 'Belt', seat: belt.ownerId, now,
+    kind: 'belt', title: 'Belt', seat: belt.ownerId,
+    now: [`${possessive(belt.ownerId, opts)} belt on the ${on ? BUILDING_NAME[on.type] : 'board'}${laid}.`],
     how: [
-      'A belt lies on one piece and links two of its connection points. Belts chain from piece to piece: a chain carries Ore from a Mine\'s ore exit, or the product in a building\'s output, to the input of a claimed building.',
-      'A player\'s belts serve only that player\'s buildings: an end facing another player\'s building is a dead end.',
-      `Belts cost ${cnt(BELT_COST, 'value unit', 'value units')} each from the bank.`,
+      'Belts chain from piece to piece and carry Ore from a Mine, or the product in an output, into an empty input.',
+      'A player\'s belts serve only that player\'s buildings.',
+      `A belt costs ${BELT_COST} from the bank.`,
     ],
     diagram: [],
     guide: GUIDE_LINKS.belts,
@@ -415,9 +436,9 @@ function teleporterCard(g: GameState, piece: BoardPiece, buffer: 'input' | 'outp
     now: [`${possessive(owner, opts)} teleporter on ${where} of the ${BUILDING_NAME[piece.type]}.`],
     how: [
       buffer === 'output'
-        ? `On an output, whatever the building makes goes straight into its owner's materials (up to the limit of ${INVENTORY_CAP} of each).`
-        : 'On an input, its owner may hand over a material of their own for that input when the building runs and the input is empty. That input takes nothing from belts, touching pieces or Mines.',
-      `A teleporter is never taken back: it returns only when its owner loses their last claim on the building. Price: the teleporters on the board + 1 (now ${teleporterCost(g.globalTeleporterCount)}).`,
+        ? `Whatever the building makes goes straight to its owner (up to ${INVENTORY_CAP} of each material).`
+        : 'Its owner may hand over a material of their own for this input when the building runs; this input takes nothing from belts, touching pieces or Mines.',
+      `Never taken back; the price is the teleporters on the board + 1 (now ${teleporterCost(g.globalTeleporterCount)}).`,
     ],
     diagram: [],
     guide: GUIDE_LINKS.teleporters,
@@ -430,15 +451,15 @@ function teleporterCard(g: GameState, piece: BoardPiece, buffer: 'input' | 'outp
 function stackCard(g: GameState, index: number): AboutCard | null {
   const s = g.stacks[index as 0 | 1 | 2];
   if (!s) return null;
-  const now = [`${cnt(s.pieces.length, 'piece', 'pieces')} left.`];
-  if (!s.available && s.pieces.length > 0) now.push(`Closed: it opens when the ${MINE_ORDINAL[index] ?? 'next'} Mine comes into play.`);
+  const closed = !s.available && s.pieces.length > 0 ? ` Closed until the ${MINE_ORDINAL[index] ?? 'next'} Mine comes into play.` : '';
+  const now = [`${cnt(s.pieces.length, 'piece', 'pieces')} left.${closed}`];
   const top = s.pieces[0];
   if (top && revealedStack(g) === index) now.push(`Its top piece is face up: ${article(BUILDING_NAME[top.type])}, the next to be placed.`);
   return {
     kind: 'stack', title: `Stack ${index + 1}`, seat: null, now,
     how: [
-      'The board pieces lie in three face-down stacks. In step 1 of a turn the player draws the top piece of an open stack and places it next to the board.',
-      'Stack 1 is open from the start; stack 2 lies under the second Mine and stack 3 under the third, and each opens when its Mine comes into play. When a stack runs out, the next Mine drops.',
+      'Board pieces lie face down; in step 1 a player draws from an open stack and places the piece next to the board.',
+      'Stacks 2 and 3 open when their Mine comes into play; when a stack runs out, the next Mine drops.',
     ],
     diagram: [],
     guide: GUIDE_LINKS.stacks,
@@ -451,8 +472,8 @@ function deckCard(g: GameState): AboutCard {
     kind: 'deck', title: 'Leverage deck', seat: null,
     now: [`${cnt(g.cardDeck.length, 'card', 'cards')} in the deck, ${cnt(g.cardDiscard.length, 'card', 'cards')} on the discard pile.`],
     how: [
-      `Buy a card in your actions step for the number of Mines + 1 (now ${cardCost(g.mineCount)}); you get the top card without seeing it first. Some cards are played as soon as they are drawn.`,
-      `Play up to ${MAX_CARDS_PLAYED_PER_TURN} cards per turn, in any step of your own turn. When the deck is empty, the discard pile is shuffled into a new deck.`,
+      `Buy one in your actions step for Mines + 1 (now ${cardCost(g.mineCount)}); you get the top card unseen.`,
+      `Play up to ${MAX_CARDS_PLAYED_PER_TURN} per turn, in your own turn.`,
     ],
     diagram: [],
     guide: GUIDE_LINKS.cards,

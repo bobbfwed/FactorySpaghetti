@@ -5,8 +5,8 @@
 export interface Pt { readonly x: number; readonly y: number }
 export interface Rect { left: number; top: number; right: number; bottom: number }
 export type Side = 'left' | 'right' | 'above' | 'below';
-/** 'center': a marker centred on its piece; 'below': the confirm bar; 'side': a panel beside its piece. */
-export type PlaceKind = 'center' | 'below' | 'side';
+/** 'center': a marker centred on its piece; 'below': the confirm bar; 'side': a panel beside its piece; 'aside': the same, on the side with more room (an information card). */
+export type PlaceKind = 'center' | 'below' | 'side' | 'aside';
 
 export interface AnchorItem {
   kind: PlaceKind;
@@ -100,7 +100,11 @@ export function placeAll(items: readonly AnchorItem[], env: PlaceEnv): Placement
       ({ x, y, side } = placeConfirm(env, p, w, h, it.lit ?? []));
     } else if (!env.phone) {
       const gap = env.tile * 0.45 + 16;
-      if (p.x + gap + w <= free.right) { x = p.x + gap; side = 'right'; }
+      // 'aside' (an information card): the side of the part with more room first, so the card
+      // covers less of the board around it; the part itself stays in view.
+      const leftFirst = it.kind === 'aside' && p.x - free.left > free.right - p.x;
+      if (leftFirst && p.x - gap - w >= free.left) { x = p.x - gap - w; side = 'left'; }
+      else if (p.x + gap + w <= free.right) { x = p.x + gap; side = 'right'; }
       else if (p.x - gap - w >= free.left) { x = p.x - gap - w; side = 'left'; }
       else { x = clampX(env, p.x - w / 2, w); side = p.y - free.top > free.bottom - p.y ? 'above' : 'below'; }
       y = side === 'above' ? p.y - gap - h : side === 'below' ? p.y + gap : p.y - Math.min(40, h / 2);

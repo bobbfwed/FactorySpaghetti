@@ -1,48 +1,70 @@
-/* Information cards on the table (aboutCard.ts). */
+/* Information cards on the table (aboutCard.ts). Title, the example picture, "Right now" and
+   "How it works" (the only part that scrolls, and only at the edge of the room), then a footer
+   that is always in view: the guide link(s) and a quiet "Don't show these again". */
 
 .tg-about {
-  display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 10px 12px; border-radius: 14px;
-  color: var(--text); outline: none; user-select: text; -webkit-user-select: text; z-index: 16;
+  display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 4px 12px; border-radius: 14px; box-sizing: border-box;
+  color: var(--text); outline: none; user-select: text; -webkit-user-select: text; z-index: 16; overflow: hidden;
   box-shadow: 0 0 0 2px var(--seat, rgba(255, 255, 255, 0.12)), 0 14px 30px rgba(0, 0, 0, 0.55);
 }
-/* Desktop: beside the part tapped (placed by the anchor code, inside the free area of the table). */
-.tg-about.desk { position: absolute; left: 0; top: 0; width: 340px; max-height: min(520px, calc(100vh - 140px)); }
-/* Phone held upright: a panel just above the bottom sheet; never taller than the room above it. */
+/* Desktop: beside the part tapped, on the side with more room (anchors.ts 'aside'); as tall as its
+   content, up to the window's height less the top row and the turn bar. */
+.tg-about.desk { position: absolute; left: 0; top: 0; width: 360px; max-height: calc(100vh - 150px); }
+/* Phone held upright: a panel just above the bottom sheet, up to the room above it (below the top row). */
 .tg-about.phone {
-  position: absolute; left: 8px; right: 8px; bottom: calc(var(--bottom-h) + 12px);
-  max-height: max(160px, calc(100% - var(--bottom-h) - 140px));
+  position: absolute; left: 8px; right: 8px; bottom: calc(var(--bottom-h) + 10px);
+  max-height: max(220px, calc(100% - var(--bottom-h) - 76px));
 }
 /* Phone held sideways: left of the side sheet, from below the top row to the bottom. */
-.tg.landscape .tg-about.phone { right: calc(var(--side-w) + 12px); bottom: 8px; max-height: calc(100% - 72px); }
+.tg.landscape .tg-about.phone { right: calc(var(--side-w) + 12px); bottom: 8px; max-height: calc(100% - 64px); }
 
-.tg-about .hd { display: flex; align-items: center; gap: 8px; flex: none; }
-.tg-about .hd h2 { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 800; line-height: 1.25; }
+.tg-about .hd { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
+.tg-about .hd h2 { flex: 1; min-width: 0; margin: 0; font-size: 15.5px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
 .tg-about .hd .sw { width: 12px; height: 12px; border-radius: 3px; background: var(--seat); flex: none; }
 .tg-about .hd > .ic { width: 20px; height: 20px; color: var(--gold); flex: none; }
-.tg-about .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
-.tg-about h3 { margin: 0 0 3px; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); font-weight: 800; }
-.tg-about p { margin: 0 0 4px; font-size: 13.5px; line-height: 1.42; }
+.tg-about .hd .x { flex: none; }
+
+/* The middle: only this part scrolls, and only when the card meets the edge of its room. */
+.tg-about .body {
+  flex: 1 1 auto; min-height: 4.8em; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  display: flex; flex-direction: column; gap: 5px; padding-right: 4px;
+}
+.tg-about h3 { margin: 0 0 2px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); font-weight: 800; }
+.tg-about p { margin: 0 0 3px; font-size: 13px; line-height: 1.38; overflow-wrap: anywhere; }
 .tg-about .now p { color: var(--text); }
 .tg-about .how p { color: var(--text-2); }
 
-/* The small example picture: pieces as little tiles, with what flows between them. */
-.tg-about-fig { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; background: #0c0c0e; }
-.tg-about-fig .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+/* The small example picture: pieces as little tiles, with what flows between them; rows wrap. */
+.tg-about-fig { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 10px; background: #0c0c0e; }
+.tg-about-fig .row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; min-width: 0; }
 .tg-about-fig .pc {
-  padding: 5px 8px; border-radius: 7px; background: #e9e5da; color: #1d1b18; font-size: 12px; font-weight: 800; line-height: 1.15;
-  max-width: 108px; text-align: center;
+  padding: 3px 7px; border-radius: 6px; background: #e9e5da; color: #1d1b18; font-size: 11.5px; font-weight: 800; line-height: 1.15;
+  max-width: 96px; text-align: center; overflow-wrap: anywhere;
 }
 .tg-about-fig .pc.mine { background: #3a3631; color: #efede6; }
 .tg-about-fig .pc.blank { background: #cfc9ba; }
 .tg-about-fig .pc.owner { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35); }
 .tg-about-fig .pc.focus { box-shadow: 0 0 0 2px var(--gold); }
-.tg-about-fig .fl { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: var(--text-2); }
+.tg-about-fig .fl { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-2); white-space: nowrap; }
+.tg-about-fig .fl .ic { width: 14px; height: 14px; }
 .tg-about-fig .fl .ar { color: var(--gold); font-weight: 800; }
 
-.tg-about .links { display: flex; flex-direction: column; gap: 4px; }
-.tg-about .lnk {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border-radius: 9px; text-align: left;
-  background: transparent; color: var(--gold); font-weight: 700; font-size: 14px; cursor: pointer;
+/* The footer: always in view. Guide link(s) on the left, the quiet control on the right. */
+.tg-about .ft {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 2px; min-width: 0;
 }
+.tg-about .links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-width: 0; flex: 1 1 auto; }
+.tg-about .lnk {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; border-radius: 9px; text-align: left;
+  background: transparent; color: var(--text-2); font-weight: 600; font-size: 12.5px; cursor: pointer; max-width: 100%;
+}
+.tg-about .lnk.main { color: var(--gold); font-weight: 700; font-size: 13.5px; }
 .tg-about .lnk:hover, .tg-about .lnk:focus-visible { background: #232327; }
-.tg-about-off { flex: none; min-height: 44px; font-size: 13.5px; }
+.tg-about-off {
+  flex: none; min-height: 44px; padding: 0 6px; border-radius: 9px; background: transparent; color: var(--text-2);
+  font-size: 12px; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; margin-left: auto;
+}
+.tg-about-off:hover, .tg-about-off:focus-visible { color: var(--text); background: #232327; }
+/* Phone: the footer keeps to one guide link (the topic's own); a second way on stays only for the cards played. */
+.tg-about.phone .lnk[data-guide-link]:not(.main) { display: none; }

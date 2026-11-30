@@ -120,7 +120,8 @@ describe('picking', () => {
           for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0]] as const) {
             const cands = boardCandidates(withTeleporters, at.x + dx * drop, at.z + dz * drop, undefined, at);
             const label = `${piece.id} ${buffer} ${slot}`;
-            expect(choose(cands, new Set()), label).toEqual(whole); // nothing lit: the buffer, as before
+            // Nothing lit: the teleporter's own input (its information card), the output's buffer.
+            expect(choose(cands, new Set()), label).toEqual(own);
             expect(choose(cands, lit), `${label} lit`).toEqual(own);
           }
           // Its material picks it too.

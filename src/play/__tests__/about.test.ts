@@ -81,60 +81,59 @@ describe('a card for every part of the table', () => {
     }
   });
 
-  it('a Power Plant: owner, Control Modules, a module that cannot be rolled, and its yields from the config', () => {
+  it('a Power Plant: owner and Control Modules in one line (with one that cannot be rolled), and its yields from the config', () => {
     const c = card(g, { kind: 'piece', pieceId: 'pp' });
     expect(c.seat).toBe(0);
-    expect(c.now[0]).toBe('Owned by you, with 2 Control Modules 2 and 6: it runs when 6 is rolled.');
-    expect(c.now).toContain('Control Module 2 cannot be rolled with 3 Mines in play (the dice total at least 3).');
+    expect(c.now[0]).toBe('Owned by you with Control Modules 2 and 6, runs on a roll of 6 (2 cannot be rolled with 3 Mines in play).');
     const t = text(c);
-    expect(t).toContain(`${POWER_PLANT_BASE_YIELD} with an empty input`);
-    for (const [m, n] of Object.entries(POWER_PLANT_MATERIAL_YIELD)) expect(t).toContain(`${n} for a${m === 'ore' ? 'n' : ''} ${MATERIAL_NAME[m as Material]}`);
-    expect(t).toContain(`holds up to ${POWER_TOKEN_CAP}`);
+    expect(t).toContain(`Gives its owner ${POWER_PLANT_BASE_YIELD} Power Token, or ${Object.values(POWER_PLANT_MATERIAL_YIELD).join(' / ')} when its input holds an Ore / a Plate / a Sphere`);
+    expect(t).toContain(`(up to ${POWER_TOKEN_CAP} held)`);
+    expect(c.how.length).toBeLessThanOrEqual(3);
     expect(c.guide).toBe(GUIDE_LINKS.powerPlant);
   });
 
-  it('factories: recipes, power cost, product and buffers from the config and the state', () => {
+  it('factories: recipes, power cost, product and buffers from the config and the state, in a few lines', () => {
     for (const id of ['pf', 'sf', 'tf']) {
       const piece = g.board.find(p => p.id === id)!;
       const r = FACTORY_RECIPES[piece.type]!;
-      const t = text(card(g, { kind: 'piece', pieceId: id }));
+      const c = card(g, { kind: 'piece', pieceId: id });
+      const t = text(c);
       expect(t).toContain(`makes 1 ${MATERIAL_NAME[r.product]} for ${FACTORY_POWER_COST[r.product as Exclude<Material, 'ore'>]} Power Token`);
-      for (const set of r.inputs) expect(t).toContain(set.map(m => MATERIAL_NAME[m]).join(' + '));
+      if (r.inputs.length <= 2) for (const set of r.inputs) expect(t).toContain(set.map(m => MATERIAL_NAME[m]).join(' + '));
+      else expect(t).toContain(`Takes ${r.inputs[0]!.length} materials (${r.inputs.length} recipes, each with a Sphere)`);
+      expect(c.how.length).toBeLessThanOrEqual(3);
     }
     const pf = card(g, { kind: 'piece', pieceId: 'pf' });
-    expect(pf.now).toEqual(expect.arrayContaining(['Input: Ore.', 'Output: Plate.', 'Your teleporter is on its output.']));
-    expect(pf.now.some(l => l.startsWith('Your meeple stands on it'))).toBe(true);
+    expect(pf.now).toEqual(['Owned by you with Control Module 5, runs on a roll of 5.', 'Input: Ore; output: Plate.', 'Your teleporter on its output.', 'Your meeple stands on it.']);
     const sf = card(g, { kind: 'piece', pieceId: 'sf' }, { me: null });
-    expect(sf.now).toEqual(expect.arrayContaining(['Owned by Bea, with 1 Control Module 8: it runs when 8 is rolled.', 'Input: Plate, 1 empty slot.', "Bea's teleporter is on input 2."]));
-    expect(card(g, { kind: 'piece', pieceId: 'free' }).now[0]).toMatch(/^Not claimed/);
+    expect(sf.now).toEqual(['Owned by Bea with Control Module 8, runs on a roll of 8.', 'Input: Plate; output: empty.', "Bea's teleporter on input 2."]);
+    expect(card(g, { kind: 'piece', pieceId: 'free' }).now).toEqual(['Not claimed: it holds no material and feeds nothing.']);
   });
 
   it('a Control Module above what the dice can total needs more Mines', () => {
     const one = roundEndState([building('x', 'plateFact', 0, [3, 9], 3, 0)], [{}, {}]);
-    expect(card(one, { kind: 'piece', pieceId: 'x' }).now.slice(0, 2)).toEqual([
-      'Owned by you, with 2 Control Modules 3 and 9: it runs when 3 is rolled.',
-      'Control Module 9 needs more Mines: 1 die totals at most 6.',
+    expect(card(one, { kind: 'piece', pieceId: 'x' }).now).toEqual([
+      'Owned by you with Control Modules 3 and 9, runs on a roll of 3 (9 needs more Mines: 1 die totals 6 at most).',
+      'Input and output empty.',
     ]);
   });
 
   it('a product no factory takes waits for the meeple or an output teleporter', () => {
-    expect(text(card(g, { kind: 'piece', pieceId: 'tf' }))).toContain('The Tesseract stays in its output (it holds one) until its owner collects it with the meeple or an output teleporter');
+    expect(text(card(g, { kind: 'piece', pieceId: 'tf' }))).toContain("The Tesseract waits in the output for the owner's meeple or output teleporter.");
   });
 
   it('the reason a tap did nothing comes first', () => {
-    const c = card(g, { kind: 'piece', pieceId: 'sf' }, { reason: 'That building belongs to another player.' });
-    expect(c.now[0]).toBe('Right now: That building belongs to another player.');
+    const c = card(g, { kind: 'piece', pieceId: 'sf' }, { reason: 'Your free upgrades are tied to the Plate Factory.' });
+    expect(c.now[0]).toBe('Right now: Your free upgrades are tied to the Plate Factory.');
   });
 
-  it('a Mine: its points, the dice, and the price it sets', () => {
+  it('a Mine: both points in one line, the dice and the price it sets', () => {
     const c = card(g, { kind: 'piece', pieceId: 'mine-2' });
     expect(c.title).toBe('Mine 2');
-    expect(c.now).toEqual(expect.arrayContaining([
-      `Resource point (${MINE_RESOURCE_REWARDS[1]!.amount} ${MATERIAL_NAME[MINE_RESOURCE_REWARDS[1]!.material]}): free.`,
-      `Upgrade point (${MINE_UPGRADE_REWARDS[1]} Mine credits): Bea's meeple.`,
-      '3 Mines are in play: 3 dice are rolled, and no Control Module below 3 can be placed.',
-    ]));
+    expect(c.now).toEqual([`Resource point (${MINE_RESOURCE_REWARDS[1]!.amount} ${MATERIAL_NAME[MINE_RESOURCE_REWARDS[1]!.material]}): free; upgrade point (${MINE_UPGRADE_REWARDS[1]} Mine credits): Bea's meeple.`]);
+    expect(text(c)).toContain('(now 3 dice)');
     expect(text(c)).toContain(`Leverage card price (now ${cardCost(3)})`);
+    expect(c.how.length).toBeLessThanOrEqual(3);
     expect(c.also).toBe(GUIDE_LINKS.minePoints);
   });
 
@@ -144,29 +143,31 @@ describe('a card for every part of the table', () => {
       const r = MINE_RESOURCE_REWARDS[n - 1]!;
       const res = card(g, { kind: 'mineSlot', pieceId: `mine-${n}`, slot: 0 });
       expect(res.title).toBe(`Resource point of Mine ${n}`);
-      expect(res.how[0]).toBe(`A meeple here gives its owner ${plural(r.material, r.amount)} at the end of the round, when the last player's turn of the round ends, up to the limit of ${INVENTORY_CAP} of each material.`);
+      expect(res.how[0]).toBe(`A meeple here gives its owner ${plural(r.material, r.amount)} at the end of the round, when the last player's turn ends (up to ${INVENTORY_CAP} of each material).`);
       expect(res.now[0]).toBe('Free: a player may put their meeple here in step 4 of their turn.');
       const up = card(g, { kind: 'mineSlot', pieceId: `mine-${n}`, slot: 1 });
-      expect(up.how[0]).toBe(`A meeple here gives its owner ${MINE_UPGRADE_REWARDS[n - 1]} Mine credits at the end of the round, when the last player's turn of the round ends, whatever the number of Mines in play.`);
-      expect(up.how[1]).toMatch(/credits not used then are lost/);
-      expect(text(up)).toContain('Each point holds one meeple.');
+      expect(up.how[0]).toBe(`A meeple here gives its owner ${MINE_UPGRADE_REWARDS[n - 1]} Mine credits at the end of the round, when the last player's turn ends.`);
+      expect(up.how[1]).toMatch(/unused credits are lost/);
+      expect(text(up)).toContain('Each point holds one meeple');
       expect(up.guide).toBe(GUIDE_LINKS.minePoints);
     }
     const taken = card(g, { kind: 'mineSlot', pieceId: 'mine-2', slot: 1 });
     expect(taken.seat).toBe(1);
-    expect(taken.now[0]).toBe(`Bea's meeple stands here until the round is over: Bea gets ${MINE_UPGRADE_REWARDS[1]} Mine credits at the end of the round, when the last player's turn of the round ends.`);
+    expect(taken.now[0]).toBe(`Bea's meeple: Bea gets ${MINE_UPGRADE_REWARDS[1]} Mine credits at the end of the round, when the last player's turn ends.`);
     const mine = card(g, { kind: 'mineSlot', pieceId: 'mine-2', slot: 1 }, { me: 1 as PlayerId });
-    expect(mine.now[0]).toMatch(/^Your meeple stands here until the round is over: you get 3 Mine credits/);
+    expect(mine.now[0]).toMatch(/^Your meeple: you get 3 Mine credits/);
   });
 
   it('a blank tile, a belt, a teleporter, a stack and the Leverage deck', () => {
     const blank = card(g, { kind: 'piece', pieceId: 'bl' });
     expect(blank.kind).toBe('blank');
-    expect(blank.now).toEqual(['1 belt lies on it.']);
+    expect(blank.now).toEqual(["1 of Bea's belts lies on it."]);
+    const belts: GameState = { ...g, belts: [...g.belts, { id: 'b2', ownerId: 0 as PlayerId, pieceId: 'bl', fromPoint: 3, toPoint: 9 }, { id: 'b3', ownerId: 1 as PlayerId, pieceId: 'bl', fromPoint: 1, toPoint: 7 }] };
+    expect(card(belts, { kind: 'piece', pieceId: 'bl' }).now).toEqual(["3 belts lie on it: 2 of Bea's and 1 of yours."]);
     const belt = card(g, { kind: 'belt', beltId: 'b1' });
     expect(belt).toMatchObject({ kind: 'belt', seat: 1, guide: GUIDE_LINKS.belts });
-    expect(belt.now).toEqual(["Bea's belt, on the blank tile.", 'It was laid this turn.']);
-    expect(text(belt)).toContain(`cost ${BELT_COST} value unit`);
+    expect(belt.now).toEqual(["Bea's belt on the blank tile, laid this turn."]);
+    expect(text(belt)).toContain(`costs ${BELT_COST} from the bank`);
     const tp = card(g, { kind: 'buffer', pieceId: 'sf', buffer: 'input', slot: 1 });
     expect(tp).toMatchObject({ kind: 'teleporter', seat: 1, guide: GUIDE_LINKS.teleporters });
     expect(tp.now).toEqual(["Bea's teleporter on input 2 of the Sphere Factory."]);
@@ -174,17 +175,27 @@ describe('a card for every part of the table', () => {
     // The other input of the same building, without a teleporter: the building.
     expect(card(g, { kind: 'buffer', pieceId: 'sf', buffer: 'input', slot: 0 }).kind).toBe('building');
     const out = card(g, { kind: 'buffer', pieceId: 'pf', buffer: 'output' });
-    expect(out.how[0]).toMatch(/^On an output/);
+    expect(out.how[0]).toMatch(/^Whatever the building makes goes straight to its owner/);
 
     const stack = card(g, { kind: 'stack', index: 2 });
     expect(stack.title).toBe('Stack 3');
-    expect(stack.now[0]).toBe(`${g.stacks[2].pieces.length} pieces left.`);
+    expect(stack.now[0]).toMatch(new RegExp(`^${g.stacks[2].pieces.length} pieces left\\.`));
     // A face-down stack never names its pieces.
     expect(PIECE_KINDS.filter(t => t !== 'mine').some(t => stack.now.join(' ').includes(BUILDING_NAME[t]))).toBe(false);
     const deck = card(g, { kind: 'deck' });
     expect(deck.now[0]).toBe(`${g.cardDeck.length} cards in the deck, 0 cards on the discard pile.`);
     expect(deck.also).toBe('plays');
     expect(text(deck)).toContain(`(now ${cardCost(3)})`);
+  });
+
+  it('every card says how it works in at most three sentences', () => {
+    const targets = [
+      ...g.board.map(p => ({ kind: 'piece' as const, pieceId: p.id })),
+      { kind: 'mineSlot' as const, pieceId: 'mine-1', slot: 0 }, { kind: 'mineSlot' as const, pieceId: 'mine-1', slot: 1 },
+      { kind: 'belt' as const, beltId: 'b1' }, { kind: 'buffer' as const, pieceId: 'sf', buffer: 'input' as const, slot: 1 },
+      { kind: 'stack' as const, index: 0 }, { kind: 'deck' as const },
+    ];
+    for (const t of targets) expect(card(g, t).how.length, JSON.stringify(t)).toBeLessThanOrEqual(3);
   });
 
   it('a face-up top piece is named (everyone sees it); an empty space and the discard pile have no card', () => {

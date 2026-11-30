@@ -25,9 +25,10 @@ import { seatHex, seatName } from './context';
 import { MATERIAL_ICON } from './pieces';
 import { openPlays } from './cardPlaysPanel';
 import { chooserOpen } from './moduleChooser';
+import { W } from '../../play/words';
 
 /** The notice the first time the cards are turned off. */
-export const CARDS_OFF_NOTE = 'Information cards are off for this game. Turn them back on in the game menu.';
+export const CARDS_OFF_NOTE = 'Information cards are off for this game. Turn them back on in the game menu (Information cards).';
 
 /** What the card needs of the play controller: whether a tap acts, and why it does not. */
 export interface AboutPlay {
@@ -64,8 +65,22 @@ export function aboutTap(play: AboutPlay, ui: UiState, game: GameState | null, h
   // The player's own operate-or-skip decision comes first; so does a player who turned cards off.
   if (play.view.prompts.length > 0 || !cardsOn(ui, game) || !game) { ui.about = null; return false; }
   if (!aboutFor(game, hit, { names: () => '', me: null })) { ui.about = null; return false; }
-  ui.about = { target: hit, reason: play.reason(hit), asked: false };
+  ui.about = { target: hit, reason: cardReason(play.reason(hit)), asked: false };
   return true;
+}
+
+/**
+ * Reasons a tap gives that the card itself makes needless ("Nothing to do there right now.",
+ * "That building is not yours.", "It is not your turn." …): they stay as the short notice when
+ * the cards are off, but a card shows only a reason that says something about this very part.
+ */
+const GENERIC_REASONS: ReadonlySet<string> = new Set([
+  W.nothingHere, W.notYourTurn, W.notYourBuilding, W.notYourBelt, W.notLit, W.pileNotNow, W.stackLocked, W.stackEmpty, W.noBeltEndsHere,
+]);
+
+/** The reason for the card's first line, or null when it is one of the general ones. */
+export function cardReason(reason: string | null): string | null {
+  return reason && !GENERIC_REASONS.has(reason) ? reason : null;
 }
 
 /** A menu's "About the …" entry: the card, whatever the switch says (the player asked for it). */
@@ -113,37 +128,42 @@ export function aboutPanel(ctx: Ctx, notice: (text: string) => void): HTMLElemen
   const card = shownAbout(ctx);
   if (!a || !card) return null;
   const close = (): void => { ctx.ui.about = null; ctx.redraw(); };
-  const link = (l: GuideLink): HTMLElement => h('button', {
-    class: 'lnk', attrs: { 'data-guide-link': guideTarget(l) },
+  const link = (l: GuideLink, main: boolean): HTMLElement => h('button', {
+    class: `lnk${main ? ' main' : ''}`, attrs: { 'data-guide-link': guideTarget(l) },
     onclick: () => openGuide(guideTarget(l)),
-  }, icon('book', undefined, 'ic small'), `Game guide: ${l.label}`);
+  }, main ? icon('book', undefined, 'ic small') : null, main ? `Game guide: ${l.label}` : l.label);
   const also = card.also === 'plays'
-    ? h('button', { class: 'lnk', attrs: { 'data-open': 'plays' }, onclick: () => { ctx.ui.about = null; openPlays(ctx.ui); ctx.redraw(); } }, icon('card', undefined, 'ic small'), 'Leverage cards played')
-    : card.also ? link(card.also) : null;
+    ? h('button', { class: 'lnk', attrs: { 'data-open': 'plays' }, onclick: () => { ctx.ui.about = null; openPlays(ctx.ui); ctx.redraw(); } }, 'Leverage cards played')
+    : card.also ? link(card.also, false) : null;
   const anchored = !ctx.phone;
+  // Order: title; the example picture; "Right now" and "How it works" (only this part scrolls,
+  // and only when the card meets the edge of the room it has); the footer with the guide link and
+  // a quiet "Don't show these again", always in view.
+  const offer = !a.asked && cardsOn(ctx.ui, ctx.game);
   return h('div', {
     class: `tg-about tray ${ctx.phone ? 'phone' : 'desk'}`,
     style: card.seat !== null ? `--seat:${seatHex(ctx.room, card.seat)}` : '',
     attrs: {
       role: 'dialog', 'aria-labelledby': 'tg-about-title', tabindex: '-1', 'data-about': card.kind,
-      ...(anchored ? { 'data-anchor': JSON.stringify(a.target), 'data-place': 'side' } : {}),
+      ...(anchored ? { 'data-anchor': JSON.stringify(a.target), 'data-place': 'aside' } : {}),
     },
   },
   h('div', { class: 'hd' },
     card.seat !== null ? h('span', { class: 'sw' }) : icon('info', undefined, 'ic'),
     h('h2', { id: 'tg-about-title', text: card.seat !== null ? `${card.title} · ${card.seat === ctx.me ? 'yours' : seatName(ctx.room, card.seat)}` : card.title }),
     h('button', { class: 'x round', title: 'Close', attrs: { 'aria-label': 'Close', 'data-close': 'about' }, onclick: close }, icon('cross'))),
+  diagram(card.diagram),
   h('div', { class: 'body' },
     card.now.length > 0 ? h('section', { class: 'now' }, h('h3', { text: 'Right now' }), card.now.map(t => h('p', { text: t.replace(/^Right now: /, '') }))) : null,
-    h('section', { class: 'how' }, h('h3', { text: 'How it works' }), card.how.map(t => h('p', { text: t }))),
-    diagram(card.diagram),
-    h('div', { class: 'links' }, link(card.guide), also)),
-  !a.asked && cardsOn(ctx.ui, ctx.game)
-    ? h('button', {
-      class: 'btn btn-dark tg-about-off', attrs: { 'data-about-off': '1' },
-      onclick: () => { if (cardsOff(ctx.ui, ctx.game)) notice(CARDS_OFF_NOTE); ctx.redraw(); },
-    }, "Don't show these again")
-    : null);
+    h('section', { class: 'how' }, h('h3', { text: 'How it works' }), h('p', { text: card.how.join(' ') }))),
+  h('div', { class: 'ft' },
+    h('div', { class: 'links' }, link(card.guide, true), also),
+    offer
+      ? h('button', {
+        class: 'tg-about-off', attrs: { 'data-about-off': '1' },
+        onclick: () => { if (cardsOff(ctx.ui, ctx.game)) notice(CARDS_OFF_NOTE); ctx.redraw(); },
+      }, "Don't show these again")
+      : null));
 }
 
 // Focus: moved into the card when it opens, and back to what had it when it closes.

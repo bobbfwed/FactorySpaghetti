@@ -33,6 +33,8 @@ let pushed = 0;
 /** A history.go(-n) is on its way after Close; its popstate is ours to ignore. */
 let unwinding = false;
 let opener: HTMLElement | null = null;
+/** The guide was opened at a topic from outside (an information card's link), not at its contents. */
+let openedAtTopic = false;
 let listening = false;
 /** Stops watching the shown page's pictures and stops its animated examples (figures/mount.ts, playMount.ts). */
 let unmountFigures = (): void => undefined;
@@ -85,7 +87,9 @@ function onKey(e: KeyboardEvent): void {
   if (!state.open) return;
   // The game underneath must not react to keys while the guide covers it.
   e.stopPropagation();
-  if (e.key === 'Escape') { e.preventDefault(); back(); }
+  // Opened at a topic from outside (a link on an information card): Escape on that page goes back to
+  // the table, not to the contents. Anywhere else it is Back, as the header's back button.
+  if (e.key === 'Escape') { e.preventDefault(); if (openedAtTopic && state.stack.length <= 2) close(); else back(); }
 }
 
 function onClick(e: MouseEvent): void {
@@ -220,6 +224,7 @@ export function showGuide(host: HTMLElement, target: string | null = null): void
   const { topic, anchor } = target ? splitTarget(target) : { topic: null, anchor: null };
   const known = topic !== null && GUIDE.topics.some(t => t.id === topic);
   if (!state.open) {
+    openedAtTopic = known;
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     build(host);
     document.documentElement.classList.add('guide-open');

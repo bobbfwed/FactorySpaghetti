@@ -50,7 +50,7 @@ export function feelItems(ctx: Ctx): HTMLElement[] {
   if (!ctx.ctrl.state.solo) items.push(noted('Turn reminder', REMINDER_NOTE, f.reminder, 'data-reminder', () => set({ reminder: !f.reminder })));
   // Information cards on a tap on the board (aboutCard.ts): for this game on this page only.
   const cards = cardsOn(ctx.ui, ctx.game);
-  items.push(toggle('Information when you tap the board', cards, 'data-aboutcards', () => { setCardsOn(ctx.ui, ctx.game, !cards); ctx.redraw(); }));
+  items.push(noted('Information cards', 'When you tap the board', cards, 'data-aboutcards', () => { setCardsOn(ctx.ui, ctx.game, !cards); ctx.redraw(); }));
   // Remembered on this device (portalPref.ts); takes effect on the table at once.
   const portals = movingPortals();
   items.push(noted('Moving Teleporter portals', 'Uses more battery', portals, 'data-portals', () => { setMovingPortals(!portals); ctx.redraw(); }));

@@ -47,6 +47,8 @@ interface Candidate { target: Target; score: number }
 const R_POINT = 4.5;
 const R_BELT = 3.5;
 const R_BUFFER = 7.5;
+/** A tap this close to a teleporter (where the ray crosses its mid-height) is on the teleporter itself. */
+const R_TELEPORTER = 4;
 /**
  * A Mine's meeple point is a finger-sized target: SLOT_PX CSS pixels round it on screen (44 px
  * across) when the table can say how far the tap is on screen, else R_SLOT mm (about the same at a
@@ -108,7 +110,10 @@ export function boardCandidates(
       // the whole buffer, so it is picked where it is lit (a current target wins) and the buffer
       // otherwise, as before.
       if (which === 'input' && d < R_BUFFER) {
-        out.push({ target: { kind: 'buffer', pieceId: piece.id, buffer: which, slot: i }, score: d / R_BUFFER + 0.11 });
+        // A tap on the teleporter itself means that input: it ranks just before the whole buffer
+        // (where nothing is lit, the tap is about that teleporter: its information card).
+        const onTeleporter = t !== null && Math.hypot(t.x - teleporterAt.x, t.z - teleporterAt.z) < R_TELEPORTER;
+        out.push({ target: { kind: 'buffer', pieceId: piece.id, buffer: which, slot: i }, score: d / R_BUFFER + (onTeleporter ? 0.09 : 0.11) });
       }
     }
     if (best < R_BUFFER) out.push({ target: { kind: 'buffer', pieceId: piece.id, buffer: which }, score: best / R_BUFFER + 0.1 });

@@ -12,7 +12,8 @@ import { playingRoom } from '../../../session/__tests__/helpers';
 import { caseSkippedCanUpgrade, caseSkippedOutOfReach } from '../../../play/__tests__/roundEndFixtures';
 import type { Ctx } from '../context';
 import { initialUi } from '../context';
-import { aboutTap, askAbout, cardsOff, cardsOn, setCardsOn, shownAbout } from '../aboutCard';
+import { aboutTap, askAbout, cardReason, cardsOff, cardsOn, setCardsOn, shownAbout } from '../aboutCard';
+import { W } from '../../../play/words';
 
 function harness(g: GameState, me: PlayerId | null): { c: PlayController; sent: Action[]; asked: Target[] } {
   const sent: Action[] = [];
@@ -72,6 +73,19 @@ describe('a tap on a part that offers no move', () => {
       expect(sent).toEqual([]);
       if (me === null) expect(c.reason({ kind: 'piece', pieceId: 'p' })).toBeNull();
     }
+  });
+
+  it('a general reason ("That building is not yours.", "Nothing to do there right now.") is not repeated on the card', () => {
+    const g = caseSkippedOutOfReach();
+    const { c } = harness(g, 1 as PlayerId);
+    const ui = initialUi();
+    const t: Target = { kind: 'piece', pieceId: 'p' };
+    expect(c.reason(t)).toBe(W.notYourBuilding);
+    expect(aboutTap(c, ui, g, t)).toBe(true);
+    expect(ui.about?.reason).toBeNull();
+    expect(shownAbout(ctxOf(g, 1, ui, c))!.now[0]).toMatch(/^Owned by Ann with Control Module/);
+    expect(cardReason(W.nothingHere)).toBeNull();
+    expect(cardReason('Your free upgrades are tied to the Plate Factory.')).toBe('Your free upgrades are tied to the Plate Factory.');
   });
 
   it('an empty space has no card: the tap goes on as before', () => {
