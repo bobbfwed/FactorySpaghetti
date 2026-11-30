@@ -230,7 +230,7 @@ The table surface is dark wood, like the desk in the designer's photos.
 - Bottom: a sheet. Collapsed, it shows the turn bar, the primary button, and a one-line strip of your materials and power. Dragged up, it shows the module tray, your hand, and tabs for log and reference.
 - Every touch target is at least 44 px. The primary button sits in the thumb zone.
 
-**Camera:** drag to pan, pinch or wheel to zoom, a button rotates the table in 60° steps, another re-centres. A "top-down" toggle gives a flat view for precise belt work.
+**Camera:** drag to pan, pinch or wheel to zoom, two buttons turn the table in 30° steps, one each way (twelve views, among them every seat's own side, so a player seated at the side can reach the straight-on view), another re-centres. A "top-down" toggle gives a flat view for precise belt work.
 
 ### 5.3 How a move is made
 

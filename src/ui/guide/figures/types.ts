@@ -80,7 +80,7 @@ export interface SceneSpec {
   readonly setup?: { readonly seed: number; readonly players: 2 | 3 | 4; readonly claims?: boolean };
   /** Player colours, index = player number. Default blue, red, orange, green. */
   readonly colors?: readonly FigColor[];
-  /** Turn the view by 60-degree steps (the table's turn button). */
+  /** Turn the view by 60-degree steps, as the table's turn buttons turn it (each press is half a step). */
   readonly turn?: number;
   /** Glow on things the player may choose, in a player's colour. */
   readonly glow?: { readonly color: FigColor; readonly at: readonly GlowAt[] };

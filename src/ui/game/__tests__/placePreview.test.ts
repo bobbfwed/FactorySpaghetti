@@ -161,6 +161,16 @@ describe('the picture', () => {
     expect(turnOf(-Math.PI / 2)).toBe(1.5);
     expect(turnOf(Math.PI / 3)).toBe(5);
     expect(turnOf(-2 * Math.PI)).toBe(0);
+    // Each of the turn buttons' twelve 30-degree views has its own picture direction (a half step
+    // between the hex-aligned ones), also with the rounding of an azimuth built up press by press.
+    const turns = Array.from({ length: 12 }, (_, k) => {
+      let az = 0;
+      for (let i = 0; i < k; i++) az -= Math.PI / 6;
+      return turnOf(az);
+    });
+    expect(turns).toEqual([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5]);
+    expect(turnOf(Math.PI / 6)).toBe(5.5);
+    expect(turnOf(2 * Math.PI - 1e-12)).toBe(0);
     const a = previewJob(info, turnOf(0)), b = previewJob(info, turnOf(-Math.PI / 3));
     expect(sceneOf(a).turn).toBe(0);
     expect(sceneOf(b).turn).toBe(1);

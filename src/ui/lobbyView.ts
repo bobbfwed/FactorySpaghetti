@@ -3,9 +3,13 @@
 
 import { ROUND_END_FOLLOW_UP_MS } from '../engine/config';
 import type { BotSpeed } from '../session/pacing';
-import { botSpeedOf } from '../session/pacing';
+import { BOT_SPEEDS, botSpeedOf } from '../session/pacing';
 import type { AppController } from '../app/controller';
-import { GRACE_STEPS, OPERATE_STEPS, ROUND_END_STEPS, botKindOf, canRemovePlayer, colorChoices, durationWords, lobbyInfo, stepValue } from '../app/lobby';
+import type { SettingLine } from '../app/lobby';
+import {
+  AWAY_POLICY_LABEL, BOT_SPEED_LABEL, GRACE_STEPS, OPERATE_STEPS, ROUND_END_STEPS, botKindOf, canRemovePlayer, colorChoices, durationWords,
+  graceWords, lobbyInfo, lobbySettingLines, stepValue, timerSettingLines, timerWords,
+} from '../app/lobby';
 import type { Room, RoomSettings, Seat } from '../session/room';
 import { roundEndFollowUpMs } from '../session/room';
 import { roundLabel } from '../session/rounds';
@@ -69,7 +73,7 @@ function render(ctrl: AppController, room: Room): Child[] {
         resuming ? waitingList(ctrl, room, info.isHost) : settingsBlock(ctrl, room.settings, info.isHost),
         tutorSwitch('lobby'),
         // A saved game keeps its own timers; the host may change them before it continues.
-        resuming ? h('div', { class: `settings${info.isHost ? '' : ' readonly'}` }, timerSteppers(ctrl, room.settings, info.isHost && room.hold)) : null,
+        resuming ? resumeTimers(ctrl, room.settings, info.isHost && room.hold, info.isHost) : null,
         footer(ctrl, room, info))),
   ];
 }
@@ -181,22 +185,27 @@ function seatCard(ctrl: AppController, room: Room, s: Seat, isHost: boolean, res
   return card;
 }
 
-/** "No limit" for a timer that is switched off (0). */
-const timerWords = (ms: number): string => (ms <= 0 ? 'No limit' : durationWords(ms));
-/** When the stand-in bot comes: "at once" (0) or "after 90 s". */
-const graceWords = (ms: number): string => (ms <= 0 ? 'At once' : `After ${durationWords(ms)}`);
-
-function stepControl(label: string, value: number, steps: readonly number[], editable: boolean, set: (v: number) => unknown, words: (ms: number) => string = timerWords): HTMLElement {
+function stepControl(label: string, value: number, steps: readonly number[], set: (v: number) => unknown, words: (ms: number) => string = timerWords): HTMLElement {
   return h('span', { class: 'step2', attrs: { role: 'group', 'aria-label': label } },
-    editable ? actionButton('−', 'stepbtn', () => set(stepValue(steps, value, -1)), { disabled: value <= steps[0]!, title: `Less (${label})` }) : null,
+    actionButton('−', 'stepbtn', () => set(stepValue(steps, value, -1)), { disabled: value <= steps[0]!, title: `Less (${label})` }),
     h('span', { class: 'val', text: words(value) }),
-    editable ? actionButton('+', 'stepbtn', () => set(stepValue(steps, value, 1)), { disabled: value >= steps[steps.length - 1]!, title: `More (${label})` }) : null);
+    actionButton('+', 'stepbtn', () => set(stepValue(steps, value, 1)), { disabled: value >= steps[steps.length - 1]!, title: `More (${label})` }));
 }
 
-function stepper(label: string, sub: string, value: number, steps: readonly number[], editable: boolean, set: (v: number) => unknown): HTMLElement {
+function stepper(label: string, sub: string, value: number, steps: readonly number[], set: (v: number) => unknown): HTMLElement {
   return h('div', { class: 'set' },
     h('div', { class: 'k' }, label, h('small', { text: sub })),
-    h('div', { class: 'v' }, stepControl(label, value, steps, editable, set)));
+    h('div', { class: 'v' }, stepControl(label, value, steps, set)));
+}
+
+/**
+ * Settings this viewer cannot change (a guest or visitor in the lobby, or a saved game's timers):
+ * only the chosen values, as plain "name: value" lines under a heading, nothing that looks pressable.
+ */
+function settingsSummary(heading: string, lines: readonly SettingLine[]): HTMLElement {
+  return h('section', { class: 'settings-summary', attrs: { 'aria-label': heading } },
+    h('h3', { class: 'label', text: heading }),
+    h('dl', null, lines.map(l => h('div', { class: 'kv' }, h('dt', { text: l.name }), h('dd', { text: l.value })))));
 }
 
 const BOT_SPEED_HINT: Record<BotSpeed, string> = {
@@ -206,32 +215,37 @@ const BOT_SPEED_HINT: Record<BotSpeed, string> = {
 };
 
 /** The operate timer and the round-end timer (the lobby, and a saved game before it continues). */
-function timerSteppers(ctrl: AppController, st: RoomSettings, editable: boolean): HTMLElement[] {
+function timerSteppers(ctrl: AppController, st: RoomSettings): HTMLElement[] {
   const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
   return [
-    stepper('Operate timer', 'Time to answer an off-turn operate-or-skip prompt', st.factoryOpTimeoutMs, OPERATE_STEPS, editable, v => cfg({ factoryOpTimeoutMs: v })),
+    stepper('Operate timer', 'Time to answer an off-turn operate-or-skip prompt', st.factoryOpTimeoutMs, OPERATE_STEPS, v => cfg({ factoryOpTimeoutMs: v })),
     // The follow-up is ROUND_END_FOLLOW_UP_MS, never longer than the setting (roundEndFollowUpMs).
     stepper('Round-end timer', `Time for your first move in a round-end turn, then ${durationWords(st.roundEndTimeoutMs > 0 ? roundEndFollowUpMs(st.roundEndTimeoutMs) : ROUND_END_FOLLOW_UP_MS)} after each move`,
-      st.roundEndTimeoutMs, ROUND_END_STEPS, editable, v => cfg({ roundEndTimeoutMs: v })),
+      st.roundEndTimeoutMs, ROUND_END_STEPS, v => cfg({ roundEndTimeoutMs: v })),
   ];
 }
 
+/** A saved game's timers: the host may change them while the game is on hold; anyone else reads them. */
+function resumeTimers(ctrl: AppController, st: RoomSettings, editable: boolean, isHost: boolean): HTMLElement {
+  if (editable) return h('div', { class: 'settings' }, timerSteppers(ctrl, st));
+  return settingsSummary(isHost ? 'Timers' : 'Timers · set by the host', timerSettingLines(st));
+}
+
+/** The lobby's settings: the host's controls, or for everyone else what the host has chosen. */
 function settingsBlock(ctrl: AppController, st: RoomSettings, isHost: boolean): HTMLElement {
+  if (!isHost) return settingsSummary('Game settings · set by the host', lobbySettingLines(st));
   const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
   const seg = <T extends string | number>(items: { v: T; label: string }[], cur: T, set: (v: T) => unknown, name: string): HTMLElement =>
-    h('span', { class: 'seg', attrs: { role: 'group', 'aria-label': name } }, items.map(it => isHost
-      ? actionButton(it.label, it.v === cur ? 'on' : '', () => (it.v === cur ? undefined : set(it.v)), { title: `${name}: ${it.label}` })
-      : h('span', { class: it.v === cur ? 'on' : '', text: it.label })));
-  return h('div', { class: `settings${isHost ? '' : ' readonly'}` },
+    h('span', { class: 'seg', attrs: { role: 'group', 'aria-label': name } }, items.map(it =>
+      actionButton(it.label, it.v === cur ? 'on' : '', () => (it.v === cur ? undefined : set(it.v)), { title: `${name}: ${it.label}` })));
+  return h('div', { class: 'settings' },
     h('div', { class: 'set' },
       h('div', { class: 'k' }, 'Players'),
       h('div', { class: 'v' }, seg([2, 3, 4].map(n => ({ v: n as 2 | 3 | 4, label: String(n) })), st.playerCount, v => cfg({ playerCount: v }), 'Players'))),
     h('div', { class: 'set' },
       h('div', { class: 'k' }, 'Bot speed', h('small', { text: BOT_SPEED_HINT[botSpeedOf(st)] })),
-      h('div', { class: 'v' }, seg([
-        { v: 'instant' as const, label: 'Instant' }, { v: 'fast' as const, label: 'Fast' }, { v: 'normal' as const, label: 'Normal' },
-      ], botSpeedOf(st), v => ctrl.setBotSpeed(v), 'Bot speed'))),
-    timerSteppers(ctrl, st, isHost),
+      h('div', { class: 'v' }, seg(BOT_SPEEDS.map(v => ({ v, label: BOT_SPEED_LABEL[v] })), botSpeedOf(st), v => ctrl.setBotSpeed(v), 'Bot speed'))),
+    timerSteppers(ctrl, st),
     h('div', { class: 'set wide' },
       h('div', { class: 'k' }, 'If a player drops', h('small', {
         text: st.awayPolicy === 'bot'
@@ -241,9 +255,8 @@ function settingsBlock(ctrl: AppController, st: RoomSettings, isHost: boolean): 
           : 'Nobody plays their seat: the game waits until they come back',
       })),
       h('div', { class: 'v' },
-        seg([{ v: 'bot' as const, label: 'A bot takes over' }, { v: 'wait' as const, label: 'Wait for the player' }], st.awayPolicy, v => cfg({ awayPolicy: v }), 'If a player drops'),
-        st.awayPolicy === 'bot' ? stepControl('When the bot takes over', st.awayGraceMs, GRACE_STEPS, isHost, v => cfg({ awayGraceMs: v }), graceWords) : null)),
-    isHost ? null : h('p', { class: 'hint wide', text: 'Only the host can change these settings.' }));
+        seg((['bot', 'wait'] as const).map(v => ({ v, label: AWAY_POLICY_LABEL[v] })), st.awayPolicy, v => cfg({ awayPolicy: v }), 'If a player drops'),
+        st.awayPolicy === 'bot' ? stepControl('When the bot takes over', st.awayGraceMs, GRACE_STEPS, v => cfg({ awayGraceMs: v }), graceWords) : null)));
 }
 
 /**

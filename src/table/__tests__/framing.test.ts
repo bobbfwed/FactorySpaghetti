@@ -164,13 +164,13 @@ describe('turning the table with the round button (turnPivot, turnRefitArea)', (
       const anchor = sideAnchor(null, boardBounds(g.board));
       const t: FramingTable = { board: boardBounds(g.board), needed: tableBounds(g, false, anchor), stackTop: 110 };
       let framed: Bounds | null = frameAll(cam, t, false);
-      for (let step = 1; step <= 6; step++) {
+      for (let step = 1; step <= 12; step++) {
         rig.rotateBy(1, turnPivot(framed, false));
         rig.update(performance.now() + 60_000);
         // What table.ts does when the turn ends.
         const area = turnRefitArea({ framed, needed: t.needed, userMoved: false, boardVisible: rig.boxVisible(t.board, TILE_TOP) });
         if (area) { frameArea(cam, t, area, false, true); framed = area; }
-        if (rig.boxFits(t.board, TILE_TOP)) expect(rig.boxVisible(t.board, TILE_TOP, 0), `${screen.w} px, after ${step * 60} degrees`).toBe(true);
+        if (rig.boxFits(t.board, TILE_TOP)) expect(rig.boxVisible(t.board, TILE_TOP, 0), `${screen.w} px, after ${step * 30} degrees`).toBe(true);
       }
     }
   });

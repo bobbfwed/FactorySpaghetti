@@ -32,10 +32,10 @@
 /* Where each screen keeps it. The phone table: at the end of the top row (the chips make room);
    48 px like the menu button there. */
 .tg-hud.phone .tg-toprow .chat-slot .chat-btn { width: 48px; height: 48px; }
-/* The desktop table: left of the camera buttons (5 × 44 + 4 × 8 + 16 = 268, then 8 px). The seat
+/* The desktop table: left of the camera buttons (6 × 44 + 5 × 8 + 16 = 320, then 8 px). The seat
    plates stop short of it. */
-.tg-hud.desk .tg-slot.chat > .chat-slot { position: absolute; top: 16px; right: 276px; z-index: 2; }
-.tg-hud.desk:has(.tg-slot.chat > .chat-slot) .tg-seats { right: 332px; }
+.tg-hud.desk .tg-slot.chat > .chat-slot { position: absolute; top: 16px; right: 328px; z-index: 2; }
+.tg-hud.desk:has(.tg-slot.chat > .chat-slot) .tg-seats { right: 384px; }
 /* The text view: beside the game menu button. */
 .gamebar > .chat-slot { margin-left: auto; }
 .gamebar > .chat-slot + .icon-only { margin-left: 0; }

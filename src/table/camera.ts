@@ -1,10 +1,14 @@
 // Orthographic "isometric" camera looking down at the table, with animated moves.
-// State: a target point on the table, an azimuth (turns in 60-degree steps), an elevation
+// State: a target point on the table, an azimuth (turns in 30-degree steps), an elevation
 // (45 degrees, or 90 for top-down) and a scale in millimetres per CSS pixel.
 
 import * as THREE from 'three';
 import { VIEW_ELEVATION, type Bounds } from './layout';
 
+/** One press of a turn button: 30 degrees, so twelve views, among them every seat's own side. */
+export const TURN_STEP = Math.PI / 6;
+/** How long one turn step takes (ms). */
+const TURN_MS = 320;
 const DIST = 4000;
 export const ISO_ELEVATION = VIEW_ELEVATION;
 const TOP_ELEVATION = Math.PI / 2 - 1e-4;
@@ -78,19 +82,22 @@ export class CameraRig {
   }
 
   /**
-   * Turn the table by 60-degree steps. Positive steps turn it clockwise as seen from above (the
-   * camera moves anticlockwise). The turn is about table point `pivot`, which keeps its place on
-   * the screen; without one, about the point in the middle of the free area (the canvas less the
-   * insets), so what the player sees in the middle stays in the middle. The scale is kept.
+   * Turn the table by 30-degree steps (TURN_STEP; twelve steps go all the way round, through every
+   * seat's view and every view square to the rows of hexes). Positive steps move the camera
+   * clockwise round the table as seen from above, so the table turns anticlockwise on the screen;
+   * negative steps the other way. Steps add up from where the view is going, so quick presses
+   * all count. The turn is about table point `pivot`, which keeps its place on the screen;
+   * without one, about the point in the middle of the free area (the canvas less the insets), so
+   * what the player sees in the middle stays in the middle. The scale is kept.
    */
   rotateBy(steps: number, pivot: { x: number; z: number } | null = null): void {
     const goal = this.tween ? this.tween.to : this.view;
-    const az = goal.az - steps * Math.PI / 3;
+    const az = goal.az - steps * TURN_STEP;
     const p = pivot ?? this.freeCentreGround(goal);
     const { right, up } = axes(goal.az, goal.el);
     const dx = p.x - goal.tx, dz = p.z - goal.tz;
     const piv: Pivot = { x: p.x, z: p.z, a: dx * right.x + dz * right.z, b: dx * up.x + dz * up.z };
-    this.animateTo({ az, ...pivotTarget(piv, az, goal.el) }, 420, piv);
+    this.animateTo({ az, ...pivotTarget(piv, az, goal.el) }, TURN_MS, piv);
   }
 
   /** The table point in the middle of the free area, for view `v`. */
