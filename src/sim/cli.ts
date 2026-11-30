@@ -28,6 +28,8 @@
 // A config variant changes the object-valued tunables of engine/config.ts in place for this
 // process only (arrays and tables such as MINE_COSTS, CARD_COUNTS, STACK_COMPOSITION,
 // BONUS_THRESHOLDS); plain numbers and functions exported from config cannot be changed this way.
+// ROUND_END_PROCEDURE.together (the round end taken together, RULES_CHANGES.md #61) is one too:
+// docs/bot-study/scripts/variant-roundend-one-at-a-time.ts switches it off.
 
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

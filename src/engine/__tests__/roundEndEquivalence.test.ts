@@ -8,7 +8,7 @@
 //   3. every move listed for any player in a round end taken together is accepted;
 //   4. the flow of one player's part of the board is that player's share of the whole board's flow.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { applyAction, legalActions } from '../reducer';
 import { createGame } from '../rules/setup';
 import { ROUND_END_PROCEDURE, BONUS_THRESHOLDS, FACTORY_RECIPES } from '../config';
@@ -27,7 +27,10 @@ import { chooseAction as classicBot } from '../../bots/classic/greedyClassic';
 import { botById } from '../../bots/registry';
 import { playBotGame } from './roundEndHelpers';
 
-afterEach(() => { ROUND_END_PROCEDURE.together = true; });
+// These tests are about the round end taken together: on for each test, whatever the default.
+const DEFAULT = ROUND_END_PROCEDURE.together;
+beforeEach(() => { ROUND_END_PROCEDURE.together = true; });
+afterEach(() => { ROUND_END_PROCEDURE.together = DEFAULT; });
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

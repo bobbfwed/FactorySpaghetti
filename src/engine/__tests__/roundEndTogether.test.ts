@@ -4,7 +4,7 @@
 // Tesseracts and the victory are settled as if the players had gone one after another.
 // The equivalence with one-at-a-time play over many games is in roundEndEquivalence.test.ts.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createGame } from '../rules/setup';
 import { applyAction, legalActions } from '../reducer';
 import { ROUND_END_PROCEDURE, INVENTORY_CAP } from '../config';
@@ -17,7 +17,10 @@ import { roundEndStatus, withRoundEndRecord, togetherActive } from '../rules/rou
 import { isListedMove } from '../rules/legalActions';
 import { completeSetup, expectOk } from './helpers';
 
-afterEach(() => { ROUND_END_PROCEDURE.together = true; });
+// These tests are about the round end taken together: on for each test, whatever the default.
+const DEFAULT = ROUND_END_PROCEDURE.together;
+beforeEach(() => { ROUND_END_PROCEDURE.together = true; });
+afterEach(() => { ROUND_END_PROCEDURE.together = DEFAULT; });
 
 type Inv = Record<Material, number>;
 const inv = (ore = 0, plate = 0, sphere = 0, tesseract = 0): Inv => ({ ore, plate, sphere, tesseract });
