@@ -156,7 +156,8 @@ export function aboutPanel(ctx: Ctx, notice: (text: string) => void): HTMLElemen
   h('div', { class: 'body' },
     card.now.length > 0 ? h('section', { class: 'now' }, h('h3', { text: 'Right now' }), card.now.map(t => h('p', { text: t.replace(/^Right now: /, '') }))) : null,
     h('section', { class: 'how' }, h('h3', { text: 'How it works' }), h('p', { text: card.how.join(' ') }))),
-  h('div', { class: 'ft' },
+  // Footer: the main guide link, and with a second way on, two rows (main link; second link and the control).
+  h('div', { class: `ft${also ? ' two' : ''}${card.also === 'plays' ? ' plays' : ''}` },
     h('div', { class: 'links' }, link(card.guide, true), also),
     offer
       ? h('button', {

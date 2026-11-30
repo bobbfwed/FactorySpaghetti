@@ -26,8 +26,10 @@ describe('the information card: what shrinks and what does not', () => {
     expect(rule('.tg-about.desk')).toContain('max-height: var(--about-max');
   });
   it('the footer: links at the left, the control at the right of the first row; one row on a phone', () => {
-    expect(rule('.tg-about .ft')).toContain('grid-template-columns: minmax(0, 1fr) auto');
-    expect(rule('.tg-about.phone .links')).toContain('flex-wrap: nowrap');
+    expect(rule('.tg-about .ft')).toContain("grid-template-areas: 'main off'");
+    expect(rule('.tg-about .ft.two')).toContain("grid-template-areas: 'main main' 'also off'");
+    expect(rule('.tg-about.phone .ft.two:not(.plays)')).toContain("grid-template-areas: 'main off'");
+    expect(rule('.tg-about .lnk .lt')).toContain('white-space: nowrap');
     expect(rule('.tg-about-off')).toContain('white-space: nowrap');
   });
   it('the picture never breaks a name over two lines', () => {

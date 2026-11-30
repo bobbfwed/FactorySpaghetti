@@ -973,7 +973,14 @@ export function tableGameView(ctrl: AppController): View {
     free = carve(base, panelRects(phone ? PHONE_PANELS : DESK_PANELS));
     // The information card's room (aboutCard.ts): the same area, also clear of the side tabs, the
     // player's own panel and the bank; its height caps the card, whose middle part scrolls beyond it.
-    cardFree = phone ? free : carve(base, panelRects(`${DESK_PANELS}, .tg-edgetabs, .tg-yours`));
+    // Not carved like the board's area (that may cut a whole band off the top): the full height
+    // between the top row and the turn bar (or the player's panel), left of the bank and the tabs.
+    if (phone) cardFree = free;
+    else {
+      const leftOf = (sel: string): number => { const r = hud.querySelector<HTMLElement>(sel)?.getBoundingClientRect(); return r && r.width > 0 ? r.left - 8 : W; };
+      const yoursTop = topOf('.tg-yours', H) - 8;
+      cardFree = { left: base.left, top: base.top, right: Math.min(base.right, leftOf('.tg-bank'), leftOf('.tg-edgetabs')), bottom: Math.min(base.bottom, yoursTop) };
+    }
     root.style.setProperty('--about-max', `${Math.max(160, Math.round(cardFree.bottom - cardFree.top))}px`);
     // Panels that float just above the bottom panel or sheet read its height from here.
     root.style.setProperty('--bottom-h', `${Math.round(H - bottom - 8)}px`);

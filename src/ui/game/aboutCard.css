@@ -59,28 +59,29 @@
 .tg-about.phone .tg-about-fig .fl { gap: 2px; font-size: 10px; }
 .tg-about.phone .tg-about-fig .fl .ic { width: 12px; height: 12px; }
 
-/* The footer: always in view. The guide link(s) at the left (stacked when two do not fit on one
-   row), the quiet control at the right of the first row: two rows at most. */
+/* The footer: always in view, two rows at most. One guide link: the link at the left, the quiet
+   control at the right. With a second way on: the main link across the first row, the second link
+   and the control below it. */
 .tg-about .ft {
-  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 6px;
+  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'main off'; align-items: center; column-gap: 6px;
   border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 2px; min-width: 0;
 }
-.tg-about .links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-width: 0; }
+.tg-about .ft.two { grid-template-areas: 'main main' 'also off'; }
+.tg-about .links { display: contents; }
 .tg-about .lnk {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; border-radius: 9px; text-align: left;
   background: transparent; color: var(--text-2); font-weight: 600; font-size: 12.5px; cursor: pointer; max-width: 100%; min-width: 0;
+  grid-area: also; justify-self: start;
 }
-.tg-about .lnk .lt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tg-about .lnk.main { color: var(--gold); font-weight: 700; font-size: 13.5px; }
+.tg-about .lnk .lt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-about .lnk.main { grid-area: main; color: var(--gold); font-weight: 700; font-size: 13.5px; }
 .tg-about .lnk:hover, .tg-about .lnk:focus-visible { background: #232327; }
 .tg-about-off {
-  flex: none; min-height: 44px; padding: 0 6px; border-radius: 9px; background: transparent; color: var(--text-2);
+  grid-area: off; justify-self: end; min-height: 44px; padding: 0 6px; border-radius: 9px; background: transparent; color: var(--text-2);
   font-size: 12px; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap;
 }
 .tg-about-off:hover, .tg-about-off:focus-visible { color: var(--text); background: #232327; }
-/* Phone: the footer keeps to one guide link (the topic's own) and one row: the link at the left,
-   shortened with "…" when the row is narrow; a second way on stays only for the cards played. */
+/* Phone: one row (the topic's guide link, shortened with an ellipsis when the row is narrow, and the
+   control); a second guide link is left out there; the way to the cards played stays, below. */
 .tg-about.phone .lnk[data-guide-link]:not(.main) { display: none; }
-.tg-about.phone .links { flex-wrap: nowrap; }
-.tg-about.phone .lnk .lt { white-space: nowrap; }
-.tg-about.phone .links { overflow: hidden; }
+.tg-about.phone .ft.two:not(.plays) { grid-template-areas: 'main off'; }
