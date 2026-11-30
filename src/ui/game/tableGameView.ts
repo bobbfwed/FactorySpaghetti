@@ -355,6 +355,9 @@ export function tableGameView(ctrl: AppController): View {
     const rr = root.getBoundingClientRect();
     toast.classList.toggle('at-tap', !!at);
     toast.style.width = '';
+    // Beside a spot the toast is placed by its top only (a sideways phone's rule anchors its default
+    // place to the bottom, which would stretch it to the window's foot).
+    toast.style.bottom = at ? 'auto' : '';
     if (!at) {
       if (phone && !isLandscapePhone()) {
         // Phone: below everything in the top-left corner (top row, turn order, the roll chip, notices),
