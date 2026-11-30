@@ -22,11 +22,24 @@ export function chatTime(at: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-/** A message's text for the toast: cut to about 80 characters (by code point), with an ellipsis. */
-export function toastText(text: string, max = 80): string {
-  const chars = Array.from(text);
-  return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : text;
+/** The name screen readers give the feed of recent lines on the main screen. */
+export const feedLabel = 'New chat messages';
+
+/**
+ * The look of a line of the feed over the 3D table: light text on a soft dark backing that lets
+ * the table show through (chat.css reads these as --feed-ink and --feed-back).
+ */
+export const FEED_INK = '#f6f1e7';
+export const FEED_BACK = { color: '#0c0a09', alpha: 0.66 } as const;
+
+/** A #rrggbb colour with an opacity, as CSS rgba(). */
+export function hexAlpha(hex: string, alpha: number): string {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
+
+/** What the Mute switch in the chat panel does (its tooltip). */
+export const MUTE_TITLE = 'No recent messages on the screen and no unread count on this device';
 
 /** Whether `e` shares the name line of the message before it: the same sender, within a minute. */
 export function sharesNameLine(prev: ChatEntry | undefined, e: ChatEntry): boolean {

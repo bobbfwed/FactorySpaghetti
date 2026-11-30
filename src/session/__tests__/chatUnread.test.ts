@@ -2,7 +2,7 @@
 // count, opening the chat reads everything, a room behind the last read id moves the baseline.
 
 import { describe, it, expect } from 'vitest';
-import type { ChatEntry } from '../room';
+import { CHAT_CAP, type ChatEntry } from '../room';
 import { ChatUnread } from '../chatUnread';
 
 const msg = (id: number, seat: number | null = 1): ChatEntry => ({ id, seat, name: seat === null ? 'Guest' : `P${seat}`, text: `m${id}`, at: id });
@@ -61,10 +61,10 @@ describe('unread chat messages', () => {
     expect(u.observe('ROOMB', list(1, 2), mine)).toEqual([]);
   });
 
-  it('only the last 40 are in the room: messages pushed out are not counted', () => {
+  it('only the last CHAT_CAP (100) are in the room: messages pushed out are not counted', () => {
     const u = new ChatUnread();
     u.observe('ROOMA', list(1), mine);
-    const chat = Array.from({ length: 40 }, (_, i) => msg(i + 11));
-    expect(u.count(chat, mine)).toBe(40);
+    const chat = Array.from({ length: CHAT_CAP }, (_, i) => msg(i + 11));
+    expect(u.count(chat, mine)).toBe(CHAT_CAP);
   });
 });

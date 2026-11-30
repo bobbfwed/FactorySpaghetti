@@ -103,7 +103,7 @@ export interface ChatEntry {
 }
 
 /** Chat messages kept in the room (and in device saves and save files; links carry fewer, save.ts). */
-export const CHAT_CAP = 40;
+export const CHAT_CAP = 100;
 /** Longest chat message, in characters (code points, counted with Array.from). */
 export const CHAT_TEXT_MAX = 200;
 

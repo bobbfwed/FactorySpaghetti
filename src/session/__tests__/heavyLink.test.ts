@@ -130,7 +130,7 @@ describe('the heaviest 4-player game', () => {
 });
 
 // --- The heaviest game with a full chat ---------------------------------------------------------
-// The costly case above (the heaviest link there is) plus a room chat at its cap: 40 messages of
+// The costly case above (the heaviest link there is) plus a room chat at its cap: 100 messages of
 // 200 characters of text that compresses badly (seeded pseudo-random letters, digits and non-ASCII
 // characters, some of them outside the basic plane). The link carries only the newest messages
 // (save.ts linkChat: LINK_CHAT_MAX messages, LINK_CHAT_CHARS characters), and must still fit.

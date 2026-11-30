@@ -28,7 +28,7 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
   // The game guide gets its own host, which no redraw touches, so it stays open across screens.
   const guide = h('div', { class: 'guide-host' });
   setGuideHost(guide);
-  // The chat's panel and toast are never rebuilt with the views (a redraw would lose the draft,
+  // The chat's panel and feed of recent lines are never rebuilt with the views (a redraw would lose the draft,
   // the focus and the phone keyboard); the dock updates them in place.
   const chatRoot = h('div', { class: 'chat-root', id: 'chat-root' });
   root.replaceChildren(screenHost, toast, chatRoot, overlay, guide);

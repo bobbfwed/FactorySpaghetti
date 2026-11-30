@@ -78,14 +78,15 @@ describe('cleanChatText', () => {
 describe('the chat list', () => {
   const entry = (id: number): ChatEntry => ({ id, seat: 0, name: 'Ann', text: `m${id}`, at: 1000 + id });
 
-  it('numbers messages 1, 2, 3 and keeps the newest 40', () => {
+  it('numbers messages 1, 2, 3 and keeps the newest 100', () => {
+    expect(CHAT_CAP).toBe(100);
     expect(nextChatId([])).toBe(1);
     let chat: ChatEntry[] = [];
-    for (let i = 0; i < 45; i++) chat = appendChat(chat, entry(nextChatId(chat)));
+    for (let i = 0; i < CHAT_CAP + 5; i++) chat = appendChat(chat, entry(nextChatId(chat)));
     expect(chat).toHaveLength(CHAT_CAP);
     expect(chat[0]!.id).toBe(6);
-    expect(chat.at(-1)!.id).toBe(45);
-    expect(nextChatId(chat)).toBe(46);
+    expect(chat.at(-1)!.id).toBe(CHAT_CAP + 5);
+    expect(nextChatId(chat)).toBe(CHAT_CAP + 6);
   });
 
   it('a list from outside: missing is empty, malformed entries are dropped, a good list is unchanged', () => {
@@ -104,7 +105,7 @@ describe('the chat list', () => {
       { ...entry(7), text: `hi${RLO}\nthere`, name: '' },
     ];
     expect(normalizeChat(bad, 2)).toEqual([entry(1), { ...entry(7), text: 'hi there', name: 'Seat 1' }]);
-    const many = Array.from({ length: 70 }, (_, i) => entry(i + 1));
+    const many = Array.from({ length: CHAT_CAP + 30 }, (_, i) => entry(i + 1));
     expect(normalizeChat(many, 2).map(e => e.id)).toEqual(many.slice(-CHAT_CAP).map(e => e.id));
   });
 
@@ -232,22 +233,23 @@ describe('chat through the host', () => {
     host.dispose();
   });
 
-  it('keeps the newest 40 messages', async () => {
+  it('keeps the newest 100 messages', async () => {
     const { host, sched, me } = await newLobby();
     const clock = sched;
     const bea = new ClientSession(memoryEnd(host), { name: 'Bea', token: 'tok-bea-0123456789', now: (): number => clock.t });
     await settle();
-    for (let i = 1; i <= 45; i++) {
+    const sent = CHAT_CAP + 5;
+    for (let i = 1; i <= sent; i++) {
       sched.t += 2_500; // 4 in any 10 s: within the limit
       expect(bea.sendChat(`message ${i}`)).toBe('sent');
       await settle();
     }
     expect(host.room.chat).toHaveLength(CHAT_CAP);
     expect(host.room.chat[0]).toMatchObject({ id: 6, text: 'message 6' });
-    expect(host.room.chat.at(-1)).toMatchObject({ id: 45, text: 'message 45' });
+    expect(host.room.chat.at(-1)).toMatchObject({ id: sent, text: `message ${sent}` });
     expect(me.room!.chat).toEqual(host.room.chat);
     host.dispose();
-  });
+  }, 30_000); // 105 messages through the host, each settled: about 4 s alone, longer under a full run
 
   it('refuses a sixth message inside 10 seconds with CHAT_TOO_FAST, and allows one again after the window', async () => {
     const { host, sched } = await newLobby();

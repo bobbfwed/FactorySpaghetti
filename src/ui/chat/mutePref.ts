@@ -1,5 +1,5 @@
 // "Mute" in the chat panel, remembered on this device. While muted, a chat message from someone
-// else shows no toast and no unread count on the chat button; messages still arrive and can be read
+// else shows no line on the screen and no unread count on the chat button; messages still arrive and can be read
 // by opening the chat. Default: not muted.
 
 export const CHAT_MUTE_KEY = 'fs.chatMute';
