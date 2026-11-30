@@ -204,7 +204,7 @@ describe('the v2 layout', () => {
 
   it('carries its revision; a newer revision or room format is "made by a newer version", never misread', async () => {
     const bytes = encodeSave(save())!;
-    expect(LAYOUT_REVISION).toBe(2);
+    expect(LAYOUT_REVISION).toBe(3);
     expect(bytes[0]! >> 3).toBe(LAYOUT_REVISION << 1); // the first field: the revision, no "more" bit
     expect(await kindOf(container(bytes))).toBe('opened');
     expect(await kindOf(container(withRevision(bytes, LAYOUT_REVISION + 1)))).toBe('unsupported-version');
@@ -238,7 +238,7 @@ describe('the v2 layout', () => {
     expect(JSON.stringify(await unpackLink(again))).toBe(JSON.stringify(back));
   });
 
-  it('is pinned: a link written by app 0.1.10 (layout revision 2, with chat) reads back to the same save, and is written the same way again', async () => {
+  it('is pinned: a link written by app 0.1.10 (layout revision 2, with chat) reads back to the same save', async () => {
     const back = await unpackLink(V2_LINK_FROM_0_1_10);
     expect(back.app).toBe('0.1.10+abc1234');
     expect(back.room.code).toBe('PINV2');
@@ -248,8 +248,11 @@ describe('the v2 layout', () => {
       { id: 42, seat: null, name: 'Guest', text: 'Zoë says: ça va? 工場', at: 1_763_999_939_000 },
       { id: 44, seat: 3, name: 'Dee', text: `Rematch at 8 ${String.fromCodePoint(0x1f3ed)}`, at: 1_763_999_999_000 },
     ]);
-    // Today's writer writes it bit for bit the same: a change of layout fails here first.
-    expect(await packLink(back)).toBe(V2_LINK_FROM_0_1_10);
+    // Today's writer writes revision 3 (a round end taken together, #61: nothing to add here), which
+    // reads back the same.
+    const again = await packLink(back);
+    expect(again).not.toBe(V2_LINK_FROM_0_1_10);
+    expect(JSON.stringify(await unpackLink(again))).toBe(JSON.stringify(back));
   });
 });
 

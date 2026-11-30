@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import type { Action, ClaimBuildingAction, UpgradeBuildingAction } from '../../engine/actions';
 import type { CardType } from '../../engine/config';
 import type { GameState } from '../../engine/state';
-import { createGame, legalActions } from '../../engine';
+import { createGame, legalActions, togetherActive } from '../../engine';
 import { HostSession } from '../hostSession';
 import { ClientSession } from '../clientSession';
 import { activeSeat, appendLog, LOG_TEXT_MAX } from '../room';
@@ -193,7 +193,8 @@ describe('the log marks the end and the start of each round', () => {
       await driveHumans(t.host, t.clients, r => r.game!.phase === 'roundEnd');
       seq = t.host.room.seq;
       const atEnd = t.host.room.log;
-      expect(atEnd.at(-1)).toMatchObject({ seat: null, seq, text: `End of round ${round}: the round-end turns begin.` });
+      const words = togetherActive(t.host.room.game!) ? 'all players take their round-end steps' : 'the round-end turns begin';
+      expect(atEnd.at(-1)).toMatchObject({ seat: null, seq, text: `End of round ${round}: ${words}.` });
       expect(atEnd.at(-2)!.text).toMatch(/ ended their turn$/);
       expect(t.host.room.game!.round).toBe(round + 1); // the engine already counts the next round
 
@@ -236,7 +237,7 @@ describe('a round-end claim in a bot game (regression: the owner could not tell 
     // Reading back from the claim: the end-of-round line comes before any ordinary turn's end or
     // any round start, and the round it closes is the one whose next round begins after the claim.
     const back = log.slice(0, at).reverse().find(l => / ended their turn$/.test(l) || /^End of round \d+|^Round \d+ begins\.$/.test(l));
-    const ended = /^End of round (\d+): the round-end turns begin\.$/.exec(back ?? '');
+    const ended = /^End of round (\d+): (the round-end turns begin|all players take their round-end steps)\.$/.exec(back ?? '');
     expect(ended, back).not.toBeNull();
     const next = log.slice(at).find(l => /^Round \d+ begins\.$/.test(l));
     if (next) expect(next).toBe(`Round ${Number(ended![1]) + 1} begins.`);

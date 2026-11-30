@@ -208,9 +208,6 @@ function actionKey(a: Action): string {
 export function optionGroups(room: Room, seat: number | null): OptionGroup[] {
   const game = room.game;
   if (!game || seat === null || game.gameOver || room.hold || room.phase !== 'playing') return [];
-  // The engine lists round-end moves for every player who has not finished (the round end taken
-  // together, RULES_CHANGES.md #61), but the host still takes them from the active seat only.
-  if (game.phase === 'roundEnd' && activeSeat(game) !== seat) return [];
   const names = room.seats.map(s => s.name);
   const actions: Action[] = legalActions(game, seat as PlayerId)
     .filter(a => a.type !== 'OPERATE_BUILDING' || game.phase === 'roundEnd')
@@ -446,6 +443,11 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   ON_HOLD: 'The game is paused until the host continues it.',
   NO_SEAT: 'You do not have a seat in this game.',
   NOT_YOUR_TURN: 'It is not your turn.',
+  NOT_YOUR_MOVE: 'That move belongs to another player.',
+  // The round end taken together (RULES_CHANGES.md #61); the interface names the players itself.
+  ROUND_END_FINISHED: 'You have finished your round-end steps.',
+  CLAIM_WAITS: 'You can claim once the players before you who may still claim have claimed or finished.',
+  TESSERACT_WAITS: 'You can break down a Tesseract once the players before you have finished their round-end steps.',
   BAD_SETTINGS: 'Those settings are not allowed.',
   BAD_SEAT: 'That seat cannot be changed that way.',
   BAD_BOT: 'That is not one of the bot levels.',
