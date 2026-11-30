@@ -17,7 +17,7 @@ import './game.css';
 import type { AppController, AppState } from '../../app/controller';
 import type { Action } from '../../engine/actions';
 import type { GameState, PieceType, PlayerId } from '../../engine/state';
-import { PlayController, reshuffledBy } from '../../play';
+import { PlayController, reshuffledBy, targetKey } from '../../play';
 import type { PlayView } from '../../play';
 import type { Room } from '../../session/room';
 import type { PlayerColor, Table, Target, ViewInsets } from '../../table/types';
@@ -75,7 +75,7 @@ import { beltWire, routeFromWire } from './beltPreview';
 import { hoverFor, liveOther, ownWireStep, resendAfter } from './previewSync';
 import { chatSlot } from '../chat/chatDock';
 import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
-import { symbolPills } from './symbolPills';
+import { rowAt, rowBoxes, symbolPills } from './symbolPills';
 import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
 import { aboutPanel, aboutTap, askAbout, syncAboutFocus } from './aboutCard';
 
@@ -255,6 +255,14 @@ export function tableGameView(ctrl: AppController): View {
   let userCamera = false;
   const offs: (() => void)[] = [];
   let downAt: { x: number; y: number } | null = null;
+  /** Where the last tap on the table ended (page coordinates), to match it with a symbol row. */
+  let lastUpAt: { x: number; y: number; t: number } | null = null;
+  /** The tap hit a glowing target (or a part of a glowing piece): it keeps its meaning. */
+  const isLitHit = (hit: Target | null): boolean => {
+    if (!hit) return false;
+    const keys = new Set(play.view.targets.map(targetKey));
+    return keys.has(targetKey(hit)) || ('pieceId' in hit && keys.has(targetKey({ kind: 'piece', pieceId: hit.pieceId })));
+  };
   canvas.addEventListener('pointerdown', (e) => {
     downAt = { x: e.clientX, y: e.clientY };
     // The first tap on the table puts away what floats over it for reading: the roll outcome and,
@@ -264,7 +272,7 @@ export function tableGameView(ctrl: AppController): View {
   canvas.addEventListener('pointermove', (e) => {
     if (downAt && e.buttons && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8) userCamera = true;
   });
-  canvas.addEventListener('pointerup', () => { downAt = null; });
+  canvas.addEventListener('pointerup', (e) => { downAt = null; lastUpAt = { x: e.clientX, y: e.clientY, t: performance.now() }; });
   canvas.addEventListener('wheel', () => { userCamera = true; }, { passive: true });
 
   // ── Play controller ─────────────────────────────────────────────────────────
@@ -1122,6 +1130,12 @@ export function tableGameView(ctrl: AppController): View {
     // A tap while the picture lags jumps to the newest state; it is never taken as a move (except
     // while only other players' round-end moves are playing: roundEndLive.ts).
     if (!inputOpen()) { stage.skip(); return; }
+    // A tap on a round-end symbol row (symbolPills.ts) is a tap on its tile, unless a lit target
+    // lies under the finger: the rows take no pointer events, so the tap is matched by its point.
+    if (!isLitHit(hit) && lastUpAt && performance.now() - lastUpAt.t < 800) {
+      const id = rowAt(lastUpAt.x, lastUpAt.y, rowBoxes(hud));
+      if (id) hit = { kind: 'piece', pieceId: id };
+    }
     // Information cards (aboutCard.ts): a tap on a part that offers no move opens its card, for
     // anyone at any time (not while the Control Module chooser waits); never a move.
     if (!chooserOpen(play.view) && aboutTap(play, ui, room?.game ?? null, hit)) {

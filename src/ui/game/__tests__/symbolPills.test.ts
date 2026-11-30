@@ -3,6 +3,37 @@
 
 import { describe, expect, it } from 'vitest';
 import { placeOver, type PlaceEnv } from '../anchors';
+import { ROW_TAP_MIN, rowAt, type RowBox } from '../symbolPills';
+
+describe('a tap on a symbol row counts for its tile', () => {
+  // A row of two symbols (53 x 25 px) above building m; a one-symbol row (31 x 25) above b.
+  const rows: RowBox[] = [
+    { pieceId: 'm', left: 73, top: 336, right: 126, bottom: 361 },
+    { pieceId: 'b', left: 197, top: 198, right: 228, bottom: 223 },
+  ];
+  it('inside the row: its piece', () => {
+    expect(rowAt(100, 348, rows)).toBe('m');
+    expect(rowAt(212, 210, rows)).toBe('b');
+  });
+  it('a small row is a target of at least 44 x 32 px (plus a little slack)', () => {
+    // b is 31 px wide: 44 / 2 = 22 px either side of its centre (212.5), plus 4 px slack.
+    expect(rowAt(212.5 + ROW_TAP_MIN.w / 2 + 3, 210, rows)).toBe('b');
+    expect(rowAt(212.5 + ROW_TAP_MIN.w / 2 + 6, 210, rows)).toBeNull();
+    // 25 px tall: 16 px above and below its centre (210.5), plus slack.
+    expect(rowAt(212, 210.5 - ROW_TAP_MIN.h / 2 - 3, rows)).toBe('b');
+    expect(rowAt(212, 210.5 + ROW_TAP_MIN.h / 2 + 6, rows)).toBeNull();
+  });
+  it('the ground beside a row: nothing', () => {
+    expect(rowAt(160, 348, rows)).toBeNull();
+    expect(rowAt(100, 400, rows)).toBeNull();
+    expect(rowAt(100, 348, [])).toBeNull();
+  });
+  it('two rows close together: the nearer centre wins', () => {
+    const close: RowBox[] = [{ pieceId: 'x', left: 0, top: 0, right: 30, bottom: 20 }, { pieceId: 'y', left: 34, top: 0, right: 64, bottom: 20 }];
+    expect(rowAt(30, 10, close)).toBe('x');
+    expect(rowAt(36, 10, close)).toBe('y');
+  });
+});
 
 const env = (over: Partial<PlaceEnv> = {}): PlaceEnv => ({
   free: { left: 8, top: 100, right: 352, bottom: 420 }, W: 360, H: 740, tile: 64, phone: true, ...over,
