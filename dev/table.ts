@@ -3,7 +3,7 @@
 // Run: npx vite, then open /dev/table.html.
 // URL parameters (for repeatable screenshots): players=2|3|4, seed=N, bot=greedy|random,
 // round=N (play until that round), end=1 (play to the end), debug=1, targets=1, ghost=1,
-// topdown=1, rotate=N (60-degree steps), hud=0 (hide the controls), zoom=F (zoom in by F),
+// topdown=1, rotate=N (30-degree steps; positive turns the table anticlockwise), hud=0 (hide the controls), zoom=F (zoom in by F),
 // focus=pieceId (centre on a piece), teleporters=1 (draw a teleporter on every input and output of every
 // claimed building), materials=1 (fill every input and output of every claimed building with material,
 // to check what stands beside what). Sets window.__ready when the requested view is drawn.
@@ -312,8 +312,9 @@ $('toPlace').onclick = (): void => {
 };
 $('toRound').onclick = (): void => { const r = game.state.round + 5; playUntil(game, s => s.round >= r); refresh(); };
 $('new').onclick = newGame;
-$('rotL').onclick = (): void => table.rotateBy(-1);
-$('rotR').onclick = (): void => table.rotateBy(1);
+// rotateBy(+1) turns the table anticlockwise on the screen (camera.ts).
+$('rotL').onclick = (): void => table.rotateBy(1);
+$('rotR').onclick = (): void => table.rotateBy(-1);
 $('center').onclick = (): void => table.recenter();
 $('top').onclick = (): void => { topDown = !topDown; toggle('top', topDown); table.setTopDown(topDown); };
 $('targets').onclick = (): void => { showTargets = !showTargets; toggle('targets', showTargets); refresh(); };

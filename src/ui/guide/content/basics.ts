@@ -117,7 +117,7 @@ export const screen: Topic = {
       k: 'list', items: [
         '**The turn bar** shows whose turn it is, the four steps of a turn with the current one marked, the round number, and any countdown.',
         '**Other players**: a chip for each opponent with their materials, Power Tokens, cards and belts. Tap one for everything about that player.',
-        '**The round buttons** at the top right: the bulb, which turns [[screen#tutorial|Tutorial mode]] on and off, **Turn the table 60°**, **Re-centre**, **Top-down view** (a view from straight above), and the book, which opens this **Game guide**. Turning the table keeps the board in the part of the screen your panels leave free.',
+        '**The round buttons** at the top right: the bulb, which turns [[screen#tutorial|Tutorial mode]] on and off, **Turn the table anticlockwise** and **Turn the table clockwise** (the two curved arrows), **Re-centre**, **Top-down view** (a view from straight above), and the book, which opens this **Game guide**. Turning the table keeps the board in the part of the screen your panels leave free.',
         '**The game menu** (the ☰ button): **Copy save link**, **Download save file**, **Share save…**, **Save replay**, **Watch this game again**, **Report a rules problem**, **Autoplay my seat** (a bot plays for you), **Switch to the text view**, **Game guide**, the animation, sound and vibration settings, and **Leave game**. The version of the game is shown at its foot.',
       ],
     },
@@ -141,7 +141,7 @@ export const screen: Topic = {
       k: 'list', items: [
         'Tap a **building** to see its Control Modules, what is in its input and output, and what you can do with it right now: claim it, upgrade a Control Module, load material, run it, or collect its output.',
         'Drag to move around the table; pinch, or use the mouse wheel, to zoom.',
-        'Each player first sees the table from their own side, as if sitting around it. The turn button turns it 60° at a time.',
+        'Each player first sees the table from their own side, as if sitting around it. The two turn buttons turn it 30° at a time, one each way: from a seat at the side of the table, three presses give the straight-on view the first player has, and twelve go all the way round.',
       ],
     },
     { k: 'note', tone: 'tip', t: 'Prefer a list to a 3D table? **Switch to the text view** in the game menu shows every move you can make as a button. It has its own menu, with this guide in it too.' },
