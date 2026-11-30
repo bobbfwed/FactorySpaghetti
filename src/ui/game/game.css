@@ -841,6 +841,19 @@ html.tg-active #app { min-height: 0; height: 100%; }
 @media (min-width: 1381px) { .tg-sec.comps { width: 196px; } }
 @media (max-width: 1380px) { .tg-hud.desk .tg-beltbtn .nm { display: none; } .tg-hud.desk .tg-beltrow .tg-beltbtn { grid-template-columns: 24px auto; } }
 .tg-q.active { max-width: 320px; }
+/* A round end taken together (#61): every unfinished player is busy at once (a ring in their colour, no
+   step forward); a player whose claim waits has a dashed ring and the words "Waiting to claim". */
+.tg-q.busy, .tg-q.waiting { color: var(--text); max-width: 300px; box-shadow: 0 0 0 2px var(--seat), 0 4px 12px rgba(0, 0, 0, 0.45); }
+.tg-q.waiting { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); outline: 2px dashed var(--seat); outline-offset: -2px; }
+.tg-q.waiting .st { color: var(--text-2); }
+.tg-qlist.compact .tg-q.busy { box-shadow: 0 0 0 2px var(--seat); }
+.tg-qlist.compact .tg-q.waiting { box-shadow: none; outline: 2px dashed var(--seat); outline-offset: 0; }
+/* Remarks beside the instruction at a round end taken together (a claim that waits, a win that waits). */
+.tg-instrcol { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
+.tg-renotes { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.3; color: #ffd27a; white-space: normal; }
+.tg-instr2 .tg-renotes { flex-basis: 100%; }
+/* A round end taken together: an opponent's state word and own countdown. */
+.tg-restate.done { color: var(--text-2); }
 /* A planned belt route: the panel docks at the bottom right, clear of the board's middle. */
 .tg-hud.desk .tg-choices.route { left: auto; right: 16px; transform: none; width: min(360px, calc(100% - 32px)); }
 .tg-choices.route .item { min-height: 44px; }

@@ -48,7 +48,8 @@ import { refusalText } from '../../app/gameText';
 import { DUR } from '../../table/transition';
 import { cameraButtons, gameMenu, menuButton } from './gameMenu';
 import { queueView } from './queueView';
-import { revealedStack, upcomingTurnOrder } from '../../engine';
+import { revealedStack, togetherActive, upcomingTurnOrder } from '../../engine';
+import { liveDuringLag, togetherStarts } from './roundEndLive';
 import type { Preview as TablePreview } from '../../table/types';
 import type { Preview as WirePreview } from '../../session/preview';
 import { gameOverCard } from './gameOver';
@@ -307,8 +308,9 @@ export function tableGameView(ctrl: AppController): View {
     if (v.hint && v.hint !== lastHint) showToast(v.hint);
     lastHint = v.hint;
     if (!v.confirmBar) lastTap = null;
-    // Panels follow the newest state only once the picture has caught up with it.
-    if (!stage.drained) return;
+    // Panels follow the newest state only once the picture has caught up with it (or while it
+    // plays only other players' moves of a round end taken together).
+    if (!inputOpen()) return;
     // Claiming or upgrading: the tray comes to the middle of the screen (moduleChooser.ts); the
     // sheet stays as the player left it.
     if (chooserOpen(v)) return;
@@ -502,6 +504,16 @@ export function tableGameView(ctrl: AppController): View {
       return;
     }
     if (me === null || b.gameOver) return;
+    // A round end taken together starts: every player may act, so every player gets the cue, once
+    // (not again each time the engine's pointer moves on).
+    if (togetherStarts(a, b)) {
+      if (!b.turnOrder.includes(me as PlayerId)) return;
+      fx.yourTurn(seatHex(next, me), W.roundEndBanner, feelState.speed === 'off');
+      sound.play('turn');
+      haptic('turn');
+      return;
+    }
+    if (togetherActive(b)) return;
     if (activePlayer(a) !== me && activePlayer(b) === me) {
       fx.yourTurn(seatHex(next, me), 'Your turn', feelState.speed === 'off');
       sound.play('turn');
@@ -529,6 +541,14 @@ export function tableGameView(ctrl: AppController): View {
     drained: () => { onPlayChange(); schedule(); },
   };
   const stage = new Stage(stageHost);
+
+  /**
+   * Moves can be made now: the picture shows the newest state, or (a round end taken together) it
+   * is still playing other players' moves only (roundEndLive.ts), which never hold up my own steps.
+   */
+  function inputOpen(): boolean {
+    return stage.drained || liveDuringLag(stage.room, stage.newest, ctrl.mySeat);
+  }
 
   /** While the picture lags: nothing lit, nothing to press (the view describes the displayed state). */
   function busyView(v: PlayView): PlayView {
@@ -582,12 +602,15 @@ export function tableGameView(ctrl: AppController): View {
     const newest = room;
     const shown = shownRoom ?? newest;
     if (!newest || !shown || !shown.game) return null;
-    const busy = !stage.drained;
+    const busy = !inputOpen();
     const me = ctrl.mySeat;
-    // The displayed room, with the newest seats, settings and deadlines.
+    // The displayed room, with the newest seats, settings and deadlines (the per-seat round-end
+    // deadlines too, when the host sends them).
+    const perSeat = (newest as Room & { roundEndDeadlines?: ReadonlyArray<number | null> }).roundEndDeadlines;
     const r: Room = shown === newest ? shown : {
       ...shown, seats: newest.seats, hostSeat: newest.hostSeat, waiting: newest.waiting, settings: newest.settings,
       opDeadline: newest.opDeadline, roundEndDeadline: newest.roundEndDeadline, hold: newest.hold,
+      ...(perSeat ? { roundEndDeadlines: perSeat } : {}),
     };
     const lock = lockReason();
     // A bot plays this seat: nothing to press. A move in flight: nothing lit, and the controls stay
@@ -636,7 +659,7 @@ export function tableGameView(ctrl: AppController): View {
    */
   let lastHover: Target | null = null;
   function applyHover(): void {
-    play.hover(hoverFor(lastHover, { drained: stage.drained, locked: lockReason() !== null }));
+    play.hover(hoverFor(lastHover, { drained: inputOpen(), locked: lockReason() !== null }));
   }
 
   function render(): void {
@@ -1039,8 +1062,9 @@ export function tableGameView(ctrl: AppController): View {
     // The discard pile: the Leverage cards played (cardPlaysPanel.ts), for anyone at any time; only
     // looked at, so it is never a move and what the player was doing stays as it was.
     if (hit?.kind === 'discard') { openPlays(ui); schedule(); return; }
-    // A tap while the picture lags jumps to the newest state; it is never taken as a move.
-    if (!stage.drained) { stage.skip(); return; }
+    // A tap while the picture lags jumps to the newest state; it is never taken as a move (except
+    // while only other players' round-end moves are playing: roundEndLive.ts).
+    if (!inputOpen()) { stage.skip(); return; }
     // A move in flight or a bot playing this seat: the table does not take moves.
     if (lockReason() && hit) { blocked++; return; }
     if (ui.menuOpen || ui.seat !== null || ui.bonus !== null) {
@@ -1068,7 +1092,7 @@ export function tableGameView(ctrl: AppController): View {
   function onKey(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (e.key === 'Escape' && ui.plays) { ui.plays = null; schedule(); return; }
-    if (!stage.drained) {
+    if (!inputOpen()) {
       if (e.key === 'Escape') stage.skip();
       return;
     }

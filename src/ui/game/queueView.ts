@@ -33,15 +33,19 @@ function chip(ctx: Ctx, it: Extract<QueueItem, { kind: 'turn' }>, compact: boole
   const you = it.seat === ctx.me;
   const short = shortLabels(ctx.room.seats.map((_, i) => seatName(ctx.room, i)))[it.seat] ?? '?';
   const label = compact ? short : `${name}${you ? ' (you)' : ''}`;
-  const words = [`${name}${you ? ', you' : ''}`, it.status === 'done' ? 'done' : it.status === 'active' ? `now: ${it.step ?? ''}` : it.status === 'next' ? 'next' : '', it.first ? 'first this round' : '']
+  // At a round end taken together: busy (taking round-end steps), waiting (a claim that waits) or done (finished).
+  const together = it.status === 'busy' || it.status === 'waiting';
+  const stateWord = it.status === 'done' ? (ctx.game.phase === 'roundEnd' ? 'finished' : 'done')
+    : it.status === 'active' ? `now: ${it.step ?? ''}` : together ? (it.step ?? '').toLowerCase() : it.status === 'next' ? 'next' : '';
+  const words = [`${name}${you ? ', you' : ''}`, stateWord, it.first ? 'first this round' : '']
     .filter(Boolean).join(', ');
   return h('li', {
-    class: `tg-q ${it.status}${you ? ' you' : ''}`, style: `--seat:${seatHex(ctx.room, it.seat)}`,
-    attrs: { 'aria-label': words, 'data-q-seat': String(it.seat), ...(it.status === 'active' ? { 'aria-current': 'step' } : {}) },
+    class: `tg-q ${it.status}${you ? ' you' : ''}`, style: `--seat:${seatHex(ctx.room, it.seat)}`, title: words,
+    attrs: { 'aria-label': words, 'data-q-seat': String(it.seat), ...(it.status === 'active' || together ? { 'aria-current': 'step' } : {}) },
   },
   h('span', { class: 'dot' }, it.status === 'done' ? icon('check') : compact ? label : null),
   h('span', { class: 'nm', text: label }),
-  !compact && it.status === 'active' && it.step ? h('span', { class: 'st', text: it.step }) : null,
+  !compact && (it.status === 'active' || together) && it.step ? h('span', { class: 'st', text: it.step }) : null,
   !compact && it.status === 'next' ? h('span', { class: 'tag', text: 'next' }) : null,
   it.first ? h('span', { class: 'first', text: '1st' }) : null);
 }

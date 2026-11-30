@@ -20,10 +20,30 @@ import { botDescription, botLevelPicker, seatLevel } from '../botLevel';
 import { articled } from '../../bots/registry';
 import { botRoleOf } from '../../session/room';
 import { marqueeText } from './marquee';
+import { claimWaitingFor, roundEndFacts, seatDeadline } from '../../play/roundEnd';
 
 /** The seats shown as opponents: everyone but me. */
 export function opponents(ctx: Ctx): Seat[] {
   return ctx.room.seats.filter(s => s.index !== ctx.me);
+}
+
+/**
+ * A seat at a round end taken together (#61): finished, waiting with a claim, or busy with their
+ * round-end steps; null outside it.
+ */
+export function roundEndState(ctx: Pick<Ctx, 'game'>, seat: number): 'finished' | 'waiting' | 'busy' | null {
+  const f = roundEndFacts(ctx.game, null);
+  const p = f?.status.players.find(x => x.player === seat);
+  if (!p) return null;
+  if (p.finished) return 'finished';
+  return claimWaitingFor(ctx.game, seat) !== null ? 'waiting' : 'busy';
+}
+
+/** The plate or chip is marked as playing now: the active seat, or at a round end taken together every seat still busy. */
+function playingNow(ctx: Ctx, seat: number): boolean {
+  if (ctx.game.gameOver) return false;
+  const st = roundEndState(ctx, seat);
+  return st ? st !== 'finished' : seat === activePlayer(ctx.game);
 }
 
 /**
@@ -36,7 +56,9 @@ export function status(ctx: Ctx, s: Seat, short = false): { text: Child[]; warn:
   const out: Child[] = [];
   let warn = false;
   let online: boolean | null = null;
-  const busy = !g.gameOver && (g.pendingFactoryOps.some(e => e.ownerId === s.index) || s.index === activePlayer(g) || s.index === nextSeat(ctx));
+  // A round end taken together (#61): each player's own state (finished, waiting to claim, busy).
+  const together = roundEndState(ctx, s.index);
+  const busy = !g.gameOver && (g.pendingFactoryOps.some(e => e.ownerId === s.index) || (together ? together !== 'finished' : s.index === activePlayer(g) || s.index === nextSeat(ctx)));
   // A bot seat is never "away" (bots are not connected): on a crowded chip its "bot" word just
   // gives way to "next" or "their turn".
   if (s.kind === 'bot') { if (!(short && busy)) out.push('bot'); }
@@ -53,6 +75,12 @@ export function status(ctx: Ctx, s: Seat, short = false): { text: Child[]; warn:
     if (owes) {
       out.push(out.length ? ' · deciding' : 'deciding');
       if (s.index !== a && room.opDeadline !== null) out.push(' ', countdownText(ctx.ctrl, room.opDeadline, '', 'tg-cd-inline'));
+    } else if (together) {
+      const word = together === 'finished' ? 'finished' : together === 'waiting' ? 'waiting to claim' : 'round-end steps';
+      out.push(out.length ? ' · ' : '', h('span', { class: `tg-restate${together === 'finished' ? ' done' : ''}`, text: together === 'finished' ? `✓ ${word}` : word }));
+      // Their own countdown (room.roundEndDeadlines by seat); none for a seat without one.
+      const d = together === 'finished' ? null : seatDeadline(room, g, s.index);
+      if (d !== null) out.push(' ', countdownText(ctx.ctrl, d, '', 'tg-cd-inline'));
     } else if (s.index === a) out.push(out.length ? ' · their turn' : 'their turn');
     else if (s.index === nextSeat(ctx)) out.push(out.length ? ' · ' : '', h('span', { class: 'tg-nexttag', text: 'next' }));
   }
@@ -70,13 +98,12 @@ function counts(ctx: Ctx, s: Seat): HTMLElement {
 
 /** Desktop seat plates. */
 export function seatPlates(ctx: Ctx): HTMLElement {
-  const a = activePlayer(ctx.game);
   return h('div', { class: 'tg-seats', attrs: { role: 'list', 'aria-label': 'Other players' } }, opponents(ctx).map(s => {
     const st = status(ctx, s);
     const t = tessTally(ctx.game, s.index);
     const remove = removeOnSeat(ctx.room, ctx.me, s.index);
     return h('div', { class: `tg-li${remove ? ' has-remove' : ''}`, attrs: { role: 'listitem' } }, h('button', {
-      class: `tg-plate tray${s.index === a && !ctx.game.gameOver ? ' turn' : ''}${ctx.ui.seat === s.index ? ' open' : ''}`,
+      class: `tg-plate tray${playingNow(ctx, s.index) ? ' turn' : ''}${ctx.ui.seat === s.index ? ' open' : ''}`,
       style: `--seat:${seatHex(ctx.room, s.index)}`,
       attrs: { 'aria-expanded': String(ctx.ui.seat === s.index), 'data-seat': String(s.index) },
       onclick: () => { ctx.ui.seat = ctx.ui.seat === s.index ? null : s.index; ctx.ui.bonus = null; ctx.redraw(); },
@@ -99,7 +126,6 @@ export function seatPlates(ctx: Ctx): HTMLElement {
 
 /** Phone chips. */
 export function seatChips(ctx: Ctx): HTMLElement {
-  const a = activePlayer(ctx.game);
   return h('div', { class: 'tg-chips', attrs: { role: 'list', 'aria-label': 'Other players' } }, opponents(ctx).map(s => {
     // Three or more chips share the row: the line under the name is kept short.
     const st = status(ctx, s, opponents(ctx).length > 1);
@@ -116,7 +142,7 @@ export function seatChips(ctx: Ctx): HTMLElement {
     // letter tag under the chip: the pips stay plain (no letter tags of their own).
     const crowded = opponents(ctx).length > 1;
     return h('div', { class: 'tg-li', attrs: { role: 'listitem' } }, h('button', {
-      class: `tg-chip tray${s.index === a && !ctx.game.gameOver ? ' turn' : ''}${remove ? ' can-remove' : ''}`,
+      class: `tg-chip tray${playingNow(ctx, s.index) ? ' turn' : ''}${remove ? ' can-remove' : ''}`,
       style: `--seat:${seatHex(ctx.room, s.index)}`,
       attrs: {
         'aria-expanded': String(ctx.ui.seat === s.index), 'data-seat': String(s.index),
