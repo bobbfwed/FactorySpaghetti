@@ -1174,6 +1174,7 @@ export class PlayController {
     v.instruction = W.claimOn(pieceName(piece.type));
     v.selection = { kind: 'building', label: selectionLabel.building(pieceName(piece.type)) };
     v.confirmBar = { confirm: false, rotate: false, cancel: true };
+    v.trayChooser = true;
     const back = this.backMode();
     v.tray = v.tray.map(t => {
       const a = cands.find(c => c.controlModule === t.module);
@@ -1209,6 +1210,7 @@ export class PlayController {
     v.instruction = W.upgradeOn(pieceName(piece.type), m.old);
     v.selection = { kind: 'building', label: selectionLabel.building(pieceName(piece.type)) };
     v.confirmBar = { confirm: false, rotate: false, cancel: true };
+    v.trayChooser = true;
     const back = this.backMode();
     v.tray = v.tray.map(t => {
       const a = cands.find(c => c.newModule === t.module);

@@ -98,6 +98,12 @@ export interface PlayView {
   } | null;
   /** My 18 Control Modules. A lit module is chosen with choose(`module:<n>`). */
   tray: TrayEntry[];
+  /**
+   * Claiming or upgrading: the step is "tap a glowing Control Module in the tray" (each lit module
+   * sends the move at once), so the table view shows the tray as a chooser in the middle of the
+   * screen. Absent (false) in every other step, also where a module is lit for another reason.
+   */
+  trayChooser?: boolean;
   /** Belt, Leverage card, Mine, teleporter, exchange: price, enabled, reason when not. */
   bank: Item[];
   /**
