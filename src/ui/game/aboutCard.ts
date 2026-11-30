@@ -131,7 +131,7 @@ export function aboutPanel(ctx: Ctx, notice: (text: string) => void): HTMLElemen
   const link = (l: GuideLink, main: boolean): HTMLElement => h('button', {
     class: `lnk${main ? ' main' : ''}`, attrs: { 'data-guide-link': guideTarget(l) },
     onclick: () => openGuide(guideTarget(l)),
-  }, main ? icon('book', undefined, 'ic small') : null, main ? `Game guide: ${l.label}` : l.label);
+  }, main ? icon('book', undefined, 'ic small') : null, h('span', { class: 'lt', text: main ? `Game guide: ${l.label}` : l.label }));
   const also = card.also === 'plays'
     ? h('button', { class: 'lnk', attrs: { 'data-open': 'plays' }, onclick: () => { ctx.ui.about = null; openPlays(ctx.ui); ctx.redraw(); } }, 'Leverage cards played')
     : card.also ? link(card.also, false) : null;
@@ -164,6 +164,17 @@ export function aboutPanel(ctx: Ctx, notice: (text: string) => void): HTMLElemen
         onclick: () => { if (cardsOff(ctx.ui, ctx.game)) notice(CARDS_OFF_NOTE); ctx.redraw(); },
       }, "Don't show these again")
       : null));
+}
+
+/**
+ * Phone: which half of the room (`top`..`bottom`, page px) the card goes in so it does not hide the
+ * part tapped (at `py`, or null when not on screen): the half without it, when the card (`h` px)
+ * fits in half the room; null to leave it where it stands (just above the sheet).
+ */
+export function phoneCardHalf(room: { top: number; bottom: number }, h: number, py: number | null): 'top' | 'bottom' | null {
+  const half = (room.bottom - room.top) / 2;
+  if (py === null || h > half - 4) return null;
+  return py > room.top + half ? 'top' : 'bottom';
 }
 
 // Focus: moved into the card when it opens, and back to what had it when it closes.
