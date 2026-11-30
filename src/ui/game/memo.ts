@@ -5,6 +5,8 @@
 
 import type { Ctx } from './context';
 import { bonusSheet, logList, rulesSheet } from './rules';
+import { playsButton } from './cardPlaysPanel';
+import { h } from '../dom';
 
 const cache = new Map<string, { key: string; el: HTMLElement }>();
 
@@ -29,10 +31,16 @@ export function cachedLog(ctx: Ctx): HTMLElement {
   return cached('log', `${log.length}:${last?.seq ?? -1}:${last?.text ?? ''}:${seatsKey(ctx)}:${notes}`, () => logList(ctx));
 }
 
+/**
+ * The Rules tab: the button "Leverage cards played" (cardPlaysPanel.ts), made fresh on every
+ * redraw because it has a handler (a cached copy would lose it), then the cached rules sheet. The
+ * sheet's key includes the deck and discard pile counts, which it states.
+ */
 export function cachedRules(ctx: Ctx): HTMLElement {
   const g = ctx.game;
   const out = g.board.find(p => p.output && p.type !== 'mine')?.output?.slots.length ?? -1;
-  return cached('rules', `${g.mineCount}:${g.globalTeleporterCount}:${out}:${ctx.room.settings.roundEndTimeoutMs}`, () => rulesSheet(ctx));
+  const sheet = cached('rules', `${g.mineCount}:${g.globalTeleporterCount}:${out}:${ctx.room.settings.roundEndTimeoutMs}:${g.cardDeck.length}:${g.cardDiscard.length}`, () => rulesSheet(ctx));
+  return h('div', { class: 'tg-rulesbox' }, playsButton(ctx), sheet);
 }
 
 export function cachedBonuses(ctx: Ctx): HTMLElement {

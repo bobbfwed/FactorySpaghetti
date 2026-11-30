@@ -125,7 +125,10 @@ function stateAfter(before: GameState, action: Action, after: GameState | null |
 export function describeAction(
   before: GameState, action: Action, name: string, after?: GameState | null, names?: (seat: number) => string,
 ): string {
-  return `${name} ${describeVerb(before, action, after, names ?? ((seat: number): string => `Player ${seat + 1}`))}`;
+  // Without names, the player making the move still goes by `name` (card texts name them).
+  const actor = activeOf(before)?.id;
+  const fallback = (seat: number): string => (seat === actor ? name : `Player ${seat + 1}`);
+  return `${name} ${describeVerb(before, action, after, names ?? fallback)}`;
 }
 
 /**

@@ -45,9 +45,9 @@ export function shownPlay(plays: readonly CardPlay[] | undefined, discard: reado
   return newest ? { card: newest.card, play: newest } : null;
 }
 
-/** Whether there is anything to show (a card on the pile, or a recorded play). */
-export function hasPlays(room: Room): boolean {
-  return (room.cardPlays?.length ?? 0) > 0 || (room.game?.cardDiscard.length ?? 0) > 0;
+/** Whether there is anything to show (a recorded play, or a card on the pile of the game shown). */
+export function hasPlays(plays: readonly CardPlay[] | undefined, discard: readonly CardType[]): boolean {
+  return (plays?.length ?? 0) > 0 || discard.length > 0;
 }
 
 /** Open the panel on the card on top of the pile (or on the play of move `seq`). */
@@ -164,7 +164,7 @@ export function syncPlaysFocus(hud: Element): void {
 
 /** The Rules tab's way in: a button "Leverage cards played", while there is anything to show. */
 export function playsButton(ctx: Ctx): HTMLElement | null {
-  if (!hasPlays(ctx.room)) return null;
+  if (!hasPlays(ctx.room.cardPlays, ctx.game.cardDiscard)) return null;
   return h('button', {
     class: 'btn btn-dark tg-playsbtn', attrs: { 'data-open': 'plays' },
     onclick: () => { openPlays(ctx.ui); ctx.redraw(); },

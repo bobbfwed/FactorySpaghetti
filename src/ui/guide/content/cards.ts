@@ -173,6 +173,7 @@ export const cards: Topic = {
     },
     { k: 'p', t: `${listWords(onDraw.map(c => `**${CARD_NAME[c]}**`))} are **played as soon as they are drawn** and never go to your hand. Each uses up one of your ${MAX_CARDS_PLAYED_PER_TURN} plays for the turn if you have one left; if you have already played ${MAX_CARDS_PLAYED_PER_TURN}, it still takes effect. Buying is never blocked.` },
     { k: 'p', t: `Played cards go to the discard pile. The deck holds ${deckSize()} cards. When you buy a card and the deck is empty, the discard pile is shuffled into a new deck first (the table says so). Cards run out only when the deck and the discard pile are both empty. The bank's Leverage card shows how many are in each.` },
+    { k: 'p', t: 'To see what was played, tap the discard pile on the table, or **Leverage cards played** in the Rules tab: the last card played is shown large with who played it and how it was used, and the earlier plays of the game are listed below it. When another player plays a card, a short notice on the table says what it did.' },
     {
       k: 'table', head: ['Card', 'Copies', 'In short'],
       rows: CARD_TYPES.map(c => [`[[cards#${c}|${CARD_NAME[c]}]]`, String(CARD_COUNTS[c]), CARD_GUIDE[c].short]),

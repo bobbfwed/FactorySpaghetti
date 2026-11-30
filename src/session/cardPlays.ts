@@ -116,6 +116,8 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
   const a = after.players[me];
   if (!a || !b) return null;
   const p = action.type === 'PLAY_CARD' ? action : null;
+  // The player by name, never "they": several players come up in one text.
+  const who = names(me);
   const named = (id: string | undefined): string => {
     const piece = brief ? before.board.find(x => x.id === id) : undefined;
     return piece && piece.type !== 'mine' ? `the ${BUILDING_NAME[piece.type]}` : pieceName(before, id);
@@ -136,7 +138,7 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
     }
     case 'embezzlement': {
       const got = a.inventory.sphere - b.inventory.sphere;
-      return got > 0 ? `Took ${matCount('sphere', got)} from the bank.` : `Took no Sphere: they already held the limit of ${INVENTORY_CAP}.`;
+      return got > 0 ? `Took ${matCount('sphere', got)} from the bank.` : `Took no Sphere: ${who} already held the limit of ${INVENTORY_CAP}.`;
     }
     case 'sinkHole': {
       const piece = before.board.find(x => x.id === p?.pieceId);
@@ -167,11 +169,11 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
       });
       if (from.length === 0) {
         return b.powerTokens >= POWER_TOKEN_CAP
-          ? `Took no Power Tokens: they already held the limit of ${POWER_TOKEN_CAP}.`
+          ? `Took no Power Tokens: ${who} already held the limit of ${POWER_TOKEN_CAP}.`
           : 'Took no Power Tokens: the other players had none.';
       }
       const words = from.map((x, i) => (i === 0 ? `${cnt(x.lost, 'Power Token', 'Power Tokens')} from ${names(x.id)}` : `${x.lost} from ${names(x.id)}`));
-      const cap = a.powerTokens >= POWER_TOKEN_CAP ? ` That reached their limit of ${POWER_TOKEN_CAP}.` : '';
+      const cap = a.powerTokens >= POWER_TOKEN_CAP ? ` ${who} now holds the limit of ${POWER_TOKEN_CAP}.` : '';
       return `Took ${listWords(words)}.${cap}`;
     }
     case 'changingPriorities': {
@@ -180,7 +182,7 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
       const loss = from ? lossIfModuleLeaves(from, me) : { materials: 0, teleporters: 0 };
       const parts = [
         ...(loss.materials > 0 ? [`${cnt(loss.materials, 'material', 'materials')} went to the bank`] : []),
-        ...(loss.teleporters > 0 ? [`their ${loss.teleporters === 1 ? 'teleporter' : `${loss.teleporters} teleporters`} went back to them`] : []),
+        ...(loss.teleporters > 0 ? [`${who}'s ${loss.teleporters === 1 ? 'teleporter' : `${loss.teleporters} teleporters`} on it went back to ${who}`] : []),
       ];
       const lost = parts.length > 0 ? ` The building it left has no owner now: ${parts.join(' and ')}.` : '';
       return `Moved Control Module ${p.controlModule} from ${named(p.pieceId)} to ${named(p.toPieceId)}.${lost}`;
@@ -191,7 +193,7 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
       const paid = payMaterials(b.inventory, cardCost(before.mineCount));
       const got = a.inventory.plate - (paid?.plate ?? b.inventory.plate);
       const due = before.mineCount;
-      if (got <= 0) return `Took no Plates: they already held the limit of ${INVENTORY_CAP}.`;
+      if (got <= 0) return `Took no Plates: ${who} already held the limit of ${INVENTORY_CAP}.`;
       return got >= due
         ? `Took ${matCount('plate', got)} from the bank, 1 for each Mine in play.`
         : `Took ${got} of ${matCount('plate', due)} from the bank (1 for each Mine in play); the rest did not fit under the limit of ${INVENTORY_CAP}.`;
@@ -202,8 +204,8 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
         ? n + (x.output?.slots.filter(s => s !== null).length ?? 0) : n), 0);
       const stayed = left > 0 ? ` ${left === 1 ? '1 material stayed' : `${left} materials stayed`} in the output buffers: no room under the limit of ${INVENTORY_CAP}.` : '';
       return got.length === 0
-        ? `Collected nothing: the output buffers of their factories were empty.${stayed}`
-        : `Collected ${listWords(got)} from the output buffers of their factories.${stayed}`;
+        ? `Collected nothing: the output buffers of ${who}'s factories were empty.${stayed}`
+        : `Collected ${listWords(got)} from the output buffers of ${who}'s factories.${stayed}`;
     }
     case 'assetForfeiture': {
       const byOwner = new Map<number | null, number>();
@@ -216,7 +218,7 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
         byOwner.set(o, (byOwner.get(o) ?? 0) + n);
       }
       if (total === 0) return 'There were no Plates in any output buffer, so nothing was taken.';
-      const place = (o: number | null): string => (o === null ? 'unclaimed buildings' : o === me ? 'their own buildings' : `${names(o)}'s buildings`);
+      const place = (o: number | null): string => (o === null ? 'unclaimed buildings' : o === me ? `${who}'s own buildings` : `${names(o)}'s buildings`);
       const groups = [...byOwner];
       const kept = a.inventory.plate - b.inventory.plate;
       const rest = total - kept;
