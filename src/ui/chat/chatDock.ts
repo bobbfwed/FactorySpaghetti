@@ -1,12 +1,17 @@
-// The chat: one button, one panel and one toast, made once and kept for the whole visit. The views
-// are rebuilt on every change (the lobby whole, the game per frame); a text field rebuilt with them
-// would lose its focus, its draft and, on a phone, the on-screen keyboard. So the panel and the toast
-// live in their own layer (#chat-root, made once by mount.ts) and are updated in place: new messages
-// are appended, the badge changes, and the input is never made again.
+// The chat: one button, one panel and one feed of recent lines, made once and kept for the whole
+// visit. The views are rebuilt on every change (the lobby whole, the game per frame); a text field
+// rebuilt with them would lose its focus, its draft and, on a phone, the on-screen keyboard. So the
+// panel and the feed live in their own layer (#chat-root, made once by mount.ts) and are updated in
+// place: new messages are appended, the badge changes, and the input is never made again.
 //
 // The button is the same element on every screen. A view marks where it goes with an empty slot
 // (chatSlot(): a <span data-keep> that redraws leave alone); the dock moves the button into the slot
 // of the screen on show, and floats it at the top right when a screen has no slot.
+//
+// The feed: while the panel is closed, each message from someone else that arrives shows as a
+// see-through line "Name: text" for 30 seconds (session/chatFeed.ts decides which lines show). It
+// never takes a tap (pointer-events: none), and it is placed by measuring what is on screen
+// (feedPlace.ts) so it covers no other interface.
 //
 // Shown on the screens of an online room (lobby, resume lobby, table and text game views, game
 // over); hidden in solo games, on the start menu and in the replay viewer (ChatSource.chatAvailable).
@@ -15,10 +20,14 @@ import './chat.css';
 import type { ChatRefusal, ChatSend } from '../../session/clientSession';
 import type { ChatEntry, Room } from '../../session/room';
 import { ChatUnread } from '../../session/chatUnread';
+import { ChatFeed, FEED_MAX_DESK, FEED_MAX_PHONE, FEED_MS } from '../../session/chatFeed';
 import { h } from '../dom';
 import { icon } from '../icons';
 import { chatMuted, onChatMuteChange, setChatMuted } from './mutePref';
-import { NOT_SENT_TEXT, TOO_FAST_TEXT, badgeText, chatButtonLabel, chatTime, senderColor, sharesNameLine, toastText } from './chatText';
+import {
+  FEED_BACK, FEED_INK, MUTE_TITLE, NOT_SENT_TEXT, TOO_FAST_TEXT, badgeText, chatButtonLabel, chatTime, feedLabel, hexAlpha, senderColor, sharesNameLine,
+} from './chatText';
+import { placeFeedBox, type Box, type FeedColumn } from './feedPlace';
 
 /** What the chat needs from the app (AppController has all of it). */
 export interface ChatSource {
@@ -40,9 +49,17 @@ export interface ChatDock {
   setOpen(open: boolean): void;
 }
 
+export interface ChatDockOptions {
+  /** How long a line of the feed stays (FEED_MS; the dev page shortens it for a check). */
+  feedMs?: number;
+}
+
 const SLOT_CLASS = 'chat-slot';
-const TOAST_MS = 4000;
 const NOTE_MS = 3500;
+/** How long a line of the feed takes to fade out (chat.css .chat-feed-line.leaving). */
+const FADE_MS = 600;
+/** Slots of the table whose contents are drawn on the board itself (labels, marks), not panels. */
+const BOARD_SLOTS = ['flash', 'deciding', 'tipmarks'];
 /** A visible height this low or lower gets the whole height for the phone sheet. */
 const SHORT_SCREEN = 450;
 /** How close to the end of the list counts as "at the newest message". */
@@ -56,13 +73,14 @@ export function chatSlot(where: string, wide = false): HTMLElement {
   return h('span', { class: `${SLOT_CLASS}${wide ? ' wide' : ''}`, attrs: { 'data-keep': `chat-${where}`, 'data-chat-slot': where } });
 }
 
-export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
+export function createChatDock(root: HTMLElement, src: ChatSource, opts: ChatDockOptions = {}): ChatDock {
   const unread = new ChatUnread();
+  const feed = new ChatFeed(opts.feedMs ?? FEED_MS);
   let open = false;
   let muted = chatMuted();
+  feed.setMuted(muted);
   let lastCode: string | null = null;
   let shown: ChatEntry[] = [];
-  let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let noteTimer: ReturnType<typeof setTimeout> | null = null;
   let frame = 0;
 
@@ -78,7 +96,7 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
   // ── The panel ─────────────────────────────────────────────────────────────────────
   const muteBtn = h('button', {
     class: 'chat-mute', attrs: { 'aria-pressed': String(muted) },
-    title: 'No toast and no unread count for new messages on this device',
+    title: MUTE_TITLE,
     onclick: () => setChatMuted(!muted),
   }, h('span', { class: 'knob', attrs: { 'aria-hidden': 'true' } }), 'Mute');
   const closeBtn = h('button', { class: 'chat-close', title: 'Close', attrs: { 'aria-label': 'Close the chat' }, onclick: () => setOpen(false) }, icon('cross'));
@@ -100,25 +118,31 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
   status,
   h('div', { class: 'chat-row' }, input, sendBtn));
 
-  // ── The toast ─────────────────────────────────────────────────────────────────────
-  const toastName = h('b', { class: 'chat-toast-name' });
-  const toastBody = h('span', { class: 'chat-toast-text' });
-  const toast = h('button', {
-    class: 'chat-toast', hidden: true, attrs: { 'aria-label': 'Open the chat' },
-    onclick: () => setOpen(true),
-  }, icon('chat'), h('span', { class: 'chat-toast-line' }, toastName, ': ', toastBody));
+  // ── The feed of recent lines ──────────────────────────────────────────────────────
+  // A polite live region, so each new line is read out once; lines that leave are not announced
+  // (aria-relevant: additions). It takes no pointer input at all (chat.css), so a tap on a line
+  // reaches the table underneath, and it has no focus stop.
+  const feedEl = h('div', {
+    class: 'chat-feed',
+    style: `--feed-ink:${FEED_INK};--feed-back:${hexAlpha(FEED_BACK.color, FEED_BACK.alpha)}`,
+    attrs: { role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions', 'aria-label': feedLabel },
+  });
+  /** The line elements on screen, by feed line key. */
+  const feedNodes = new Map<number, HTMLElement>();
+  /** Lines fading out, with the time each is taken away. */
+  const leaving = new Map<HTMLElement, number>();
+  let feedTimer: ReturnType<typeof setTimeout> | null = null;
+  let placeFrame = 0;
 
   const floatHome = h('div', { class: 'chat-float' });
-  root.replaceChildren(floatHome, toast, panel);
+  root.replaceChildren(floatHome, feedEl, panel);
   root.hidden = true;
 
   // ── Events stay in the chat ───────────────────────────────────────────────────────
-  // Nothing done in the panel or on the toast reaches the table behind (picking, camera) or the
-  // game's keyboard shortcuts; Escape in the chat closes the chat and nothing else.
-  for (const el of [panel, toast]) {
-    for (const type of ['pointerdown', 'pointerup', 'click', 'wheel', 'touchstart', 'touchmove', 'contextmenu']) {
-      el.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
-    }
+  // Nothing done in the panel reaches the table behind (picking, camera) or the game's keyboard
+  // shortcuts; Escape in the chat closes the chat and nothing else.
+  for (const type of ['pointerdown', 'pointerup', 'click', 'wheel', 'touchstart', 'touchmove', 'contextmenu']) {
+    panel.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
   }
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') { e.preventDefault(); setOpen(false); button.focus({ preventScroll: true }); }
@@ -175,8 +199,10 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
     panel.hidden = !open;
     button.classList.toggle('open', open);
     button.setAttribute('aria-expanded', String(open));
+    feed.setOpen(open);
     if (open) {
-      hideToast();
+      // The lines in the feed are read now: it empties, and stays empty while the panel is open.
+      emptyFeed();
       // Its size first, then the newest message: opening always shows the newest.
       sizePanel();
       toBottom();
@@ -205,20 +231,100 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
     jump.hidden = true;
   }
 
-  function hideToast(): void {
-    toast.hidden = true;
-    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  // ── The feed ──────────────────────────────────────────────────────────────────────
+
+  /** The clock of the feed: this device's, steady (not the wall clock, which can be set back). */
+  const now = (): number => performance.now();
+
+  function phoneScreen(): boolean {
+    const hud = document.querySelector('.tg-hud');
+    if (hud) return hud.classList.contains('phone');
+    return phoneLayout();
   }
 
-  function showToast(e: ChatEntry): void {
+  const feedMax = (): number => (phoneScreen() ? FEED_MAX_PHONE : FEED_MAX_DESK);
+
+  function reducedMotion(): boolean {
+    try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+  }
+
+  /** One line: the sender's name in their colour (a visitor's as the list shows it), then the text. */
+  function feedLineEl(e: ChatEntry): HTMLElement {
     const color = senderColor(src.room, e);
-    toastName.textContent = e.name;
-    toastName.style.color = color ?? '';
-    toastBody.textContent = toastText(e.text);
-    toast.hidden = false;
-    placeToast();
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toastTimer = null; toast.hidden = true; }, TOAST_MS);
+    return h('div', { class: 'chat-feed-line' },
+      h('div', { class: 'chat-feed-clamp' },
+        h('b', { class: `chat-feed-name${color ? '' : ' visitor'}`, text: e.name, ...(color ? { style: `color:${color}` } : {}) }),
+        ': ',
+        h('span', { class: 'chat-feed-text', text: e.text })));
+  }
+
+  /** Bring the feed's lines in step with the model at this moment, then place it and arm the timer. */
+  function syncFeed(): void {
+    const t = now();
+    const lines = feed.at(t, feedMax());
+    const keep = new Set(lines.map(l => l.key));
+    const fade = !reducedMotion() && !root.hidden;
+    for (const [key, el] of feedNodes) {
+      if (keep.has(key)) continue;
+      feedNodes.delete(key);
+      if (fade) {
+        el.classList.add('leaving');
+        el.setAttribute('aria-hidden', 'true');
+        leaving.set(el, t + FADE_MS);
+      } else {
+        el.remove();
+      }
+    }
+    for (const [el, gone] of leaving) if (gone <= t) { el.remove(); leaving.delete(el); }
+    for (const l of lines) {
+      if (feedNodes.has(l.key)) continue;
+      const el = feedLineEl(l.entry);
+      feedNodes.set(l.key, el);
+      feedEl.appendChild(el);
+    }
+    armFeedTimer(t);
+    watchLayout(feedShowing());
+    placeFeed();
+  }
+
+  const feedShowing = (): boolean => feedNodes.size + leaving.size > 0;
+
+  /** One timer, for the next line due to leave (or to finish fading); none while the feed is empty. */
+  function armFeedTimer(t: number): void {
+    if (feedTimer) { clearTimeout(feedTimer); feedTimer = null; }
+    let next = feed.nextChange(t, feedMax());
+    for (const gone of leaving.values()) next = next === null ? gone : Math.min(next, gone);
+    if (next === null) return;
+    feedTimer = setTimeout(() => { feedTimer = null; syncFeed(); }, Math.max(0, next - t) + 1);
+  }
+
+  /** Take every line away at once (the panel opened, muted, another room). */
+  function emptyFeed(): void {
+    if (feedTimer) { clearTimeout(feedTimer); feedTimer = null; }
+    feedNodes.clear();
+    leaving.clear();
+    feedEl.replaceChildren();
+    feedEl.classList.remove('no-room');
+    watchLayout(false);
+  }
+
+  // While lines show, a change of the page (a panel opening, a notice, the table's redraw) may put
+  // interface where the feed is: look again, once per frame. Changes inside the chat layer (the
+  // feed's own position) are not counted. Nothing is watched while the feed is empty.
+  const layoutWatch = new MutationObserver((records) => {
+    if (records.some(r => !root.contains(r.target))) schedulePlace();
+  });
+  let watching = false;
+  function watchLayout(on: boolean): void {
+    if (on === watching) return;
+    watching = on;
+    if (on) layoutWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+    else { layoutWatch.disconnect(); if (placeFrame) { cancelAnimationFrame(placeFrame); placeFrame = 0; } }
+  }
+
+  function schedulePlace(): void {
+    if (placeFrame || !feedShowing()) return;
+    placeFrame = requestAnimationFrame(() => { placeFrame = 0; placeFeed(); });
   }
 
   function refreshButton(): void {
@@ -301,7 +407,8 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
     root.hidden = !available;
     if (!available || !room) {
       if (open) setOpen(false);
-      hideToast();
+      feed.clear();
+      emptyFeed();
       if (!available) { unread.reset(); lastCode = null; shown = []; list.replaceChildren(); empty.hidden = false; }
       button.remove();
       return;
@@ -311,6 +418,8 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
       lastCode = room.code;
       shown = [];
       list.replaceChildren();
+      feed.clear();
+      emptyFeed();
     }
     const chat = room.chat ?? [];
     const fresh = unread.observe(room.code, chat, (e) => src.isOwnChat(e));
@@ -324,12 +433,18 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
         jump.hidden = false;
       }
     }
-    if (fresh.length > 0 && !open && !muted) showToast(fresh[fresh.length - 1]!);
     refreshInput();
     refreshButton();
-    // Layout is read only while something that depends on it is showing, or when the button moved.
     const moved = placeButton();
-    if (open || !toast.hidden || moved) { placePanel(); placeToast(); }
+    // Messages from others that just arrived become lines of the feed (none while open or muted).
+    if (fresh.length > 0 && !open && !muted) {
+      feed.arrive(fresh, now(), feedMax());
+      syncFeed();
+    } else if (moved) {
+      schedulePlace();
+    }
+    // Layout is read only while something that depends on it is showing, or when the button moved.
+    if (open || moved) placePanel();
   }
 
   // ── Where things go ───────────────────────────────────────────────────────────────
@@ -403,41 +518,88 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
     s.maxHeight = `${Math.max(200, Math.min(Math.round(vp.height * 0.6), limit - top))}px`;
   }
 
+  /** The screen box of an element, or null when it takes no room (hidden, empty). */
+  function boxOf(el: Element): Box | null {
+    const r = el.getBoundingClientRect();
+    return r.width < 1 || r.height < 1 ? null : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  }
+
   /**
-   * The toast: on the phone table over the row of player chips (between the menu and chat buttons),
-   * clear of the turn order, the roll and the round buttons below it; elsewhere under the top of the
-   * screen (below the text view's sticky bar and the desktop seat plates), never at the bottom where
-   * the notice toast and the turn bar are.
+   * Everything on screen the feed must not cover. On the table: every panel and control of the
+   * interface (each slot's parts and their parts; not the labels and marks drawn on the board) and
+   * the table's own notice. Elsewhere: the sticky bars at the top and bottom. Everywhere: the global
+   * notice and the chat button.
    */
-  function placeToast(): void {
-    if (toast.hidden) return;
-    const s = toast.style;
-    s.left = ''; s.right = ''; s.top = ''; s.width = ''; s.transform = ''; s.height = '';
-    const row = document.querySelector('.tg-hud.phone .tg-toprow');
-    const menu = document.querySelector('.tg-hud.phone .tg-menubtn');
-    if (row && menu) {
-      const r = row.getBoundingClientRect();
-      const m = menu.getBoundingClientRect();
-      const b = button.getBoundingClientRect();
-      const right = b.width > 0 ? b.left - 6 : r.right;
-      toast.classList.add('over-chips');
-      s.top = `${Math.round(r.top)}px`;
-      s.height = `${Math.round(r.height)}px`;
-      s.left = `${Math.round(m.right + 6)}px`;
-      s.width = `${Math.max(120, Math.round(right - m.right - 12))}px`;
-      return;
+  function feedObstacles(hud: Element | null): Box[] {
+    const els: Element[] = [];
+    if (hud) {
+      for (const slot of hud.children) {
+        if (!slot.classList.contains('tg-slot') || BOARD_SLOTS.some(c => slot.classList.contains(c))) continue;
+        for (const part of slot.children) els.push(part, ...part.children);
+      }
+      els.push(...document.querySelectorAll('.tg-toast:not([hidden])'));
+    } else {
+      els.push(...document.querySelectorAll('.gb-wrap'));
+      for (const el of document.querySelectorAll('.footer')) {
+        if (getComputedStyle(el).position === 'sticky') els.push(el);
+      }
     }
-    toast.classList.remove('over-chips');
-    let top = 8;
-    const b = button.getBoundingClientRect();
-    if (b.width > 0 && b.bottom > 0) top = b.bottom + 8;
-    for (const sel of ['.gb-wrap', '.tg-hud.desk .tg-seats']) {
-      const el = document.querySelector(sel);
-      if (el) top = Math.max(top, el.getBoundingClientRect().bottom + 8);
+    els.push(...document.querySelectorAll('.toast:not([hidden])'), button);
+    const out: Box[] = [];
+    for (const el of els) {
+      const b = boxOf(el);
+      if (b) out.push(b);
     }
-    s.top = `${Math.round(top)}px`;
-    s.left = '50%';
-    s.transform = 'translateX(-50%)';
+    return out;
+  }
+
+  /**
+   * The places to try, best first. The phone table held upright: at the left edge under the top
+   * row and whatever is stacked under it, sliding down (else up from the bottom). The phone table
+   * held sideways and the desktop table: at the lower left above the bottom panels, sliding up
+   * (else down from the top). Screens without the table (lobby, text view): at the bottom left,
+   * above the global notice.
+   */
+  function feedColumns(hud: Element | null): FeedColumn[] {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (hud) {
+      const r = hud.getBoundingClientRect();
+      const phone = hud.classList.contains('phone');
+      const upright = phone && vw <= vh;
+      const pad = phone ? 8 : 16;
+      const left = Math.round(r.left + pad);
+      // Room for a column of round buttons at the right edge of a phone held upright.
+      const width = Math.round(upright ? Math.min(300, r.width - 88) : phone ? Math.min(300, r.width * 0.42) : Math.min(380, r.width * 0.34));
+      const top: FeedColumn = { left, width, anchor: 'top', start: r.top + pad, min: r.top, max: r.bottom };
+      const bottom: FeedColumn = { left, width, anchor: 'bottom', start: r.bottom - pad, min: r.top, max: r.bottom };
+      return upright ? [top, bottom] : [bottom, top];
+    }
+    const width = Math.round(Math.min(420, vw - 32));
+    return [{ left: 16, width, anchor: 'bottom', start: vh - 16, min: 0, max: vh }];
+  }
+
+  /**
+   * Place the feed where it covers no other interface; when there is no such place, it stays
+   * unseen (still read out) until there is. Reads layout, so it runs only when the feed changed or
+   * the page did (layoutWatch, resize).
+   */
+  function placeFeed(): void {
+    if (!feedShowing() || root.hidden) return;
+    const hud = document.querySelector('.tg-hud');
+    const obstacles = feedObstacles(hud);
+    const s = feedEl.style;
+    const at = placeFeedBox(feedColumns(hud), (col) => {
+      s.left = `${col.left}px`;
+      s.top = '0px';
+      s.maxWidth = `${col.width}px`;
+      const r = feedEl.getBoundingClientRect();
+      return { w: r.width, h: r.height };
+    }, obstacles);
+    feedEl.classList.toggle('no-room', !at);
+    if (!at) return;
+    s.left = `${Math.round(at.left)}px`;
+    s.top = `${Math.round(at.top)}px`;
+    s.maxWidth = `${at.col.width}px`;
   }
 
   const schedule = (): void => {
@@ -447,8 +609,13 @@ export function createChatDock(root: HTMLElement, src: ChatSource): ChatDock {
 
   src.subscribe(schedule);
   src.onChatRefused?.(refused);
-  onChatMuteChange(() => { muted = chatMuted(); if (muted) hideToast(); refreshButton(); });
-  window.addEventListener('resize', () => { placeButton(); placePanel(); placeToast(); });
+  onChatMuteChange(() => {
+    muted = chatMuted();
+    feed.setMuted(muted);
+    if (muted) emptyFeed();
+    refreshButton();
+  });
+  window.addEventListener('resize', () => { placeButton(); placePanel(); if (feedShowing()) syncFeed(); });
   window.visualViewport?.addEventListener('resize', () => placePanel());
   window.visualViewport?.addEventListener('scroll', () => placePanel());
   // The game redraws on its own clock; when a redraw took the button's slot away or made a new one,

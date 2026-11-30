@@ -1,10 +1,16 @@
-// The chat panel's words and small decisions: the badge, the button label, the time, the toast
-// text, shared name lines and readable sender colours.
+// The chat panel's words and small decisions: the badge, the button label, the time, the look of
+// the recent lines on the main screen, shared name lines and readable sender colours.
 
 import { describe, it, expect } from 'vitest';
 import type { ChatEntry, Room } from '../../session/room';
 import { SEAT_COLORS, newLobbyRoom } from '../../session/room';
-import { badgeText, chatButtonLabel, chatTime, senderColor, sharesNameLine, toastText } from '../chat/chatText';
+import { FEED_BACK, FEED_INK, badgeText, chatButtonLabel, chatTime, hexAlpha, senderColor, sharesNameLine } from '../chat/chatText';
+
+/** The colour `hex` at `alpha` over the colour `under` (all #rrggbb), as #rrggbb. */
+function over(hex: string, alpha: number, under: string): string {
+  const ch = (s: string, i: number): number => parseInt(s.slice(i, i + 2), 16);
+  return `#${[1, 3, 5].map(i => Math.round(ch(hex, i) * alpha + ch(under, i) * (1 - alpha)).toString(16).padStart(2, '0')).join('')}`;
+}
 
 const e = (id: number, seat: number | null, at: number, name = seat === null ? 'Guest' : `P${seat}`): ChatEntry => ({ id, seat, name, text: 'hi', at });
 
@@ -38,12 +44,18 @@ describe('chat words', () => {
     expect(chatTime(new Date(2026, 10, 29, 23, 59).getTime())).toBe('23:59');
   });
 
-  it('the toast cuts long text at about 80 characters with an ellipsis, never inside a character', () => {
-    expect(toastText('short')).toBe('short');
-    const long = toastText('x'.repeat(200));
-    expect(long).toBe(`${'x'.repeat(79)}…`);
-    const emoji = String.fromCodePoint(0x1f3ed);
-    expect(Array.from(toastText(emoji.repeat(100)))).toHaveLength(80);
+  it('the lines on the main screen read over the table: light text on a see-through dark backing', () => {
+    expect(hexAlpha('#0c0a09', 0.66)).toBe('rgba(12, 10, 9, 0.66)');
+    expect(FEED_BACK.alpha).toBeLessThan(0.8); // the table shows through
+    // Over the brightest piece (white), the backing still keeps the text readable...
+    expect(contrast(FEED_INK, over(FEED_BACK.color, FEED_BACK.alpha, '#ffffff'))).toBeGreaterThanOrEqual(4.5);
+    // ...and over the table, each player's name colour is.
+    const room: Room = newLobbyRoom('ROOMA', 'Ann');
+    for (const [i, color] of SEAT_COLORS.entries()) {
+      const c = senderColor({ ...room, seats: room.seats.map(s => (s.index === 0 ? { ...s, color } : s)) }, e(i, 0, 0))!;
+      expect(contrast(c, over(FEED_BACK.color, FEED_BACK.alpha, '#1d130c')), color).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(c, over(FEED_BACK.color, FEED_BACK.alpha, '#808080')), color).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it('messages from one sender within a minute share a name line', () => {

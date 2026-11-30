@@ -1,4 +1,4 @@
-/* The chat (chatDock.ts): the button (in a screen's slot, or floating), the panel and the toast.
+/* The chat (chatDock.ts): the button (in a screen's slot, or floating), the panel and the feed of recent lines.
    Colours follow the app's variables (app.css); the app is dark only. */
 
 /* ---- the button ---- */
@@ -81,7 +81,7 @@
 .chat-name { font-weight: 800; font-size: 13.5px; overflow-wrap: anywhere; }
 .chat-name.visitor { color: var(--text-2); }
 /* Names and texts are isolated from each other, so neither can reorder the other (right-to-left text). */
-.chat-who, .chat-text, .chat-toast-name, .chat-toast-text { unicode-bidi: isolate; }
+.chat-who, .chat-text, .chat-feed-name, .chat-feed-text { unicode-bidi: isolate; }
 .chat-line { display: flex; align-items: baseline; gap: 8px; }
 .chat-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .chat-time { flex: none; font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
@@ -109,16 +109,29 @@
 }
 .chat-send:disabled { background: #2a2a2e; color: var(--text-3); }
 
-/* ---- the toast ---- */
-.chat-toast {
-  position: fixed; z-index: 50; display: flex; align-items: center; gap: 10px; text-align: left;
-  max-width: min(420px, calc(100% - 16px)); width: max-content; min-height: 44px; padding: 8px 14px 8px 12px; border-radius: 12px;
-  background: #232327; color: var(--text); font-size: 14px; line-height: 1.35;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(232, 183, 48, 0.45);
+/* ---- the feed of recent lines (chatDock.ts places it; --feed-ink and --feed-back come from chatText.ts) ----
+   See-through lines over the table or the screen. They never take a tap, click, wheel or drag:
+   everything goes to what is underneath. Below the panel (50) and the dialogs (60). */
+.chat-feed {
+  position: fixed; left: 0; top: 0; z-index: 45; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  width: max-content; max-width: 300px; pointer-events: none; user-select: none; -webkit-user-select: none;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; line-height: 1.35;
 }
-.chat-toast[hidden] { display: none; }
-.chat-toast .ic { width: 18px; height: 18px; color: var(--gold); }
-.chat-toast-line { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.chat-toast-name { font-weight: 800; }
-.chat-toast.over-chips { max-width: none; padding: 4px 10px; border-radius: 12px; }
-.chat-toast.over-chips .chat-toast-line { font-size: 13px; }
+.chat-feed, .chat-feed * { pointer-events: none !important; }
+/* No place clear of the interface just now: unseen (still read out) until there is one. */
+.chat-feed.no-room { opacity: 0; }
+.chat-feed-line {
+  max-width: 100%; padding: 3px 10px 4px; border-radius: 10px;
+  background: var(--feed-back, rgba(12, 10, 9, 0.66)); color: var(--feed-ink, #f6f1e7);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.55);
+  transition: opacity 0.6s ease; animation: chat-feed-in 0.22s ease-out;
+}
+.chat-feed-line.leaving { opacity: 0; }
+/* At most two rows, then "…". */
+.chat-feed-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chat-feed-name { font-weight: 800; }
+.chat-feed-name.visitor { color: var(--text-2); }
+@keyframes chat-feed-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .chat-feed-line { animation: none; transition: none; }
+}
