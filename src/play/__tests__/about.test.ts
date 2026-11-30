@@ -109,6 +109,18 @@ describe('a card for every part of the table', () => {
     expect(card(g, { kind: 'piece', pieceId: 'free' }).now[0]).toMatch(/^Not claimed/);
   });
 
+  it('a Control Module above what the dice can total needs more Mines', () => {
+    const one = roundEndState([building('x', 'plateFact', 0, [3, 9], 3, 0)], [{}, {}]);
+    expect(card(one, { kind: 'piece', pieceId: 'x' }).now.slice(0, 2)).toEqual([
+      'Owned by you, with 2 Control Modules 3 and 9: it runs when 3 is rolled.',
+      'Control Module 9 needs more Mines: 1 die totals at most 6.',
+    ]);
+  });
+
+  it('a product no factory takes waits for the meeple or an output teleporter', () => {
+    expect(text(card(g, { kind: 'piece', pieceId: 'tf' }))).toContain('The Tesseract stays in its output (it holds one) until its owner collects it with the meeple or an output teleporter');
+  });
+
   it('the reason a tap did nothing comes first', () => {
     const c = card(g, { kind: 'piece', pieceId: 'sf' }, { reason: 'That building belongs to another player.' });
     expect(c.now[0]).toBe('Right now: That building belongs to another player.');

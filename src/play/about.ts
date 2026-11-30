@@ -73,6 +73,8 @@ export interface AboutOptions {
 }
 
 const MINE_ORDINAL = ['first', 'second', 'third'] as const;
+/** Faces of a die: the highest a die shows (the engine rolls one six-sided die per Mine). */
+const DIE_FACES = 6;
 const cnt = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const article = (name: string): string => (/^[AEIOU]/i.test(name) ? `an ${name}` : `a ${name}`);
 
@@ -197,11 +199,17 @@ function ownerFacts(g: GameState, piece: BoardPiece, opts: AboutOptions): string
   if (piece.claims.length === 0) return ['Not claimed: nobody owns it yet, so it holds no material and feeds nothing.'];
   const owner = piece.claims[0]!.ownerId;
   const modules = piece.claims.map(c => c.controlModule).sort((a, b) => a - b);
-  const runs = modules.filter(m => !moduleBelowFloor(m, g.mineCount));
+  // One die per Mine: the dice total at least the number of Mines and at most 6 per Mine.
+  const most = DIE_FACES * g.mineCount;
+  const runs = modules.filter(m => !moduleBelowFloor(m, g.mineCount) && m <= most);
   const out = [`Owned by ${who(owner, opts)}, with ${cnt(modules.length, 'Control Module', 'Control Modules')} ${listWords(modules.map(String))}${runs.length > 0 ? `: it runs when ${listWords(runs.map(String), 'or')} is rolled` : ''}.`];
   const skipped = modules.filter(m => moduleBelowFloor(m, g.mineCount));
   if (skipped.length > 0) {
     out.push(`Control Module ${listWords(skipped.map(String))} cannot be rolled with ${cnt(g.mineCount, 'Mine', 'Mines')} in play (the dice total at least ${g.mineCount}).`);
+  }
+  const high = modules.filter(m => m > most);
+  if (high.length > 0) {
+    out.push(`Control Module ${listWords(high.map(String))} needs more Mines: ${cnt(g.mineCount, 'die totals', 'dice total')} at most ${most}.`);
   }
   return out;
 }
@@ -222,19 +230,21 @@ function buildingCard(g: GameState, piece: BoardPiece, opts: AboutOptions): Abou
     if (piece.output) now.push(`Output: ${slotWords(piece.output.slots)}.`);
   }
   now.push(...belongings(g, piece, opts));
-  const runWhen = 'It runs when the dice total matches one of its Control Modules, on anyone\'s turn';
   const how: string[] = [];
   if (piece.type === 'powerPlant') {
     const yields = (Object.entries(POWER_PLANT_MATERIAL_YIELD) as [Material, number][]).map(([m, n]) => `${n} for ${article(MATERIAL_NAME[m])}`);
-    how.push(`${runWhen}, and gives its owner Power Tokens: ${POWER_PLANT_BASE_YIELD} with an empty input, or ${listWords(yields)} in its input (the material is used up). A Tesseract never goes in.`);
+    how.push(`It runs when the dice total matches one of its Control Modules, on anyone's turn, and gives its owner Power Tokens: ${POWER_PLANT_BASE_YIELD} with an empty input, or ${listWords(yields)} in its input (the material is used up). A Tesseract never goes in.`);
     how.push(`Power Tokens pay for running factories. A player holds up to ${POWER_TOKEN_CAP}. A Power Plant has no output.`);
     how.push('Material reaches its input from a Mine or another building of its owner, by direct contact or along belts, or through its owner\'s teleporter.');
   } else {
     const r = FACTORY_RECIPES[piece.type];
     if (r) {
       const power = FACTORY_POWER_COST[r.product as Exclude<Material, 'ore'>];
-      how.push(`Takes ${recipeWords(piece.type)} and makes 1 ${MATERIAL_NAME[r.product]} for ${cnt(power, 'Power Token', 'Power Tokens')}. ${runWhen} whose input holds a full recipe and whose output is empty; its owner chooses Run it or Skip.`);
-      how.push(`The ${MATERIAL_NAME[r.product]} stays in its output (it holds one) until it moves on: straight into a touching input of another building of the same owner, along the owner's belts, through an output teleporter into the owner's materials, or collected with the meeple.`);
+      const product = MATERIAL_NAME[r.product];
+      how.push(`Takes ${recipeWords(piece.type)} and makes 1 ${product} for ${cnt(power, 'Power Token', 'Power Tokens')}. When the dice total matches one of its Control Modules, on anyone's turn, it can run if its input holds a full recipe, its output is empty and its owner has the Power Tokens; its owner chooses Run it or Skip.`);
+      how.push(taker(r.product, piece.type)
+        ? `The ${product} stays in its output (it holds one) until it moves on: straight into a touching input of another building of the same owner, along the owner's belts, through an output teleporter into the owner's materials, or collected with the meeple.`
+        : `The ${product} stays in its output (it holds one) until its owner collects it with the meeple or an output teleporter sends it into the owner's materials.`);
       how.push('Its input fills from a Mine or another building of its owner, by direct contact or along belts. Only a claimed building receives material.');
     }
   }
