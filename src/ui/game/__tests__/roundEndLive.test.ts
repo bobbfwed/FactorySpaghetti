@@ -20,10 +20,14 @@ function room(g: GameState, seq: number, log: LogEntry[] = []): Room {
 }
 
 describe('input during the animation of others\' round-end moves', () => {
-  const s0 = caseNotFirst();
-  const s1 = play(s0, { type: 'UPGRADE_BUILDING', pieceId: 'a', oldModule: 3, newModule: 4, freeCredits: 1 });
-  const s2 = play(s1, by(END, 2 as PlayerId));
-  const shown = room(s0, 10);
+  // Made in each test (after the toggle is set), not when the file is collected.
+  let s0: GameState, s2: GameState, shown: Room;
+  beforeEach(() => {
+    s0 = caseNotFirst();
+    const s1 = play(s0, { type: 'UPGRADE_BUILDING', pieceId: 'a', oldModule: 3, newModule: 4, freeCredits: 1 });
+    s2 = play(s1, by(END, 2 as PlayerId));
+    shown = room(s0, 10);
+  });
 
   it('stays live while only other players\' moves are still to be shown', () => {
     const newest = room(s2, 12, [{ seq: 11, seat: 0, text: 'Ann upgraded' }, { seq: 12, seat: 2, text: 'Cy finished' }]);
@@ -48,7 +52,8 @@ describe('input during the animation of others\' round-end moves', () => {
 });
 
 describe('the cue when a round end taken together starts', () => {
-  const s = caseNotFirst();
+  let s: GameState;
+  beforeEach(() => { s = caseNotFirst(); });
   it('fires once, at the start', () => {
     expect(togetherStarts({ ...s, phase: 'placeMeeple' }, s)).toBe(true);
     // The pointer moving on inside the round end is no new start.
