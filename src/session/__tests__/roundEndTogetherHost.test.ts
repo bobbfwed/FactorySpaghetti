@@ -42,13 +42,13 @@ function building(id: string, owner: PlayerId | null, module: number, q: number)
  * A 3-player round end at its start (round-end order Ann, Bea, Cal), on Mine 1 plus a building of
  * each player and two unclaimed ones (u, v); each player has two free upgrades and a Plate.
  */
-function roundEndGame(patch: (p: Player) => Partial<Player> = () => ({})): GameState {
-  const g = createGame(1, 3);
+function roundEndGame(patch: (p: Player) => Partial<Player> = () => ({}), pc: 3 | 4 = 3, board: (b: BoardPiece) => BoardPiece = b => b): GameState {
+  const g = createGame(1, pc);
   return withRoundEndRecord(recomputeBonuses({
     ...g,
     board: [g.board.find(p => p.id === 'mine-1')!, building('a', ANN, 3, 50), building('b', BEA, 3, 53), building('c', CAL, 3, 56),
-      building('u', null, 0, 60), building('v', null, 0, 63)],
-    turnOrder: [ANN, BEA, CAL], activePlayerIndex: 0, phase: 'roundEnd', round: 3,
+      ...(pc === 4 ? [building('d', 3, 3, 59)] : []), building('u', null, 0, 62), building('v', null, 0, 65)].map(board),
+    turnOrder: pc === 4 ? [ANN, BEA, CAL, 3] : [ANN, BEA, CAL], activePlayerIndex: 0, phase: 'roundEnd', round: 3,
     players: g.players.map(p => ({
       ...p, controlModules: [1, 2, 4, 5, 6, 7, 8], inventory: inv(0, 1), freeUpgradesRemaining: 2, freeUpgradePieceId: null,
       freeActionCredits: 0, freeClaimUsed: false, meepleOnPieceId: null, meepleSlotIndex: null, ...patch(p),
@@ -373,5 +373,183 @@ describe('replays', () => {
     const plain = { ...j, moves: j.moves.map(m => ({ ...m, by: undefined }) as unknown as Action) };
     expect(replayTo(JSON.parse(JSON.stringify(plain)), journalEnd(j))).toEqual(t.host.room.game);
     t.host.dispose();
+  });
+});
+
+// ── Review of the host part ────────────────────────────────────────────────────────────────────
+
+describe('a bot whose claim waits', () => {
+  it('waits entirely until the earlier claimer has claimed or finished, then claims as it would one at a time', async () => {
+    for (const unblock of ['claim', 'finish'] as const) {
+      // Ann (a person) and Cal (a bot) both hold Mine credits and an unused free claim; Bea none.
+      const t = await table(roundEndGame(p => ({ freeActionCredits: p.id === BEA ? 0 : 2 })), {}, 'bot');
+      for (let i = 0; i < 5; i++) { await t.sched.flushDue(); await settle(); }
+      const calMoves = (): Action[] => t.host.journal!.moves.filter(m => (m as { by?: number }).by === CAL);
+      expect(calMoves()).toEqual([]); // nothing at all while its claim waits
+      expect(t.host.room.roundEndDeadlines![CAL]).toBeNull();
+      expect(await t.ann.act(unblock === 'claim'
+        ? { type: 'CLAIM_BUILDING', pieceId: 'u', controlModule: 1, fromFreeClaim: true } : END)).toEqual({ ok: true });
+      for (let i = 0; i < 5; i++) { await t.sched.flushDue(); await settle(); }
+      expect(calMoves().some(m => m.type === 'CLAIM_BUILDING'), unblock).toBe(true);
+      expect(t.host.room.log.some(e => e.text.includes('found no move'))).toBe(false);
+      t.host.dispose();
+    }
+  });
+
+  it('an all-bot table finishes its round ends with claims waiting', async () => {
+    const sched = new ManualScheduler();
+    const game = roundEndGame(() => ({ freeActionCredits: 2 }));
+    const room = playingRoom(game, [{ kind: 'human', name: 'Ann' }, { kind: 'bot', name: 'B' }, { kind: 'bot', name: 'C' }], 0,
+      { botDelayMs: 0, factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0 });
+    room.seats[0] = { ...room.seats[0]!, autopilot: true, botId: 'easy' };
+    const host = new HostSession({ code: 'ROOMD', hostName: 'Ann', hostToken: 'tok-ann-0123456789', room, mode: 'takeover', hostSeat: 0, scheduler: sched });
+    sched.runUntil(() => host.room.game!.phase !== 'roundEnd' || host.room.phase === 'finished');
+    expect(host.room.game!.phase).not.toBe('roundEnd');
+    expect(host.journal!.moves.filter(m => m.type === 'CLAIM_BUILDING').length).toBeGreaterThan(0);
+    // Every accepted round-end move has a log line with the mover's seat (bots included).
+    for (const [i, m] of host.journal!.moves.entries()) {
+      const mover = (m as { by?: number }).by;
+      if (mover === undefined) continue;
+      expect(host.room.log.find(e => e.seq === i + 1 && e.seat !== null)?.seat).toBe(mover);
+    }
+    // An autopilot seat has no time limit (here: none for anyone, the limit is off).
+    host.dispose();
+  });
+});
+
+describe('time limits and events', () => {
+  it('an autopilot seat has no time limit; a timer expiry is logged with that seat', async () => {
+    const t = await table(roundEndGame());
+    expect((await t.ann.setAutopilot(BEA, true)).ok).toBe(true);
+    await settle();
+    expect(t.host.room.roundEndDeadlines![BEA]).toBeNull();
+    const t0 = t.host.room.roundEndDeadlines![CAL]!;
+    await t.sched.advance(t0 - t.sched.now());
+    const entry = t.host.room.log.find(e => e.text === "Cal's round-end steps timed out.");
+    expect(entry?.seat).toBe(CAL);
+    const done = t.host.room.log.filter(e => e.seq === entry!.seq && e.seat === CAL);
+    expect(done.length).toBeGreaterThan(0);
+    t.host.dispose();
+  });
+
+  it('events name the mover, not the pointer', async () => {
+    const t = await table(roundEndGame(p => (p.id === CAL ? { meepleOnPieceId: 'c', meepleSlotIndex: null, powerTokens: 5 } : {}), 3,
+      b => (b.id === 'c' ? { ...b, input: { slots: ['ore'], teleporters: [] } } : b)));
+    expect(await t.cal.client.act({ type: 'OPERATE_BUILDING', pieceId: 'c' })).toEqual({ ok: true });
+    await settle();
+    expect(t.host.room.lastEvents).toContainEqual(expect.objectContaining({ kind: 'operated', seat: CAL, pieceId: 'c' }));
+    t.host.dispose();
+  });
+});
+
+// ── Recovery after a host change in the middle of a round end taken together ────────────────
+
+const NAMES4 = ['Ann', 'Bea', 'Cal', 'Dee'];
+const tok = (i: number): string => `tok-${NAMES4[i]!.toLowerCase()}-0123456789`;
+
+/** A 3- or 4-player table hosted by `hostSeat`; the other people join as remote devices. */
+async function hostedBy(game: GameState, hostSeat: number, kinds: Array<'human' | 'bot'>, settings: Partial<RoomSettings> = {}): Promise<{ host: HostSession; sched: ManualScheduler; dev: Record<number, Joined> }> {
+  const sched = new ManualScheduler();
+  const room = playingRoom(game, kinds.map((kind, i) => ({ kind, name: NAMES4[i]! })), hostSeat,
+    { awayPolicy: 'wait', botDelayMs: 0, factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, ...settings });
+  const host = new HostSession({ code: 'ROOME', hostName: NAMES4[hostSeat]!, hostToken: tok(hostSeat), room, mode: 'takeover', hostSeat, scheduler: sched });
+  new ClientSession(host.connectLocal(), { name: NAMES4[hostSeat]!, token: tok(hostSeat), scheduler: sched, now: (): number => sched.now() });
+  const dev: Record<number, Joined> = {};
+  kinds.forEach((k, i) => { if (k === 'human' && i !== hostSeat) dev[i] = joinOn(host, sched, NAMES4[i]!, tok(i)); });
+  for (let i = 0; i < 3; i++) await settle();
+  return { host, sched, dev };
+}
+
+/** The old host's tab closes; `seat`'s device takes over; `back` reconnect. */
+async function takeOver(old: HostSession, sched: ManualScheduler, me: Joined, seat: number, back: Joined[], beforeBack?: () => Promise<void>): Promise<HostSession> {
+  old.dispose();
+  await settle();
+  const next = promoteToHost(me.client.room!, seat, { hostToken: tok(seat), scheduler: sched, journal: me.client.journal });
+  me.client.reattach(next.connectLocal());
+  await settle();
+  if (beforeBack) await beforeBack();
+  for (const j of back) rejoin(next, j);
+  for (let i = 0; i < 6; i++) await settle();
+  return next;
+}
+
+describe('recovery after a host change, in a round end taken together', () => {
+  it('a lost move made again before its old place is found (no notice, no held input)', async () => {
+    // Cal hosts; Ann and Bea play on other devices. Ann stops hearing the host.
+    const { host, sched, dev } = await hostedBy(roundEndGame(), CAL, ['human', 'human', 'human']);
+    const ann = dev[ANN]!, bea = dev[BEA]!;
+    ann.clientEnd.dropIncoming = true;
+    expect(await bea.client.act(up('b', 3, 4))).toEqual({ ok: true }); // move 1 (Ann misses it)
+    const annMove = ann.client.act(exchange);                          // move 2 (Ann misses the answer)
+    for (let i = 0; i < 3; i++) await settle();
+    expect(host.room.seq).toBe(2);
+    ann.clientEnd.dropIncoming = false;
+    // Ann's device (at move 0) takes over; her move in flight goes in first, as move 1.
+    const next = await takeOver(host, sched, ann, ANN, [bea]);
+    expect(await annMove).toEqual({ ok: true });
+    for (let i = 0; i < 4; i++) await settle();
+    expect(next.room.seq).toBe(2);
+    expect(next.journal!.moves.map(m => [m.type, (m as { by?: number }).by])).toEqual([['EXCHANGE_MATERIALS', ANN], ['UPGRADE_BUILDING', BEA]]);
+    expect(bea.client.takeRollback()).toBeNull();
+    expect(bea.client.pending).toBeNull();
+    expect(bea.client.room!.seq).toBe(2);
+    next.dispose();
+  }, 60_000);
+
+  it('a bot\'s lost move made again first by the new host\'s bot is found', async () => {
+    // Bea hosts; Ann and Dee play on other devices; Cal is a bot that waits for the bot pause.
+    const game = roundEndGame(() => ({}), 4);
+    const { host, sched, dev } = await hostedBy(game, BEA, ['human', 'human', 'bot', 'human'], { botDelayMs: 300, botSpeed: 'fast' });
+    const ann = dev[ANN]!, dee = dev[3]!;
+    ann.clientEnd.dropIncoming = true;
+    expect(await dee.client.act(exchange)).toEqual({ ok: true });       // Dee's move, lost for Ann
+    await sched.advance(5_000);                                       // then Cal's bot moves, lost too
+    for (let i = 0; i < 3; i++) await settle();
+    const calOld = host.journal!.moves.filter(m => (m as { by?: number }).by === CAL);
+    expect(calOld.length).toBeGreaterThan(0);
+    ann.clientEnd.dropIncoming = false;
+    // Ann takes over; the new host's bot moves Cal again before Dee's device is back.
+    const next = await takeOver(host, sched, ann, ANN, [dee], async () => { await sched.advance(5_000); for (let i = 0; i < 3; i++) await settle(); });
+    for (let i = 0; i < 4; i++) { await sched.flushDue(); await settle(); }
+    const moves = next.journal!.moves;
+    expect(moves[0]!).toMatchObject({ by: CAL });                     // the bot first
+    expect(moves.filter(m => (m as { by?: number }).by === 3).length).toBe(1); // Dee's once
+    expect(dee.client.takeRollback()).toBeNull();
+    expect(dee.client.pending).toBeNull();
+    next.dispose();
+  }, 60_000);
+
+  it('moves from two seats in flight when the host closes both go through, once each', async () => {
+    // Dee hosts; Ann takes over; Bea and Cal each have a move the old host never received.
+    const game = roundEndGame(() => ({}), 4);
+    const { host, sched, dev } = await hostedBy(game, 3, ['human', 'human', 'human', 'human']);
+    const ann = dev[ANN]!, bea = dev[BEA]!, cal = dev[CAL]!;
+    bea.hostEnd.dropIncoming = true;
+    cal.hostEnd.dropIncoming = true;
+    const b = bea.client.act(up('b', 3, 4));
+    const c = cal.client.act(exchange);
+    await settle();
+    expect(host.room.seq).toBe(0);
+    const next = await takeOver(host, sched, ann, ANN, [bea, cal]);
+    expect(await b).toEqual({ ok: true });
+    expect(await c).toEqual({ ok: true });
+    await settle();
+    expect(next.room.seq).toBe(2);
+    expect(next.journal!.moves.map(m => (m as { by?: number }).by).sort()).toEqual([BEA, CAL]);
+    next.dispose();
+  }, 60_000);
+});
+
+describe('a round-end record that does not agree with the game is dropped', () => {
+  it('every player finished, or players before the pointer not finished', () => {
+    const roomOf = (g: GameState): Room => playingRoom(g, [{ kind: 'human', name: 'Ann' }, { kind: 'human', name: 'Bea' }, { kind: 'human', name: 'Cal' }], 0);
+    const check = (g: GameState): GameState => validateSave(JSON.parse(JSON.stringify(toSave(roomOf(g), { savedAt: 1, app: 'test' })))).room.game!;
+    const g = roundEndGame();
+    const base = g.roundEnd!.base;
+    expect(check({ ...g, roundEnd: { done: [ANN, BEA, CAL], base } }).roundEnd).toBeUndefined();
+    expect(check({ ...g, activePlayerIndex: 2, roundEnd: { done: [], base } }).roundEnd).toBeUndefined();
+    expect(check({ ...g, activePlayerIndex: 1, roundEnd: { done: [ANN, BEA], base } }).roundEnd).toBeUndefined();
+    // In step: kept.
+    expect(check({ ...g, activePlayerIndex: 1, roundEnd: { done: [CAL, ANN], base } }).roundEnd).toEqual({ done: [CAL, ANN], base });
   });
 });

@@ -1094,9 +1094,15 @@ export class HostSession {
     }
     if (g.pendingFactoryOps.length > 0) return null; // people are still choosing
     // A round end taken together (#61): every bot-played seat with a move to make acts, not only the
-    // pointer; the earliest in round-end order first, one move per step.
+    // pointer; the earliest in round-end order first, one move per step. A bot-played seat whose free
+    // claim waits for an earlier player waits ENTIRELY until it no longer does: the claim is not
+    // listed meanwhile, so the bot would give it up (finish, or spend its Mine credits on upgrades),
+    // which one at a time it would not have done. This cannot stall: the seat it waits for is earlier
+    // and unfinished, a bot that acts first or a person with a time limit.
     if (togetherRoundEnd(g)) {
-      const seat = g.turnOrder.find(p => isBotControlled(r.seats[p]) && legalActions(g, p).length > 0);
+      const status = roundEndSeats(g);
+      const seat = g.turnOrder.find(p => isBotControlled(r.seats[p]) && (status?.seats[p]?.claimWaitsFor ?? null) === null
+        && legalActions(g, p).length > 0);
       return seat === undefined ? null : { seat, pendingPieceId: null };
     }
     const a = activeSeat(g);
