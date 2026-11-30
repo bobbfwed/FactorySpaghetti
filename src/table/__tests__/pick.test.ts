@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import type { BoardPiece, GameState, PlayerId } from '../../engine/state';
 import { createBotGame, playUntil } from '../botGame';
-import { boardCandidates, choose, rayBox, sideBoxes, targetAnchor, targetKey, BELT_PICK_Y, TELEPORTER_PICK_Y, type SideHeights } from '../pick';
+import { boardCandidates, choose, rayBox, resolvePick, sideBoxes, targetAnchor, targetKey, BELT_PICK_Y, TELEPORTER_PICK_Y, type SideHeights } from '../pick';
 import { boardBounds, sideLayout, pointCount, pointRole, teleporterPlacement, TILE_TOP } from '../layout';
 import type { Target } from '../types';
 
@@ -164,5 +164,20 @@ describe('picking', () => {
       expect(rayBox({ x: cx + 500, y: 500, z: cz }, down, b.min, b.max)).toBeNull();
     }
     expect(TILE_TOP).toBe(3);
+  });
+
+  it('the discard pile never takes a tap meant for a lit target', () => {
+    const discard: Target = { kind: 'discard' };
+    const deck: Target = { kind: 'deck' };
+    const cell: Target = { kind: 'cell', q: 3, r: 0 };
+    const none = new Set<string>();
+    // Nothing lit: the pile (nearest) is what was tapped.
+    expect(resolvePick([{ t: 5, target: discard }], () => cell, none)).toEqual(discard);
+    // A lit board space or a lit deck under the same tap wins over the pile.
+    expect(resolvePick([{ t: 5, target: discard }], () => cell, new Set(['cell:3,0']))).toEqual(cell);
+    expect(resolvePick([{ t: 5, target: discard }, { t: 9, target: deck }], () => null, new Set(['deck']))).toEqual(deck);
+    // Anything else beside the board keeps its place; no hit at all is the board.
+    expect(resolvePick([{ t: 2, target: deck }, { t: 5, target: discard }], () => cell, none)).toEqual(deck);
+    expect(resolvePick([], () => cell, none)).toEqual(cell);
   });
 });

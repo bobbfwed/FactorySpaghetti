@@ -18,7 +18,7 @@ import { woodTexture } from './textures';
 import { ACROSS_FLATS, TILE_TOP, boardBounds, tableBounds, type Bounds } from './layout';
 import { frameAll, frameArea, freshView, keepInView as keepAreaInView, shownGame, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
 import { seatAzimuth } from './seat';
-import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, rayBox, sideBoxes, targetAnchor, targetKey, type SideHeights } from './pick';
+import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, rayBox, resolvePick, sideBoxes, targetAnchor, targetKey, type SideHeights } from './pick';
 import { PORTAL_STILL_TIME, portalsRun } from './portal';
 import { PLAYER_COLOR_HEX, type Ghost, type PlayerColor, type Table, type TableOptions, type TableStats, type Target } from './types';
 
@@ -379,12 +379,15 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   function pickAt(px: number, py: number): Target | null {
     // Things standing beside the board first (they stand up off the table), then the board.
     const ray = rig.ray(px, py);
-    let best: { t: number; target: Target } | null = null;
+    const hits: { t: number; target: Target }[] = [];
     for (const box of sideBoxes(table.side, heights, game ?? { stacks: [] as unknown as GameState['stacks'] })) {
       const t = rayBox(ray.origin, ray.direction, box.min, box.max);
-      if (t !== null && (!best || t < best.t)) best = { t, target: box.target };
+      if (t !== null) hits.push({ t, target: box.target });
     }
-    if (best) return best.target;
+    return resolvePick(hits, () => boardPick(px, py), targetKeys);
+  }
+
+  function boardPick(px: number, py: number): Target | null {
     const g = rig.groundAt(px, py, TILE_TOP);
     if (!g) return null;
     const b = rig.groundAt(px, py, BELT_PICK_Y) ?? g;

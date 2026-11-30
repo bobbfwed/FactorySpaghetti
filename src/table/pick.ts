@@ -144,6 +144,24 @@ export function sideBoxes(side: SideLayout, h: SideHeights, game: Pick<GameState
   return boxes;
 }
 
+/**
+ * What a tap means, from the things beside the board its ray hits (`hits`, with their distance) and
+ * what it would mean on the board (`board`, worked out only when needed): the nearest thing beside
+ * the board, else the board. The discard pile is only looked at, so when it is the nearest, a lit
+ * target under the same tap (beside the board or on it) is taken instead: the pile never takes a
+ * tap meant for a move.
+ */
+export function resolvePick(hits: ReadonlyArray<{ t: number; target: Target }>, board: () => Target | null, lit: ReadonlySet<string>): Target | null {
+  let best: { t: number; target: Target } | null = null;
+  for (const x of hits) if (!best || x.t < best.t) best = x;
+  if (!best) return board();
+  if (best.target.kind !== 'discard') return best.target;
+  const litSide = hits.find(x => lit.has(targetKey(x.target)));
+  if (litSide) return litSide.target;
+  const b = board();
+  return b && lit.has(targetKey(b)) ? b : best.target;
+}
+
 /** Distance along the ray to an axis-aligned box, or null when it misses. */
 export function rayBox(o: V3, dir: V3, min: V3, max: V3): number | null {
   let t0 = -Infinity, t1 = Infinity;
