@@ -353,6 +353,12 @@ export const W = {
   menuClaimFree: 'Claim with your free claim',
   menuLoad: (m: Material): string => `Load 1 ${MATERIAL_NAME[m]} into the input`,
   menuRun: 'Run it',
+  /** The round end's one-tap run of the meeple's building followed by collecting its output (owner's item 13). */
+  menuRunCollect: 'Run and collect',
+  runCollectDetail: (run: string): string => `${run}, then collect it into your materials`,
+  runCollectPick: 'Run and collect: choose what to provide',
+  /** The run was made but the collect could not follow (refused, or no longer possible). */
+  collectAfterRunFailed: 'Your building ran, but its output could not be collected, so the product stays in its output.',
   menuCollect: 'Collect the output',
   collectDetail: (what: string): string => `Moves ${what} into your materials`,
   moduleTrayTitle: 'Choose a Control Module',
