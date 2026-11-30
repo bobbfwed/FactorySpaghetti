@@ -65,6 +65,33 @@ const previewOf = (g: GameState, a: { coord: { q: number; r: number }; rotation?
   return { k: 'piece', pieceType: g.stacks[i].pieces[0]!.type, q: a.coord.q, r: a.coord.r, rotation: a.rotation ?? 0 };
 };
 
+describe('another player\'s belts being planned', () => {
+  const route = { start: { pieceId: 'a', point: 3 }, segments: [{ pieceId: 'a', from: 3, to: 8 }, { pieceId: 'b', from: 2, to: 7 }], planned: true };
+
+  it('belts laid leave the route at once (the real belts take their place); the rest stays until the preview goes', () => {
+    const layer = new PreviewLayer(lib, new THREE.BufferGeometry());
+    layer.setRoutePreview(1, route, color());
+    layer.setRoutePreview(2, { ...route, planned: false }, color());
+    layer.consumeBelts([{ pieceId: 'a', fromPoint: 8, toPoint: 3 }]); // laid the other way round: the same belt
+    expect(layer.routePreviews()).toEqual([
+      { playerId: 1, start: null, segments: 1, planned: true },
+      { playerId: 2, start: null, segments: 1, planned: false },
+    ]);
+    layer.consumeBelts([{ pieceId: 'b', fromPoint: 2, toPoint: 7 }]);
+    expect(layer.routePreviews()).toEqual([]);
+  });
+
+  it('null, or nothing to show, removes it at once', () => {
+    const layer = new PreviewLayer(lib, new THREE.BufferGeometry());
+    layer.setRoutePreview(1, route, color());
+    layer.setRoutePreview(3, { start: { pieceId: 'c', point: 0 }, segments: [], planned: false }, color());
+    expect(layer.routePreviews().map(r => r.playerId)).toEqual([1, 3]);
+    layer.setRoutePreview(1, null, color());
+    layer.setRoutePreview(3, { start: null, segments: [], planned: false }, color());
+    expect(layer.routePreviews()).toEqual([]);
+  });
+});
+
 describe('a previewed piece hands over to its placement', () => {
   it('the cleared preview arrives first: no return to the pile, and the piece starts where the preview is', () => {
     const { prev, seat, places } = piecePlacement();

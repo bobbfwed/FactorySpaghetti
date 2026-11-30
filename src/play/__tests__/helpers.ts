@@ -11,6 +11,8 @@ import { targetKey } from '../controller';
 import type { PlayView } from '../types';
 import type { Target } from '../../table/types';
 import { actionKey } from '../info';
+import type { RoutePoint } from '../../engine/routing';
+import { planRoute, reachableEnds, routeEnds } from '../route';
 
 // ── Seeded randomness ─────────────────────────────────────────────────────────
 
@@ -109,6 +111,24 @@ class Stop extends Error {}
 export function atActions(seed = 3, playerCount: 2 | 3 | 4 = 2): { state: GameState; player: PlayerId } {
   return findState((s, p) => s.phase === 'actions' && active(s) === p && s.pendingFactoryOps.length === 0
     && s.overstockPieces.length === 0 && s.round >= 3, { seeds: [seed], players: [playerCount] });
+}
+
+/** A start point with several reachable ends, one of them more than one belt away. */
+function beltStartIn(s: GameState, p: PlayerId): { start: RoutePoint; ends: RoutePoint[]; far: RoutePoint } | null {
+  for (const start of routeEnds(s, p)) {
+    const ends = reachableEnds(s, p, start);
+    if (ends.length < 2) continue;
+    const far = ends.find(e => (planRoute(s, p, start, e)?.length ?? 0) >= 2);
+    if (far) return { start, ends, far };
+  }
+  return null;
+}
+
+/** My actions step with a belt start that reaches several ends, one of them a route of two belts or more. */
+export function beltPlanning(): { s: GameState; p: PlayerId; start: RoutePoint; ends: RoutePoint[]; far: RoutePoint } {
+  const { state, player } = findState((s, p) => s.phase === 'actions' && active(s) === p && s.pendingFactoryOps.length === 0
+    && s.overstockPieces.length === 0 && s.round >= 3 && beltStartIn(s, p) !== null);
+  return { s: state, p: player, ...beltStartIn(state, player)! };
 }
 
 // ── Controller harness ────────────────────────────────────────────────────────
