@@ -9,7 +9,7 @@
 
 import type { Action } from '../engine/actions';
 import type { GameState } from '../engine/state';
-import { applyAction } from '../engine';
+import { applyAction, togetherActive } from '../engine';
 import { actorOf } from './replay';
 
 export interface AheadEntry {
@@ -19,6 +19,8 @@ export interface AheadEntry {
   action: Action;
   /** The seat that made it. */
   seat: number;
+  /** Made in a round end taken together (#61): the players moved at the same time, so its place may differ. */
+  together?: boolean;
 }
 
 /** How long a device waits for another seat's device (or bot) to re-make that seat's move. */
@@ -36,7 +38,7 @@ export function aheadEntries(state: GameState, pos: number, moves: readonly Acti
     let res: ReturnType<typeof applyAction>;
     try { res = applyAction(s, action); } catch { break; }
     if (!res.ok) break;
-    out.push({ pos: pos + i, action, seat: actorOf(s, action) });
+    out.push({ pos: pos + i, action, seat: actorOf(s, action), ...(togetherActive(s) ? { together: true } : {}) });
     s = res.state;
   }
   return out;

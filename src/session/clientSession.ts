@@ -4,7 +4,6 @@
 
 import type { Conn } from '../net/conn';
 import type { Action } from '../engine/actions';
-import { isRoundEndAction } from '../engine/actions';
 import type { Room, RoomSettings, SeatColor } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, MovesBlock, WireError } from './protocol';
 import { PROTOCOL, parseHostMsg } from './protocol';
@@ -609,7 +608,7 @@ export class ClientSession {
       if (!e) { this.endRecovery(rec.complete); return; }
       // A round-end move of a round end taken together (#61; it names its player): the players move
       // at the same time, so it is looked for anywhere after its place, not only at it.
-      const together = isRoundEndAction(e.action) && e.action.by !== undefined;
+      const together = e.together === true;
       if (together) {
         const found = this.findLostRoundEndMove(rec, e, room.seq);
         if (found === undefined) { this.holdInput(rec); return; } // the journal is still being fetched
@@ -666,11 +665,13 @@ export class ClientSession {
 
   /**
    * Where the lost round-end move `e` (a round end taken together) was applied by the new host:
-   * the first move number after its place, not yet taken for another lost move, holding the same
-   * move; null when it is not there (yet); undefined when the journal cannot show those moves.
+   * the first move number after the point where the games parted, not yet taken for another lost
+   * move, holding the same move; null when it is not there (yet); undefined when the journal cannot show those moves.
    */
   private findLostRoundEndMove(rec: Recovery, e: AheadEntry, upTo: number): number | null | undefined {
-    for (let n = e.pos + 1; n <= upTo; n++) {
+    // From the first lost place on: a lost move may be made again before its old place (another
+    // seat's, or the new host's own move in flight, may come first). `matched` keeps each place once.
+    for (let n = rec.pos + 1; n <= upTo; n++) {
       if (rec.matched.has(n)) continue;
       const applied = this.journalMoveAt(n);
       if (applied === undefined) return undefined;

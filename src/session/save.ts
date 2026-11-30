@@ -984,6 +984,39 @@ function isBuffer(b: unknown, pid: (p: unknown) => boolean): boolean {
 }
 
 /**
+ * The game with its record of a round end taken together (#61, GameState.roundEnd) kept only when
+ * it is well formed and agrees with the game: in the roundEnd phase; `done` a list of distinct
+ * players of this game holding every player before the active one (the pointer), not the pointer,
+ * and otherwise only players after it; `base` one entry per player of three non-negative whole
+ * numbers (investor, empire, chain). Anything else is dropped (the engine makes the record again
+ * from the game: the players before the active one have finished). Returns `g` itself when nothing
+ * changes.
+ */
+export function withCheckedRoundEnd(g: Obj, pc: 2 | 3 | 4): Obj {
+  if (!('roundEnd' in g)) return g;
+  const rec = g.roundEnd;
+  if (rec === undefined) return g;
+  if (g.phase === 'roundEnd' && roundEndWellFormed(rec, pc, g)) return g;
+  return withoutRoundEndRecord(g as unknown as GameState) as unknown as Obj;
+}
+
+function roundEndWellFormed(rec: unknown, pc: number, g: Obj): rec is RoundEndTogether {
+  if (!isObj(rec) || !Object.keys(rec).every(k => k === 'done' || k === 'base')) return false;
+  const { done, base } = rec;
+  const isPlayer = (x: unknown): boolean => isInt(x) && x >= 0 && x < pc;
+  if (!Array.isArray(done) || done.length > pc || !done.every(isPlayer) || new Set(done).size !== done.length) return false;
+  // In step with the pointer: everyone before it finished, the pointer not, the rest only after it.
+  const order = g.turnOrder as unknown[];
+  const pointer = g.activePlayerIndex as number;
+  if (!Array.isArray(order) || !isInt(pointer) || pointer < 0 || pointer >= order.length) return false;
+  if (!order.slice(0, pointer).every(p => done.includes(p)) || done.includes(order[pointer])) return false;
+  if (!done.every(p => order.indexOf(p) >= 0)) return false;
+  const measure = (x: unknown): boolean => isInt(x) && x >= 0 && x <= 1000;
+  return Array.isArray(base) && base.length === pc && base.every(b => isObj(b)
+    && Object.keys(b).length === 3 && measure(b.investor) && measure(b.empire) && measure(b.chain));
+}
+
+/**
  * The game with every building that has no owner settled, as the engine does after every move
  * (settleLostClaims, RULES_CHANGES.md #58): a save made under older rules may hold material, a
  * Teleporter or a pending decision on a building its player does not own. Settled on loading, so
@@ -991,31 +1024,6 @@ function isBuffer(b: unknown, pid: (p: unknown) => boolean): boolean {
  * engine settles any state it is given first, so the moves replay to the same states). Returns `g`
  * itself when nothing changes. Call after checkGame (the shapes are checked).
  */
-/**
- * The game with its record of a round end taken together (#61, GameState.roundEnd) kept only when
- * it is well formed: in the roundEnd phase; `done` a list of distinct players of this game; `base`
- * one entry per player of three non-negative whole numbers (investor, empire, chain). Anything else
- * is dropped (the engine makes the record again from the game: the players before the active one
- * have finished). Returns `g` itself when nothing changes.
- */
-export function withCheckedRoundEnd(g: Obj, pc: 2 | 3 | 4): Obj {
-  if (!('roundEnd' in g)) return g;
-  const rec = g.roundEnd;
-  if (rec === undefined) return g;
-  if (g.phase === 'roundEnd' && roundEndWellFormed(rec, pc)) return g;
-  return withoutRoundEndRecord(g as unknown as GameState) as unknown as Obj;
-}
-
-function roundEndWellFormed(rec: unknown, pc: number): rec is RoundEndTogether {
-  if (!isObj(rec) || !Object.keys(rec).every(k => k === 'done' || k === 'base')) return false;
-  const { done, base } = rec;
-  const isPlayer = (x: unknown): boolean => isInt(x) && x >= 0 && x < pc;
-  if (!Array.isArray(done) || done.length > pc || !done.every(isPlayer) || new Set(done).size !== done.length) return false;
-  const measure = (x: unknown): boolean => isInt(x) && x >= 0 && x <= 1000;
-  return Array.isArray(base) && base.length === pc && base.every(b => isObj(b)
-    && Object.keys(b).length === 3 && measure(b.investor) && measure(b.empire) && measure(b.chain));
-}
-
 function settled(g: Obj): Obj {
   return settleLostClaims(g as unknown as GameState) as unknown as Obj;
 }

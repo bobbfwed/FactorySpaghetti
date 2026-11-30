@@ -193,7 +193,8 @@ function describeVerb(s: GameState, a: Action, after: GameState | null | undefin
       return a.rolls.length === 1 ? `rolled ${total}` : `rolled ${a.rolls.join(' + ')} = ${total}`;
     }
     case 'END_ACTIONS':
-      return s.phase === 'roundEnd' ? 'ended their round-end turn' : 'finished their actions';
+      // A round end taken together (#61) has round-end steps, not turns.
+      return s.phase === 'roundEnd' ? (togetherActive(s) ? 'finished their round-end steps' : 'ended their round-end turn') : 'finished their actions';
     case 'PLACE_MEEPLE': {
       const piece = s.board.find(p => p.id === a.pieceId);
       if (piece?.type === 'mine') {

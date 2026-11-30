@@ -61,9 +61,9 @@ export class NewerLinkLayout extends Error {}
  *   1: the first layout (app 0.1.6).
  *   2: the room's chat after the game (app 0.1.10); a link of revision 1 reads with no chat.
  *   3: a round end taken together (RULES_CHANGES.md #61): the game's record (who has finished, in
- *      order, and each player's three base measures) after the game's last field, and the room's
- *      per-seat round-end deadlines after the chat. A link of revision 1 or 2 reads without them (the
- *      engine makes the record again from the game).
+ *      order, and each player's three base measures) after the game's last field. A link of revision
+ *      1 or 2 reads without it (the engine makes the record again from the game). The per-seat
+ *      round-end deadlines are not in a link (toSave drops them, like roundEndDeadline's value).
  */
 export const LAYOUT_REVISION = 3;
 
@@ -335,6 +335,8 @@ function writeRoom(w: BitWriter, room: Room): void {
   if (room.opDeadline !== null) w.num(room.opDeadline);
   w.bit(room.roundEndDeadline !== null);
   if (room.roundEndDeadline !== null) w.num(room.roundEndDeadline);
+  // The per-seat round-end deadlines (#61) are timers that toSave drops from every save: none in a link.
+  if (room.roundEndDeadlines !== undefined) cannot('round-end deadlines');
   w.bit(room.game !== null);
   if (room.game !== null) writeGame(w, room.game);
   // Revision 2: the chat (save.ts linkChat keeps a link's chat short). Ids go up by one as a rule
@@ -349,10 +351,6 @@ function writeRoom(w: BitWriter, room: Room): void {
     w.str(e.text);
     if (prev) w.sint(e.at - prev.at); else w.num(e.at);
   });
-  // Revision 3: the per-seat round-end deadlines (#61).
-  const deadlines = room.roundEndDeadlines;
-  w.bit(deadlines !== undefined);
-  if (deadlines !== undefined) w.list<number | null>(deadlines, d => { w.bit(d !== null); if (d !== null) w.num(d); });
 }
 
 function writeGame(w: BitWriter, g: GameState): void {
@@ -473,13 +471,13 @@ function writeGame(w: BitWriter, g: GameState): void {
   w.pick(g.gameOverReason, END_REASONS as readonly unknown[], 2);
   // Revision 3: the record of a round end taken together (#61).
   const rec = g.roundEnd;
-  w.bit(rec !== undefined && rec !== null);
+  if (rec === null) cannot('round-end record');
+  w.bit(rec !== undefined);
   if (rec) {
     w.list<PlayerId>(rec.done, pid);
     if (rec.base.length !== g.players.length) cannot('round-end record');
     for (const b of rec.base) { w.uint(b.investor); w.uint(b.empire); w.uint(b.chain); }
   }
-  if (rec === null) cannot('round-end record');
 }
 
 function writePlayer(w: BitWriter, p: Player, index: number, nullableRef: (id: unknown) => void, card: (c: CardType) => void): void {
@@ -613,8 +611,6 @@ function readRoom(r: BitReader, roomFormat: number, revision: number): Room {
     }
   }
   const room: Room = { v, code, phase, hold, hostSeat, seats, waiting, settings, game, seq, diceRng, recent, log, lastEvents: [], opDeadline, roundEndDeadline, chat };
-  // Revision 3: the per-seat round-end deadlines (#61), when the room has them.
-  if (revision >= 3 && r.bool()) room.roundEndDeadlines = r.list(4, () => (r.bool() ? r.num() : null));
   return room;
 }
 

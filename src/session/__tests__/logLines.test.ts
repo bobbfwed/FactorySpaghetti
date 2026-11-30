@@ -202,7 +202,7 @@ describe('the log marks the end and the start of each round', () => {
       await driveHumans(t.host, t.clients, r => r.game!.phase !== 'roundEnd');
       const lines = lastNew(t.host.room, seq);
       expect(lines.at(-1)).toBe(`Round ${round + 1} begins.`);
-      expect(lines.at(-2)).toMatch(/ ended their round-end turn$/);
+      expect(lines.at(-2)).toMatch(/ (ended their round-end turn|finished their round-end steps)$/);
       expect(lines.filter(l => /^End of round|begins\.$/.test(l))).toEqual([`Round ${round + 1} begins.`]);
     }
   }, 60_000);
