@@ -106,7 +106,7 @@ describe('how each Leverage card was used', () => {
     const g = withCard(base, 'embezzlement');
     expect(howOf(g, play(g, 'embezzlement'))).toBe('Took 1 Sphere from the bank.');
     const full = setPlayer(g, me(g), { inventory: { ...g.players[me(g)]!.inventory, sphere: INVENTORY_CAP } });
-    expect(howOf(full, play(full, 'embezzlement'))).toBe(`Took no Sphere: they already held the limit of ${INVENTORY_CAP}.`);
+    expect(howOf(full, play(full, 'embezzlement'))).toBe(`Took no Sphere: ${names(me(g))} already held the limit of ${INVENTORY_CAP}.`);
   });
 
   it('Sink Hole: the piece removed and whose belts went back to the bank', () => {
@@ -133,7 +133,7 @@ describe('how each Leverage card was used', () => {
     g = setPlayer(g, last, { powerTokens: 7 });
     expect(howOf(g, play(g, 'netSurplusSellOff'))).toBe(`Took 1 Power Token from ${names(next)} and 3 from ${names(last)}.`);
     const nearly = setPlayer(g, id, { powerTokens: POWER_TOKEN_CAP - 2 });
-    expect(howOf(nearly, play(nearly, 'netSurplusSellOff'))).toBe(`Took 1 Power Token from ${names(next)} and 1 from ${names(last)}. That reached their limit of ${POWER_TOKEN_CAP}.`);
+    expect(howOf(nearly, play(nearly, 'netSurplusSellOff'))).toBe(`Took 1 Power Token from ${names(next)} and 1 from ${names(last)}. ${names(id)} now holds the limit of ${POWER_TOKEN_CAP}.`);
     const none = setPlayer(setPlayer(g, next, { powerTokens: 0 }), last, { powerTokens: 0 });
     expect(howOf(none, play(none, 'netSurplusSellOff'))).toBe('Took no Power Tokens: the other players had none.');
   });
@@ -154,9 +154,9 @@ describe('how each Leverage card was used', () => {
     const f = g0.board.find(p => p.type === 'plateFact' && p.output && p.claims.some(c => c.ownerId === me(g0)))!;
     const g: GameState = { ...g0, board: g0.board.map(p => (p.id === f.id ? { ...p, output: { ...p.output!, slots: p.output!.slots.map((_, i) => (i === 0 ? 'plate' : null)) } } : p)) };
     const plates = g.players[me(g)]!.inventory.plate;
-    if (plates < INVENTORY_CAP) expect(howOf(g, play(g, 'personalJetPack'))).toBe('Collected 1 Plate from the output buffers of their factories.');
+    if (plates < INVENTORY_CAP) expect(howOf(g, play(g, 'personalJetPack'))).toBe(`Collected 1 Plate from the output buffers of ${names(me(g))}'s factories.`);
     const empty: GameState = { ...g0, board: g0.board.map(p => (p.output && p.type !== 'mine' ? { ...p, output: { ...p.output, slots: p.output.slots.map(() => null) } } : p)) };
-    expect(howOf(empty, play(empty, 'personalJetPack'))).toBe('Collected nothing: the output buffers of their factories were empty.');
+    expect(howOf(empty, play(empty, 'personalJetPack'))).toBe(`Collected nothing: the output buffers of ${names(me(g0))}'s factories were empty.`);
   });
 
   it("Asset Forfeiture: every Plate in the output buffers, by whose buildings, and what was kept", () => {
@@ -171,7 +171,7 @@ describe('how each Leverage card was used', () => {
     let g: GameState = { ...g0, board: g0.board.map(p => (p.id === mine.id || p.id === theirs.id ? full(p) : (p.output && p.type !== 'mine' ? { ...p, output: { ...p.output, slots: p.output.slots.map(() => null) } } : p))) };
     g = setPlayer(g, id, { inventory: { ...g.players[id]!.inventory, plate: 0 } });
     const own = mine.output!.slots.length, others = theirs.output!.slots.length, total = own + others;
-    const ownWords = `${own} from their own buildings`, theirWords = `${others} from ${names(other)}'s buildings`;
+    const ownWords = `${own} from ${names(id)}'s own buildings`, theirWords = `${others} from ${names(other)}'s buildings`;
     const order = g.board.findIndex(p => p.id === mine.id) < g.board.findIndex(p => p.id === theirs.id) ? `${ownWords} and ${theirWords}` : `${theirWords} and ${ownWords}`;
     expect(howOf(g, play(g, 'assetForfeiture'))).toBe(`Took all ${total} Plates from the output buffers: ${order}.`);
     const nearly = setPlayer(g, id, { inventory: { ...g.players[id]!.inventory, plate: INVENTORY_CAP - 1 } });

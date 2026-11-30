@@ -167,10 +167,10 @@ describe('the log says what paid for a claim or an upgrade', () => {
     expect(play).toBeDefined();
     const t = await table(g);
     const lines = await act(t, play);
-    const full = `played Changing Priorities: moved Control Module ${play.controlModule} from the .* to the .*\\. The building it left has no owner now: 2 materials went to the bank and their teleporter went back to them`;
+    const full = `played Changing Priorities: moved Control Module ${play.controlModule} from the .* to the .*\\. The building it left has no owner now: 2 materials went to the bank and ${nameOf(me)}'s teleporter on it went back to ${nameOf(me)}`;
     // The whole text when it fits the log; else the first sentence (the record keeps all of it).
     expect(lines[0]).toMatch(new RegExp(`^${nameOf(me)} (${full}|played Changing Priorities: moved Control Module ${play.controlModule} from the .* to the [^.]*)$`));
-    expect(t.host.room.cardPlays?.at(-1)?.how).toMatch(/The building it left has no owner now: 2 materials went to the bank and their teleporter went back to them\.$/);
+    expect(t.host.room.cardPlays?.at(-1)?.how).toMatch(new RegExp(`The building it left has no owner now: 2 materials went to the bank and ${nameOf(me)}'s teleporter on it went back to ${nameOf(me)}\\.$`));
     expect(lines[0]!.length).toBeLessThanOrEqual(LOG_TEXT_MAX);
     // With the longest name allowed, the line still fits the log without being cut.
     expect(describeAction(g, play, 'N'.repeat(20)).length).toBeLessThanOrEqual(LOG_TEXT_MAX);
