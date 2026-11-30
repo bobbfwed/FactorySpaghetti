@@ -11,7 +11,7 @@ export type Inv = Record<Material, number>;
 export const inv = (ore = 0, plate = 0, sphere = 0, tesseract = 0): Inv => ({ ore, plate, sphere, tesseract });
 
 /**
- * A building owned by `owner` with `module`, at (q, r). The cases below put their buildings three
+ * A building owned by `owner` with `module`, at (q, r). The cases below put their buildings two
  * hexes from Mine 1 and from each other, so nothing touches and nothing flows, and the board stays
  * small enough to be seen whole on a phone.
  */
@@ -52,7 +52,7 @@ export function roundEndState(pieces: BoardPiece[], seats: Seat[], opts: { order
   // the Mine count matches the Mines on the board).
   const mine1 = g.board.find(p => p.id === 'mine-1')!;
   const extra = g.unplacedMines.slice(0, Math.max(0, (opts.mines ?? 1) - 1))
-    .map((m, i): BoardPiece => ({ ...mine1, id: m.id, coord: i === 0 ? { q: 6, r: -3 } : { q: -6, r: 3 }, rotation: 0 }));
+    .map((m, i): BoardPiece => ({ ...mine1, id: m.id, coord: i === 0 ? { q: 4, r: -2 } : { q: -5, r: 2 }, rotation: 0 }));
   return recomputeBonuses({
     ...g,
     board: [mine1, ...extra, ...pieces],
@@ -95,18 +95,18 @@ export const nameOf = (p: PlayerId): string => NAMES[p] ?? `Player ${p + 1}`;
 
 /** Three players; each owns a Plate Factory (module 3) with a free upgrade and modules 4… in the tray. */
 export const BASE_PIECES = (): BoardPiece[] => [
-  building('a', 'plateFact', 0, 3, 3, 0), building('b', 'plateFact', 1, 3, 0, 3), building('c', 'plateFact', 2, 3, -3, 3),
+  building('a', 'plateFact', 0, 3, 3, 0), building('b', 'plateFact', 1, 3, 0, 2), building('c', 'plateFact', 2, 3, -2, 2),
 ];
 
 /** Player 1 ("Bea") is second in round-end order and can act while Ann (the pointer) is busy. */
 export function caseNotFirst(): GameState {
-  return roundEndState([...BASE_PIECES(), building('m', 'powerPlant', 1, 4, -3, 0)],
+  return roundEndState([...BASE_PIECES(), building('m', 'powerPlant', 1, 4, -2, 0)],
     [{ inventory: inv(1, 1) }, { inventory: inv(2, 1, 1), meeple: 'm', freeUpgrades: 1, credits: 2 }, { inventory: inv(1) }]);
 }
 
 /** Ann and Bea both hold Mine credits; Bea's free claim waits for Ann; two unclaimed buildings. */
 export function caseClaimWaits(): GameState {
-  return roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 0, -3), building('v', 'sphereFact', null, 0, 3, -3)],
+  return roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 0, -2), building('v', 'sphereFact', null, 0, 2, -2)],
     [{ credits: 2 }, { credits: 2 }, {}]);
 }
 
@@ -124,7 +124,7 @@ export function caseFinished(): GameState {
 
 /** Bea's meeple's building: a Plate Factory with Ore in its input, whose Plate would wait in its output. */
 const bMeeple = (teleporter = false, input: (Material | null)[] = ['ore']): BoardPiece =>
-  loaded(building('m', 'plateFact', 1, 5, -3, 0), input, teleporter ? 1 : null);
+  loaded(building('m', 'plateFact', 1, 5, -2, 0), input, teleporter ? 1 : null);
 const BEA_SYMBOLS: Seat = { hand: [1, 2, 4, 6, 7, 8], freeUpgrades: 1, meeple: 'm', power: 5, inventory: inv(1) };
 
 /** Upgrade only on Bea's Plate Factory 'b'; run and collect (and upgrade) on her meeple's building 'm'. */
@@ -134,7 +134,12 @@ export function caseSymbols(): GameState {
 
 /** As caseSymbols, but Bea's teleporter is on the output of her meeple's building: the Plate comes to her, plain Run. */
 export function caseTeleporterOut(): GameState {
-  return roundEndState([...BASE_PIECES(), bMeeple(true)], [{}, BEA_SYMBOLS, {}]);
+  const s = roundEndState([...BASE_PIECES(), bMeeple(true)], [{}, BEA_SYMBOLS, {}]);
+  // The teleporter came out of Bea's supply and counts on the board (a save checks both).
+  return {
+    ...s, globalTeleporterCount: s.globalTeleporterCount + 1,
+    players: s.players.map((p, i) => (i === 1 ? { ...p, teleportersRemaining: p.teleportersRemaining - 1 } : p)),
+  };
 }
 
 /** As caseSymbols, with the input of the meeple's building empty: load first (no run yet). */
@@ -144,15 +149,15 @@ export function caseLoadFirst(): GameState {
 
 /** Bea holds Mine credits and nobody before her may claim: the unclaimed buildings can be claimed now. */
 export function caseClaimNow(): GameState {
-  return roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 0, -3), building('v', 'sphereFact', null, 0, 3, -3)],
+  return roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 0, -2), building('v', 'sphereFact', null, 0, 2, -2)],
     [{}, { credits: 2 }, {}]);
 }
 
 // Item B: a Control Module that cannot be rolled any more (3 Mines in play: a 2 can no longer be
 // rolled). Seat 0 is the pointer. Its 2 is on the Power Plant 'p'; its 3, 4 and 5 are on other buildings.
 const B_PIECES = (): BoardPiece[] => [
-  building('p', 'powerPlant', 0, 2, 3, 0), building('f3', 'plateFact', 0, 3, 0, 3), building('f4', 'sphereFact', 0, 4, -3, 3),
-  building('f5', 'plateFact', 0, 5, -3, 0), building('o', 'plateFact', 1, 3, 0, -3),
+  building('p', 'powerPlant', 0, 2, 3, 0), building('f3', 'plateFact', 0, 3, 0, 2), building('f4', 'sphereFact', 0, 4, -2, 2),
+  building('f5', 'plateFact', 0, 5, -2, 0), building('o', 'plateFact', 1, 3, 0, -2),
 ];
 const B_HAND = [1, 6, 7, 8, 9, 10];
 
