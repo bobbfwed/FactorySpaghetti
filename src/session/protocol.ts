@@ -7,7 +7,7 @@ import { SEAT_COLORS } from './room';
 import type { ReplayStart } from './journal';
 import { parseMoves, parseStart } from './journal';
 import type { Preview } from './preview';
-import { jsonSize, normalizePreview, PREVIEW_MAX_BYTES } from './preview';
+import { jsonSize, normalizePreview, previewMaxBytes } from './preview';
 import { CHAT_RAW_MAX } from './chat';
 
 // The move journal (N11) only added optional fields and one request/answer pair, which older
@@ -135,7 +135,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'journal':
       return isInt(raw.seed) && (raw.have === null || isInt(raw.have)) ? (raw as ClientMsg) : null;
     case 'peek': {
-      if (jsonSize(raw) > PREVIEW_MAX_BYTES || !isInt(raw.seq)) return null;
+      if (jsonSize(raw) > previewMaxBytes(raw) || !isInt(raw.seq)) return null;
       const p = raw.p === null ? null : normalizePreview(raw.p);
       if (raw.p !== null && !p) return null;
       return { t: 'peek', seq: raw.seq, p, ...(typeof raw.id === 'string' ? { id: raw.id } : {}) };
@@ -195,7 +195,7 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
     case 'closed':
       return CLOSED_WHY.includes(raw.why as ClosedWhy) ? (raw as HostMsg) : null;
     case 'peek': {
-      if (jsonSize(raw) > PREVIEW_MAX_BYTES || !isInt(raw.seat) || raw.seat < 0 || raw.seat > 3 || !isInt(raw.seq)) return null;
+      if (jsonSize(raw) > previewMaxBytes(raw) || !isInt(raw.seat) || raw.seat < 0 || raw.seat > 3 || !isInt(raw.seq)) return null;
       const p = raw.p === null ? null : normalizePreview(raw.p);
       return raw.p !== null && !p ? null : { t: 'peek', seat: raw.seat, seq: raw.seq, p };
     }

@@ -209,6 +209,25 @@ export function tiers(g: GameState, me: PlayerId, segs: readonly Seg[]): RouteSe
   return segs.map((s, i) => ({ ...s, tier: i < own ? 'own' : i < own + buy ? 'buy' : 'cant' }));
 }
 
+/**
+ * Why nothing of the route can be laid now although belts are at hand (in the supply or to buy):
+ * the engine's refusal of its first belt; null when some of it can be laid, or no belt is at hand.
+ * `t` is tiers(g, me, segs).
+ */
+export function refusalNow(g: GameState, me: PlayerId, segs: readonly Seg[], t: readonly RouteSeg[] = tiers(g, me, segs)): RulesError | null {
+  const own = t.filter(x => x.tier === 'own').length;
+  const buy = t.filter(x => x.tier === 'buy').length;
+  const tryOwn = own > 0 ? placement(g, me, segs, false) : null;
+  const tryBuy = buy > 0 ? placement(g, me, segs, true) : null;
+  return (tryOwn?.placed ?? 0) === 0 && (tryBuy?.placed ?? 0) === 0 ? tryOwn?.refusal ?? tryBuy?.refusal ?? null : null;
+}
+
+/** How a route is drawn: its tiers, or every belt "for a later turn" when the engine refuses its first belt now. */
+export function drawnTiers(g: GameState, me: PlayerId, segs: readonly Seg[]): RouteSeg[] {
+  const t = tiers(g, me, segs);
+  return refusalNow(g, me, segs, t) ? t.map(x => ({ ...x, tier: 'cant' as const })) : t;
+}
+
 export interface Placement {
   /** The actions to send, in order (BUY_BELT first, then PLACE_BELT). */
   actions: Action[];
