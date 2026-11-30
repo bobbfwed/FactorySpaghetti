@@ -55,3 +55,20 @@ describe('placeAll', () => {
     expect(o.ptr?.hidden).toBe(false);
   });
 });
+
+describe('an information card beside its part (aside)', () => {
+  const card = (x: number): ReturnType<typeof placeAll>[number] => placeAll([{ kind: 'aside', p: { x, y: 300 }, w: 360, h: 420 }], env)[0]!;
+
+  it('goes on the side of the part with more room, and never covers the part itself', () => {
+    const right = card(400); // more room to the right
+    expect(right.side).toBe('right');
+    expect(right.x).toBeGreaterThan(400);
+    const left = card(800); // more room to the left
+    expect(left.side).toBe('left');
+    expect(left.x + 360).toBeLessThan(800);
+  });
+
+  it('a building menu (side) keeps its place on the right where it fits', () => {
+    expect(placeAll([{ kind: 'side', p: { x: 800, y: 300 }, w: 330, h: 200 }], env)[0]!.side).toBe('right');
+  });
+});

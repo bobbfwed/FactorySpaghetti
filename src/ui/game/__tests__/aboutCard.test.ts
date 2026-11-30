@@ -9,10 +9,11 @@ import type { GameState, PlayerId } from '../../../engine/state';
 import { PlayController } from '../../../play';
 import type { Target } from '../../../table/types';
 import { playingRoom } from '../../../session/__tests__/helpers';
-import { caseSkippedCanUpgrade, caseSkippedOutOfReach } from '../../../play/__tests__/roundEndFixtures';
+import { caseClaimWaits, caseSkippedCanUpgrade, caseSkippedOutOfReach } from '../../../play/__tests__/roundEndFixtures';
 import type { Ctx } from '../context';
 import { initialUi } from '../context';
-import { aboutTap, askAbout, cardsOff, cardsOn, setCardsOn, shownAbout } from '../aboutCard';
+import { aboutTap, askAbout, cardReason, cardsOff, cardsOn, setCardsOn, shownAbout } from '../aboutCard';
+import { W } from '../../../play/words';
 
 function harness(g: GameState, me: PlayerId | null): { c: PlayController; sent: Action[]; asked: Target[] } {
   const sent: Action[] = [];
@@ -72,6 +73,39 @@ describe('a tap on a part that offers no move', () => {
       expect(sent).toEqual([]);
       if (me === null) expect(c.reason({ kind: 'piece', pieceId: 'p' })).toBeNull();
     }
+  });
+
+  it('a general reason ("That building is not yours.", "Nothing to do there right now.") is not repeated on the card', () => {
+    const g = caseSkippedOutOfReach();
+    const { c } = harness(g, 1 as PlayerId);
+    const ui = initialUi();
+    const t: Target = { kind: 'piece', pieceId: 'p' };
+    expect(c.reason(t)).toBe(W.notYourBuilding);
+    expect(aboutTap(c, ui, g, t)).toBe(true);
+    expect(ui.about?.reason).toBeNull();
+    expect(shownAbout(ctxOf(g, 1, ui, c))!.now[0]).toMatch(/^Owned by Ann with Control Module/);
+    expect(cardReason(W.nothingHere)).toBeNull();
+    expect(cardReason('Your free upgrades are tied to the Plate Factory.')).toBe('Your free upgrades are tied to the Plate Factory.');
+  });
+
+  it('a building whose claim waits for an earlier player (round end taken together): its card, with the reason first', () => {
+    const g = caseClaimWaits();
+    const { c, sent } = harness(g, 1 as PlayerId);
+    const ui = initialUi();
+    const t: Target = { kind: 'piece', pieceId: 'u' };
+    // Not lit, no menu: a tap only says why.
+    expect(c.acts(t)).toBe(false);
+    expect(c.reason(t)).toBe(W.claimWaits('Player 1'));
+    expect(aboutTap(c, ui, g, t)).toBe(true);
+    const card = shownAbout(ctxOf(g, 1, ui, c))!;
+    expect(card.title).toBe('Plate Factory');
+    expect(card.now[0]).toBe(`Right now: ${W.claimWaits('Player 1')}`);
+    expect(sent).toEqual([]);
+    // Cards off: the short notice, as before.
+    cardsOff(ui, g);
+    expect(aboutTap(c, ui, g, t)).toBe(false);
+    c.tap(t);
+    expect(c.view.hint).toBe(W.claimWaits('Player 1'));
   });
 
   it('an empty space has no card: the tap goes on as before', () => {
