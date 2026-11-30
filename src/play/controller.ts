@@ -34,6 +34,7 @@ import {
 } from './words';
 import { claimWaitingFor, roundEndFacts, roundEndNotes, tesseractWaitText, waitingLine, waitingMoves } from './roundEnd';
 import { skippedNote, skippedOn, skippedUpgrades } from './skipped';
+import { ABOUT_ITEM, aboutLabel } from './about';
 
 // ── Modes (what is "picked up") ───────────────────────────────────────────────
 
@@ -220,6 +221,8 @@ export interface PlayControllerOptions {
   send: (action: Action) => void;
   /** Display name of a seat, for "Red is placing a piece". Default "Player N". */
   names?: (id: PlayerId) => string;
+  /** Show the information card of a part (the menu's last entry, "About the …"; src/play/about.ts). Never a move. */
+  about?: (target: Target) => void;
 }
 
 export class PlayController {
@@ -232,6 +235,7 @@ export class PlayController {
   private hintText: string | null = null;
   private readonly listeners = new Set<() => void>();
   private readonly sendFn: (action: Action) => void;
+  private readonly aboutFn: ((target: Target) => void) | null;
   private readonly nameOf: (id: PlayerId) => string;
   private current: Builder = new Builder(emptyView());
   /**
@@ -249,6 +253,7 @@ export class PlayController {
 
   constructor(opts: PlayControllerOptions) {
     this.sendFn = opts.send;
+    this.aboutFn = opts.about ?? null;
     this.nameOf = opts.names ?? ((id: PlayerId): string => playerName(id));
     this.render(false);
   }
@@ -301,14 +306,7 @@ export class PlayController {
     // The discard pile is only looked at (the game screen shows the cards played): never a move,
     // and what the player was doing stays as it was.
     if (target.kind === 'discard') return;
-    const fn = this.current.taps.get(targetKey(target))
-      // One input of a buffer (#55) stands for its whole buffer where only the buffer is lit.
-      ?? (target.kind === 'buffer' && target.slot !== undefined
-        ? this.current.taps.get(targetKey({ kind: 'buffer', pieceId: target.pieceId, buffer: target.buffer }))
-        : undefined)
-      ?? (target.kind === 'buffer' || target.kind === 'point' || target.kind === 'mineSlot'
-        ? this.current.taps.get(targetKey({ kind: 'piece', pieceId: target.pieceId }))
-        : undefined);
+    const fn = this.tapFn(target);
     if (fn) { this.hintText = null; fn(); this.render(false); return; }
     // Step 4: a tap anywhere but a glowing spot puts back the spot chosen so far, so Confirm is
     // only ever offered for the spot the player pressed last.
@@ -320,6 +318,30 @@ export class PlayController {
     }
     this.hintText = this.whyNot(target);
     this.render(false);
+  }
+
+  /** What a tap on `target` does now: its own, its buffer's or its piece's lit action, if any. */
+  private tapFn(target: Target): (() => void) | undefined {
+    return this.current.taps.get(targetKey(target))
+      // One input of a buffer (#55) stands for its whole buffer where only the buffer is lit.
+      ?? (target.kind === 'buffer' && target.slot !== undefined
+        ? this.current.taps.get(targetKey({ kind: 'buffer', pieceId: target.pieceId, buffer: target.buffer }))
+        : undefined)
+      ?? (target.kind === 'buffer' || target.kind === 'point' || target.kind === 'mineSlot'
+        ? this.current.taps.get(targetKey({ kind: 'piece', pieceId: target.pieceId }))
+        : undefined);
+  }
+
+  /** Whether a tap on `target` would do something now (information cards open only where it would not). */
+  acts(target: Target): boolean {
+    return target.kind !== 'discard' && this.tapFn(target) !== undefined;
+  }
+
+  /** Why a tap on `target` does nothing now (the notice `tap` would give), without changing anything. */
+  reason(target: Target): string | null {
+    if (target.kind === 'discard') return null;
+    if (this.mode.k === 'meeple') return W.meepleOffTarget;
+    return this.whyNot(target);
   }
 
   /**
@@ -720,7 +742,7 @@ export class PlayController {
       const p = v.prompts.find(x => x.id === `op:${pieceId}`);
       if (!p) return false;
       const piece = pieceById(g, pieceId)!;
-      v.menu = { anchor: p.anchor, title: pieceName(piece.type), subtitle: p.title, items: p.options, supply: p.supply };
+      v.menu = { anchor: p.anchor, title: pieceName(piece.type), subtitle: p.title, items: [...p.options, ...this.aboutItem(b, g, p.anchor)], supply: p.supply };
       v.selection = { kind: 'building', label: selectionLabel.building(pieceName(piece.type)) };
       v.confirmBar = { confirm: false, rotate: false, cancel: true };
       return true;
@@ -1107,6 +1129,17 @@ export class PlayController {
     return items.find(i => i.reason)?.reason ?? null;
   }
 
+  /**
+   * The menu's last entry, "About the …": opens the part's information card (src/play/about.ts).
+   * Never a move; only when the game screen shows cards (the `about` option).
+   */
+  private aboutItem(b: Builder, g: GameState, anchor: Target): Item[] {
+    const about = this.aboutFn;
+    if (!about) return [];
+    // The card takes the menu's place beside the part: the menu closes (nothing was chosen in it).
+    return [b.item({ id: `${ABOUT_ITEM}:${targetKey(anchor)}`, label: aboutLabel(g, anchor), enabled: true }, () => { this.mode = IDLE; about(anchor); })];
+  }
+
   private buildMenu(b: Builder, g: GameState, me: PlayerId, player: Player, legal: readonly Action[], pieceId: string): boolean {
     const piece = pieceById(g, pieceId);
     if (!piece) return false;
@@ -1119,7 +1152,8 @@ export class PlayController {
       ? this.supplyView(piece, player, ofType(legal, 'OPERATE_BUILDING').filter(a => a.pieceId === pieceId && a.ownerId === undefined), true)
       : null;
     const note = skippedNote(g, me, piece, legal, this.canAct(g, me));
-    v.menu = { anchor: { kind: 'piece', pieceId }, title: pieceName(piece.type), subtitle: this.pieceSummary(g, piece), items, supply, ...(note ? { note } : {}) };
+    const anchor: Target = { kind: 'piece', pieceId };
+    v.menu = { anchor, title: pieceName(piece.type), subtitle: this.pieceSummary(g, piece), items: [...items, ...this.aboutItem(b, g, anchor)], supply, ...(note ? { note } : {}) };
     v.selection = { kind: 'building', label: selectionLabel.building(pieceName(piece.type)) };
     v.confirmBar = { confirm: false, rotate: false, cancel: true };
     return true;

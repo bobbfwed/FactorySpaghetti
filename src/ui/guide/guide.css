@@ -302,3 +302,8 @@ html.guide-open, html.guide-open body { overflow: hidden; }
 .tg-fly.module .mod, .g-pfx .tg-fly.module .mod { width: 22px; height: 22px; border-radius: 5px; background: var(--seat, var(--gold)); }
 .g-pturn .tg-steps { flex: 1 1 100%; min-width: 0; gap: 4px; }
 @media (max-width: 420px) { .g-pturn .tg-step { padding: 0 6px 0 3px; font-size: 12px; } }
+
+/* A heading opened from a link (an information card on the table): lit briefly. */
+@keyframes g-flash { from { background: rgba(232, 183, 48, 0.35); } to { background: transparent; } }
+.g-flash { animation: g-flash 1.8s ease-out; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .g-flash { animation: none; outline: 2px solid rgba(232, 183, 48, 0.6); } }

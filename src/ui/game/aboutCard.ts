@@ -1,0 +1,168 @@
+// Information cards on the table (the owner's item 14): a tap on a part of the board that offers
+// no move right now opens a short card about it — what it is doing right now, how it works, a small
+// example picture for buildings, and a link into the game guide. A building's menu has "About the
+// …" as its last entry for the same card. The words come from src/play/about.ts.
+//
+// The card never sends a move and never changes what the player was doing; it closes with its ✕,
+// Escape, a second tap on the same part, or a tap elsewhere (which may open the next card). An
+// operate-or-skip decision of the player and the Control Module chooser come first: no card then.
+// "Don't show these again" turns the tapped cards off for this game on this page only (never
+// stored): taps then give the short notice with the reason, as before; the game menu turns them
+// back on, and an "About" entry still opens a card.
+
+import './aboutCard.css';
+import type { GameState, PlayerId } from '../../engine/state';
+import type { PlayView } from '../../play';
+import type { AboutCard, DiagramStep, GuideLink } from '../../play/about';
+import { aboutFor, hasAbout } from '../../play/about';
+import { targetKey } from '../../table/pick';
+import type { Target } from '../../table/types';
+import { h } from '../dom';
+import { icon } from '../icons';
+import { openGuide } from '../guide/open';
+import type { Ctx, UiState } from './context';
+import { seatHex, seatName } from './context';
+import { MATERIAL_ICON } from './pieces';
+import { openPlays } from './cardPlaysPanel';
+import { chooserOpen } from './moduleChooser';
+
+/** The notice the first time the cards are turned off. */
+export const CARDS_OFF_NOTE = 'Information cards are off for this game. Turn them back on in the game menu.';
+
+/** What the card needs of the play controller: whether a tap acts, and why it does not. */
+export interface AboutPlay {
+  acts(target: Target): boolean;
+  reason(target: Target): string | null;
+  readonly view: Pick<PlayView, 'prompts'>;
+}
+
+/** Cards opened by a tap are on for this game (on unless turned off for this very game). */
+export function cardsOn(ui: Pick<UiState, 'aboutOffSeed'>, game: Pick<GameState, 'seed'> | null): boolean {
+  return !game || ui.aboutOffSeed !== game.seed;
+}
+
+/** One key per card: a tap near a hole or a plain buffer of a building is about the building. */
+function cardKey(game: GameState | null, t: Target): string {
+  if (t.kind === 'point') return targetKey({ kind: 'piece', pieceId: t.pieceId });
+  if (t.kind === 'buffer' && game) {
+    const card = aboutFor(game, t, { names: () => '', me: null });
+    if (card?.kind !== 'teleporter') return targetKey({ kind: 'piece', pieceId: t.pieceId });
+  }
+  return targetKey(t);
+}
+
+/**
+ * A tap on the table, before the play controller takes it. Returns true when the tap was the
+ * card's (opened or closed one, nothing else to do); false when the play controller should take
+ * it as before (a lit part, an empty space, no card wanted). Never changes the play controller.
+ */
+export function aboutTap(play: AboutPlay, ui: UiState, game: GameState | null, hit: Target | null): boolean {
+  const open = ui.about;
+  if (!hit || !hasAbout(hit) || play.acts(hit)) { ui.about = null; return false; }
+  // A second tap on the same part closes its card.
+  if (open && cardKey(game, open.target) === cardKey(game, hit)) { ui.about = null; return true; }
+  // The player's own operate-or-skip decision comes first; so does a player who turned cards off.
+  if (play.view.prompts.length > 0 || !cardsOn(ui, game) || !game) { ui.about = null; return false; }
+  if (!aboutFor(game, hit, { names: () => '', me: null })) { ui.about = null; return false; }
+  ui.about = { target: hit, reason: play.reason(hit), asked: false };
+  return true;
+}
+
+/** A menu's "About the …" entry: the card, whatever the switch says (the player asked for it). */
+export function askAbout(ui: UiState, target: Target): void {
+  ui.about = { target, reason: null, asked: true };
+}
+
+/** "Don't show these again": the card closes and tapped cards stay off for this game. True the first time (say where to turn them on). */
+export function cardsOff(ui: UiState, game: Pick<GameState, 'seed'>): boolean {
+  ui.about = null;
+  ui.aboutOffSeed = game.seed;
+  if (ui.aboutOffTold) return false;
+  ui.aboutOffTold = true;
+  return true;
+}
+
+/** The game menu's switch: on or off for this game. */
+export function setCardsOn(ui: UiState, game: Pick<GameState, 'seed'>, on: boolean): void {
+  ui.aboutOffSeed = on ? null : game.seed;
+}
+
+/** What the card shows now, or null (none open, or hidden while a decision or the chooser is up). */
+export function shownAbout(ctx: Pick<Ctx, 'ui' | 'game' | 'room' | 'me' | 'view'>): AboutCard | null {
+  const a = ctx.ui.about;
+  if (!a || chooserOpen(ctx.view) || (!a.asked && ctx.view.prompts.length > 0)) return null;
+  return aboutFor(ctx.game, a.target, { names: (id: PlayerId) => seatName(ctx.room, id), me: ctx.me as PlayerId | null, reason: a.reason });
+}
+
+function guideTarget(l: GuideLink): string {
+  return l.anchor ? `${l.topic}#${l.anchor}` : l.topic;
+}
+
+/** The small example picture: rows of pieces with what flows between them. */
+function diagram(rows: readonly (readonly DiagramStep[])[]): HTMLElement | null {
+  if (rows.length === 0) return null;
+  return h('div', { class: 'tg-about-fig', attrs: { role: 'img', 'aria-label': rows.map(r => r.map(s => s.label).join(' → ')).join('; ') } },
+    rows.map(r => h('div', { class: 'row' }, r.map(s => (s.k === 'piece'
+      ? h('span', { class: `pc ${s.type}${s.focus ? ' focus' : ''}`, text: s.label })
+      : h('span', { class: 'fl' }, icon(s.item === 'power' ? 'power' : MATERIAL_ICON[s.item], undefined, 'ic small'), h('span', { class: 'fw', text: s.label }), h('span', { class: 'ar', text: '→' })))))));
+}
+
+/** The card, or null. `notice` shows the table's short notice (turning cards off says where they went). */
+export function aboutPanel(ctx: Ctx, notice: (text: string) => void): HTMLElement | null {
+  const a = ctx.ui.about;
+  const card = shownAbout(ctx);
+  if (!a || !card) return null;
+  const close = (): void => { ctx.ui.about = null; ctx.redraw(); };
+  const link = (l: GuideLink): HTMLElement => h('button', {
+    class: 'lnk', attrs: { 'data-guide-link': guideTarget(l) },
+    onclick: () => openGuide(guideTarget(l)),
+  }, icon('book', undefined, 'ic small'), `Game guide: ${l.label}`);
+  const also = card.also === 'plays'
+    ? h('button', { class: 'lnk', attrs: { 'data-open': 'plays' }, onclick: () => { ctx.ui.about = null; openPlays(ctx.ui); ctx.redraw(); } }, icon('card', undefined, 'ic small'), 'Leverage cards played')
+    : card.also ? link(card.also) : null;
+  const anchored = !ctx.phone;
+  return h('div', {
+    class: `tg-about tray ${ctx.phone ? 'phone' : 'desk'}`,
+    style: card.seat !== null ? `--seat:${seatHex(ctx.room, card.seat)}` : '',
+    attrs: {
+      role: 'dialog', 'aria-labelledby': 'tg-about-title', tabindex: '-1', 'data-about': card.kind,
+      ...(anchored ? { 'data-anchor': JSON.stringify(a.target), 'data-place': 'side' } : {}),
+    },
+  },
+  h('div', { class: 'hd' },
+    card.seat !== null ? h('span', { class: 'sw' }) : icon('info', undefined, 'ic'),
+    h('h2', { id: 'tg-about-title', text: card.seat !== null ? `${card.title} · ${card.seat === ctx.me ? 'yours' : seatName(ctx.room, card.seat)}` : card.title }),
+    h('button', { class: 'x round', title: 'Close', attrs: { 'aria-label': 'Close', 'data-close': 'about' }, onclick: close }, icon('cross'))),
+  h('div', { class: 'body' },
+    card.now.length > 0 ? h('section', { class: 'now' }, h('h3', { text: 'Right now' }), card.now.map(t => h('p', { text: t.replace(/^Right now: /, '') }))) : null,
+    h('section', { class: 'how' }, h('h3', { text: 'How it works' }), card.how.map(t => h('p', { text: t }))),
+    diagram(card.diagram),
+    h('div', { class: 'links' }, link(card.guide), also)),
+  !a.asked && cardsOn(ctx.ui, ctx.game)
+    ? h('button', {
+      class: 'btn btn-dark tg-about-off', attrs: { 'data-about-off': '1' },
+      onclick: () => { if (cardsOff(ctx.ui, ctx.game)) notice(CARDS_OFF_NOTE); ctx.redraw(); },
+    }, "Don't show these again")
+    : null);
+}
+
+// Focus: moved into the card when it opens, and back to what had it when it closes.
+const focusState = new WeakMap<Element, { open: string | null; back: Element | null }>();
+
+/** Call after each redraw of `hud`. */
+export function syncAboutFocus(hud: Element): void {
+  const card = hud.querySelector<HTMLElement>('.tg-about');
+  const st = focusState.get(hud) ?? { open: null, back: null };
+  const key = card ? `${card.dataset.about ?? ''}|${card.dataset.anchor ?? ''}|${card.querySelector('h2')?.textContent ?? ''}` : null;
+  if (card && key !== st.open) {
+    if (st.open === null) st.back = document.activeElement;
+    st.open = key;
+    card.focus({ preventScroll: true });
+  } else if (!card && st.open !== null) {
+    st.open = null;
+    const back = st.back;
+    st.back = null;
+    if (back instanceof HTMLElement && back.isConnected && back !== document.body) back.focus({ preventScroll: true });
+  }
+  focusState.set(hud, st);
+}

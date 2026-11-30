@@ -7,6 +7,7 @@ import type { CardType } from '../../engine/config';
 import type { GameState, PlayerId } from '../../engine/state';
 import type { PlayController, PlayView } from '../../play';
 import type { Room, SeatColor } from '../../session/room';
+import type { Target } from '../../table/types';
 import { COLORS } from '../icons';
 import type { Feel } from './feel';
 import type { BonusKey } from './bonusInfo';
@@ -50,10 +51,16 @@ export interface UiState {
   bonus: readonly BonusKey[] | null;
   /** The Leverage cards played are shown (cardPlaysPanel.ts): the play shown by its move number, or null for the card on top of the discard pile. */
   plays: { seq: number | null } | null;
+  /** The information card shown (aboutCard.ts): the part, the reason a tap there gave, and whether the player asked for it (a menu's "About" entry) rather than tapped. */
+  about: { target: Target; reason: string | null; asked: boolean } | null;
+  /** Information cards opened by a tap are off for the game with this seed (this page only, never stored), or null. */
+  aboutOffSeed: number | null;
+  /** The player has been told once where to turn the cards back on. */
+  aboutOffTold: boolean;
 }
 
 export function initialUi(): UiState {
-  return { menuOpen: false, side: null, sheetOpen: false, sheetTab: 'tray', card: null, seat: null, overHidden: false, topDown: false, diceRolling: false, sheetUserClosed: false, storeDismissed: false, rollOutcome: null, rollNotes: {}, queueOpen: false, handOpen: false, announce: null, rollOpen: false, bonus: null, plays: null };
+  return { menuOpen: false, side: null, sheetOpen: false, sheetTab: 'tray', card: null, seat: null, overHidden: false, topDown: false, diceRolling: false, sheetUserClosed: false, storeDismissed: false, rollOutcome: null, rollNotes: {}, queueOpen: false, handOpen: false, announce: null, rollOpen: false, bonus: null, plays: null, about: null, aboutOffSeed: null, aboutOffTold: false };
 }
 
 /** What the interface may ask of the play controller (the moves a player makes). */

@@ -206,6 +206,9 @@ function sync(): void {
   if (target) {
     body.scrollTop = 0;
     body.scrollTop = Math.max(0, target.getBoundingClientRect().top - body.getBoundingClientRect().top - 8);
+    // The heading asked for lights up briefly (a link from an information card, aboutCard.ts).
+    target.classList.add('g-flash');
+    setTimeout(() => target.classList.remove('g-flash'), 1800);
   } else {
     body.scrollTop = cur.scroll;
   }

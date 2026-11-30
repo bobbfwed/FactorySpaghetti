@@ -2,6 +2,7 @@
 // choices a flow needs (Scouting Drone's pile, exchange options, …), and the enlarged hand card.
 
 import { CARD_NAME } from '../../play/words';
+import { ABOUT_ITEM } from '../../play/about';
 import { h } from '../dom';
 import { icon } from '../icons';
 import type { Ctx } from './context';
@@ -36,7 +37,8 @@ export function buildingMenu(ctx: Ctx): HTMLElement | null {
     attrs: { role: 'menuitem', 'aria-disabled': String(!it.enabled), 'data-item': it.id, 'data-act': `${JSON.stringify(m.anchor)}|${it.id}` },
     onclick: () => ctx.play.choose(it.id),
   },
-  h('span', { class: 'lb', text: it.label }),
+  // "About the …" (information card, src/play/about.ts) carries the information sign.
+  it.id.startsWith(`${ABOUT_ITEM}:`) ? h('span', { class: 'lb' }, icon('info', undefined, 'ic small'), ` ${it.label}`) : h('span', { class: 'lb', text: it.label }),
   it.enabled ? (it.detail ? h('span', { class: 'dt', text: it.detail }) : null) : h('span', { class: 'dt', text: it.reason ?? '' }),
   it.danger && it.enabled ? h('span', { class: 'warnline', text: 'You cannot take it back.' }) : null)));
 }
