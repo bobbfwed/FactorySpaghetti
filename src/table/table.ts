@@ -13,7 +13,7 @@ import { CameraRig } from './camera';
 import { TableScene } from './scene';
 import { Animator, type PiecePose } from './animator';
 import { Overlay } from './overlay';
-import { PreviewLayer } from './preview';
+import { PreviewLayer, placedBetween } from './preview';
 import { woodTexture } from './textures';
 import { ACROSS_FLATS, TILE_TOP, boardBounds, tableBounds, type Bounds } from './layout';
 import { frameAll, frameArea, freshView, keepInView as keepAreaInView, shownGame, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
@@ -473,6 +473,9 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   const api: Table = {
     setGame(next) {
       stopAnimation();
+      // Shown at once (animation off, a hidden tab, a resync, Skip): a piece placed in between
+      // still takes over its preview, which neither stays nor flies back to the pile.
+      previews.handOver(placedBetween(game, next), performance.now(), table);
       showGame(next);
     },
     animateTo(next, steps, scale = 1) {

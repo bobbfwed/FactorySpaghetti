@@ -12,7 +12,7 @@ import type { GameState, PlayerId } from '../../engine/state';
 import { applyAction, legalActions } from '../../engine';
 import { revealedStack } from '../../engine/rules/pieces';
 import { active, findState } from '../../play/__tests__/helpers';
-import { PreviewLayer } from '../preview';
+import { PreviewLayer, placedBetween } from '../preview';
 import { MODEL_NAMES, type ModelLib } from '../models';
 import { boardBounds, sideLayout } from '../layout';
 import type { TableScene } from '../scene';
@@ -159,6 +159,37 @@ describe('a previewed piece hands over to its placement', () => {
     (scene as { game: GameState }).game = next;
     layer.setPreview(seat, null, 1000, scene, color);
     expect(layer.inspect()).toEqual([]);
+  });
+
+  it('the new state shown at once (setGame: animation off, hidden tab, resync, Skip), in either order: nothing stays or flies back, the pile is not hidden', () => {
+    const { prev, seat, places } = piecePlacement();
+    const next = apply(prev, places[0]!);
+    expect(placedBetween(prev, next)).toEqual(next.board.filter(p => !prev.board.some(q => q.id === p.id)).map(p => p.id));
+    expect(placedBetween(null, next)).toEqual([]);
+    for (const order of ['gone first', 'room first'] as const) {
+      // What table.setGame does: hand over the pieces placed in between, then show the new state.
+      const layer = new PreviewLayer(lib, new THREE.BufferGeometry());
+      const scene = sceneFor(prev);
+      layer.setPreview(seat, previewOf(prev, places[0]!), 0, scene, color);
+      layer.update(1000, 0, scene);
+      if (order === 'gone first') layer.setPreview(seat, null, 1000, scene, color);
+      layer.handOver(placedBetween(prev, next), 1010, scene);
+      (scene as { game: GameState }).game = next;
+      if (order === 'room first') layer.setPreview(seat, null, 1020, scene, color);
+      layer.update(1030, 0, scene);
+      expect(layer.inspect(), order).toEqual([]);
+      expect(scene.hidePileTop, order).toBe(false);
+    }
+    // Even without the hand-over, the next frame ends a preview whose piece is now on the board.
+    const layer = new PreviewLayer(lib, new THREE.BufferGeometry());
+    const scene = sceneFor(prev);
+    layer.setPreview(seat, previewOf(prev, places[0]!), 0, scene, color);
+    layer.setPreview(seat, null, 1000, scene, color);
+    expect(layer.inspect()[0]?.leaving).toBe('pile');
+    (scene as { game: GameState }).game = next;
+    layer.update(1010, 0, scene);
+    expect(layer.inspect()).toEqual([]);
+    expect(scene.hidePileTop).toBe(false);
   });
 
   it('a choice taken back (the piece still on its pile): the preview does return to the pile', () => {
