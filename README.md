@@ -30,6 +30,7 @@ More screens of the built game are in [docs/screens](docs/screens); the converte
 
 - **Play online with a room code.** One player hosts in their browser; the others join with a 5-letter code or an invite link. There is no game server: browsers connect to each other directly.
 - **Chat with the others at the table.** In an online room everyone can send short text messages to everyone, in the lobby, during the game and at game over: a chat button with an unread count, a brief toast for new messages, and **Mute** per device. The last messages are kept in the saved game.
+- **A turn reminder in online games.** When the game has waited 45 seconds for you and you have not touched it, the screen's edges glow in your colour, a soft chime plays and the tab's title says "Your turn", again every 45 seconds until you do something. Only on your own device; a **Turn reminder** switch in the game menu turns it off.
 - **Save and resume anywhere.** A game can be saved as a link or a small file, sent to another device, and resumed on a later day.
 - **A 3D table that matches the printed game.** Hex tiles with belt holes, black belt stubs, green material symbols and yellow power bolts, numbered Control Modules in a tray, chain-link belts, meeples and materials, modelled from the designer's own print files.
 - **An interface that follows the rulebook.** The four steps of a turn are always on screen, the pieces you may touch light up, and each move is "pick up, see where it can go, put down, confirm".
@@ -83,6 +84,7 @@ These were drawn before the game was built, as the target for its look. They are
 | 2D client and LAN server | The earlier prototype. Preserved on the [`vite-prototype`](../../tree/vite-prototype) branch, whose README has screenshots of every screen. |
 
 | Animation and feel (`src/table`, `src/ui/game`) | Each move plays as a short transition; sound is made in code; speed, sound and vibration settings; "Bot speed" so bots do not outrun the picture. |
+| Turn reminder (`src/ui/reminder`) | Online games: after 45 s without input while the game waits for you, a glow around the screen, a chime, a vibration and "Your turn" in the tab title, every 45 s. Per-device switch. A look without waiting: `/dev/reminder.html` with `npm run dev` (5 s). |
 | Replays and reports (`src/session`, `src/ui/replayView.ts`) | Every device keeps the list of moves. "Save replay", a replay viewer on the 3D table, and "Report a rules problem", which writes one file and sends nothing anywhere. |
 | Install and offline (`public/sw.js`, `src/app`) | "Install app" on the start menu; after one online visit a solo game works with no connection; the screen stays on during a game. |
 | Tutorial mode (`src/advice`, `src/ui/game/tutor.ts`) | A per-device switch (start menu, lobby, bulb button in the game): at each of your decisions the Hard Bot's move is suggested and marked, with reasons built from facts of the position. |
