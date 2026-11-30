@@ -86,7 +86,12 @@ export interface Room {
   log: LogEntry[];              // capped at 60
   lastEvents: TableEvent[];     // what the last accepted move(s) caused (for animation)
   opDeadline: number | null;        // host clock ms: off-turn operate-or-skip default fires
-  roundEndDeadline: number | null;  // host clock ms: idle round-end turn auto-ends
+  roundEndDeadline: number | null;  // host clock ms: idle round-end turn auto-ends (in a round end taken together: the earliest of roundEndDeadlines)
+  // A round end taken together (RULES_CHANGES.md #61): each seat's own time limit, indexed by seat
+  // (host clock ms; null: no running limit: a bot or autopilot seat, finished, a claim waiting, or
+  // the limit switched off). Present only during such a round end; on expiry that seat's round-end
+  // steps end (END_ACTIONS for that seat).
+  roundEndDeadlines?: Array<number | null>;
   chat: ChatEntry[];            // the last CHAT_CAP chat messages (see chat.ts); never part of the game
   // The last CARD_PLAYS_CAP Leverage cards played and how each was used (cardPlays.ts), built by the
   // host. Absent in a room from before app 0.1.11 or from a save link: an empty record.

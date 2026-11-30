@@ -5,7 +5,8 @@
 import type { Conn } from '../net/conn';
 import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
-import { applyAction, createGame, isListedMove, legalActions } from '../engine';
+import { applyAction, createGame, isListedMove, isRoundEndAction, legalActions } from '../engine';
+import { roundEndSeats, togetherRoundEnd } from './roundEndSeats';
 import { withoutGoBack } from '../engine/rules/goBack';
 import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, articled, botById } from '../bots/registry';
 import type { ChatEntry, LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
@@ -131,6 +132,11 @@ export class HostSession {
   private roundEndKey: string | null = null;
   /** The round-end turn (round:player index) in which its player last made a move. */
   private roundEndMovedKey: string | null = null;
+  // A round end taken together (#61): one time limit per seat. The timer of each seat with a running
+  // limit, the round it was armed in, and the round in which the seat last made a move of its own
+  // (its next limit is then the shorter follow-up length).
+  private readonly seatTimers = new Map<number, { handle: unknown; round: number; deadline: number }>();
+  private readonly seatMovedRound = new Map<number, number>();
   private botTimer: unknown = null;
   private readonly awayTimers = new Map<number, unknown>();
   /** Previews being passed on, by the connection they came from (see preview.ts). */
@@ -192,6 +198,7 @@ export class HostSession {
         ...base, settings: normalizeSettings(base.settings), code: opts.code, seats, hostSeat, hold: true, waiting: [], recent: [],
         lastEvents: [], opDeadline: null, roundEndDeadline: null, chat: normalizeChat(base.chat, base.seats.length),
       };
+      this.room = withoutSeatDeadlines(this.room);
       this.tokens.set(opts.hostToken, hostSeat);
       this.note(null, 'The game was loaded from a save. It continues when the host says so.');
     } else {
@@ -208,6 +215,7 @@ export class HostSession {
         ...base, settings: normalizeSettings(base.settings), code: opts.code, seats, hostSeat, hold: base.hold, waiting: [],
         opDeadline: null, roundEndDeadline: null, chat: normalizeChat(base.chat, base.seats.length),
       };
+      this.room = withoutSeatDeadlines(this.room);
       this.tokens.set(opts.hostToken, hostSeat);
       this.note(null, `${seats[hostSeat]?.name ?? 'A player'} took over as host.`);
       for (const s of seats) if (s.kind === 'human' && !s.connected) this.armAway(s.index);
@@ -536,8 +544,12 @@ export class HostSession {
     const r = this.room;
     // Already applied (the reply was lost): acknowledge with the current room, apply nothing.
     if (r.recent.some(x => x.seat === seat && x.id === msg.id)) { this.sendRoom(conn, msg.id); return; }
-    // A re-sent move that never arrived is only applied if nothing happened in between.
-    if (msg.resend && msg.seq !== r.seq) {
+    // Only the known fields of a move are kept (see normalize.ts); anything else is refused.
+    const read = r.phase === 'playing' && r.game ? normalizeAction(msg.action) : null;
+    // A re-sent move that never arrived is only applied if nothing happened in between; in a round
+    // end taken together (#61) also when only round-end moves were made since it was sent (the
+    // others' moves do not touch it): it is then judged as a new move (still listed for this seat).
+    if (msg.resend && msg.seq !== r.seq && !this.resendStillFits(msg.seq, read)) {
       this.nope(conn, msg.id, err('STALE', 'The game moved on; that move was not applied.'));
       return;
     }
@@ -545,10 +557,19 @@ export class HostSession {
     if (r.hold) { this.nope(conn, msg.id, err('ON_HOLD', 'The game is paused until the host continues it.')); return; }
 
     const game = r.game;
-    // Only the known fields of a move are kept (see normalize.ts); anything else is refused.
-    const read = normalizeAction(msg.action);
     if (!read) { this.nope(conn, msg.id, err('BAD_ACTION', 'That move could not be read.')); return; }
     let action: Action = read;
+    // In a round end taken together every seat that has not finished makes its own round-end moves
+    // (#61). The seat that sent the move is its player: `by` is filled in from the seat, and a move
+    // naming anyone else is refused.
+    const together = togetherRoundEnd(game);
+    if (together && isRoundEndAction(action)) {
+      if (action.by !== undefined && action.by !== seat) {
+        this.nope(conn, msg.id, err('NOT_YOUR_MOVE', 'That move is not yours to make.'));
+        return;
+      }
+      action = { ...action, by: seat as PlayerId };
+    }
     let ownChoice = false;
     if (action.type === 'OPERATE_BUILDING' || action.type === 'SKIP_FACTORY_ROLL') {
       if (game.phase === 'actions') {
@@ -561,18 +582,34 @@ export class HostSession {
         // they supply through their input teleporter is kept: it is their choice). The player a
         // round-end move names (`by`, #61) is kept: the move must then be listed for the sender.
         const by = action.type === 'OPERATE_BUILDING' && action.by !== undefined ? { by: action.by } : {};
+        // (In a round end taken together `by` is the sender's seat, set above.)
         action = action.type === 'OPERATE_BUILDING' && action.supply !== undefined
           ? { type: action.type, pieceId: action.pieceId, supply: action.supply, ...by }
           : { type: action.type, pieceId: action.pieceId, ...by };
       }
     }
-    if (!ownChoice && activeSeat(game) !== seat) {
+    if (!ownChoice && !(together && isRoundEndAction(action)) && activeSeat(game) !== seat) {
       this.nope(conn, msg.id, err('NOT_YOUR_TURN', 'It is not your turn.'));
       return;
     }
     const res = this.applyMove(seat, action, msg.id, 'human');
     if (!res.ok) { this.nope(conn, msg.id, res.error); return; }
     this.afterChange({ conn, id: msg.id });
+  }
+
+  /**
+   * Whether a re-sent move, first sent at move number `seq`, may still be judged now although
+   * other moves were made since: in a round end taken together, for a round-end move, when every
+   * move since `seq` is a round-end move of this same round end (each names its player, `by`,
+   * which only round-end moves of a round end taken together do). A move already applied is caught
+   * before this by its id (room.recent).
+   */
+  private resendStillFits(seq: number | undefined, action: Action | null): boolean {
+    const g = this.room.game;
+    const j = this.moveJournal;
+    if (seq === undefined || !action || !isRoundEndAction(action) || !togetherRoundEnd(g) || !j) return false;
+    if (seq > this.room.seq || seq < journalFrom(j) || journalEnd(j) !== this.room.seq) return false;
+    return movesAfter(j, seq).every(m => isRoundEndAction(m) && m.by !== undefined);
   }
 
   /** Apply one move for `seat`. Rolls the dice itself. On refusal nothing changes. */
@@ -602,6 +639,13 @@ export class HostSession {
     // engine would take but the list does not offer is refused here and changes nothing.
     // (Host-filled fields are not compared: the dice of a roll, the owner of an answer.)
     if (source === 'human' && !isListedMove(game, seat as PlayerId, action)) {
+      return { ok: false, error: err('NOT_LISTED', 'That move is not available right now.') };
+    }
+    // In a round end taken together (#61) a bot's or a timer's round-end move must name the seat it
+    // is made for and be listed for it, as a person's is: the engine would otherwise accept a move
+    // made for another player.
+    if (source !== 'human' && togetherRoundEnd(game) && isRoundEndAction(action)
+      && (action.by !== seat || !isListedMove(game, seat as PlayerId, action))) {
       return { ok: false, error: err('NOT_LISTED', 'That move is not available right now.') };
     }
 
@@ -640,7 +684,11 @@ export class HostSession {
     this.burst = true;
     // A move by the player in their own round-end turn restarts their countdown, at the
     // follow-up length (updateTimers re-arms it).
-    if (source === 'human' && game.phase === 'roundEnd' && activeSeat(game) === seat) {
+    if (source === 'human' && togetherRoundEnd(game)) {
+      // A round end taken together: only this seat's own limit restarts (#61).
+      this.seatMovedRound.set(seat, game.round);
+      this.clearSeatTimer(seat);
+    } else if (source === 'human' && game.phase === 'roundEnd' && activeSeat(game) === seat) {
       this.roundEndMovedKey = roundEndTurnKey(game);
       this.clearTimer('roundEnd');
     }
@@ -1045,6 +1093,12 @@ export class HostSession {
       if (isBotControlled(r.seats[e.ownerId])) return { seat: e.ownerId, pendingPieceId: e.pieceId };
     }
     if (g.pendingFactoryOps.length > 0) return null; // people are still choosing
+    // A round end taken together (#61): every bot-played seat with a move to make acts, not only the
+    // pointer; the earliest in round-end order first, one move per step.
+    if (togetherRoundEnd(g)) {
+      const seat = g.turnOrder.find(p => isBotControlled(r.seats[p]) && legalActions(g, p).length > 0);
+      return seat === undefined ? null : { seat, pendingPieceId: null };
+    }
     const a = activeSeat(g);
     if (a !== null && isBotControlled(r.seats[a])) return { seat: a, pendingPieceId: null };
     return null;
@@ -1113,6 +1167,7 @@ export class HostSession {
       this.roundEndTimer = null;
       this.roundEndKey = null;
     }
+    if (which === 'roundEnd') for (const seat of [...this.seatTimers.keys()]) this.clearSeatTimer(seat);
     if (which === 'bot' && this.botTimer !== null) { this.sched.clearTimeout(this.botTimer); this.botTimer = null; }
   }
 
@@ -1141,7 +1196,17 @@ export class HostSession {
     // Idle round-end turn of a person: the setting before their first move, the shorter
     // follow-up length after each move (roundEndFollowUpMs).
     const reMs = r.settings.roundEndTimeoutMs;
-    const key = live && g!.phase === 'roundEnd' && active !== null && isHumanControlled(r.seats[active]) && reMs > 0
+    let roundEndDeadlines: Array<number | null> | undefined;
+    if (live && togetherRoundEnd(g)) {
+      // A round end taken together (#61): one limit per seat, below; the single field shows the earliest.
+      if (this.roundEndTimer !== null) { this.sched.clearTimeout(this.roundEndTimer); this.roundEndTimer = null; this.roundEndKey = null; }
+      roundEndDeadlines = this.updateSeatTimers(g!, reMs, now);
+      const running = roundEndDeadlines.filter((d): d is number => d !== null);
+      roundEndDeadline = running.length > 0 ? Math.min(...running) : null;
+    } else {
+      for (const seat of [...this.seatTimers.keys()]) this.clearSeatTimer(seat);
+    }
+    const key = !roundEndDeadlines && live && g!.phase === 'roundEnd' && active !== null && isHumanControlled(r.seats[active]) && reMs > 0
       ? roundEndTurnKey(g!) : null;
     if (key !== null) {
       if (this.roundEndTimer === null || this.roundEndKey !== key) {
@@ -1151,14 +1216,71 @@ export class HostSession {
         roundEndDeadline = now + ms;
         this.roundEndTimer = this.timer(() => this.onRoundEndTimeout(), ms);
       }
-    } else {
+    } else if (!roundEndDeadlines) {
       this.clearTimer('roundEnd');
       roundEndDeadline = null;
     }
 
-    if (opDeadline !== r.opDeadline || roundEndDeadline !== r.roundEndDeadline) {
-      this.room = { ...r, opDeadline, roundEndDeadline };
+    const deadlinesChanged = JSON.stringify(roundEndDeadlines ?? null) !== JSON.stringify(r.roundEndDeadlines ?? null);
+    if (opDeadline !== r.opDeadline || roundEndDeadline !== r.roundEndDeadline || deadlinesChanged) {
+      const next: Room = withoutSeatDeadlines({ ...r, opDeadline, roundEndDeadline });
+      this.room = roundEndDeadlines ? { ...next, roundEndDeadlines } : next;
     }
+  }
+
+  /**
+   * The per-seat limits of a round end taken together (#61), armed or cleared to match the game;
+   * returns each seat's deadline (null: no running limit). A seat has a running limit while a person
+   * plays it (not a bot, not on autopilot), it has not finished and its claim does not wait for an
+   * earlier player. It starts with the full time (the setting); after a move of the seat's own, the
+   * follow-up length. While its claim waits it has none, and afterwards the full time again.
+   */
+  private updateSeatTimers(g: GameState, reMs: number, now: number): Array<number | null> {
+    const r = this.room;
+    const status = roundEndSeats(g);
+    const out: Array<number | null> = r.seats.map(() => null);
+    for (const seat of r.seats) {
+      const s = status?.seats[seat.index];
+      const runs = reMs > 0 && !!s && !s.finished && s.claimWaitsFor === null && isHumanControlled(seat);
+      const t = this.seatTimers.get(seat.index);
+      if (!runs) {
+        this.clearSeatTimer(seat.index);
+        // Waiting for a claim (or under a bot): the next limit is a full one.
+        if (s && !s.finished) this.seatMovedRound.delete(seat.index);
+        continue;
+      }
+      if (t && t.round === g.round) { out[seat.index] = t.deadline; continue; }
+      this.clearSeatTimer(seat.index);
+      const ms = this.seatMovedRound.get(seat.index) === g.round ? roundEndFollowUpMs(reMs) : reMs;
+      const index = seat.index;
+      const handle = this.timer(() => this.onSeatRoundEndTimeout(index), ms);
+      this.seatTimers.set(index, { handle, round: g.round, deadline: now + ms });
+      out[index] = now + ms;
+    }
+    return out;
+  }
+
+  private clearSeatTimer(seat: number): void {
+    const t = this.seatTimers.get(seat);
+    if (!t) return;
+    this.sched.clearTimeout(t.handle);
+    this.seatTimers.delete(seat);
+  }
+
+  /** A seat's limit in a round end taken together ran out: that seat's round-end steps end (#61). */
+  private onSeatRoundEndTimeout(seat: number): void {
+    this.seatTimers.delete(seat);
+    const r = this.room;
+    const g = r.game;
+    const s = roundEndSeats(g)?.seats[seat];
+    if (r.phase === 'playing' && !r.hold && g && !g.gameOver && s && !s.finished && s.claimWaitsFor === null
+      && isHumanControlled(r.seats[seat])) {
+      if (this.applyMove(seat, { type: 'END_ACTIONS', by: seat as PlayerId }, null, 'auto').ok) {
+        this.note(seat, `${this.seatName(seat)}'s round-end steps timed out.`);
+        this.room = { ...this.room, lastEvents: this.mergeEvents([{ kind: 'timeout', seat, what: 'round-end' }]) };
+      }
+    }
+    this.afterChange();
   }
 
   /**
@@ -1274,6 +1396,14 @@ export class HostSession {
     this.closing.add(conn);
     this.sched.setTimeout(() => { this.closing.delete(conn); conn.close(); }, CLOSE_DELAY_MS);
   }
+}
+
+/** The room without per-seat round-end deadlines (they belong to a running round end taken together, #61). */
+function withoutSeatDeadlines(room: Room): Room {
+  if (room.roundEndDeadlines === undefined) return room;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+  const { roundEndDeadlines: _d, ...rest } = room;
+  return rest;
 }
 
 /** Every seat's ready flag cleared, except the host's own. */

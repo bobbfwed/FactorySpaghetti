@@ -272,6 +272,8 @@ describe('the Tesseract victory is settled in turn order', () => {
     expect(listed(s, x, 1)).toBe(false);
     expect(code(s, x)).toBe('TESSERACT_WAITS');
     expect(roundEndStatus(s)!.players[1]!.tesseractWaits).toBe(true);
+    // Only a player who holds a Tesseract is shown as waiting with one.
+    expect(roundEndStatus(s)!.players[2]!.tesseractWaits).toBe(false);
     const t = play(s, END);
     expect(listed(t, x, 1)).toBe(true);
     expect(code(t, x)).toBeNull();

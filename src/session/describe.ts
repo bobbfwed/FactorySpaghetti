@@ -5,7 +5,7 @@ import type { GameState } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
 import { PLAY_ON_DRAW_CARDS } from '../engine/config';
 import { nextCardDrawn } from '../engine/rules/cards';
-import { applyAction, piecesExhausted } from '../engine';
+import { applyAction, isRoundEndAction, piecesExhausted, togetherActive } from '../engine';
 import { whereWords } from './where';
 import { cardHow, playedWords } from './cardPlays';
 import { roundLabel } from './rounds';
@@ -81,9 +81,13 @@ function mineOrdinal(state: GameState, mineId: string | null): string {
   return n >= 1 && n <= 3 ? `the ${STACK_ORDINAL[(n - 1) as 0 | 1 | 2]} Mine` : `Mine ${n}`;
 }
 
-/** Who makes a claim, upgrade or card play: the active player. */
-function activeOf(s: GameState): GameState['players'][number] | undefined {
-  const id = s.turnOrder[s.activePlayerIndex];
+/**
+ * Who makes a claim, upgrade or card play: the player a round-end move names (`by`, in a round end
+ * taken together, RULES_CHANGES.md #61), else the active player.
+ */
+function activeOf(s: GameState, a?: Action): GameState['players'][number] | undefined {
+  const named = a && isRoundEndAction(a) ? a.by : undefined;
+  const id = named ?? s.turnOrder[s.activePlayerIndex];
   return id === undefined ? undefined : s.players[id];
 }
 
@@ -93,8 +97,8 @@ function activeOf(s: GameState): GameState['players'][number] | undefined {
  * upgrade point, the Production Increase upgrades of this turn, or the free end-of-round
  * upgrades. Null when none of them went down (nothing to say).
  */
-function paidWith(before: GameState, after: GameState): string | null {
-  const b = activeOf(before);
+function paidWith(before: GameState, after: GameState, action?: Action): string | null {
+  const b = activeOf(before, action);
   const a = b ? after.players[b.id] : undefined;
   if (!b || !a) return null;
   const mine = b.freeActionCredits - a.freeActionCredits;
@@ -126,7 +130,7 @@ export function describeAction(
   before: GameState, action: Action, name: string, after?: GameState | null, names?: (seat: number) => string,
 ): string {
   // Without names, the player making the move still goes by `name` (card texts name them).
-  const actor = activeOf(before)?.id;
+  const actor = activeOf(before, action)?.id;
   const fallback = (seat: number): string => (seat === actor ? name : `Player ${seat + 1}`);
   return `${name} ${describeVerb(before, action, after, names ?? fallback)}`;
 }
@@ -142,7 +146,10 @@ export function roundLines(before: GameState, after: GameState): string[] {
   // The move that placed the last piece (the engine's piecesExhausted, as the turn bar's note).
   const last = !piecesExhausted(before) && piecesExhausted(after) ? [LAST_ROUND_LINE] : [];
   if (before.phase !== 'roundEnd' && after.phase === 'roundEnd') {
-    return [...last, `${roundLabel(after)}: the round-end turns begin.`];
+    // Taken together (#61), everyone takes their round-end steps at once; otherwise in turn.
+    return [...last, togetherActive(after)
+      ? `${roundLabel(after)}: all players take their round-end steps.`
+      : `${roundLabel(after)}: the round-end turns begin.`];
   }
   const between = (p: GameState['phase']): boolean => p === 'roundEnd' || p === 'setupClaimPF' || p === 'setupClaimPP';
   if (between(before.phase) && !between(after.phase)) return [...last, `${roundLabel(after)} begins.`];
@@ -202,12 +209,12 @@ function describeVerb(s: GameState, a: Action, after: GameState | null | undefin
     case 'PLACE_TELEPORTER': return `placed a teleporter on ${teleporterSpot(s, a.pieceId, a.bufferType, a.inputIndex)} of ${pieceName(s, a.pieceId)}`;
     case 'CLAIM_BUILDING': {
       const next = stateAfter(s, a, after);
-      const paid = next ? paidWith(s, next) : null;
+      const paid = next ? paidWith(s, next, a) : null;
       return `claimed ${pieceName(s, a.pieceId)} with Control Module ${a.controlModule}${paid ? `, ${paid}` : ''}`;
     }
     case 'UPGRADE_BUILDING': {
       const next = stateAfter(s, a, after);
-      const paid = next ? paidWith(s, next) : null;
+      const paid = next ? paidWith(s, next, a) : null;
       return `upgraded the Control Module on ${pieceName(s, a.pieceId)} from ${a.oldModule} to ${a.newModule}${paid ? `, ${paid}` : ''}`;
     }
     case 'BUY_MINE': return `bought a Mine and placed it ${whereWords(s, a.coord)}`;

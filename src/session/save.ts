@@ -8,6 +8,7 @@ import { makeBuffers } from '../engine/rules/pieces';
 import { settleLostClaims } from '../engine/rules/ownership';
 import { HIDDEN as GO_BACK_HIDDEN, restoreActions, withoutGoBack } from '../engine/rules/goBack';
 import { withoutRoundEndRecord } from '../engine/rules/roundEndTogether';
+import type { RoundEndTogether } from '../engine/state';
 import { createGame } from '../engine';
 import type { ChatEntry, Room, SeatColor } from './room';
 import { LOG_TEXT_MAX, NAME_MAX, SEAT_COLORS, cleanName } from './room';
@@ -133,7 +134,9 @@ export function toSave(
   // The record of Leverage cards played (cardPlays.ts) is kept in device saves and save files; a
   // save link carries none of it, like the log, so links stay short (a 4-player link must stay
   // under 6,000 characters). A game continued from a link starts with an empty record.
-  const { chat, cardPlays, ...rest } = room;
+  // The per-seat round-end deadlines (#61) are timers, like roundEndDeadline: a resumed game starts them again.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+  const { chat, cardPlays, roundEndDeadlines: _deadlines, ...rest } = room;
   const clean: Room = {
     ...rest,
     ...(cardPlays && !opts.forLink ? { cardPlays: [...cardPlays] } : {}),
@@ -149,9 +152,8 @@ export function toSave(
     roundEndDeadline: null,
     log: opts.forLink ? [] : room.log,
     // Going back to the actions (#59) is not kept in a save: a resumed game does not offer it.
-    // Nor the record of a round end taken together (#61): the engine makes it again from the game,
-    // the same while only the pointer player acts (engine withoutRoundEndRecord).
-    game: room.game && withoutRoundEndRecord(withoutGoBack(room.game)),
+    // The record of a round end taken together (#61) is kept: who has finished, the base measures.
+    game: room.game && withoutGoBack(room.game),
     // Like the journal and the log, a link carries only part of the chat.
     chat: Array.isArray(chat) ? (opts.forLink ? linkChat(chat) : [...chat]) : [],
   };
@@ -666,6 +668,8 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   check(isInt(room.seq) && room.seq >= 0 && isNum(room.diceRng), 'move counter');
   check(room.opDeadline === null || isNum(room.opDeadline), 'deadline');
   check(room.roundEndDeadline === null || isNum(room.roundEndDeadline), 'deadline');
+  check(room.roundEndDeadlines === undefined || (Array.isArray(room.roundEndDeadlines) && room.roundEndDeadlines.length <= 4
+    && room.roundEndDeadlines.every(d => d === null || isNum(d))), 'deadline');
   checkList(room.waiting, LIST_LIMITS.waiting, 'waiting list', w => isObj(w) && isStr(w.id, MAX_ID) && isStr(w.name, MAX_NAME));
   checkList(room.recent, LIST_LIMITS.recent, 'recent moves', r => isObj(r) && isInt(r.seat) && isStr(r.id, MAX_ID));
   checkList(room.log, LIST_LIMITS.log, 'log', e => isObj(e) && isInt(e.seq) && (e.seat === null || isInt(e.seat)) && isStr(e.text, MAX_LOG_TEXT));
@@ -710,7 +714,7 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
     check(isObj(room.game), 'game');
     check(!seats.some(s => (s as Obj).kind === 'open'), 'open seat in a game');
     checkGame(room.game, pc, room.v === 1);
-    const game = settled(withUsableDraw(withTeleporterSlots(goBackChecked(room.game, keepGoBack, pc))));
+    const game = withCheckedRoundEnd(settled(withUsableDraw(withTeleporterSlots(goBackChecked(room.game, keepGoBack, pc)))), pc);
     if (game !== room.game) return { ...current, game } as unknown as Room;
   }
   return current as unknown as Room;
@@ -919,7 +923,7 @@ export function asGameState(x: unknown): GameState | null {
     const pc = x.playerCount;
     if (pc !== 2 && pc !== 3 && pc !== 4) return null;
     checkGame(x, pc, hasOldBuffers(x));
-    return settled(withTeleporterSlots(x)) as unknown as GameState;
+    return withCheckedRoundEnd(settled(withTeleporterSlots(x)), pc) as unknown as GameState;
   } catch {
     return null;
   }
@@ -987,6 +991,31 @@ function isBuffer(b: unknown, pid: (p: unknown) => boolean): boolean {
  * engine settles any state it is given first, so the moves replay to the same states). Returns `g`
  * itself when nothing changes. Call after checkGame (the shapes are checked).
  */
+/**
+ * The game with its record of a round end taken together (#61, GameState.roundEnd) kept only when
+ * it is well formed: in the roundEnd phase; `done` a list of distinct players of this game; `base`
+ * one entry per player of three non-negative whole numbers (investor, empire, chain). Anything else
+ * is dropped (the engine makes the record again from the game: the players before the active one
+ * have finished). Returns `g` itself when nothing changes.
+ */
+export function withCheckedRoundEnd(g: Obj, pc: 2 | 3 | 4): Obj {
+  if (!('roundEnd' in g)) return g;
+  const rec = g.roundEnd;
+  if (rec === undefined) return g;
+  if (g.phase === 'roundEnd' && roundEndWellFormed(rec, pc)) return g;
+  return withoutRoundEndRecord(g as unknown as GameState) as unknown as Obj;
+}
+
+function roundEndWellFormed(rec: unknown, pc: number): rec is RoundEndTogether {
+  if (!isObj(rec) || !Object.keys(rec).every(k => k === 'done' || k === 'base')) return false;
+  const { done, base } = rec;
+  const isPlayer = (x: unknown): boolean => isInt(x) && x >= 0 && x < pc;
+  if (!Array.isArray(done) || done.length > pc || !done.every(isPlayer) || new Set(done).size !== done.length) return false;
+  const measure = (x: unknown): boolean => isInt(x) && x >= 0 && x <= 1000;
+  return Array.isArray(base) && base.length === pc && base.every(b => isObj(b)
+    && Object.keys(b).length === 3 && measure(b.investor) && measure(b.empire) && measure(b.chain));
+}
+
 function settled(g: Obj): Obj {
   return settleLostClaims(g as unknown as GameState) as unknown as Obj;
 }

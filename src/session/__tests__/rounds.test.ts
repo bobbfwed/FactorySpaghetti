@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { GameState } from '../../engine/state';
-import { applyAction, createGame, legalActions } from '../../engine';
+import { applyAction, createGame, legalActions, togetherActive } from '../../engine';
 import { roundFileTag, roundLabel, shownRound } from '../rounds';
 import { roundLines } from '../describe';
 import { replayFileName } from '../replay';
@@ -56,7 +56,9 @@ describe('shownRound', () => {
     const res = applyAction(last, { type: 'END_TURN' });
     expect(res.ok).toBe(true);
     const after = (res as { ok: true; state: GameState }).state;
-    expect(roundLines(last, after)).toEqual([`End of round ${last.round}: the round-end turns begin.`]);
+    // The round end taken together (#61) has its own words; one at a time, the round-end turns.
+    const words = togetherActive(after) ? 'all players take their round-end steps' : 'the round-end turns begin';
+    expect(roundLines(last, after)).toEqual([`End of round ${last.round}: ${words}.`]);
     expect(roundLines(last, after)[0]!.startsWith(roundLabel(after))).toBe(true);
   });
 });

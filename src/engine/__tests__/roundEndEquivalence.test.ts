@@ -205,12 +205,33 @@ const holders = (s: GameState): string => (['investor', 'beltWeaver', 'factoryEm
 
 interface Coverage {
   roundEnds: number; interleavings: number; moves: number; twoClaimers: number; threeClaimers: number;
-  bonusMoved: number; ties: number; wins: number; claimsWaited: number; tesseractWaits: number; listedChecks: number;
+  bonusMoved: number; ties: number; wins: number; claimsWaited: number; tesseractWaits: number; listedChecks: number; oldEngine: number;
 }
 
 /** Checks one recorded round end against `count` seeded interleavings. */
-function checkInterleavings(rec: RoundEndRecording, rand: Rand, count: number, cov: Coverage): void {
+function checkInterleavings(rec: RoundEndRecording, rand: Rand, count: number, cov: Coverage, oldEngineToo = false): void {
   cov.roundEnds++;
+  // The recorded one-at-a-time round end, replayed without players named by the old procedure
+  // (toggle off) from the same start without its record, gives the same result: so the interleavings
+  // below are tied to the old engine as well.
+  if (oldEngineToo) {
+    const old = withMode(false, () => {
+      let s = withoutRoundEndRecord(rec.start);
+      for (const m of rec.moves) {
+        const r = applyAction(s, withoutBy(m.action));
+        if (!r.ok) throw new Error(`${rec.label}: the old procedure refused ${JSON.stringify(m.action)}: ${r.error.code}`);
+        s = r.state;
+        if (s.gameOver) break;
+      }
+      return s;
+    });
+    if (rec.end.gameOver && rec.end.gameOverReason === 'tesseracts') {
+      expect({ winner: old.winner, reason: old.gameOverReason }, `${rec.label}: old procedure`).toEqual({ winner: rec.end.winner, reason: 'tesseracts' });
+    } else if (!sameState(old, rec.end)) {
+      throw new Error(`${rec.label}: the old procedure gives another result`);
+    }
+    cov.oldEngine++;
+  }
   const claimers = new Set(rec.moves.filter(m => m.action.type === 'CLAIM_BUILDING').map(m => m.actor));
   if (claimers.size >= 2) cov.twoClaimers++;
   if (claimers.size >= 3) cov.threeClaimers++;
@@ -274,7 +295,7 @@ function roundEndStarts(seed: number, pc: 2 | 3 | 4, bot: BotFn, maxActions = 40
 
 describe('any interleaving of the round-end moves gives the one-at-a-time result', () => {
   it('round ends of bot games, as played and made livelier (several claimers, bonuses changing hands, ties, wins)', { timeout: 600_000 }, () => {
-    const cov: Coverage = { roundEnds: 0, interleavings: 0, moves: 0, twoClaimers: 0, threeClaimers: 0, bonusMoved: 0, ties: 0, wins: 0, claimsWaited: 0, tesseractWaits: 0, listedChecks: 0 };
+    const cov: Coverage = { roundEnds: 0, interleavings: 0, moves: 0, twoClaimers: 0, threeClaimers: 0, bonusMoved: 0, ties: 0, wins: 0, claimsWaited: 0, tesseractWaits: 0, listedChecks: 0, oldEngine: 0 };
     const rand = new Rand(createRng(61));
     const games: Array<[number, 2 | 3 | 4, BotFn]> = [
       [301, 2, randomBot], [302, 3, randomBot], [303, 4, randomBot],
@@ -283,11 +304,11 @@ describe('any interleaving of the round-end moves gives the one-at-a-time result
     for (const [seed, pc, bot] of games) {
       const starts = roundEndStarts(seed, pc, bot);
       starts.forEach((start, k) => {
-        if (k % 2 === 0) checkInterleavings(recordRoundEnd(start, rand, `seed ${seed} ${pc}p round ${start.round}`), rand, 6, cov);
+        if (k % 2 === 0) checkInterleavings(recordRoundEnd(start, rand, `seed ${seed} ${pc}p round ${start.round}`), rand, 6, cov, true);
         // Livelier copies, late in the game (higher modules near the Investor's threshold).
         if (k % 3 === 1 || k === starts.length - 1) {
           const live = livelier(start, rand, k % 2 === 1);
-          checkInterleavings(recordRoundEnd(live, rand, `seed ${seed} ${pc}p round ${start.round} (livelier)`), rand, 8, cov);
+          checkInterleavings(recordRoundEnd(live, rand, `seed ${seed} ${pc}p round ${start.round} (livelier)`), rand, 8, cov, true);
         }
       });
     }
@@ -301,6 +322,7 @@ describe('any interleaving of the round-end moves gives the one-at-a-time result
     expect(cov.wins).toBeGreaterThan(0);
     expect(cov.claimsWaited).toBeGreaterThan(0);
     expect(cov.listedChecks).toBeGreaterThan(1000);
+    expect(cov.oldEngine).toBeGreaterThan(20);
   });
 });
 

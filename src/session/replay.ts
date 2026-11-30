@@ -6,7 +6,7 @@
 
 import type { Action, RulesError } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
-import { applyAction } from '../engine';
+import { applyAction, isRoundEndAction, togetherActive } from '../engine';
 import type { Room, SeatColor } from './room';
 import { SEAT_COLORS, activeSeat, cleanName, NAME_MAX } from './room';
 import type { JournalData, ReplayStart } from './journal';
@@ -296,10 +296,16 @@ export class ReplayCursor {
   }
 }
 
-const turnKey = (s: GameState): number => s.round * 8 + s.activePlayerIndex;
+// One group per turn; a round end taken together (#61), where everyone moves at once, is one group.
+const turnKey = (s: GameState): number => s.round * 8 + (togetherActive(s) ? 7 : s.activePlayerIndex);
 
-/** Who makes `action` in `s`: the owner of an operate-or-skip choice, else the active player. */
+/**
+ * Who makes `action` in `s`: the player a round-end move names (`by`, a round end taken together,
+ * #61), else the owner of an operate-or-skip choice, else the active player (also for moves recorded
+ * before `by` existed).
+ */
 export function actorOf(s: GameState, action: Action): number {
+  if (isRoundEndAction(action) && action.by !== undefined) return action.by;
   if ((action.type === 'OPERATE_BUILDING' || action.type === 'SKIP_FACTORY_ROLL') && action.ownerId !== undefined) return action.ownerId;
   return (activeSeat(s) ?? 0) as PlayerId;
 }
