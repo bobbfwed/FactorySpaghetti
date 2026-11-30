@@ -125,6 +125,22 @@ describe('the heaviest 4-player game', () => {
     expect(costly.startsWith('v2.')).toBe(true);
     expect(JSON.stringify(await unpackLink(costly))).toBe(JSON.stringify(listed));
     expect(costly.length).toBeGreaterThan(link.length + 500);
+
+    // The same game in a round end taken together (RULES_CHANGES.md #61), with its record at its
+    // largest: the first player finished, every base measure large.
+    const order = g.turnOrder;
+    const roundEndGame = {
+      ...g, phase: 'roundEnd' as const, activePlayerIndex: 1, beltsPlacedThisTurn: [], mineBeltPlacedThisTurn: false,
+      roundEnd: { done: [order[0]!, order[3]!], base: g.players.map(() => ({ investor: 18, empire: 40, chain: 439 })) },
+    };
+    const withRecord = { ...save, room: { ...save.room, game: roundEndGame } };
+    expect(validateSave(withRecord)).toEqual(withRecord);
+    const recordLink = await packLink(withRecord);
+    // eslint-disable-next-line no-console
+    console.log(`heaviest 4-player game in a round end taken together: v2 link ${recordLink.length} characters (margin ${LIMIT - recordLink.length})`);
+    expect(recordLink.startsWith('v2.')).toBe(true);
+    expect(JSON.stringify(await unpackLink(recordLink))).toBe(JSON.stringify(withRecord));
+    expect(recordLink.length).toBeLessThan(LIMIT / 2);
     expect(costly.length).toBeLessThan(LIMIT);
   }, 60_000);
 });

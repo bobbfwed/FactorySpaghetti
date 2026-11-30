@@ -1,8 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import type { BoardPiece, GameState } from '../../engine/state';
 import type { Action } from '../../engine/actions';
 import { applyAction, legalActions } from '../../engine';
-import { FACTORY_OP_TIMEOUT_MS, ROUND_END_FOLLOW_UP_MS, ROUND_END_TIMEOUT_MS } from '../../engine/config';
+import { FACTORY_OP_TIMEOUT_MS, ROUND_END_FOLLOW_UP_MS, ROUND_END_TIMEOUT_MS, ROUND_END_PROCEDURE } from '../../engine/config';
 import { HostSession } from '../hostSession';
 import { ClientSession } from '../clientSession';
 import type { RoomSettings } from '../room';
@@ -191,7 +191,12 @@ describe('timer lengths', () => {
   });
 });
 
+// The one-at-a-time round end (ROUND_END_PROCEDURE.together off): one timer, for the active seat.
+// The per-seat limits of a round end taken together (#61): roundEndTogetherHost.test.ts.
 describe('round-end idle timer', () => {
+  const DEFAULT = ROUND_END_PROCEDURE.together;
+  beforeEach(() => { ROUND_END_PROCEDURE.together = false; });
+  afterEach(() => { ROUND_END_PROCEDURE.together = DEFAULT; });
   /** The round-end turn has not ended yet (same round, same player, still the round end). */
   const sameTurn = (host: HostSession, round: number, index: number): boolean => {
     const g = host.room.game!;

@@ -1,7 +1,6 @@
 // Replay files and rules-problem reports: making them, checking them, verifying every move with
 // the engine, stepping through them with checkpoints, and opening them for the viewer.
 
-import { withoutRoundEndRecord } from '../../engine/rules/roundEndTogether';
 import { describe, it, expect } from 'vitest';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
@@ -104,7 +103,7 @@ describe('a replay file', () => {
     expect(cursor.seqAt(0)).toBe(at);
     expect(cursor.seqAt(cursor.length)).toBe(finished.journal.moves.length);
     expect(cursor.stateAt(cursor.length)).toEqual(finished.state);
-    expect(cursor.lineAt(0)).toMatch(/^The replay starts at move 150, in (the round-end turns of )?round \d+\.$/);
+    expect(cursor.lineAt(0)).toMatch(/^The replay starts at move 150, in (the round-end (turns|steps) of )?round \d+\.$/);
   });
 
   it('stops at a refused move, with its move number and the engine\'s error', async () => {
@@ -166,9 +165,7 @@ describe('a replay file', () => {
     const c2 = await verifyReplay(without.replay, { yieldEvery: 0 });
     expect(c2.length).toBe(0);
     expect(c2.firstSeq).toBe(120);
-    // A save does not carry the record of a round end taken together (RULES_CHANGES.md #61); the
-    // engine makes it again from the game.
-    expect(c2.stateAt(0)).toEqual(withoutRoundEndRecord(mid));
+    expect(c2.stateAt(0)).toEqual(mid);
   });
 });
 

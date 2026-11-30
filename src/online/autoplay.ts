@@ -6,6 +6,7 @@ import { botById } from '../bots/registry';
 import type { ClientSession } from '../session/clientSession';
 import type { Room } from '../session/room';
 import { activeSeat } from '../session/room';
+import { seatMayAct } from '../session/roundEndSeats';
 import type { Scheduler } from '../session/scheduler';
 import { realScheduler } from '../session/scheduler';
 
@@ -26,7 +27,8 @@ export function seatMustAct(room: Room | null, seat: number | null): boolean {
   if (!s || s.kind !== 'human' || s.autopilot) return false; // the host's bot plays an autopilot seat
   const g = room.game;
   if (g.pendingFactoryOps.some(e => e.ownerId === seat)) return true;
-  return g.pendingFactoryOps.length === 0 && activeSeat(g) === seat;
+  // In a round end taken together (#61) every seat with a listed move may act, not only the active one.
+  return g.pendingFactoryOps.length === 0 && seatMayAct(g, seat);
 }
 
 /** Start playing this client's seat with a bot. Returns a function that stops it. */

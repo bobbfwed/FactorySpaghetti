@@ -32,6 +32,8 @@ Use the phone on mobile data (wifi off) and the second device on home wifi.
 
 6. Turn reminder: when it is device A's turn, put A down and do not touch it for 45 seconds. *Expected:* the edges of A's screen glow twice in A's colour, a soft three-note chime plays (if **Sound** is on in the game menu), the phone vibrates (if **Vibration** is on), "It's your turn" shows briefly at the top, and the browser tab's title starts with "Your turn". It comes again every 45 seconds until A touches the screen; device B shows nothing. Then switch A to another app or tab while it is A's turn: after 45 seconds the chime still plays. Turn **Turn reminder** off in A's game menu. *Expected:* no more glow or chime.
 
+7. The round end, taken together: play until the last turn of a round ends. *Expected:* both devices can make their round-end moves straight away (upgrade, run the meeple building, break materials down, **Done**) without waiting for each other; each device counts down its own time limit, and a move restarts only that device's countdown. If both players have a meeple on a Mine's upgrade point, the second player in the round-end order cannot claim a building until the first has claimed, spent those credits or pressed **Done**, and has no countdown while waiting. Let one device's countdown run out: only that player's round-end steps end. The next round starts when both have finished.
+
 Write down: whether the chat button covers anything on either device, whether the reminder's glow or chime was too strong or too faint, how long joining took, and any error message word for word (it says whether the room was not found, the matchmaking service could not be reached, or the room was found but the devices could not connect).
 
 ## 3. Two devices on the same wifi

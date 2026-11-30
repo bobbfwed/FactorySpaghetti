@@ -22,7 +22,7 @@
 
 import type { SaveEnvelope } from './save';
 import type { ChatEntry, LogEntry, Room, RoomSettings, Seat } from './room';
-import type { Belt, BoardPiece, Buffer, GameState, PieceStack, Player, PlayerId, UnplacedPiece } from '../engine/state';
+import type { Belt, BoardPiece, Buffer, GameState, PieceStack, Player, PlayerId, RoundEndTogether, UnplacedPiece } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
 import { MINE_COUNT, STACK_COMPOSITION } from '../engine/config';
 
@@ -60,8 +60,12 @@ export class NewerLinkLayout extends Error {}
  * with a link stored as text.
  *   1: the first layout (app 0.1.6).
  *   2: the room's chat after the game (app 0.1.10); a link of revision 1 reads with no chat.
+ *   3: a round end taken together (RULES_CHANGES.md #61): the game's record (who has finished, in
+ *      order, and each player's three base measures) after the game's last field. A link of revision
+ *      1 or 2 reads without it (the engine makes the record again from the game). The per-seat
+ *      round-end deadlines are not in a link (toSave drops them, like roundEndDeadline's value).
  */
-export const LAYOUT_REVISION = 2;
+export const LAYOUT_REVISION = 3;
 
 const cannot = (what: string): never => { throw new CannotPack(what); };
 const bad = (what: string): never => { throw new BadLinkData(what); };
@@ -331,6 +335,8 @@ function writeRoom(w: BitWriter, room: Room): void {
   if (room.opDeadline !== null) w.num(room.opDeadline);
   w.bit(room.roundEndDeadline !== null);
   if (room.roundEndDeadline !== null) w.num(room.roundEndDeadline);
+  // The per-seat round-end deadlines (#61) are timers that toSave drops from every save: none in a link.
+  if (room.roundEndDeadlines !== undefined) cannot('round-end deadlines');
   w.bit(room.game !== null);
   if (room.game !== null) writeGame(w, room.game);
   // Revision 2: the chat (save.ts linkChat keeps a link's chat short). Ids go up by one as a rule
@@ -463,6 +469,15 @@ function writeGame(w: BitWriter, g: GameState): void {
   if (g.winner !== null) pid(g.winner);
   w.list<PlayerId>(g.tiedWinners, pid);
   w.pick(g.gameOverReason, END_REASONS as readonly unknown[], 2);
+  // Revision 3: the record of a round end taken together (#61).
+  const rec = g.roundEnd;
+  if (rec === null) cannot('round-end record');
+  w.bit(rec !== undefined);
+  if (rec) {
+    w.list<PlayerId>(rec.done, pid);
+    if (rec.base.length !== g.players.length) cannot('round-end record');
+    for (const b of rec.base) { w.uint(b.investor); w.uint(b.empire); w.uint(b.chain); }
+  }
 }
 
 function writePlayer(w: BitWriter, p: Player, index: number, nullableRef: (id: unknown) => void, card: (c: CardType) => void): void {
@@ -580,7 +595,7 @@ function readRoom(r: BitReader, roomFormat: number, revision: number): Room {
   });
   const opDeadline = r.bool() ? r.num() : null;
   const roundEndDeadline = r.bool() ? r.num() : null;
-  const game = r.bool() ? readGame(r) : null;
+  const game = r.bool() ? readGame(r, revision) : null;
   const chat: ChatEntry[] = [];
   if (revision >= 2) {
     const n = r.upTo(64);
@@ -595,10 +610,11 @@ function readRoom(r: BitReader, roomFormat: number, revision: number): Room {
       chat.push({ id, seat, name, text, at });
     }
   }
-  return { v, code, phase, hold, hostSeat, seats, waiting, settings, game, seq, diceRng, recent, log, lastEvents: [], opDeadline, roundEndDeadline, chat };
+  const room: Room = { v, code, phase, hold, hostSeat, seats, waiting, settings, game, seq, diceRng, recent, log, lastEvents: [], opDeadline, roundEndDeadline, chat };
+  return room;
 }
 
-function readGame(r: BitReader): GameState {
+function readGame(r: BitReader, revision: number): GameState {
   const mines = r.upTo(9);
   const counts = [0, 1, 2].map(() => STACK_TYPES.map(() => r.upTo(200)));
   if (counts.flat().reduce((a, b) => a + b, 0) > 400) bad('too many pieces');
@@ -710,9 +726,16 @@ function readGame(r: BitReader): GameState {
     seed, rng, playerCount, players, board, stacks, unplacedMines, mineCount, globalTeleporterCount, cardDeck, cardDiscard,
     turnOrder, activePlayerIndex, round, phase, lastRoll, belts, mineBeltPlacedThisTurn, beltsPlacedThisTurn, pendingMineIds,
   };
+  // Revision 3: the record of a round end taken together (#61), the game's last field.
+  let roundEnd: RoundEndTogether | undefined;
+  if (revision >= 3 && r.bool()) {
+    const done = r.list(4, pid);
+    const base = players.map(() => ({ investor: r.uint(), empire: r.uint(), chain: r.uint() }));
+    roundEnd = { done, base };
+  }
   const tail = {
     pendingFactoryOps, cardsPlayedThisTurn, overstockPieces, productionIncreaseBudget, productionIncreaseClaimedThisTurn,
-    gameOver, winner, tiedWinners, gameOverReason,
+    gameOver, winner, tiedWinners, gameOverReason, ...(roundEnd ? { roundEnd } : {}),
   };
   return drawn === 0 ? { ...head, ...tail } : { ...head, drawnStackIndex: drawn === 1 ? null : (drawn - 2) as 0 | 1 | 2, ...tail };
 }

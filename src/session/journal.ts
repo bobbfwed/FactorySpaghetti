@@ -170,11 +170,13 @@ export function replayedGoBack(j: JournalData, game: GameState, seq: number): Ac
 
 /**
  * The same game position: equal as JSON text, leaving out the record for going back to the actions
- * (#59), which a save or a new host drops while the journal's replay still makes it, and the record of a
- * round end taken together (#61), which a save drops too (the engine makes it again from the game).
+ * (#59), which a save or a new host drops while the journal's replay still makes it. The record of a
+ * round end taken together (#61) is compared too, except when one side has none: a save from before
+ * the record travelled (the engine makes it again from the game, which is right for such a save).
  */
 export function sameGame(a: GameState | null, b: GameState | null): boolean {
-  const text = (s: GameState | null): string => JSON.stringify(s && withoutRoundEndRecord(withoutGoBack(s)));
+  const both = !!a?.roundEnd && !!b?.roundEnd;
+  const text = (s: GameState | null): string => JSON.stringify(s && (both ? withoutGoBack(s) : withoutRoundEndRecord(withoutGoBack(s))));
   return text(a) === text(b);
 }
 
