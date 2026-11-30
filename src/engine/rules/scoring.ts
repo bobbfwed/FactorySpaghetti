@@ -88,6 +88,10 @@ export function countedMeasures(state: GameState, playerId: PlayerId): BonusMeas
 
 // The holder of one bonus: the player with the highest measure, when that is at least the threshold
 // (and above 0); on a tie the current holder keeps it, else the lowest-indexed player of the tie.
+// "Above 0" is what the per-bonus code before #61 did too, also for a threshold of 0: The Investor
+// and Factory Empire counted only players with a claim or a building (a measure of at least 1), and
+// Belt Weaver only a chain above 0, so a best of 0 had no candidate and no holder. Checked against
+// that code in scoring.test.ts (thresholds 0 and the defaults).
 function holderOf(
   values: ReadonlyArray<readonly [PlayerId, number]>,
   threshold: number,
