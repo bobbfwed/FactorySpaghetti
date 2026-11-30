@@ -4,6 +4,7 @@
 
 import type { Conn } from '../net/conn';
 import type { Action } from '../engine/actions';
+import { isRoundEndAction } from '../engine/actions';
 import type { Room, RoomSettings, SeatColor } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, MovesBlock, WireError } from './protocol';
 import { PROTOCOL, parseHostMsg } from './protocol';
@@ -96,6 +97,8 @@ interface Recovery {
   sentOn: Conn | null;
   /** Recovery ends as failed at this timer, whatever happens. */
   deadline: unknown;
+  /** Move numbers already taken as one of the lost round-end moves of a round end taken together. */
+  matched: Set<number>;
 }
 
 /** A move of this player that the host (or the engine behind it) refused. */
@@ -569,7 +572,7 @@ export class ClientSession {
     }
     const rec: Recovery = {
       from, pos, entries: [], verifying: true, complete: false, deferred,
-      waitPos: null, waitTimer: null, sentOn: null, deadline: null,
+      waitPos: null, waitTimer: null, sentOn: null, deadline: null, matched: new Set(),
     };
     rec.deadline = this.sched.setTimeout(() => {
       rec.deadline = null;
@@ -604,7 +607,20 @@ export class ClientSession {
     for (;;) {
       const e = rec.entries[0];
       if (!e) { this.endRecovery(rec.complete); return; }
-      if (room.seq > e.pos) {
+      // A round-end move of a round end taken together (#61; it names its player): the players move
+      // at the same time, so it is looked for anywhere after its place, not only at it.
+      const together = isRoundEndAction(e.action) && e.action.by !== undefined;
+      if (together) {
+        const found = this.findLostRoundEndMove(rec, e, room.seq);
+        if (found === undefined) { this.holdInput(rec); return; } // the journal is still being fetched
+        if (found !== null) {
+          rec.matched.add(found);
+          rec.entries.shift();
+          this.clearRecoveryWait();
+          if (this.pending?.recovery) { this.pending = null; this.pendingDone = null; }
+          continue;
+        }
+      } else if (room.seq > e.pos) {
         const applied = this.journalMoveAt(e.pos + 1);
         if (applied === undefined) {
           // A journal that cannot show that move (it starts later): the move cannot be checked.
@@ -619,13 +635,15 @@ export class ClientSession {
         if (this.pending?.recovery) { this.pending = null; this.pendingDone = null; }
         continue;
       }
-      if (room.seq < e.pos) { this.endRecovery(false); return; }
+      if (!together && room.seq < e.pos) { this.endRecovery(false); return; }
       if (e.seat === this.seat) {
         if (this.pending?.recovery !== 'own') {
           this.clearRecoveryWait();
           // Sent again as the player would send it: a roll without dice (the host rolls them from
-          // the same point of the seeded dice stream), marked as a re-send at this move number.
-          this.pending = { id: randomId(), action: resendable(e.action), seq: e.pos, recovery: 'own' };
+          // the same point of the seeded dice stream), marked as a re-send at this move number. A
+          // round-end move of a round end taken together is sent at the room's move number: the
+          // others may have moved meanwhile, and the host judges it as a new move.
+          this.pending = { id: randomId(), action: resendable(e.action), seq: together ? room.seq : e.pos, recovery: 'own' };
           this.pendingDone = null;
           rec.sentOn = null;
         }
@@ -644,6 +662,21 @@ export class ClientSession {
       }
       return;
     }
+  }
+
+  /**
+   * Where the lost round-end move `e` (a round end taken together) was applied by the new host:
+   * the first move number after its place, not yet taken for another lost move, holding the same
+   * move; null when it is not there (yet); undefined when the journal cannot show those moves.
+   */
+  private findLostRoundEndMove(rec: Recovery, e: AheadEntry, upTo: number): number | null | undefined {
+    for (let n = e.pos + 1; n <= upTo; n++) {
+      if (rec.matched.has(n)) continue;
+      const applied = this.journalMoveAt(n);
+      if (applied === undefined) return undefined;
+      if (sameAction(applied, e.action)) return n;
+    }
+    return null;
   }
 
   /** The interface shows a move in flight while recovery waits. */
