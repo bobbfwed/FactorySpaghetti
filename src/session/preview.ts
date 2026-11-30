@@ -32,6 +32,8 @@ export const PREVIEW_BELT_MAX_BYTES = 1024;
 /** Longest route a belt preview carries (a longer one is sent without its route). */
 export const BELT_PREVIEW_MAX_SEGS = 64;
 /** Bounds of a belt preview's numbers: board pieces (by place in the board list) and connection points (a Mine has 24). */
+// Safe: the whole game has far fewer pieces than 256 (stacks plus Mines, about 100 for 4 players),
+// and an index beyond the board of the preview's state is simply not drawn (beltPreview.ts).
 const MAX_BOARD_INDEX = 255;
 const MAX_POINT = 23;
 
