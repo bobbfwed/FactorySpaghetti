@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Room } from '../../../session/room';
 import type { Preview } from '../../../session/preview';
-import { liveOther, ownWireStep, resendAfter } from '../previewSync';
+import { hoverFor, liveOther, ownWireStep, resendAfter } from '../previewSync';
 
 const LOOK: Preview = { k: 'belt', s: [3, 7], r: [3, 7, 1] };
 const PLAN: Preview = { k: 'belt', r: [3, 7, 1], plan: 1 };
@@ -62,6 +62,17 @@ describe('my preview', () => {
     expect(resendAfter(room, { ...room })).toBe(false);
     expect(resendAfter(room, { ...room, seq: 8, hold: true })).toBe(false); // a new move number: sent again anyway
     expect(resendAfter(null, room)).toBe(false);
+  });
+});
+
+describe('the hovered target', () => {
+  it('reaches the play controller only while moves can be made, and comes back as it was once they can', () => {
+    const t = { kind: 'point' as const, pieceId: 'a', point: 3 };
+    expect(hoverFor(t, { drained: false, locked: false })).toBeNull();
+    expect(hoverFor(t, { drained: true, locked: true })).toBeNull();
+    // The same remembered target, given again once the picture has caught up (no pointer move needed).
+    expect(hoverFor(t, { drained: true, locked: false })).toBe(t);
+    expect(hoverFor(null, { drained: true, locked: false })).toBeNull();
   });
 });
 

@@ -70,7 +70,7 @@ import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
 import { PlacePreview, litBoxes } from './placePreview';
 import { beltWire, routeFromWire } from './beltPreview';
-import { liveOther, ownWireStep, resendAfter } from './previewSync';
+import { hoverFor, liveOther, ownWireStep, resendAfter } from './previewSync';
 import { chatSlot } from '../chat/chatDock';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
@@ -616,9 +616,20 @@ export function tableGameView(ctrl: AppController): View {
     return null;
   }
 
+  /**
+   * The last target the table reported under the mouse or pen, given to the play controller only
+   * while moves can be made; applied again on every redraw, so a pointer resting on an end point
+   * shows its route once the picture has caught up or the move in flight is answered.
+   */
+  let lastHover: Target | null = null;
+  function applyHover(): void {
+    play.hover(hoverFor(lastHover, { drained: stage.drained, locked: lockReason() !== null }));
+  }
+
   function render(): void {
     queued = 0;
     if (disposed) return;
+    applyHover();
     // The layout first: the context below carries it (ctx.phone) to every part.
     phone = isPhoneLayout();
     const ctx = context();
@@ -1109,7 +1120,7 @@ export function tableGameView(ctrl: AppController): View {
       offs.push(onGuideOpen(on => t.setCovered(on)));
       offs.push(t.onPick((hit) => onPick(hit)));
       // Mouse or pen over a lit target: only a look (a belt's route to a hovered end point).
-      offs.push(t.onHover((hit) => play.hover(stage.drained && !lockReason() ? hit : null)));
+      offs.push(t.onHover((hit) => { lastHover = hit; applyHover(); }));
       offs.push(ctrl.onPreview((seat, pv) => {
         if (pv) otherPreviews.set(seat, { p: pv, seq: ctrl.room?.seq ?? -1 });
         else otherPreviews.delete(seat);

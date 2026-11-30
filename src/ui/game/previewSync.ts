@@ -25,6 +25,11 @@ export function resendAfter(prev: Room | null, next: Room): boolean {
   return !!prev && prev.seq === next.seq && !!prev.hold !== !!next.hold;
 }
 
+/** What the play controller is told is under the mouse or pen: the last target reported, but nothing while the picture catches up or input is locked. */
+export function hoverFor<T>(last: T | null, s: { drained: boolean; locked: boolean }): T | null {
+  return s.drained && !s.locked ? last : null;
+}
+
 /** Another player's preview to show now: only for the move number on screen, and never while the picture catches up. */
 export function liveOther(e: { p: WirePreview; seq: number } | undefined, s: { busy: boolean; shownSeq: number }): WirePreview | null {
   return e && !s.busy && e.seq === s.shownSeq ? e.p : null;
