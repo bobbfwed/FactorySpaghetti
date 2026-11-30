@@ -325,6 +325,8 @@ function writeRoom(w: BitWriter, room: Room): void {
   });
   // What the last moves caused is for animation only; toSave empties it for every save.
   if (!Array.isArray(room.lastEvents) || room.lastEvents.length > 0) cannot('table events');
+  // The record of card plays never goes into a link (toSave leaves it out of every link save).
+  if ((room.cardPlays?.length ?? 0) > 0) cannot('card plays');
   w.bit(room.opDeadline !== null);
   if (room.opDeadline !== null) w.num(room.opDeadline);
   w.bit(room.roundEndDeadline !== null);

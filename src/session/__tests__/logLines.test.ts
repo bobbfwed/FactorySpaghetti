@@ -116,7 +116,7 @@ describe('the log says what paid for a claim or an upgrade', () => {
   it('a claim and an upgrade paid by Production Increase say so', async () => {
     const g = withCard(quietActions(), 'productionIncrease');
     const t = await table(g);
-    expect(await act(t, { type: 'PLAY_CARD', cardType: 'productionIncrease' })).toEqual([expect.stringMatching(/ played Production Increase$/)]);
+    expect(await act(t, { type: 'PLAY_CARD', cardType: 'productionIncrease' })).toEqual([expect.stringMatching(/ played Production Increase: got 4 upgrades to spend this turn on claims and upgrades \(at most one claim\)$/)]);
 
     // The cheapest claim, so upgrades are left for the upgrade below.
     const claim = legal(t.host.room.game!)
@@ -140,7 +140,7 @@ describe('the log says what paid for a claim or an upgrade', () => {
     const play = legal(g).find(a => a.type === 'PLAY_CARD' && a.cardType === 'shortSale')!;
     const t = await table(g);
     const lines = await act(t, play);
-    expect(lines[0]).toMatch(new RegExp(`^${nameOf(me.id)} played Short Sale, claiming the .* with Control Module ${lowest}$`));
+    expect(lines[0]).toMatch(new RegExp(`^${nameOf(me.id)} played Short Sale: claimed the .* for free with Control Module ${lowest}$`));
   });
 
   it('Changing Priorities names the Control Module it moves and where to', async () => {
@@ -149,7 +149,7 @@ describe('the log says what paid for a claim or an upgrade', () => {
     expect(play).toBeDefined();
     const t = await table(g);
     const lines = await act(t, play!);
-    expect(lines[0]).toMatch(new RegExp(` played Changing Priorities, moving Control Module ${(play as { controlModule: number }).controlModule} to the `));
+    expect(lines[0]).toMatch(new RegExp(` played Changing Priorities: moved Control Module ${(play as { controlModule: number }).controlModule} from the .* to the `));
   });
 
   it('Changing Priorities that leaves a building without an owner says what went to the bank and what came back (#58)', async () => {
@@ -167,7 +167,10 @@ describe('the log says what paid for a claim or an upgrade', () => {
     expect(play).toBeDefined();
     const t = await table(g);
     const lines = await act(t, play);
-    expect(lines[0]).toMatch(new RegExp(`^${nameOf(me)} played Changing Priorities, moving Control Module ${play.controlModule} to the .*; the building it left has no owner: 2 materials to the bank, their teleporter back to them$`));
+    const full = `played Changing Priorities: moved Control Module ${play.controlModule} from the .* to the .*\\. The building it left has no owner now: 2 materials went to the bank and their teleporter went back to them`;
+    // The whole text when it fits the log; else the first sentence (the record keeps all of it).
+    expect(lines[0]).toMatch(new RegExp(`^${nameOf(me)} (${full}|played Changing Priorities: moved Control Module ${play.controlModule} from the .* to the [^.]*)$`));
+    expect(t.host.room.cardPlays?.at(-1)?.how).toMatch(/The building it left has no owner now: 2 materials went to the bank and their teleporter went back to them\.$/);
     expect(lines[0]!.length).toBeLessThanOrEqual(LOG_TEXT_MAX);
     // With the longest name allowed, the line still fits the log without being cut.
     expect(describeAction(g, play, 'N'.repeat(20)).length).toBeLessThanOrEqual(LOG_TEXT_MAX);

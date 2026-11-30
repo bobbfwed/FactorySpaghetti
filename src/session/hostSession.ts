@@ -17,6 +17,7 @@ import type { ClientMsg, ClosedWhy, HostMsg, WireError } from './protocol';
 import { PROTOCOL, parseClientMsg } from './protocol';
 import { dedupeName, firstOpenSeat, hasAwayHumanSeat, namesInUse, resizeSeats } from './seating';
 import { describeAction, roundLines } from './describe';
+import { nextCardPlays } from './cardPlays';
 import { moveEvents } from './events';
 import { diceRngFromSeed, rollDice } from './dice';
 import type { Scheduler } from './scheduler';
@@ -604,7 +605,10 @@ export class HostSession {
 
     const after = res.state;
     const seq = r.seq + 1;
-    const log: LogEntry[] = [{ seq, seat, text: describeAction(game, action, this.seatName(seat), after) }];
+    const names = (s: number): string => this.seatName(s);
+    const log: LogEntry[] = [{ seq, seat, text: describeAction(game, action, this.seatName(seat), after, names) }];
+    // A card onto the discard pile, or a later move that carries one out: the record of card plays.
+    const cardPlays = nextCardPlays(r.cardPlays, game, action, after, seq, seat, names);
     // The end of a round and the start of the next get lines of their own.
     for (const text of roundLines(game, after)) log.push({ seq, seat: null, text });
     const events = moveEvents(game, after, action, seat);
@@ -623,6 +627,7 @@ export class HostSession {
       recent: id !== null && source === 'human' ? recordRecent(r.recent, seat, id) : r.recent,
       log: appendLog(r.log, log),
       lastEvents: this.mergeEvents(events),
+      ...(cardPlays && cardPlays !== r.cardPlays ? { cardPlays } : {}),
     };
     // The journal records the move exactly as applied, dice included, so it replays without chance.
     if (!this.moveJournal || journalEnd(this.moveJournal) !== r.seq || journalSeed(this.moveJournal) !== game.seed) {
@@ -752,7 +757,7 @@ export class HostSession {
         const game = createGame(seed, r.settings.playerCount);
         const names = r.seats.map(s => s.name).join(', ');
         this.room = {
-          ...r, phase: 'playing', game, seq: 0, diceRng: diceRngFromSeed(seed),
+          ...r, phase: 'playing', game, seq: 0, diceRng: diceRngFromSeed(seed), cardPlays: [],
           recent: [], lastEvents: [], log: [
             { seq: 0, seat: null, text: `The game begins: ${names}.` },
             { seq: 0, seat: null, text: firstPlayerText(game, r.seats) },

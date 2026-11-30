@@ -33,6 +33,7 @@ export function targetKey(t: Target): string {
     case 'belt': return `belt:${t.beltId}`;
     case 'stack': return `stack:${t.index}`;
     case 'deck': return 'deck';
+    case 'discard': return 'discard';
   }
 }
 
@@ -123,8 +124,11 @@ export function choose(cands: readonly Candidate[], targets: ReadonlySet<string>
   return cands[0]!.target;
 }
 
-/** Axis-aligned boxes of the things beside the board, for ray picking. */
-export function sideBoxes(side: SideLayout, h: SideHeights, game: Pick<GameState, 'stacks'>): Array<{ target: Target; min: V3; max: V3 }> {
+/**
+ * Axis-aligned boxes of the things beside the board, for ray picking. The discard pile has one
+ * while a card lies on it (a tap there shows the Leverage cards played).
+ */
+export function sideBoxes(side: SideLayout, h: SideHeights, game: Pick<GameState, 'stacks'> & Partial<Pick<GameState, 'cardDiscard'>>): Array<{ target: Target; min: V3; max: V3 }> {
   const boxes: Array<{ target: Target; min: V3; max: V3 }> = [];
   side.stacks.forEach((s, i) => {
     if (!game.stacks[i]) return;
@@ -133,7 +137,29 @@ export function sideBoxes(side: SideLayout, h: SideHeights, game: Pick<GameState
   });
   const d = side.deck;
   boxes.push({ target: { kind: 'deck' }, min: { x: d.x - CARD.w / 2, y: 0, z: d.z - CARD.d / 2 }, max: { x: d.x + CARD.w / 2, y: h.pile('deck'), z: d.z + CARD.d / 2 } });
+  if ((game.cardDiscard?.length ?? 0) > 0) {
+    const x = side.discard;
+    boxes.push({ target: { kind: 'discard' }, min: { x: x.x - CARD.w / 2, y: 0, z: x.z - CARD.d / 2 }, max: { x: x.x + CARD.w / 2, y: h.pile('discard'), z: x.z + CARD.d / 2 } });
+  }
   return boxes;
+}
+
+/**
+ * What a tap means, from the things beside the board its ray hits (`hits`, with their distance) and
+ * what it would mean on the board (`board`, worked out only when needed): the nearest thing beside
+ * the board, else the board. The discard pile is only looked at, so when it is the nearest, a lit
+ * target under the same tap (beside the board or on it) is taken instead: the pile never takes a
+ * tap meant for a move.
+ */
+export function resolvePick(hits: ReadonlyArray<{ t: number; target: Target }>, board: () => Target | null, lit: ReadonlySet<string>): Target | null {
+  let best: { t: number; target: Target } | null = null;
+  for (const x of hits) if (!best || x.t < best.t) best = x;
+  if (!best) return board();
+  if (best.target.kind !== 'discard') return best.target;
+  const litSide = hits.find(x => lit.has(targetKey(x.target)));
+  if (litSide) return litSide.target;
+  const b = board();
+  return b && lit.has(targetKey(b)) ? b : best.target;
 }
 
 /** Distance along the ray to an axis-aligned box, or null when it misses. */
@@ -164,6 +190,7 @@ export function targetAnchor(game: GameState | null, side: SideLayout, h: SideHe
     return s ? { x: s.x, y: h.stackTop(t.index), z: s.z } : null;
   }
   if (t.kind === 'deck') return { x: side.deck.x, y: h.pile('deck'), z: side.deck.z };
+  if (t.kind === 'discard') return { x: side.discard.x, y: h.pile('discard'), z: side.discard.z };
   if (!game) return null;
   if (t.kind === 'belt') {
     const b = game.belts.find(x => x.id === t.beltId);

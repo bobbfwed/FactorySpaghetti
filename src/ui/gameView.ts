@@ -27,6 +27,7 @@ import { removePlayerButton } from './removePlayer';
 import { tutorTextBlock } from './tutorText';
 import { chatSlot } from './chat/chatDock';
 import { textFeelItems } from './reminder/textMenu';
+import { cardPlaysBlock } from './game/cardPlaysPanel';
 
 const LOG_LINES = 15;
 
@@ -111,6 +112,7 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
       h('div', { class: 'col-side' },
         seatsBlock(ctrl, room),
         handBlock(room, me),
+        cardPlaysBlock(room),
         logBlock(room))),
   ];
 }

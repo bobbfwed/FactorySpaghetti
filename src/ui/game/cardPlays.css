@@ -1,0 +1,44 @@
+/* The Leverage cards played (cardPlaysPanel.ts): the panel over the table, the Rules-tab button. */
+
+.tg-plays {
+  position: relative; display: flex; flex-direction: column; gap: 12px;
+  width: min(400px, 100%); max-height: calc(100dvh - 32px); overflow: hidden;
+  padding: 14px; border-radius: 18px; background: rgba(20, 20, 22, 0.98); color: var(--text);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 18px 40px rgba(0, 0, 0, 0.6);
+  user-select: text; -webkit-user-select: text; outline: none;
+}
+.tg-plays .hd { display: flex; align-items: center; gap: 10px; flex: none; }
+.tg-plays .hd h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 800; }
+.tg-plays .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 14px; }
+.tg-plays .shown { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.tg-plays .shown .tg-card.big { width: min(250px, 66vw); min-height: 280px; }
+.tg-plays .use { align-self: stretch; display: flex; flex-direction: column; gap: 6px; }
+.tg-plays .by { margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 750; font-size: 15px; }
+.tg-plays .sw { width: 12px; height: 12px; border-radius: 3px; background: var(--seat, #5d5a55); flex: none; }
+.tg-plays .how { margin: 0; font-size: 15px; line-height: 1.45; }
+.tg-plays .how.muted { color: var(--text-2); }
+.tg-plays .earlier h3 { margin: 0 0 6px; font-size: 13px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
+.tg-plays .earlier ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tg-plays .row {
+  width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px;
+  color: var(--text); text-align: left; cursor: pointer;
+}
+.tg-plays .row:focus-visible, .tg-plays .row:hover { box-shadow: inset 0 0 0 2px var(--gold); }
+.tg-plays .row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tg-plays .row .nm { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tg-plays .row .pl { color: var(--text-2); font-weight: 600; }
+.tg-plays .row .st { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tg-plays .tg-btnrow { flex: none; }
+
+/* A phone held sideways: the card beside what it says, the list below them. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .tg-plays { width: min(640px, 100%); padding: 10px 12px; gap: 8px; }
+  .tg-plays .shown { flex-direction: row; align-items: flex-start; }
+  .tg-plays .shown .tg-card.big { width: 200px; min-height: 0; }
+  .tg-plays .shown .tg-card.big .band { font-size: 19px; }
+  .tg-plays .shown .tg-card.big .txt { font-size: 14px; padding: 10px 14px; }
+  .tg-plays .hd h2 { font-size: 16px; }
+}
+
+.tg-playsbtn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 4px 0 8px; }
+.tg-playsbtn .ic { width: 18px; height: 18px; }

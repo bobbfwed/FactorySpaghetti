@@ -73,6 +73,7 @@ import { beltWire, routeFromWire } from './beltPreview';
 import { hoverFor, liveOther, ownWireStep, resendAfter } from './previewSync';
 import { chatSlot } from '../chat/chatDock';
 import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
+import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
 const PHONE_MAX_W = 760;
@@ -241,6 +242,8 @@ export function tableGameView(ctrl: AppController): View {
   let promptIds = new Set<string>();
   let flashTimer: ReturnType<typeof setTimeout> | null = null;
   let announceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The move number of the last card play announced (each is announced once). */
+  let lastPlayNotice = -1;
   let rollTimer: ReturnType<typeof setTimeout> | null = null;
   /** The player has dragged or zoomed the table (until they press Re-centre). */
   let userCamera = false;
@@ -421,6 +424,9 @@ export function tableGameView(ctrl: AppController): View {
       // After the move's own animation (the Tesseract flying out of its factory), at most 2.5 s.
       fanfare.play(celebrations(prev, info.room), Math.min(2500, (info.plan?.baseMs ?? 0) * info.scale));
       announcePlayOnDraw(info.room, prev.game ? reshuffledBy(prev.game, info.room.lastEvents) : 0);
+      // Another player played a Leverage card: say which and how (cardPlaysPanel.ts), once.
+      const played = playNotice(prev, info.room, ctrl.mySeat, lastPlayNotice);
+      if (played) { lastPlayNotice = played.seq; setAnnounce(played); }
     }
     schedule();
   }
@@ -491,7 +497,7 @@ export function tableGameView(ctrl: AppController): View {
     if (!a || !b) return;
     if (!a.gameOver && b.gameOver) {
       // Nothing may stay open over the game-over card.
-      ui.menuOpen = false; ui.seat = null; ui.card = null; ui.sheetOpen = false; ui.side = null;
+      ui.menuOpen = false; ui.seat = null; ui.card = null; ui.sheetOpen = false; ui.side = null; ui.plays = null;
       sound.play('over');
       return;
     }
@@ -658,7 +664,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('prompts', ctx.ui.sheetOpen && !ctx.landscape ? null : promptCards(ctx)),
         slot('bmenu', buildingMenu(ctx)), slot('confirm', confirmBar(ctx, confirmAnchor(ctx))),
         slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)), slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)), slot('sheet', phoneSheet(ctx)),
-        slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)),
+        slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)),
         slot('place', placePreview.view(ctx)),
       ]
       : [
@@ -672,13 +678,14 @@ export function tableGameView(ctrl: AppController): View {
         slot('confirm', confirmBar(ctx, confirmAnchor(ctx))), slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)),
         slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)),
         slot('turnbar', turnBar(ctx)), slot('yours', yourPanel(ctx)), slot('handpop', handPopover(ctx)),
-        slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)),
+        slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)),
         slot('place', placePreview.view(ctx)),
         // The chat button (chat/chatDock.ts) sits left of the camera buttons.
         slot('chat', ctrl.chatAvailable ? chatSlot('desk') : null),
       ];
     const fresh = h('div', { class: `tg-hud ${phone ? 'phone' : 'desk'}${ctx.ui.sheetOpen ? ' sheet-open' : ''}${ctx.view.myTurn && !ended ? ' my-turn' : ''}${ctx.busy ? ' busy' : ''}${ended ? ' ended' : ''}` }, ...parts);
     morph(hud, fresh);
+    syncPlaysFocus(hud);
     if (tut) applyTutorMarks(hud, tut, phone);
     root.classList.toggle('phone', phone);
     root.classList.toggle('landscape', ctx.landscape);
@@ -1029,6 +1036,9 @@ export function tableGameView(ctrl: AppController): View {
 
   // ── Input ───────────────────────────────────────────────────────────────────
   function onPick(hit: Target | null): void {
+    // The discard pile: the Leverage cards played (cardPlaysPanel.ts), for anyone at any time; only
+    // looked at, so it is never a move and what the player was doing stays as it was.
+    if (hit?.kind === 'discard') { openPlays(ui); schedule(); return; }
     // A tap while the picture lags jumps to the newest state; it is never taken as a move.
     if (!stage.drained) { stage.skip(); return; }
     // A move in flight or a bot playing this seat: the table does not take moves.
@@ -1057,6 +1067,7 @@ export function tableGameView(ctrl: AppController): View {
 
   function onKey(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.key === 'Escape' && ui.plays) { ui.plays = null; schedule(); return; }
     if (!stage.drained) {
       if (e.key === 'Escape') stage.skip();
       return;

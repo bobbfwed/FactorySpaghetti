@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>Cards played</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; background: #17130f; color: #eee; font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 20px; margin: 8px 0 12px; }
+    a { color: #e8b730; }
+    li { margin: 0 0 8px; }
+    code { background: #2a2420; padding: 1px 5px; border-radius: 4px; }
+    #status { margin-top: 16px; padding: 10px 12px; border: 1px solid #5a4a3a; border-radius: 8px; white-space: pre-wrap; }
+    button { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: #e8b730; color: #17130f; font-weight: 700; font-size: 15px; }
+    button:disabled { opacity: 0.5; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>The discard pile: Leverage cards played</h1>
+    <p>This page plays a 3-player game (Ann, Bea and the bot Cy) with legal moves until four kinds of Leverage card have been played, and stops on Ann's actions step with a card she can play. It stores the game on this device as a saved game, room <b>CARDS</b>, and the same game without the record of card plays as room <b>NOREC</b> (as a game continued from a save link has it). Save links do not carry the record, so the game is not offered as a link.</p>
+    <ol>
+      <li>Open <a href="../">the game</a> (the start menu). Under the saved games, continue <b>CARDS</b> as Ann and press continue.</li>
+      <li>Tap the discard pile beside the Leverage deck (its top card lies face up): the last card played, who played it and how; below, <b>Earlier</b>: tap one. Close returns to the table as it was. <code>Escape</code> closes it on a desktop.</li>
+      <li>The Rules tab has the button <b>Leverage cards played</b> (desktop: the side panel; phone: the bottom sheet).</li>
+      <li>Continue <b>NOREC</b> and tap the pile: the card shows with the line that how it was used is not recorded.</li>
+      <li>The notice: open the game with <code>?t=local</code> in two tabs of one browser. Tab 1: continue <b>CARDS</b> as Ann. Tab 2: join with the room code as Bea. In tab 1, Ann plays a card from her hand: tab 2 shows "Ann played …" on the table; tab 1 does not.</li>
+    </ol>
+    <p><button id="file" disabled>Download the save file (cards-played.fsgame)</button> Load it from the start menu ("Load a save file") instead of the device list, if you like.</p>
+    <p>Options: <code>seed=N</code> (first seed tried), <code>kinds=N</code> (how many kinds of card played first; default 4).</p>
+    <div id="status">Working…</div>
+    <h2>The record (newest first)</h2>
+    <ol id="plays"></ol>
+  </main>
+  <script type="module" src="./cards.ts"></script>
+</body>
+</html>

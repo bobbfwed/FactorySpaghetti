@@ -258,7 +258,8 @@ export class ReplayCursor {
     const before = this.stateAt(p - 1);
     const actor = this.actors[p - 1]!;
     try {
-      return describeAction(before, this.moves[p - 1]!, this.replay.players[actor]?.name ?? `Seat ${actor + 1}`);
+      const name = (seat: number): string => this.replay.players[seat]?.name ?? `Seat ${seat + 1}`;
+      return describeAction(before, this.moves[p - 1]!, name(actor), null, name);
     } catch {
       return `Move ${this.seqAt(p)}`;
     }
