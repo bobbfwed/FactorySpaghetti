@@ -70,6 +70,7 @@ import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
 import { PlacePreview, litBoxes } from './placePreview';
 import { chatSlot } from '../chat/chatDock';
+import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
 const PHONE_MAX_W = 760;
@@ -209,6 +210,8 @@ export function tableGameView(ctrl: AppController): View {
   const anchorCache = new Map<string, Target | null>();
   let litCache: { view: unknown; list: { key: string; t: Target }[] } = { view: null, list: [] };
   let autoOpened = false;
+  /** The tray chooser's pop, focus and nudge (moduleChooser.ts). */
+  const chooserFx = chooserEffects();
   let boardSize = 0;
   /** The room on screen (from the stage) and the controller that describes it while it lags. */
   let shownRoom: Room | null = null;
@@ -294,6 +297,9 @@ export function tableGameView(ctrl: AppController): View {
     if (!v.confirmBar) lastTap = null;
     // Panels follow the newest state only once the picture has caught up with it.
     if (!stage.drained) return;
+    // Claiming or upgrading: the tray comes to the middle of the screen (moduleChooser.ts); the
+    // sheet stays as the player left it.
+    if (chooserOpen(v)) return;
     // Phone: the module tray lives in the sheet, so open it when a module must be chosen there.
     const lit = v.tray.some(t => t.state === 'lit') && (v.step === 'actions' || v.step === 'roundEnd');
     const litKey = lit ? `${v.instruction}|${v.tray.filter(t => t.state === 'lit').map(t => t.module).join(',')}` : null;
@@ -627,7 +633,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('cam', cameraButtons(ctx)), slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)),
         slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('prompts', ctx.ui.sheetOpen && !ctx.landscape ? null : promptCards(ctx)),
         slot('bmenu', buildingMenu(ctx)), slot('confirm', confirmBar(ctx, confirmAnchor(ctx))),
-        slot('choices', choicesPanel(ctx)), slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)), slot('sheet', phoneSheet(ctx)),
+        slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)), slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)), slot('sheet', phoneSheet(ctx)),
         slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)),
         slot('place', placePreview.view(ctx)),
       ]
@@ -639,7 +645,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('tabs', edgeTabs(ctx)), slot('side', sidePanel(ctx)),
         slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)), slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)),
         slot('prompts', promptCards(ctx)), slot('bmenu', buildingMenu(ctx)),
-        slot('confirm', confirmBar(ctx, confirmAnchor(ctx))), slot('choices', choicesPanel(ctx)),
+        slot('confirm', confirmBar(ctx, confirmAnchor(ctx))), slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)),
         slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)),
         slot('turnbar', turnBar(ctx)), slot('yours', yourPanel(ctx)), slot('handpop', handPopover(ctx)),
         slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)),
@@ -662,6 +668,7 @@ export function tableGameView(ctrl: AppController): View {
     placeAnchors();
     placePreview.place(hud, phone);
     placeTipEdges(hud);
+    chooserFx.after(hud, { phone, reduced: feelState.speed === 'off' || prefersReducedMotion() });
     syncTable(ctx);
     tick();
     promptCue(ctx);
@@ -980,6 +987,9 @@ export function tableGameView(ctrl: AppController): View {
       ui.menuOpen = false; ui.seat = null; ui.bonus = null; schedule();
       if (!hit) return;
     }
+    // The tray chooser waits in the middle: a tap on the table neither chooses nor cancels (the
+    // table can still be moved); it only draws the eye back to the chooser.
+    if (hit && chooserOpen(play.view)) { chooserFx.nudge(hud, feelState.speed === 'off' || prefersReducedMotion()); return; }
     if (!hit) {
       if (phone && ui.sheetOpen) { ui.sheetOpen = false; ui.sheetUserClosed = true; autoOpened = false; schedule(); return; }
       // Past the table's edge: closes a building menu, puts back a meeple spot awaiting confirmation.

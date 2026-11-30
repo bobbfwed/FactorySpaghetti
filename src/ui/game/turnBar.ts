@@ -8,6 +8,7 @@ import { icon } from '../icons';
 import type { Ctx } from './context';
 import { activePlayer, seatHex, seatName } from './context';
 import { countdownText } from './pieces';
+import { chooserOpen } from './moduleChooser';
 import { piecesExhausted } from '../../engine';
 import { W } from '../../play/words';
 import { shownRound } from '../../session/rounds';
@@ -172,7 +173,8 @@ export function backToActionsButton(ctx: Ctx): HTMLElement | null {
 export function confirmBar(ctx: Ctx, anchor: string | null): HTMLElement | null {
   const v = ctx.view;
   const cb = v.confirmBar;
-  if (!cb || v.menu || v.choices) return null;
+  // The tray chooser in the middle of the screen has its own Cancel (moduleChooser.ts).
+  if (!cb || v.menu || v.choices || chooserOpen(v)) return null;
   if (!cb.confirm && !cb.rotate && !cb.cancel) return null;
   const attrs: Record<string, string> = { role: 'toolbar', 'aria-label': 'Confirm or cancel' };
   if (anchor) { attrs['data-anchor'] = anchor; attrs['data-place'] = 'below'; }
