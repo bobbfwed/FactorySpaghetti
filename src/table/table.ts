@@ -439,15 +439,10 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       const prev = game;
       const now = performance.now();
       const placed = steps.filter(s => s.kind === 'place').map(s => (s as { pieceId: string }).pieceId);
-      // A piece placed where a player was previewing it starts from the preview, not its pile.
+      // A placed piece that a player was previewing replaces that preview (wherever it was drawn, even
+      // on its way back to the pile) and starts from it, not from its pile (preview.ts handOver).
       const from = new Map<string, PiecePose>();
-      for (const id of placed) {
-        const piece = next.board.find(p => p.id === id);
-        const pose = piece ? previews.piecePoseAt(piece.type, piece.coord.q, piece.coord.r, piece.rotation ?? 0, now, table) : null;
-        if (pose) from.set(id, { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw });
-        // The placed piece replaces its preview (no preview flying back to the pile).
-        if (pose && piece) previews.consume({ kind: 'piece', type: piece.type, q: piece.coord.q, r: piece.coord.r, rotation: piece.rotation ?? 0 });
-      }
+      for (const [id, pose] of previews.handOver(placed, now, table)) from.set(id, { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw });
       for (const s of steps) if (s.kind === 'meeple') previews.consume({ kind: 'meeple', playerId: s.player });
       showGame(next);
       table.clearAppear(placed);

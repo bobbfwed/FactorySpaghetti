@@ -48,6 +48,12 @@ interface Entry {
   target: Preview | null;
   /** Where the piece came from: the drawn piece above its pile, or a mine lying on its pile. */
   origin: 'pile' | { mineId: string } | null;
+  /**
+   * Which piece of the game this preview shows (the drawn piece, or the Mine waiting to be
+   * placed), when known. The placement of that piece takes the preview's place (handOver), and the
+   * preview may go back to its pile only while that piece is still there.
+   */
+  pieceId: string | null;
   readonly group: THREE.Group;
   readonly mats: THREE.MeshStandardMaterial[];
   readonly glow: THREE.Mesh;
@@ -153,16 +159,20 @@ export class PreviewLayer {
     if (!preview) {
       if (!cur || !cur.target) return;
       const at = this.pose(cur, now, scene);
+      const to = this.leavePose(cur, at, scene, now);
+      // The piece is on the board in the state shown: the preview became it; nothing flies anywhere.
+      if (to === null) { this.drop(cur); return; }
       cur.from = at;
       cur.t0 = now;
       cur.dur = LEAVE_MS;
-      cur.leaveTo = this.leavePose(cur, at, scene, now);
+      cur.leaveTo = to;
       cur.arc = cur.kind === 'piece' && cur.origin ? 14 : 0;
       cur.target = null;
       return;
     }
     const kind = preview.k === 'piece' ? 'piece' : 'meeple';
     const model = preview.k === 'piece' ? this.pieceModel(preview, scene.game) : 'meeple';
+    const pieceId = preview.k === 'piece' ? this.pieceShown(preview, scene) : null;
     if (cur && cur.kind === kind && cur.model === model) {
       // Same thing, somewhere else: glide (a piece) or hop (a meeple) from where it is now.
       const at = this.pose(cur, now, scene);
@@ -172,6 +182,7 @@ export class PreviewLayer {
       cur.t0 = now;
       cur.dur = MOVE_MS;
       cur.arc = kind === 'piece' ? 10 : 22;
+      if (pieceId) cur.pieceId = pieceId;
       return;
     }
     if (cur) this.drop(cur);
@@ -179,6 +190,7 @@ export class PreviewLayer {
     e.target = preview;
     e.t0 = now;
     e.dur = APPEAR_MS;
+    e.pieceId = pieceId;
     if (preview.k === 'piece') {
       const rev = scene.revealed();
       const pendingMine = scene.game?.pendingMineIds[0] ?? null;
@@ -213,6 +225,13 @@ export class PreviewLayer {
     return false;
   }
 
+  /** The piece of the shown state a piece preview stands for: the Mine waiting to be placed, or the drawn piece of that type. */
+  private pieceShown(p: Extract<Preview, { k: 'piece' }>, scene: TableScene): string | null {
+    if (p.pieceType === 'mine') return scene.game?.pendingMineIds[0] ?? null;
+    const rev = scene.revealed();
+    return rev && rev.type === p.pieceType ? rev.id : null;
+  }
+
   private pieceModel(p: Extract<Preview, { k: 'piece' }>, game: GameState | null): string {
     const mineId = game?.pendingMineIds[0] ?? game?.unplacedMines[0]?.id ?? 'mine-2';
     return modelFor({ type: p.pieceType, id: p.pieceType === 'mine' ? mineId : 'preview' });
@@ -245,7 +264,7 @@ export class PreviewLayer {
     glow.visible = false;
     this.root.add(group, glow);
     return {
-      playerId, kind, model, target: null, origin: null, group, mats, glow,
+      playerId, kind, model, target: null, origin: null, pieceId: null, group, mats, glow,
       from: { x: 0, y: 0, z: 0, yaw: 0, fade: 0 }, leaveTo: null, t0: 0, dur: 1, arc: 0,
     };
   }
@@ -284,17 +303,24 @@ export class PreviewLayer {
     return { x: at.x, y: TILE_TOP + 0.6, z: at.z, yaw: az, fade: 1 };
   }
 
-  private leavePose(e: Entry, at: Pose, scene: TableScene, now: number): Pose {
+  /**
+   * Where a preview goes when it is taken away: back onto its pile only while, in the state shown,
+   * that very piece is still there (the player took the choice back); null when the piece is on
+   * the board (the placement took the preview's place: it is removed, nothing flies); otherwise it
+   * lifts away and fades.
+   */
+  private leavePose(e: Entry, at: Pose, scene: TableScene, now: number): Pose | null {
+    const game = scene.game;
+    if (e.kind === 'piece' && e.pieceId && game?.board.some(b => b.id === e.pieceId)) return null;
     if (e.kind === 'piece' && e.origin === 'pile') {
-      // Back onto its pile, if that pile still holds it up.
-      const p = scene.revealed() ? scene.revealedPoseNow(now) : null;
+      const rev = scene.revealed();
+      const p = rev && (e.pieceId === null || rev.id === e.pieceId) ? scene.revealedPoseNow(now) : null;
       if (p) return { x: p.x, y: p.y - TILE_TOP / 2, z: p.z, yaw: 0, fade: 1 };
     }
-    if (e.kind === 'piece' && e.origin && e.origin !== 'pile' && scene.game?.pendingMineIds.includes(e.origin.mineId)) {
-      const m = minePileAt(scene.side, scene.game, e.origin.mineId);
+    if (e.kind === 'piece' && e.origin && e.origin !== 'pile' && game?.pendingMineIds.includes(e.origin.mineId)) {
+      const m = minePileAt(scene.side, game, e.origin.mineId);
       return { x: m.x, y: m.y + PENDING_MINE_LIFT, z: m.z, yaw: 0, fade: 1 };
     }
-    // Otherwise it lifts away and fades.
     return { ...at, y: at.y + 45, fade: 0 };
   }
 
@@ -364,28 +390,40 @@ export class PreviewLayer {
     return false;
   }
 
-  /** Where a previewed piece is drawn now, for each player whose preview shows exactly this piece placement. */
   /**
-   * A move made what a preview showed: remove that preview at once (no leaving animation), so the
-   * real piece or meeple takes its place. `kind` piece: the preview at this space and rotation;
-   * meeple: the given player's meeple preview.
+   * Pieces were placed (`placedIds`, still in the state shown before them): each preview of one of
+   * them is removed at once, wherever it was (shown at another space or turned another way than the
+   * placement, or already on its way back to the pile), and the pose it was drawn at is returned so
+   * the real piece starts there. Call it before the new state is shown (poses are worked out on the
+   * state the previews belong to). A piece without a preview is not in the map (it starts from its pile).
    */
-  consume(match: { kind: 'piece'; type: string; q: number; r: number; rotation: number } | { kind: 'meeple'; playerId: number }): void {
+  handOver(placedIds: readonly string[], now: number, scene: TableScene): Map<string, Pose> {
+    const out = new Map<string, Pose>();
+    if (placedIds.length === 0) return out;
+    const placed = new Set(placedIds);
     for (const e of [...this.entries.values()]) {
-      const t = e.target;
-      if (match.kind === 'meeple') { if (e.playerId === match.playerId && e.kind === 'meeple') this.drop(e); continue; }
-      if (t?.k === 'piece' && t.pieceType === match.type && t.q === match.q && t.r === match.r
-        && (((t.rotation % 6) + 6) % 6) === (((match.rotation % 6) + 6) % 6)) this.drop(e);
+      if (e.kind !== 'piece' || !e.pieceId || !placed.has(e.pieceId)) continue;
+      const shown = !e.target || this.targetPose(e, scene) !== null;
+      const pose = this.pose(e, now, scene);
+      if (shown && pose.fade > 0.02 && !out.has(e.pieceId)) out.set(e.pieceId, pose);
+      this.drop(e);
+    }
+    return out;
+  }
+
+  /** A meeple was placed: that player's meeple preview is removed at once (also while it was lifting away), so the real meeple takes its place. */
+  consume(match: { kind: 'meeple'; playerId: number }): void {
+    for (const e of [...this.entries.values()]) {
+      if (e.playerId === match.playerId && e.kind === 'meeple') this.drop(e);
     }
   }
 
-  piecePoseAt(type: string, q: number, r: number, rotation: number, now: number, scene: TableScene): Pose | null {
-    for (const e of this.entries.values()) {
-      const t = e.target;
-      if (t?.k !== 'piece' || t.pieceType !== type || t.q !== q || t.r !== r || (((t.rotation % 6) + 6) % 6) !== (((rotation % 6) + 6) % 6)) continue;
-      return this.pose(e, now, scene);
-    }
-    return null;
+  /** What is shown, for checks: each preview, the piece it stands for, and where it is going when it is leaving. */
+  inspect(): { playerId: number; kind: 'piece' | 'meeple'; pieceId: string | null; target: Preview | null; leaving: 'pile' | 'mine' | 'away' | null }[] {
+    return [...this.entries.values()].map(e => ({
+      playerId: e.playerId, kind: e.kind, pieceId: e.pieceId, target: e.target,
+      leaving: e.target ? null : e.leaveTo && e.leaveTo.fade > 0 ? (e.origin === 'pile' ? 'pile' : e.origin ? 'mine' : 'away') : 'away',
+    }));
   }
 
   dispose(): void {
