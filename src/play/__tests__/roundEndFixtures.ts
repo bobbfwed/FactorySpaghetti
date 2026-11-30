@@ -28,7 +28,16 @@ export function building(id: string, type: BoardPiece['type'], owner: PlayerId |
 
 export interface Seat {
   hand?: number[]; inventory?: Inv; freeUpgrades?: number; credits?: number; freeUpgradePieceId?: string | null;
-  meeple?: string | null;
+  meeple?: string | null; power?: number;
+}
+
+/** The building with these materials in its input (and, with `teleporterOf`, that player's teleporter on its output). */
+export function loaded(piece: BoardPiece, input: (Material | null)[], teleporterOf: PlayerId | null = null): BoardPiece {
+  return {
+    ...piece,
+    input: { slots: input, teleporters: [] },
+    ...(teleporterOf !== null && piece.output ? { output: { slots: piece.output.slots, teleporters: [teleporterOf] } } : {}),
+  };
 }
 
 /**
@@ -63,6 +72,7 @@ export function roundEndState(pieces: BoardPiece[], seats: Seat[], opts: { order
       freeClaimUsed: false,
       meepleOnPieceId: seats[i]!.meeple ?? null,
       meepleSlotIndex: null,
+      ...(seats[i]!.power !== undefined ? { powerTokens: seats[i]!.power } : {}),
     })),
   });
 }
@@ -108,6 +118,34 @@ export function caseWinWaits(): GameState {
 /** Bea has finished: round-end order Bea, Ann, Cy with the pointer on Ann (Bea, before it, counts as finished); Ann and Cy are busy. */
 export function caseFinished(): GameState {
   return roundEndState(BASE_PIECES(), [{}, {}, {}], { order: [1, 0, 2] as PlayerId[], pointer: 1 });
+}
+
+// The symbols on the lit tiles (owner's item 13). Bea (seat 1) is second in round-end order.
+
+/** Bea's meeple's building: a Plate Factory with Ore in its input, whose Plate would wait in its output. */
+const bMeeple = (teleporter = false, input: (Material | null)[] = ['ore']): BoardPiece =>
+  loaded(building('m', 'plateFact', 1, 5, -3, 0), input, teleporter ? 1 : null);
+const BEA_SYMBOLS: Seat = { hand: [1, 2, 4, 6, 7, 8], freeUpgrades: 1, meeple: 'm', power: 5, inventory: inv(1) };
+
+/** Upgrade only on Bea's Plate Factory 'b'; run and collect (and upgrade) on her meeple's building 'm'. */
+export function caseSymbols(): GameState {
+  return roundEndState([...BASE_PIECES(), bMeeple()], [{}, BEA_SYMBOLS, {}]);
+}
+
+/** As caseSymbols, but Bea's teleporter is on the output of her meeple's building: the Plate comes to her, plain Run. */
+export function caseTeleporterOut(): GameState {
+  return roundEndState([...BASE_PIECES(), bMeeple(true)], [{}, BEA_SYMBOLS, {}]);
+}
+
+/** As caseSymbols, with the input of the meeple's building empty: load first (no run yet). */
+export function caseLoadFirst(): GameState {
+  return roundEndState([...BASE_PIECES(), bMeeple(false, [null])], [{}, BEA_SYMBOLS, {}]);
+}
+
+/** Bea holds Mine credits and nobody before her may claim: the unclaimed buildings can be claimed now. */
+export function caseClaimNow(): GameState {
+  return roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 0, -3), building('v', 'sphereFact', null, 0, 3, -3)],
+    [{}, { credits: 2 }, {}]);
 }
 
 // Item B: a Control Module that cannot be rolled any more (3 Mines in play: a 2 can no longer be
