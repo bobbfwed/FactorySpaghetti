@@ -15,6 +15,7 @@ import { setTutorCardFolded, setTutorMode, tutorCardFolded, tutorMode } from '..
 import type { Ctx } from './context';
 import { activePlayer, seatName } from './context';
 import { freeSpot, markBoxes, panelBoxes, placeSpot, type Box } from './placePreview';
+import { busyAtRoundEnd, namesOf, roundEndFacts } from '../../play/roundEnd';
 
 export interface TutorNow {
   /** Tutorial mode is on and this device has a seat in a running game. */
@@ -50,10 +51,14 @@ export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>): TutorNow {
   const advice = who === null ? null : advise(ctx.game, who, { names });
   const marks = advice ? marksFor(advice.action, gesture, ctx.view) : null;
   const active = activePlayer(ctx.game);
-  const out: TutorNow = {
-    on: true, advice, marks,
-    waitingFor: advice || active === null || active === me ? null : seatName(ctx.room, active),
-  };
+  // A round end taken together (#61): while I take my steps nobody is waited for; once I have
+  // finished, everyone still busy.
+  const f = roundEndFacts(ctx.game, me);
+  const busyOthers = f ? f.busy.filter(p => p !== me) : [];
+  const waitingFor = advice ? null
+    : f ? (busyAtRoundEnd(ctx.game, me) || busyOthers.length === 0 ? null : namesOf(busyOthers, p => seatName(ctx.room, p)))
+      : active === null || active === me ? null : seatName(ctx.room, active);
+  const out: TutorNow = { on: true, advice, marks, waitingFor };
   memo = { game: ctx.game, me, names: key, view: ctx.view, gesture, out };
   return out;
 }

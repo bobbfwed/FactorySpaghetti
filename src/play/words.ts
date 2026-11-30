@@ -155,6 +155,47 @@ export const W = {
   // Round end
   roundEndIdle: "End of the round: you may use your free upgrades (one per Mine, on one building), Mine credits, and your meeple's building. Nothing to do? Finish the round-end turn.",
   roundEndDone: 'Finish round-end turn',
+  /**
+   * The round-end instruction, from the state: `parts` are what the player still has to use ("your
+   * 3 free upgrades (one per Mine, all on one building)", "your 2 Mine credits", "your meeple's
+   * building"); `together`: all players take their round-end steps at the same time (#61).
+   */
+  roundEndIntro: (together: boolean, parts: readonly string[]): string => {
+    const head = together ? 'End of the round: all players take their round-end steps at the same time.' : 'End of the round:';
+    const finish = together ? 'Finish your round-end steps' : 'Finish the round-end turn';
+    if (parts.length === 0) return `${head} ${together ? 'You have' : 'you have'} nothing left to use. ${finish}.`;
+    return `${head} ${together ? 'You' : 'you'} may use ${andList(parts)}. Nothing to do? ${finish}.`;
+  },
+  /** Free upgrades left, before any is used: "your 3 free upgrades (one per Mine, all on one building)". */
+  freeUpgradesPart: (n: number): string => `your ${plural(n, 'free upgrade', 'free upgrades')} (one per Mine, all on one building)`,
+  /** Free upgrades left once one is used: "your 2 free upgrades left (all on the Plate Factory)". */
+  freeUpgradesTiedPart: (n: number, building: string): string => `your ${plural(n, 'free upgrade', 'free upgrades')} left (all on the ${building})`,
+  mineCreditsPart: (n: number): string => `your ${plural(n, 'Mine credit', 'Mine credits')}`,
+  meepleBuildingPart: "your meeple's building",
+  /** The big button at a round end taken together. */
+  roundEndDoneTogether: 'Finish round-end steps',
+  /** A finished player at a round end taken together. */
+  roundEndFinished: 'You have finished your round-end steps.',
+  waitingRoundEndTogether: (names: string): string => `Waiting for ${names} to finish their round-end steps.`,
+  /** The banner when a round end taken together starts (everyone may act). */
+  roundEndBanner: 'End of the round',
+  /** The local player's free claim waits for an earlier player who may still claim. */
+  claimWaits: (name: string): string => `You can claim once ${name} has claimed or finished.`,
+  /** Breaking down a Tesseract waits: `names` when they are few, else null. */
+  tesseractWaits: (names: string | null): string =>
+    `You can break down a Tesseract once ${names ?? 'the players before you'} ${names && !names.includes(' and ') ? 'has' : 'have'} finished.`,
+  /** The local player's upgrades and claims do not count for the Bonus Tesseracts yet. */
+  changesWait: (names: string, n: number): string => `Your upgrades count for the bonus Tesseracts once ${names} ${n === 1 ? 'has' : 'have'} finished.`,
+  /** 4 Tesseracts, not the first player still busy: the win waits. */
+  winWaits: (n: number): string => `You have ${n} Tesseracts. You win when the players before you have finished, unless one of them wins first.`,
+  /** Finishing while the free claim waits. */
+  finishAskTitle: 'Finish without claiming? Your Mine credits are lost at the end of the round.',
+  finishAskYes: 'Finish without claiming',
+  finishAskYesDetail: 'Your round-end steps end now',
+  finishAskNo: 'Keep waiting to claim',
+  finishAskNoDetail: 'Your other round-end steps stay open meanwhile',
+  /** A building the player was about to claim was claimed by another player first. */
+  claimTakenBy: (name: string, building: string): string => `${name} claimed the ${building} first, so your choice was put back.`,
 
   // Selections
   selectionGone: 'That choice is no longer possible, so it was put back.',
@@ -341,13 +382,37 @@ export const W = {
   /** Said when a skipped module in the tray is tapped. */
   moduleSkipped: (n: number, mines: number): string =>
     `Control Module ${n} is skipped: a ${n} cannot be rolled with ${mines} Mines in play, so it can no longer be placed or chosen as an upgrade.`,
-  /** In the menu of my building that holds modules that cannot be rolled. `runs`: another module of mine there still can be. */
-  moduleSkippedOnBuilding: (ns: readonly number[], mines: number, runs: boolean): string => {
-    const one = ns.length === 1;
-    const which = one ? `Control Module ${ns[0]}` : `Control Modules ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`;
-    return `${which} cannot be rolled with ${mines} Mines in play. `
-      + (runs ? `Upgrade ${one ? 'it' : 'them'} to use ${one ? 'it' : 'them'} again.` : `Upgrade ${one ? 'it' : 'them'} to make this building run again.`);
+  /** "Control Module 2 cannot be rolled with 3 Mines in play." */
+  moduleSkippedHead: (ns: readonly number[], mines: number): string => {
+    const which = ns.length === 1 ? `Control Module ${ns[0]}` : `Control Modules ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`;
+    return `${which} cannot be rolled with ${mines} Mines in play.`;
   },
+  /** It can be upgraded now: which menu entry to tap. */
+  skippedUpgradeNow: (label: string, many: boolean): string => `Upgrade ${many ? 'them' : 'it'} now: tap ${label}.`,
+  /** Not the player's turn: what makes it run again, without a reason of this moment. */
+  skippedUpgradeLater: (many: boolean): string => `Upgrade ${many ? 'them' : 'it'} to make this building run again.`,
+  /** The round-end instruction points out a module that cannot be rolled but can be upgraded now. */
+  skippedUpgradable: (module: number, building: string, mines: number): string =>
+    `Your Control Module ${module} on the ${building} cannot be rolled with ${mines} Mines in play: you can upgrade it now.`,
+  /**
+   * Why it cannot be upgraded now: the upgrades at hand reach too little. `source`: what pays;
+   * `nums`: the numbers in reach that can be rolled (all out of the tray); `here`: one of them is on this building.
+   */
+  skippedOutOfReach: (source: 'free' | 'credits' | 'pi', n: number, max: number, nums: readonly number[], here: boolean, mines: number): string => {
+    const what = source === 'free' ? plural(n, 'free upgrade', 'free upgrades')
+      : source === 'credits' ? plural(n, 'Mine credit', 'Mine credits') : plural(n, 'Production Increase upgrade', 'Production Increase upgrades');
+    const reach = `Your ${what} can raise it to a ${max} at most`;
+    if (nums.length === 0) return `${reach}, and a ${max} cannot be rolled with ${mines} Mines in play either.`;
+    const one = nums.length === 1;
+    return `${reach}, and your ${andList(nums.map(String))} ${one ? 'is' : 'are'} ${here ? 'already on your buildings' : one ? 'on another building' : 'on other buildings'}.`;
+  },
+  /** The free upgrades of this round end went on another building. */
+  skippedFreeTied: (building: string): string => `Your free upgrades this round are tied to the ${building}.`,
+  skippedFreeUsed: 'You have used your free upgrades this round.',
+  skippedNoSource: 'Upgrades are paid with the free upgrades at the end of the round, Mine credits or Production Increase; you have none right now.',
+  /** What would make it possible: a Mine-credit upgrade elsewhere puts a module back in the tray. */
+  skippedCreditFirst: (module: number, building: string): string =>
+    `Upgrading your ${module} on the ${building} with Mine credits first would put it back in your tray.`,
 
   // Run / operate
   runDetail: (power: number, consumed: string, product: Material): string =>

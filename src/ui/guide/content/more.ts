@@ -97,6 +97,7 @@ export const winning: Topic = {
     { k: 'p', t: `You win the moment you hold **${TESSERACTS_TO_WIN} Tesseracts** — in your materials plus your bonus cards — during your own turn, your round-end turn included. The game checks after every move; there is nothing to announce.` },
     WIN_PLAY_FIGURE,
     { k: 'p', t: 'Tesseracts that reach you on someone else\'s turn, for example through an output teleporter, count as soon as your next turn (or round-end turn) begins and you make a move.' },
+    { k: 'p', t: 'At the end of a round all players take their round-end steps at the same time, but the win is settled in turn order: with 4 Tesseracts you win once the players before you have finished, unless one of them wins first. See [[round-end|The end of a round]].' },
     { k: 'h', t: 'When the pieces run out', id: 'exhausted' },
     { k: 'p', t: 'When all three stacks are empty (and no Mine is waiting to be placed), the round is finished: the notice **The pieces have run out: this is the final round** appears, every player still to play takes their turn — starting at the roll, since there is nothing to place — and the round-end turns are played. You can still win with Tesseracts in those last turns.' },
     { k: 'p', t: `After the last round-end turn the game ends, and the player whose materials are worth the most wins: ${listWords(MATERIALS.map(m => `${MATERIAL_NAME[m]} ${MATERIAL_VALUES[m]}`))}. Bonus cards add nothing to this total. The game-over card says the game was won on points because the pieces ran out.` },

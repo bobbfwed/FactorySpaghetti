@@ -11,6 +11,7 @@ import { countdownText } from './pieces';
 import { chooserOpen } from './moduleChooser';
 import { piecesExhausted } from '../../engine';
 import { W } from '../../play/words';
+import { busyAtRoundEnd, namesOf, roundEndFacts, seatDeadline } from '../../play/roundEnd';
 import { shownRound } from '../../session/rounds';
 import type { GameState } from '../../engine/state';
 
@@ -44,6 +45,13 @@ function stateChip(ctx: Ctx): string | null {
 function whose(ctx: Ctx): HTMLElement | null {
   const g = ctx.game;
   if (g.gameOver) return null;
+  // A round end taken together: no one player's turn. My own steps, or nothing (the instruction
+  // names who is still busy).
+  const f = roundEndFacts(g, ctx.me);
+  if (f) {
+    if (!f.mine || f.mine.finished) return null;
+    return h('span', { class: 'tg-whose mine', style: `--seat:${seatHex(ctx.room, ctx.me)}` }, h('span', { class: 'sw' }), 'Your round-end steps');
+  }
   const a = activePlayer(g);
   if (a === null) return null;
   const mine = a === ctx.me;
@@ -53,7 +61,9 @@ function whose(ctx: Ctx): HTMLElement | null {
 
 function steps(ctx: Ctx, compact: boolean): HTMLElement {
   const chip = stateChip(ctx);
-  const a = activePlayer(ctx.game);
+  // A round end taken together: the chip is mine while I take my steps.
+  const mineNow = busyAtRoundEnd(ctx.game, ctx.me);
+  const a = mineNow ? ctx.me : activePlayer(ctx.game);
   const other = a !== ctx.me && !ctx.game.gameOver;
   const color = seatHex(ctx.room, a);
   if (chip) {
@@ -75,11 +85,24 @@ function steps(ctx: Ctx, compact: boolean): HTMLElement {
 }
 
 function roundEndClock(ctx: Ctx): Child {
+  // The host ends idle round-end steps by itself; any move restarts the clock. Taken together, each
+  // seat has its own clock: here only mine (the seat plates show the others').
+  if (ctx.game.gameOver) return null;
+  if (roundEndFacts(ctx.game, ctx.me)) {
+    if (ctx.me === null || !busyAtRoundEnd(ctx.game, ctx.me)) return null;
+    const d = seatDeadline(ctx.room, ctx.game, ctx.me);
+    return d === null ? null : countdownText(ctx.ctrl, d, 'No move for ', 'tg-countdown', ' and your round-end steps end by themselves');
+  }
   const d = ctx.room.roundEndDeadline;
-  // The host ends an idle round-end turn by itself; any move restarts the clock.
-  if (d === null || ctx.game.gameOver) return null;
+  if (d === null) return null;
   const mine = activePlayer(ctx.game) === ctx.me;
   return countdownText(ctx.ctrl, d, mine ? 'No move for ' : 'Ends by itself in ', 'tg-countdown', mine ? ' and it ends by itself' : '');
+}
+
+/** The standing remarks of the round end taken together (PlayView.notes), under the instruction. */
+function notesEl(ctx: Ctx): HTMLElement | null {
+  const n = ctx.view.notes ?? [];
+  return n.length === 0 ? null : h('span', { class: 'tg-renotes', attrs: { role: 'note' } }, n.map(t => h('span', { text: t })));
 }
 
 /** Desktop turn bar. */
@@ -88,7 +111,9 @@ export function turnBar(ctx: Ctx): HTMLElement {
     whose(ctx),
     steps(ctx, false),
     finalRoundNote(ctx),
-    h('span', { class: 'tg-instr', text: ctx.view.instruction, title: ctx.view.instruction }),
+    h('span', { class: 'tg-instrcol' },
+      h('span', { class: 'tg-instr', text: ctx.view.instruction, title: ctx.view.instruction }),
+      notesEl(ctx)),
     roundEndClock(ctx),
     h('span', { class: 'tg-round' }, roundBadge(ctx.game).prefix, h('span', { class: 'num', text: roundBadge(ctx.game).num })));
 }
@@ -103,7 +128,7 @@ export function stepLine(ctx: Ctx): Child[] {
       h('span', { class: 'tg-round' }, roundBadge(ctx.game).prefix, h('b', { text: roundBadge(ctx.game).num }))),
     finalRoundNote(ctx, 'tg-final phone'),
     h('div', { class: 'tg-instr2', attrs: { role: 'status', 'aria-live': 'polite' } },
-      whose(ctx), h('span', { text: ctx.view.instruction }), roundEndClock(ctx)),
+      whose(ctx), h('span', { text: ctx.view.instruction }), roundEndClock(ctx), notesEl(ctx)),
   ];
 }
 
@@ -146,8 +171,13 @@ export function primaryButton(ctx: Ctx, cls = ''): HTMLElement | null {
   }
   if (ctx.game.gameOver) return null;
   const a = activePlayer(ctx.game);
+  // A round end taken together: waiting for everyone still busy (not the engine's pointer alone).
+  const f = roundEndFacts(ctx.game, ctx.me);
+  const others = f ? f.busy.filter(p => p !== ctx.me) : [];
   const text = ctx.me === null ? 'Watching'
-    : a !== ctx.me ? `Waiting for ${seatName(ctx.room, a)}` : v.selection ? v.selection.label : 'Your turn';
+    : f ? (busyAtRoundEnd(ctx.game, ctx.me) ? (v.selection ? v.selection.label : 'Your round-end steps')
+      : others.length ? `Waiting for ${namesOf(others, p => seatName(ctx.room, p))}` : W.roundEndFinished)
+      : a !== ctx.me ? `Waiting for ${seatName(ctx.room, a)}` : v.selection ? v.selection.label : 'Your turn';
   return h('div', { class: `btn btn-lg tg-primary tg-wait ${cls}`, attrs: { 'aria-live': 'polite' } }, text);
 }
 

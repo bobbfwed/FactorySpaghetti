@@ -3,8 +3,17 @@
 // phase, round); the order of the next round comes from the engine when it is given.
 
 import type { GameState, PlayerId } from '../engine/state';
+import { claimWaitingFor, roundEndFacts } from './roundEnd';
 
-export type ChipStatus = 'done' | 'active' | 'next' | 'later';
+/**
+ * 'busy' and 'waiting' only at a round end taken together (#61): every player who has not
+ * finished is busy at once; 'waiting' is a busy player whose free claim waits for an earlier one.
+ */
+export type ChipStatus = 'done' | 'active' | 'next' | 'later' | 'busy' | 'waiting';
+
+/** The words beside a busy or waiting chip at a round end taken together. */
+export const ROUND_END_BUSY = 'Round-end steps';
+export const ROUND_END_WAITING = 'Waiting to claim';
 
 export type QueueItem =
   /** A player's turn (or end-of-round turn, or set-up claim). */
@@ -70,7 +79,16 @@ export function turnQueue(g: GameState, names: (seat: PlayerId) => string, upcom
     if (starts !== undefined) items.push({ kind: 'mark', text: `Round 1: ${names(starts)} starts`, status: 'later', role: 'next' });
   } else if (g.phase === 'roundEnd') {
     items.push({ kind: 'mark', text: 'End of round', status: 'active', role: 'roundEnd' });
-    items.push(...chips(order, at, undefined, step));
+    const together = roundEndFacts(g, null)?.status;
+    if (together) {
+      // Everyone at once: finished players ticked, the others busy (or waiting with a claim).
+      // A waiting claim counts only when the player has one to make then (roundEnd.ts claimWaitingFor).
+      items.push(...together.players.map((p): QueueItem => {
+        const waits = !p.finished && claimWaitingFor(g, p.player) !== null;
+        const status: ChipStatus = p.finished ? 'done' : waits ? 'waiting' : 'busy';
+        return { kind: 'turn', seat: p.player, status, first: false, step: status === 'done' ? null : waits ? ROUND_END_WAITING : ROUND_END_BUSY };
+      }));
+    } else items.push(...chips(order, at, undefined, step));
     const starts = order[0];
     if (starts !== undefined) items.push({ kind: 'mark', text: `Round ${g.round}: ${names(starts)} starts`, status: 'later', role: 'next' });
   } else {

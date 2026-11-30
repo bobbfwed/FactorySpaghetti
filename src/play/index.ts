@@ -21,4 +21,8 @@ export type { Item, PlayView, Prompt, Selection, SupplyView, TrayEntry } from '.
 export { turnQueue } from './queue';
 export { reshuffledBy } from './info';
 export type { QueueItem, TurnQueue, ChipStatus } from './queue';
+export {
+  roundEndFacts, busyAtRoundEnd, waitingLine, roundEndNotes, seatDeadline, namesOf, claimWaitingFor,
+  type RoundEndFacts, type DeadlineSource,
+} from './roundEnd';
 export type { RouteSeg, Seg, Tier } from './route';

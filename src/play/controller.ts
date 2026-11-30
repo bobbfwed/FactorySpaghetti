@@ -32,6 +32,8 @@ import {
 import {
   CARD_NAME, CARD_TEXT, MATERIAL_NAME, W, amountOf, materialList, pieceName, playerName, selectionLabel, supplyWords,
 } from './words';
+import { claimWaitingFor, roundEndFacts, roundEndNotes, tesseractWaitText, waitingLine, waitingMoves } from './roundEnd';
+import { skippedNote, skippedOn, skippedUpgrades } from './skipped';
 
 // ── Modes (what is "picked up") ───────────────────────────────────────────────
 
@@ -67,7 +69,9 @@ type Mode =
   | { k: 'card'; card: CardType; a: string | null; b: string | null; module: number | null; spot: TpSpot | null; whichOn: string | null }
   | { k: 'drone' }
   | { k: 'meeple'; pieceId: string; slot: 0 | 1 | null }
-  | { k: 'pi' };
+  | { k: 'pi' }
+  /** Finish pressed at a round end taken together while the free claim waits: asked once (#61). */
+  | { k: 'finishAsk' };
 
 /** What is picked up now, as the tutorial reads it (PlayController.gesture). */
 export type PlayGesture = Mode;
@@ -202,7 +206,7 @@ class Builder {
 
 function emptyView(): PlayView {
   return {
-    step: 'waiting', stepIndex: null, myTurn: false, activePlayer: null, instruction: '',
+    step: 'waiting', stepIndex: null, myTurn: false, activePlayer: null, instruction: '', notes: [],
     primary: null, targets: [], ghost: null, confirmBar: null, selection: null, menu: null,
     tray: [], bank: [], inventory: [], totalValue: null, hand: [], prompts: [], choices: null, route: null, beltStart: null, hoverRoute: null,
     meeplePick: null, hint: null,
@@ -427,7 +431,7 @@ export class PlayController {
   private render(fromUpdate: boolean): void {
     let b = this.newBuilder();
     if (!this.build(b)) {
-      if (fromUpdate && !this.isSoft(this.mode)) this.hintText = W.selectionGone;
+      if (fromUpdate && !this.isSoft(this.mode)) this.hintText = this.goneReason(this.mode) ?? W.selectionGone;
       this.mode = IDLE;
       b = this.newBuilder();
       this.build(b);
@@ -444,7 +448,32 @@ export class PlayController {
   /** Selections that disappear quietly when the state moves on (nothing the player chose is lost). */
   private isSoft(m: Mode): boolean {
     return (m.k === 'place' && m.auto) || (m.k === 'belt' && m.start === null) || m.k === 'pi' || m.k === 'idle'
-      || m.k === 'route' || (m.k === 'removeBelt' && m.beltId === null);
+      || m.k === 'route' || (m.k === 'removeBelt' && m.beltId === null) || m.k === 'finishAsk';
+  }
+
+  /**
+   * Why a half-made choice was put back after another player's move, when the state says it
+   * plainly: the building being claimed was claimed by someone else first. Null otherwise.
+   */
+  private goneReason(m: Mode): string | null {
+    const g = this.game, me = this.me;
+    if (!g || me === null || (m.k !== 'claim' && m.k !== 'menu')) return null;
+    const piece = pieceById(g, m.pieceId);
+    const other = piece?.claims.find(c => c.ownerId !== me);
+    if (!piece || !other || piece.claims.some(c => c.ownerId === me)) return null;
+    return W.claimTakenBy(this.nameOf(other.ownerId), pieceName(piece.type));
+  }
+
+  /** Whether `me` may make moves now: their turn, or (round end taken together) their own round-end steps. */
+  private canAct(g: GameState, me: PlayerId): boolean {
+    const f = roundEndFacts(g, me);
+    if (f) return !!f.mine && !f.mine.finished;
+    return activeId(g) === me;
+  }
+
+  /** Why nothing can be done now when the player may not act: not their turn, or their round-end steps are finished. */
+  private offTurn(g: GameState, me: PlayerId): string {
+    return roundEndFacts(g, me)?.mine?.finished ? W.roundEndFinished : W.notYourTurn;
   }
 
   // ── Route queue (multi-belt route helper) ───────────────────────────────────
@@ -529,7 +558,9 @@ export class PlayController {
     }
 
     const legal = legalFor(g, me);
-    const myTurn = active === me;
+    // At a round end taken together (#61) every player who has not finished acts, wherever the
+    // pointer (the engine's active player) is.
+    const myTurn = this.canAct(g, me);
     v.myTurn = myTurn;
     v.tray = baseTray(b, player, g.mineCount);
     v.totalValue = inventoryValue(player);
@@ -717,7 +748,17 @@ export class PlayController {
       case 'roll': v.instruction = W.waitingRoll(name); break;
       case 'actions': v.instruction = W.waitingActions(name); break;
       case 'placeMeeple': v.instruction = W.waitingMeeple(name); break;
-      case 'roundEnd': v.instruction = W.waitingRoundEnd(name); break;
+      case 'roundEnd': {
+        // Taken together: I have finished (or I am watching); name everyone still busy.
+        const me = this.me;
+        const f = roundEndFacts(g, me);
+        if (f) {
+          const line = waitingLine(g, me, this.nameOf) ?? '';
+          v.instruction = f.mine ? `${W.roundEndFinished}${line ? ` ${line}` : ''}` : line;
+          v.notes = roundEndNotes(g, me, this.nameOf);
+        } else v.instruction = W.waitingRoundEnd(name);
+        break;
+      }
     }
     return this.mode.k === 'idle';
   }
@@ -1077,7 +1118,7 @@ export class PlayController {
       && isBuilding(piece) && canSupply(piece, me)
       ? this.supplyView(piece, player, ofType(legal, 'OPERATE_BUILDING').filter(a => a.pieceId === pieceId && a.ownerId === undefined), true)
       : null;
-    const note = skippedNote(g, me, piece);
+    const note = skippedNote(g, me, piece, legal, this.canAct(g, me));
     v.menu = { anchor: { kind: 'piece', pieceId }, title: pieceName(piece.type), subtitle: this.pieceSummary(g, piece), items, supply, ...(note ? { note } : {}) };
     v.selection = { kind: 'building', label: selectionLabel.building(pieceName(piece.type)) };
     v.confirmBar = { confirm: false, rotate: false, cancel: true };
@@ -1122,7 +1163,16 @@ export class PlayController {
       }
     }
 
-    // Claims, one item per currency.
+    // Claims, one item per currency. At a round end taken together a free claim that waits for an
+    // earlier player is shown, not choosable, with the reason; it becomes choosable by itself.
+    const me = player.id;
+    const waitFor = g.phase === 'roundEnd' ? claimWaitingFor(g, me) : null;
+    if (waitFor !== null && waitingMoves(g, me).claims.some(a => a.pieceId === id)) {
+      items.push(b.item({
+        id: 'menu:claim:free', label: W.menuClaimFree, detail: W.payFreeClaim(player.freeActionCredits),
+        enabled: false, reason: W.claimWaits(this.nameOf(waitFor)),
+      }));
+    }
     for (const src of ['pi', 'free'] as const) {
       if (!claims.some(a => claimSrc(a) === src)) continue;
       items.push(b.item({
@@ -1549,7 +1599,15 @@ export class PlayController {
 
   // ── Exchange ────────────────────────────────────────────────────────────────
 
+  /** At a round end taken together: why breaking down a Tesseract waits (the engine would list it once the players before me have finished), or null. */
+  private tesseractWait(g: GameState, player: Player): string | null {
+    if (g.phase !== 'roundEnd' || player.inventory.tesseract <= 0) return null;
+    return waitingMoves(g, player.id).tesseract ? tesseractWaitText(g, player.id, this.nameOf) : null;
+  }
+
   private exchangeItems(b: Builder, player: Player, legal: readonly Action[]): Item[] {
+    const g = this.game;
+    const tWait = g ? this.tesseractWait(g, player) : null;
     return (['plate', 'sphere', 'tesseract'] as const).map(give => {
       const a = legal.find(x => x.type === 'EXCHANGE_MATERIALS' && x.give === give);
       const gets = EXCHANGE_GETS[give];
@@ -1560,7 +1618,7 @@ export class PlayController {
         label: W.exchangeLabel(give, getsText),
         enabled: !!a,
         ...(over.length && a ? { detail: W.exchangeOverflow(materialList(over)), danger: true } : {}),
-        ...(a ? {} : { reason: W.exchangeNone(give) }),
+        ...(a ? {} : { reason: give === 'tesseract' && tWait ? tWait : W.exchangeNone(give) }),
       };
       return b.item(it, a ? (): void => this.send(a) : undefined);
     });
@@ -1761,10 +1819,14 @@ export class PlayController {
   private buildRoundEnd(b: Builder, g: GameState, me: PlayerId, player: Player, legal: readonly Action[]): boolean {
     const v = b.view;
     v.step = 'roundEnd';
-    v.instruction = W.roundEndIdle;
+    const together = roundEndFacts(g, me) !== null;
+    v.instruction = this.roundEndIntro(g, player, together);
+    v.notes = [...roundEndNotes(g, me, this.nameOf), ...this.upgradableSkipped(g, me, legal)];
     const end = legal.find(a => a.type === 'END_ACTIONS');
-    v.primary = { label: W.roundEndDone, enabled: !!end };
-    if (end) b.onPrimary = (): void => this.send(end);
+    v.primary = { label: together ? W.roundEndDoneTogether : W.roundEndDone, enabled: !!end };
+    // Finishing while the free claim still waits for an earlier player gives the claim up: ask once.
+    const claimWaits = claimWaitingFor(g, me) !== null;
+    if (end) b.onPrimary = (): void => { if (claimWaits) this.setMode({ k: 'finishAsk' }); else this.send(end); };
     const pieces = new Set<string>();
     for (const a of legal) {
       if (a.type === 'LOAD_BUILDING_INPUT' || a.type === 'OPERATE_BUILDING' || a.type === 'COLLECT_OUTPUT'
@@ -1788,15 +1850,57 @@ export class PlayController {
         return true;
       }
       case 'exchangeOne': return this.buildExchangeOne(b, g, me, legal, m);
+      case 'finishAsk': {
+        if (!end || !claimWaits) return false;
+        v.choices = {
+          title: W.finishAskTitle,
+          items: [
+            b.item({ id: 'finish:yes', label: W.finishAskYes, detail: W.finishAskYesDetail, enabled: true, danger: true }, () => this.send(end)),
+            b.item({ id: 'finish:no', label: W.finishAskNo, detail: W.finishAskNoDetail, enabled: true }, () => { this.mode = IDLE; }),
+          ],
+        };
+        v.confirmBar = { confirm: false, rotate: false, cancel: true };
+        return true;
+      }
       default: return false;
     }
+  }
+
+  /**
+   * The round-end instruction from the state (what is left to use): the free upgrades left and,
+   * once one is used, the building the rest are tied to; Mine credits; the meeple's building.
+   */
+  private roundEndIntro(g: GameState, player: Player, together: boolean): string {
+    const parts: string[] = [];
+    const n = player.freeUpgradesRemaining;
+    if (n > 0) {
+      const tied = player.freeUpgradePieceId === null ? undefined : pieceById(g, player.freeUpgradePieceId);
+      parts.push(tied ? W.freeUpgradesTiedPart(n, pieceName(tied.type)) : W.freeUpgradesPart(n));
+    }
+    if (player.freeActionCredits > 0) parts.push(W.mineCreditsPart(player.freeActionCredits));
+    const meeple = player.meepleOnPieceId === null || player.meepleSlotIndex !== null ? undefined : pieceById(g, player.meepleOnPieceId);
+    if (meeple && isBuilding(meeple) && meeple.claims.some(c => c.ownerId === player.id)) parts.push(W.meepleBuildingPart);
+    return W.roundEndIntro(together, parts);
+  }
+
+  /** My buildings whose Control Module cannot be rolled but can be upgraded now: one line each. */
+  private upgradableSkipped(g: GameState, me: PlayerId, legal: readonly Action[]): string[] {
+    const out: string[] = [];
+    for (const piece of g.board) {
+      if (!piece.claims.some(c => c.ownerId === me)) continue;
+      const ups = skippedUpgrades(g, me, piece, legal);
+      if (ups.length === 0) continue;
+      const m = skippedOn(g, me, piece).find(x => ups.some(a => a.oldModule === x));
+      if (m !== undefined) out.push(W.skippedUpgradable(m, pieceName(piece.type), g.mineCount));
+    }
+    return out;
   }
 
   // ── Bank and hand (always shown while seated) ───────────────────────────────
 
   private gate(g: GameState, myTurn: boolean, pending: boolean, roundEndToo: boolean): string | null {
     if (pending) return W.decideFirst;
-    if (!myTurn) return W.notYourTurn;
+    if (!myTurn) return this.me === null ? W.notYourTurn : this.offTurn(g, this.me);
     if (g.phase === 'actions') return null;
     if (roundEndToo && g.phase === 'roundEnd') return null;
     return roundEndToo ? W.onlyActionsOrRoundEnd : W.onlyActions;
@@ -1837,7 +1941,7 @@ export class PlayController {
     const exOk = has('EXCHANGE_MATERIALS');
     items.push(b.item(exOk
       ? { id: 'bank:exchange', label: W.bankExchange, detail: W.bankExchangeDetail, enabled: true }
-      : { id: 'bank:exchange', label: W.bankExchange, detail: W.bankExchangeDetail, enabled: false, reason: exGate ?? W.nothingToExchange },
+      : { id: 'bank:exchange', label: W.bankExchange, detail: W.bankExchangeDetail, enabled: false, reason: exGate ?? (myTurn ? this.tesseractWait(g, player) : null) ?? W.nothingToExchange },
     exOk ? (): void => this.setMode({ k: 'exchange' }) : undefined));
     // A Production Increase played this turn with upgrades left: spend them now, in any step of the turn.
     const me = this.me;
@@ -1866,6 +1970,7 @@ export class PlayController {
   /** Plate, Sphere, Tesseract in my materials: pressing one offers to break it down, when the engine allows it. */
   private inventoryItems(b: Builder, g: GameState, player: Player, legal: readonly Action[], myTurn: boolean, pending: boolean): Item[] {
     const gate = this.gate(g, myTurn, pending, true);
+    const tWait = myTurn ? this.tesseractWait(g, player) : null;
     return (['plate', 'sphere', 'tesseract'] as const).map(give => {
       const a = ofType(legal, 'EXCHANGE_MATERIALS').find(x => x.give === give);
       const gets = (Object.entries(EXCHANGE_GETS[give]) as [Material, number][]).map(([m, n]) => amountOf(n, m)).join(' and ');
@@ -1873,7 +1978,7 @@ export class PlayController {
         ? { id: `inv:${give}`, label: MATERIAL_NAME[give], detail: W.exchangeInvDetail(give, gets), enabled: true }
         : {
           id: `inv:${give}`, label: MATERIAL_NAME[give], enabled: false,
-          reason: player.inventory[give] <= 0 ? W.exchangeNone(give) : gate ?? W.nothingHere,
+          reason: player.inventory[give] <= 0 ? W.exchangeNone(give) : gate ?? (give === 'tesseract' && tWait ? tWait : W.nothingHere),
         };
       return b.item(it, a ? (): void => this.setMode({ k: 'exchangeOne', give }) : undefined);
     });
@@ -1889,7 +1994,7 @@ export class PlayController {
       let reason: string | undefined;
       if (!enabled) {
         if (pending) reason = W.decideFirst;
-        else if (!myTurn) reason = W.notYourTurn;
+        else if (!myTurn) reason = this.offTurn(g, player.id);
         else if (g.phase === 'roundEnd' || g.phase === 'setupClaimPF' || g.phase === 'setupClaimPP') reason = W.cardOwnTurnOnly;
         else if (g.cardsPlayedThisTurn >= MAX_CARDS_PLAYED_PER_TURN) reason = W.cardsMaxed;
         else if (card === 'scoutingDrone' && g.phase === 'placePiece' && (g.drawnStackIndex ?? null) !== null) reason = W.droneBeforeDraw;
@@ -1946,7 +2051,7 @@ export class PlayController {
     const g = this.game, me = this.me;
     if (!g || me === null || g.gameOver) return null;
     if (g.pendingFactoryOps.some(e => e.ownerId === me)) return W.promptHint;
-    if (activeId(g) !== me) return W.notYourTurn;
+    if (!this.canAct(g, me)) return this.offTurn(g, me);
     // Several piles open: anything but a pile waits for the draw.
     if (t.kind !== 'stack' && g.phase === 'placePiece' && legalFor(g, me).some(a => a.type === 'DRAW_PIECE')) return W.drawFirst;
     switch (t.kind) {
@@ -1979,7 +2084,7 @@ export class PlayController {
         const piece = pieceById(g, t.pieceId);
         if (piece && piece.claims.length > 0 && !piece.claims.some(c => c.ownerId === me)) return W.notYourBuilding;
         // My building with a Control Module that cannot be rolled: say so.
-        const skipped = piece ? skippedNote(g, me, piece) : null;
+        const skipped = piece ? skippedNote(g, me, piece, legalFor(g, me), true) : null;
         if (skipped) return skipped;
         return W.nothingHere;
       }
@@ -2013,14 +2118,6 @@ function stepIndexOf(g: GameState): 1 | 2 | 3 | 4 | null {
     case 'placeMeeple': return 4;
     default: return null;
   }
-}
-
-/** The menu line for my building when some of my Control Modules on it cannot be rolled; null otherwise. */
-function skippedNote(g: GameState, me: PlayerId, piece: BoardPiece): string | null {
-  const mine = piece.claims.filter(c => c.ownerId === me).map(c => c.controlModule);
-  const skipped = mine.filter(m => moduleBelowFloor(m, g.mineCount)).sort((x, y) => x - y);
-  if (skipped.length === 0) return null;
-  return W.moduleSkippedOnBuilding(skipped, g.mineCount, skipped.length < mine.length);
 }
 
 /**

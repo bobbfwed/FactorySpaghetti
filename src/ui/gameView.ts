@@ -28,6 +28,7 @@ import { tutorTextBlock } from './tutorText';
 import { chatSlot } from './chat/chatDock';
 import { textFeelItems } from './reminder/textMenu';
 import { cardPlaysBlock } from './game/cardPlaysPanel';
+import { busyAtRoundEnd, claimWaitingFor, namesOf, roundEndFacts, roundEndNotes, seatDeadline, waitingLine } from '../play/roundEnd';
 
 const LOG_LINES = 15;
 
@@ -56,9 +57,16 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
   const turn = activeSeat(g);
   // The host closed this device's connection: the game shown is no longer live.
   const live = ctrl.state.connection !== 'closed';
-  const myTurn = live && turn !== null && turn === me && !g.gameOver;
+  // A round end taken together (#61): no one player's turn; my own steps, or whom we wait for.
+  const together = roundEndFacts(g, me);
+  const busyMe = busyAtRoundEnd(g, me);
+  const myTurn = live && !g.gameOver && (together ? busyMe : turn !== null && turn === me);
   const turnName = turn === null ? '' : room.seats[turn]?.name ?? '';
-  const turnText = g.gameOver ? 'Game over' : myTurn ? 'Your turn' : `${turnName}'s turn`;
+  const nameOf = (p: number): string => room.seats[p]?.name ?? `Player ${p + 1}`;
+  const turnText = g.gameOver ? 'Game over'
+    : together ? (busyMe ? 'Your round-end steps' : `Round-end steps: ${namesOf(together.busy, nameOf)}`)
+      : myTurn ? 'Your turn' : `${turnName}'s turn`;
+  const swatch = together ? (busyMe ? me : null) : turn;
 
   const menuItems = ui.menuOpen ? h('div', { class: 'game-menu tray', attrs: { role: 'menu' } },
     actionButton([icon('link'), 'Copy save link'], 'menu-item', () => ctrl.copySaveLink()),
@@ -85,8 +93,8 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
     h('div', { class: 'gb-code' }, h('span', { class: 'label', text: 'Room' }), h('b', { class: 'num', text: ctrl.state.online?.code ?? room.code })),
     h('div', { class: 'gb-round' }, h('span', { class: 'label', text: shownRound(g).roundEnd ? 'End of round' : 'Round' }), h('b', { class: 'num', text: String(shownRound(g).round) })),
     h('div', { class: 'gb-phase' },
-      h('div', { class: `gb-turn${myTurn ? ' mine' : ''}`, style: turn !== null ? `--seat:${COLORS[room.seats[turn]!.color]}` : '' },
-        turn !== null && !g.gameOver ? h('span', { class: 'sw' }) : null, turnText),
+      h('div', { class: `gb-turn${myTurn ? ' mine' : ''}`, style: swatch !== null ? `--seat:${COLORS[room.seats[swatch]!.color]}` : '' },
+        swatch !== null && !g.gameOver ? h('span', { class: 'sw' }) : null, turnText),
       h('div', { class: 'muted', text: g.gameOver ? '' : phaseWords(g) }),
       !g.gameOver && piecesExhausted(g) ? h('div', { class: 'final-round', attrs: { role: 'note' }, text: W.finalRound }) : null),
     // The chat button (chat/chatDock.ts) beside the game menu.
@@ -180,7 +188,13 @@ function seatState(ctrl: AppController, room: Room, s: Seat): Child[] {
     const owes = g.pendingFactoryOps.some(e => e.ownerId === s.index);
     if (owes && s.index !== active && room.opDeadline !== null) out.push(h('span', { class: 'countdown', text: seconds(ctrl.msLeft(room.opDeadline)) }));
     else if (owes) out.push(h('span', { class: 'tag', text: 'choosing' }));
-    if (s.index === active && room.roundEndDeadline !== null) out.push(h('span', { class: 'countdown', text: seconds(ctrl.msLeft(room.roundEndDeadline)) }));
+    // A round end taken together: each player's state and their own countdown.
+    const st = roundEndFacts(g, null)?.status.players.find(p => p.player === s.index);
+    if (st) {
+      out.push(h('span', { class: 'tag', text: st.finished ? '✓ finished' : claimWaitingFor(g, s.index) !== null ? 'waiting to claim' : 'round-end steps' }));
+    }
+    const d = seatDeadline(room, g, s.index);
+    if (d !== null && !st?.finished) out.push(h('span', { class: 'countdown', text: seconds(ctrl.msLeft(d)) }));
   }
   return out;
 }
@@ -193,7 +207,8 @@ function seatsBlock(ctrl: AppController, room: Room): HTMLElement {
     room.seats.map(s => {
       const p = g.players[s.index]!;
       const inv = p.inventory;
-      const isTurn = s.index === active && !g.gameOver;
+      const re = roundEndFacts(g, null);
+      const isTurn = !g.gameOver && (re ? re.busy.includes(s.index as PlayerId) : s.index === active);
       return h('div', { class: `seat-row tray${isTurn ? ' turn' : ''}`, style: `--seat:${COLORS[s.color]}` },
         h('span', { class: 'stripe' }),
         h('div', { class: 'sr-body' },
@@ -258,10 +273,18 @@ function optionsBlock(ctrl: AppController, room: Room, ui: UiState, redraw: () =
         onclick: () => ctrl.toggleAutoplay(),
       }, h('span', { class: 'knob' }), 'Autoplay my seat'),
       h('span', { class: 'muted', text: ctrl.state.autoplay ? 'A bot on this device makes your moves.' : '' })));
+    // A round end taken together: the same remarks as on the table (a claim that waits, upgrades that
+    // do not count yet, a win that waits).
+    const nameOf = (p: number): string => room.seats[p]?.name ?? `Player ${p + 1}`;
+    for (const note of roundEndNotes(g, me, nameOf)) body.push(h('p', { class: 'note round-end-note', attrs: { role: 'note' }, text: note }));
     if (groups.length === 0) {
       const turn = activeSeat(g);
+      const together = roundEndFacts(g, me);
       const waitingOn = g.pendingFactoryOps.length > 0 ? 'Waiting for operate-or-skip choices.'
-        : turn === me ? (busy ? 'Sending your move…' : 'Nothing to do right now.') : `Waiting for ${room.seats[turn ?? 0]?.name ?? 'the next player'}.`;
+        : together ? (together.mine?.finished
+          ? `${W.roundEndFinished} ${waitingLine(g, me, nameOf) ?? ''}`.trim()
+          : busy ? 'Sending your move…' : waitingLine(g, me, nameOf) ?? 'Nothing to do right now.')
+          : turn === me ? (busy ? 'Sending your move…' : 'Nothing to do right now.') : `Waiting for ${room.seats[turn ?? 0]?.name ?? 'the next player'}.`;
       body.push(h('p', { class: 'muted waiting-line', text: waitingOn }));
     }
     for (const grp of groups) {
