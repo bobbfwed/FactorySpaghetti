@@ -8,7 +8,9 @@
 import type { FigureBlock } from './figures/types';
 
 /** A small picture from the interface's own icon set. */
-export type GuideIcon = 'ore' | 'plate' | 'sphere' | 'tess' | 'power' | 'card' | 'mine' | 'belt' | 'teleporter' | 'meeple' | 'dice' | 'exchange' | 'book';
+export type GuideIcon = 'ore' | 'plate' | 'sphere' | 'tess' | 'power' | 'card' | 'mine' | 'belt' | 'teleporter' | 'meeple' | 'dice' | 'exchange' | 'book'
+  // The round end's symbols on the lit buildings (owner's item 13).
+  | 'symRunCollect' | 'symRun' | 'symCollect' | 'symClaim' | 'symUpgrade' | 'symLoad' | 'hourglass';
 
 export type Block =
   /** A paragraph. */

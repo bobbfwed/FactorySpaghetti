@@ -1048,3 +1048,4 @@ button.tg-place.dice { color: var(--text); cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .tg-syms { animation: none; } }
 /* The same symbol at the left of a menu entry. */
 .lb .tg-sym { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; color: var(--gold); display: inline-block; }
+.tg-symkey .tg-sym { width: 15px; height: 15px; margin-right: 3px; vertical-align: -3px; color: var(--gold); display: inline-block; }

@@ -20,6 +20,8 @@ import type { Ctx } from './context';
 import { seatHex, seatName } from './context';
 import { MATERIAL_ICON } from './pieces';
 import { BONUS_KEYS, BONUS_NAME, bonusEarns, type BonusKey } from './bonusInfo';
+import { SYMBOL_ORDER, SYMBOL_WORDS } from '../../play/tileSymbols';
+import { symbolIcon } from './symbolPills';
 // The bonus names and their wording live in bonusInfo.ts (the pips, labels and strip use them too).
 export { BONUS_NAME, type BonusKey } from './bonusInfo';
 
@@ -70,6 +72,9 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
       // The round end taken together (#61): everyone at once, settled in turn order.
       ? `End of the round (after everyone has had a turn): all players take their round-end steps at the same time. Each gets ${plural(mines, 'free upgrade', 'free upgrades')} (one per Mine) for one building, may spend Mine credits, may exchange materials, and may load, run and collect the building their meeple stands on. Doing nothing is fine. Claims, bonus Tesseracts and the win are settled in turn order.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` Each player's round-end steps end by themselves if they make no move in time: ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s for the first move, then ${Math.round(roundEndFollowUpMs(ctx.room.settings.roundEndTimeoutMs) / 1000)} s after each move.` : ''}`
       : `End of the round (after everyone has had a turn): each player in turn gets ${plural(mines, 'free upgrade', 'free upgrades')} (one per Mine) for one building, may spend Mine credits, may exchange materials, and may load, run and collect the building their meeple stands on. Doing nothing is fine.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` A round-end turn ends by itself if its player makes no move in time: ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s for the first move, then ${Math.round(roundEndFollowUpMs(ctx.room.settings.roundEndTimeoutMs) / 1000)} s after each move.` : ''}` }),
+    // The symbols above the lit buildings in your round-end steps (owner's item 13), with their words.
+    h('p', { class: 'muted tg-symkey' }, 'Symbols on lit buildings at the end of the round: ',
+      SYMBOL_ORDER.flatMap((s, i) => [i > 0 ? ' · ' : '', symbolIcon(s), SYMBOL_WORDS[s]])),
 
     h('h3', { text: 'Prices' }),
     row([icon('belt'), 'Belt'], String(BELT_COST)),
