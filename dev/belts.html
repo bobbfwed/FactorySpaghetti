@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>Previews in two tabs</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; background: #17130f; color: #eee; font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 20px; margin: 8px 0 12px; }
+    a { color: #e8b730; }
+    li { margin: 0 0 10px; }
+    code { background: #2a2420; padding: 1px 5px; border-radius: 4px; }
+    #status { margin-top: 16px; padding: 10px 12px; border: 1px solid #5a4a3a; border-radius: 8px; white-space: pre-wrap; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Previews between two players, in two tabs</h1>
+    <p>Each case finds a state by playing seeded Smart Bot games (a few seconds) and makes a save of a two-player online game: Ann (Blue, seat 1) hosts in this tab, Bea (Red, seat 2) joins in a second tab of the same browser (the <code>?t=local</code> transport).</p>
+    <ul>
+      <li><a href="?case=place">place</a>: Bea is about to place a piece from the open pile. Check in Ann's tab that while Bea moves and turns the piece, Ann sees it, and when Bea confirms, the piece travels once from where it was shown to its space, and <b>nothing travels back to the pile</b>.</li>
+      <li><a href="?case=belts">belts</a>: Ann is in her actions step with belts to plan. In Ann's tab: open <b>Lay a belt</b>, tap the start point named below, then move the mouse over lit end points: the route each would take appears, lighter than a planned route; off the end points it goes away; a click plans it (Place / Cancel as before). In Bea's tab: the start point (a marker in Blue), the route under Ann's mouse and the planned route show live, see-through in Blue; after Ann places the belts or cancels, nothing is left over.</li>
+    </ul>
+    <ol>
+      <li>Run <code>npx vite</code> and open <code>/dev/belts.html?case=place</code> (or <code>belts</code>).</li>
+      <li>Open the link it shows ("Open this state as Ann"). On "Resume a game" choose <b>Ann</b>, then <b>Host this game</b>. Note the 5-letter room code.</li>
+      <li>In a second tab open the "Second tab" address shown below, type the name <b>Bea</b>, choose <b>Join a game</b> and enter the code.</li>
+      <li>Back in Ann's tab press <b>Continue game</b>.</li>
+    </ol>
+    <p>Options: <code>seed=N</code> (first seed tried), <code>go=1</code> (open Ann's link at once). For scripted checks the page sets <code>window.__found</code> (links, and for <code>belts</code> the start point and a far and a near end point as table targets); in the game tabs <code>window.__game.point(target)</code> gives a target's page position, <code>window.__game.view.hoverRoute</code> the route under the mouse, and <code>window.__game.routePreviews</code> the other players' belt plans as drawn.</p>
+    <div id="status">Choose a case.</div>
+  </main>
+  <script type="module" src="./belts.ts"></script>
+</body>
+</html>

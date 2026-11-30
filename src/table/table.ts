@@ -317,6 +317,47 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   canvas.addEventListener('pointercancel', onUp);
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
+  // ── Hover (mouse and pen only): the lit target under the pointer, picked as a tap would be ──
+  const hoverers = new Set<(hit: Target | null) => void>();
+  /** Where a hovering pointer is (canvas CSS pixels), or null. */
+  let hoverAt: { x: number; y: number } | null = null;
+  let hoverKey = 'null';
+  let hoverFrame = 0;
+  function tellHover(hit: Target | null): void {
+    const k = hit ? targetKey(hit) : 'null';
+    if (k === hoverKey) return;
+    hoverKey = k;
+    for (const fn of [...hoverers]) fn(hit);
+  }
+  function hoverNone(): void {
+    hoverAt = null;
+    if (hoverFrame) { cancelAnimationFrame(hoverFrame); hoverFrame = 0; }
+    tellHover(null);
+  }
+  function hoverPick(): void {
+    hoverFrame = 0;
+    if (disposed || !hoverAt || pointers.size > 0) return;
+    const hit = pickAt(hoverAt.x, hoverAt.y);
+    // Only what is lit counts: hovering never offers anything a tap would not.
+    tellHover(hit && targetKeys.has(targetKey(hit)) ? hit : null);
+  }
+  /** At most one pick per frame, however fast the pointer moves. */
+  function scheduleHover(): void {
+    if (hoverFrame || hoverers.size === 0 || !hoverAt || disposed) return;
+    hoverFrame = requestAnimationFrame(hoverPick);
+  }
+  function onHoverMove(e: PointerEvent): void {
+    if (e.pointerType === 'touch') return;
+    if (e.buttons !== 0 || pointers.size > 0) { hoverNone(); return; }
+    hoverAt = local(e);
+    scheduleHover();
+  }
+  const onHoverEnd = (): void => { hoverNone(); };
+  canvas.addEventListener('pointermove', onHoverMove);
+  canvas.addEventListener('pointerleave', onHoverEnd);
+  canvas.addEventListener('pointerdown', onHoverEnd);
+  canvas.addEventListener('wheel', onHoverEnd, { passive: true });
+
   // Context loss: keep the page (prevent the default), stop drawing; once the browser gives the
   // context back, Three.js uploads everything again on the next draw, so rebuild and draw the
   // current state (the table only draws on demand and would otherwise stay blank).
@@ -439,16 +480,14 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       const prev = game;
       const now = performance.now();
       const placed = steps.filter(s => s.kind === 'place').map(s => (s as { pieceId: string }).pieceId);
-      // A piece placed where a player was previewing it starts from the preview, not its pile.
+      // A placed piece that a player was previewing replaces that preview (wherever it was drawn, even
+      // on its way back to the pile) and starts from it, not from its pile (preview.ts handOver).
       const from = new Map<string, PiecePose>();
-      for (const id of placed) {
-        const piece = next.board.find(p => p.id === id);
-        const pose = piece ? previews.piecePoseAt(piece.type, piece.coord.q, piece.coord.r, piece.rotation ?? 0, now, table) : null;
-        if (pose) from.set(id, { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw });
-        // The placed piece replaces its preview (no preview flying back to the pile).
-        if (pose && piece) previews.consume({ kind: 'piece', type: piece.type, q: piece.coord.q, r: piece.coord.r, rotation: piece.rotation ?? 0 });
-      }
+      for (const [id, pose] of previews.handOver(placed, now, table)) from.set(id, { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw });
       for (const s of steps) if (s.kind === 'meeple') previews.consume({ kind: 'meeple', playerId: s.player });
+      // Belts laid: they leave the other players' previewed routes (the real belts drop in instead).
+      const laid = new Set(steps.filter(s => s.kind === 'belt').map(s => (s as { beltId: string }).beltId));
+      previews.consumeBelts(next.belts.filter(b => laid.has(b.id)));
       showGame(next);
       table.clearAppear(placed);
       animator.start(prev, next, steps, scale, now, table.side, from);
@@ -480,14 +519,20 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       quietKeys = new Set((quiet ?? []).map(targetKey));
       refreshTargets();
       invalidate();
+      // What is lit changed under a hovering pointer: pick again.
+      scheduleHover();
     },
     setGhost(next) {
       ghost = next ? { ...next } : null;
       overlay.setGhost(ghost, game);
       invalidate();
     },
-    setRoute(segments, color) {
-      previews.setRoute(segments, PLAYER_COLOR_HEX[color] ?? PLAYER_COLOR_HEX.blue);
+    setRoute(segments, color, faint) {
+      previews.setRoute(segments, PLAYER_COLOR_HEX[color] ?? PLAYER_COLOR_HEX.blue, !!faint);
+      invalidate();
+    },
+    setRoutePreview(playerId, preview) {
+      previews.setRoutePreview(playerId, preview, table.colorOf(playerId));
       invalidate();
     },
     setPreview(playerId, preview) {
@@ -498,6 +543,10 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     onPick(fn) {
       pickers.add(fn);
       return () => { pickers.delete(fn); };
+    },
+    onHover(fn) {
+      hoverers.add(fn);
+      return () => { hoverers.delete(fn); };
     },
     screenPosition(of) {
       const a = targetAnchor(game, table.side, heights, of);
@@ -552,6 +601,12 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onUp);
       canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('pointermove', onHoverMove);
+      canvas.removeEventListener('pointerleave', onHoverEnd);
+      canvas.removeEventListener('pointerdown', onHoverEnd);
+      canvas.removeEventListener('wheel', onHoverEnd);
+      if (hoverFrame) cancelAnimationFrame(hoverFrame);
+      hoverers.clear();
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       pickers.clear();

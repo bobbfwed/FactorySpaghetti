@@ -69,6 +69,7 @@ import { applyTutorMarks, placeTipEdges, placeTutorCard, tutorCard, tutorMarkers
 import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
 import { PlacePreview, litBoxes } from './placePreview';
+import { beltWire, routeFromWire } from './beltPreview';
 import { chatSlot } from '../chat/chatDock';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
@@ -130,6 +131,8 @@ export interface GameDebug {
   readonly staleRefusals: number;
   /** Other players' previews on this table now, by seat (null: none). */
   readonly previews: Record<number, unknown>;
+  /** Other players' belts being planned, as drawn on this table now, by seat (null: none). */
+  readonly routePreviews: Record<number, unknown>;
   readonly stage: Stage;
   readonly feel: FeelCtl;
   readonly ui: ReturnType<typeof initialUi>;
@@ -223,8 +226,12 @@ export function tableGameView(ctrl: AppController): View {
   // Previews (unconfirmed choices): mine, as shown and sent; others', with the move number they belong to.
   let routeKey = '';
   let ownPreviewKey = '';
+  /** What was last sent of my preview (piece, meeple or belts), as JSON; '' for nothing. */
+  let ownWireKey = '';
   const otherPreviews = new Map<number, { p: WirePreview; seq: number }>();
   const shownPreviewKeys = new Map<number, string>();
+  /** Other players' belts being planned, as drawn now, by seat (JSON of the table's RoutePreview). */
+  const shownRouteKeys = new Map<number, string>();
   /** The last roll's outcome (events of the roll, then runs and skips of what it activated). */
   let outcome: RollOutcome | null = null;
   let promptIds = new Set<string>();
@@ -374,6 +381,8 @@ export function tableGameView(ctrl: AppController): View {
       stateChangedAt = performance.now();
       if (ownPreviewKey && ctrl.mySeat !== null) table?.setPreview(ctrl.mySeat, null);
       ownPreviewKey = '';
+      // Previews belong to one move number: what I am still considering is sent again for the new one.
+      ownWireKey = '';
     }
     const g = info.room.game!;
     if (table) {
@@ -511,7 +520,7 @@ export function tableGameView(ctrl: AppController): View {
     return {
       ...v,
       primary: v.primary ? { label: v.primary.label, enabled: false } : null,
-      targets: [], ghost: null, confirmBar: null, selection: null, menu: null, choices: null, prompts: [], hint: null, route: null, meeplePick: null,
+      targets: [], ghost: null, confirmBar: null, selection: null, menu: null, choices: null, prompts: [], hint: null, route: null, beltStart: null, hoverRoute: null, meeplePick: null,
       tray: v.tray.map(t => (t.state === 'lit' ? { module: t.module, state: 'inTray' as const } : t)),
       bank: v.bank.map(({ reason: _r, ...b }) => ({ ...b, enabled: false })),
       inventory: v.inventory.map(({ reason: _r, ...b }) => ({ ...b, enabled: false })),
@@ -714,13 +723,20 @@ export function tableGameView(ctrl: AppController): View {
     const ghost = v.ghost && !v.ghost.valid ? v.ghost : null;
     const gk = JSON.stringify(ghost);
     if (gk !== ghostKey) { ghostKey = gk; table.setGhost(ghost); }
-    const rk = JSON.stringify(v.route) + color;
-    if (rk !== routeKey) { routeKey = rk; table.setRoute(v.route, color); }
+    // My planned route; or, with a belt's start chosen, the route to the end point under the mouse,
+    // lighter (only looked at, not planned yet).
+    const ownRoute = v.route ?? v.hoverRoute;
+    const faint = !v.route && !!v.hoverRoute;
+    const rk = JSON.stringify(ownRoute) + color + (faint ? '~' : '');
+    if (rk !== routeKey) { routeKey = rk; table.setRoute(ownRoute, color, faint); }
     syncOwnPreview(ctx);
     syncOtherPreviews(ctx);
   }
 
-  /** My unconfirmed piece or meeple: on my table and sent to the others; kept through the confirm. */
+  /**
+   * My unconfirmed piece or meeple: on my table and sent to the others; kept through the confirm.
+   * My belts being planned (beltPreview.ts): only sent (my table draws them as my route).
+   */
   function syncOwnPreview(ctx: Ctx): void {
     const me = ctx.me, v = ctx.view;
     if (!table || me === null || ctx.busy) return;
@@ -732,34 +748,50 @@ export function tableGameView(ctrl: AppController): View {
     } else if (v.meeplePick) {
       tp = { k: 'meeple', pieceId: v.meeplePick.pieceId, slot: v.meeplePick.slot };
       wire = tp;
+    } else {
+      wire = beltWire(ctx.game, v);
     }
+    const pending = !!ctrl.state.online?.client.pending;
     const key = JSON.stringify(tp);
-    if (key === ownPreviewKey || (ownPreviewKey === '' && !tp)) return;
     // The choice was just confirmed (move in flight): leave it until the move shows on the table.
-    if (!tp && ctrl.state.online?.client.pending) return;
-    ownPreviewKey = tp ? key : '';
-    table.setPreview(me, tp);
+    if (key !== ownPreviewKey && !(ownPreviewKey === '' && !tp) && !(!tp && pending)) {
+      ownPreviewKey = tp ? key : '';
+      table.setPreview(me, tp);
+    }
+    // Sent when it changes; nothing leaves while a move is in flight (the session would drop it),
+    // so the latest goes once the move is answered. A new move number sends it again (onShown).
+    const wk = JSON.stringify(wire);
+    if (wk === ownWireKey || (ownWireKey === '' && !wire) || pending) return;
+    ownWireKey = wire ? wk : '';
     ctrl.sendPreview(wire);
   }
 
-  /** Other players' unconfirmed choices, only for the move number the picture shows. */
+  /** Other players' unconfirmed choices and belts being planned, only for the move number the picture shows. */
   function syncOtherPreviews(ctx: Ctx): void {
     if (!table) return;
     const shownSeq = ctx.room.seq;
-    const seats = new Set<number>([...otherPreviews.keys(), ...shownPreviewKeys.keys()]);
+    const seats = new Set<number>([...otherPreviews.keys(), ...shownPreviewKeys.keys(), ...shownRouteKeys.keys()]);
     for (const seat of seats) {
       if (seat === ctx.me) continue;
       const e = otherPreviews.get(seat);
-      const tp = e && !ctx.busy && e.seq === shownSeq ? toTable(ctx.game, e.p) : null;
+      const live = e && !ctx.busy && e.seq === shownSeq ? e.p : null;
+      const tp = live && live.k !== 'belt' ? toTable(ctx.game, live) : null;
       const key = JSON.stringify(tp);
-      if ((shownPreviewKeys.get(seat) ?? 'null') === key) continue;
-      shownPreviewKeys.set(seat, key);
-      table.setPreview(seat, tp);
+      if ((shownPreviewKeys.get(seat) ?? 'null') !== key) {
+        shownPreviewKeys.set(seat, key);
+        table.setPreview(seat, tp);
+      }
+      const tr = live && live.k === 'belt' ? routeFromWire(ctx.game, seat, live) : null;
+      const rkey = JSON.stringify(tr);
+      if ((shownRouteKeys.get(seat) ?? 'null') !== rkey) {
+        shownRouteKeys.set(seat, rkey);
+        table.setRoutePreview(seat, tr);
+      }
     }
   }
 
-  /** A preview from the wire, completed from the state: which piece it is (the drawn piece or the dropped Mine). */
-  function toTable(g: GameState, p: WirePreview): TablePreview | null {
+  /** A piece or meeple preview from the wire, completed from the state: which piece it is (the drawn piece or the dropped Mine). */
+  function toTable(g: GameState, p: Exclude<WirePreview, { k: 'belt' }>): TablePreview | null {
     if (p.k === 'meeple') return p;
     let type: PieceType;
     if (g.pendingMineIds.length > 0) type = 'mine';
@@ -777,7 +809,8 @@ export function tableGameView(ctrl: AppController): View {
     if (ctx.busy) return [];
     const out: HTMLElement[] = [];
     for (const [seat, e] of otherPreviews) {
-      if (seat === ctx.me || e.seq !== ctx.room.seq) continue;
+      // Belts being planned need no label: they are drawn in the player's colour.
+      if (seat === ctx.me || e.seq !== ctx.room.seq || e.p.k === 'belt') continue;
       const anchor: Target = e.p.k === 'piece' ? { kind: 'cell', q: e.p.q, r: e.p.r }
         : e.p.slot === null ? { kind: 'piece', pieceId: e.p.pieceId } : { kind: 'mineSlot', pieceId: e.p.pieceId, slot: e.p.slot };
       out.push(h('div', {
@@ -1076,6 +1109,8 @@ export function tableGameView(ctrl: AppController): View {
       t.setCovered(isGuideOpen());
       offs.push(onGuideOpen(on => t.setCovered(on)));
       offs.push(t.onPick((hit) => onPick(hit)));
+      // Mouse or pen over a lit target: only a look (a belt's route to a hovered end point).
+      offs.push(t.onHover((hit) => play.hover(stage.drained && !lockReason() ? hit : null)));
       offs.push(ctrl.onPreview((seat, pv) => {
         if (pv) otherPreviews.set(seat, { p: pv, seq: ctrl.room?.seq ?? -1 });
         else otherPreviews.delete(seat);
@@ -1113,6 +1148,7 @@ export function tableGameView(ctrl: AppController): View {
     get blocked() { return blocked; },
     get staleRefusals() { return staleRefusals; },
     get previews() { return Object.fromEntries([...shownPreviewKeys].map(([k, v]) => [k, JSON.parse(v) as unknown])); },
+    get routePreviews() { return Object.fromEntries([...shownRouteKeys].map(([k, v]) => [k, JSON.parse(v) as unknown])); },
     stage,
     feel,
     ui,

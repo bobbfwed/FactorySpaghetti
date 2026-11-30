@@ -421,20 +421,20 @@ export class HostSession {
 
   // --- Previews (preview.ts): passed on, never stored ----------------------------------
 
-  /** True when the player on `conn` may show a preview for move number `seq` now. */
-  private peekAllowed(conn: Conn, info: ConnInfo, seq: number): boolean {
+  /** True when the player on `conn` may show this preview (or take one away: null) for move number `seq` now. */
+  private peekAllowed(conn: Conn, info: ConnInfo, seq: number, p: Preview | null): boolean {
     const r = this.room;
     const seat = info.seat;
     if (info.token === null || seat === null || this.seatConn.get(seat) !== conn) return false;
     if (r.phase !== 'playing' || r.hold || !r.game || seq !== r.seq) return false;
     const s = r.seats[seat];
     if (!s || s.kind !== 'human' || s.autopilot) return false;
-    return mayPreview(r.game, seat);
+    return mayPreview(r.game, seat, p?.k ?? null);
   }
 
   private onPeek(conn: Conn, info: ConnInfo, raw: unknown): void {
     const msg = parseClientMsg(raw);
-    if (!msg || msg.t !== 'peek' || !this.peekAllowed(conn, info, msg.seq)) return;
+    if (!msg || msg.t !== 'peek' || !this.peekAllowed(conn, info, msg.seq, msg.p)) return;
     let relay = this.peeks.get(conn);
     if (!relay) { relay = { last: -Infinity, next: null, timer: null }; this.peeks.set(conn, relay); }
     relay.next = { seq: msg.seq, p: msg.p };
@@ -456,7 +456,7 @@ export class HostSession {
     const next = relay?.next;
     if (!relay || !next) return;
     relay.next = null;
-    if (!info || info.seat === null || !this.peekAllowed(conn, info, next.seq)) return;
+    if (!info || info.seat === null || !this.peekAllowed(conn, info, next.seq, next.p)) return;
     relay.last = this.sched.now();
     const msg: HostMsg = { t: 'peek', seat: info.seat, seq: next.seq, p: next.p };
     for (const [other, o] of this.conns) {

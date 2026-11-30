@@ -243,6 +243,8 @@ One pattern for every move: **pick up → see where it can go → put down → c
 3. Touch a target. A translucent preview appears with ✓ confirm, ✕ cancel, and ⟳ rotate where rotation applies.
 4. Confirm. The piece animates into place.
 
+The other players see each preview live, in the player's colour (a piece over its space, the meeple on its spot, and belts being planned: the start point chosen, the route under the mouse and the planned route waiting for Place, see-through). A preview is never game state; when the move is made the real piece or belt takes its place. Laying a belt with a mouse or pen, hovering a lit end point after choosing the start shows the route a tap there would plan, lighter than a planned route; a phone shows the same route after the tap.
+
 Touching a building you own opens a small menu on the building listing only what is possible right now, each with its cost: Claim or Upgrade (opens the module tray with only legal modules lit), Load input (only materials that keep a valid recipe), Collect output, Place teleporter (input or output), Operate.
 
 Every engine action has exactly one gesture:
@@ -326,7 +328,7 @@ Each milestone ends runnable and tested, as in the original build order.
 | N3 | **Menu and lobby.** Host, join, solo, invite link, seats, colours, bots, ready flags, settings; resume from this device, from a save link, and from a save file; the resume lobby. Uses a plain text view of the game so it can be tested before the 3D table exists. | A full online game can be started, left, rejoined and handed over to a new host using only the lobby and the text view; a game saved on a computer is resumed on a phone from a pasted link. |
 | N4 | **Asset pipeline and piece gallery.** Convert the print files, build the theme, and show every piece on a gallery page. | The gallery page shows each piece type in each player colour and is approved against the photos. |
 | N5 | **The table, read-only.** Render any game state in 3D with camera controls. | Bot-versus-bot games can be watched on a phone at a steady frame rate within the budget. |
-| N6 | **Making moves.** Picking, lit legal targets, one gesture per engine action, previews, confirm and undo, prompts, timers. | A human can play a complete game against bots making every kind of move, and a scripted test confirms every action type is reachable from the interface. |
+| N6 | **Making moves.** Picking, lit legal targets, one gesture per engine action, previews (shared with the other players, belt plans included), confirm and undo, prompts, timers. | A human can play a complete game against bots making every kind of move, and a scripted test confirms every action type is reachable from the interface. |
 | N7 | **Player area and information.** Tray, hand, opponents, log, rules reference, bonus cheat sheet, game-over screen. | A new player can tell what they own, what others own, and whose turn it is without opening the log. |
 | N8 | **Animation and feel.** Dice, material flow, placement, sound, haptics, speed settings. | Each roll's consequences can be followed by eye. |
 | N9 | **Phone and install hardening.** Portrait sheet, install prompt, offline solo, wake lock, performance pass on a real Android phone. | Installed from Chrome on Android, a full solo game is comfortable one-handed. |

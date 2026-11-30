@@ -117,6 +117,14 @@ export interface PlayView {
    * own = from the supply, buy = can be bought now, cant = not yet. null when no route is planned.
    */
   route: { pieceId: string; from: number; to: number; tier: 'own' | 'buy' | 'cant' }[] | null;
+  /** Lay a belt: the start point chosen, waiting for the end point (null otherwise). */
+  beltStart: { pieceId: string; point: number } | null;
+  /**
+   * Lay a belt, start chosen: the route to the lit end point under the mouse or pen (hover(), never
+   * touch), as `route` would show it after a tap there. Only a look: a tap still plans it. null when
+   * no end point is hovered.
+   */
+  hoverRoute: { pieceId: string; from: number; to: number; tier: 'own' | 'buy' | 'cant' }[] | null;
   /**
    * "Back to actions" in my meeple step, right after Done with actions (UNDO_END_ACTIONS, #59;
    * chosen with choose(id)); absent when the engine does not list it.

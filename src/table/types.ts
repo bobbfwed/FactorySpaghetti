@@ -32,6 +32,16 @@ export interface ViewInsets { top: number; right: number; bottom: number; left: 
 export type RouteTier = 'own' | 'buy' | 'cant';
 /** One belt of a planned route: on board piece `pieceId`, between connection points `from` and `to`. */
 export interface RouteSegment { pieceId: string; from: number; to: number; tier: RouteTier }
+/**
+ * Another player's belt being planned (Lay a belt): the start point they chose (null once a route
+ * is planned), and the route they look at (the pointer over an end point) or have planned, waiting
+ * for Place (`planned`). Each belt on board piece `pieceId`, between connection points.
+ */
+export interface RoutePreview {
+  start: { pieceId: string; point: number } | null;
+  segments: readonly { pieceId: string; from: number; to: number }[];
+  planned: boolean;
+}
 /** A player's unconfirmed choice, shown to everyone in that player's colour. */
 export type Preview =
   | { k: 'piece'; pieceType: PieceType; q: number; r: number; rotation: number }  // a board piece or mine a player is considering at a space
@@ -73,11 +83,24 @@ export interface Table {
   /** Soft glow on everything the player may touch. `quiet`: things that answer a tap without glowing (a tap nearer one of them picks it). */
   setTargets(targets: readonly Target[], color: PlayerColor, quiet?: readonly Target[]): void;
   setGhost(ghost: Ghost | null): void;              // translucent preview of a tile about to be placed
-  /** A planned belt route in the player's colour. 'own' = solid (belts the player has); 'buy' = translucent (belts the player could buy now); 'cant' = translucent and slowly fading in and out (cannot afford yet). null clears it. */
-  setRoute(segments: readonly RouteSegment[] | null, color: PlayerColor): void;
+  /** A planned belt route in the player's colour. 'own' = solid (belts the player has); 'buy' = translucent (belts the player could buy now); 'cant' = translucent and slowly fading in and out (cannot afford yet). null clears it. `faint`: the route is only looked at (the pointer over an end point, not tapped yet): the same belts, lighter and see-through. */
+  setRoute(segments: readonly RouteSegment[] | null, color: PlayerColor, faint?: boolean): void;
+  /**
+   * Another player's belt being planned, shown to everyone else in that player's colour: a marker on
+   * the start point they chose and their route, see-through (lighter while they only look at it).
+   * Belts laid in an animated transition leave it at once (animateTo). null removes it at once.
+   */
+  setRoutePreview(playerId: number, preview: RoutePreview | null): void;
   /** A player's unconfirmed choice, shown to everyone in that player's colour. Changes are animated: a piece lifts from the revealed pile (or glides from where it was last previewed) to the space and turns to the rotation; a meeple drops in from above the first time (as if leaving the player's supply) and hops from its previous preview spot after that. null removes it (the piece returns to the pile; the meeple lifts away). playerId is the engine player id (same index as setPlayerColors). */
   setPreview(playerId: number, preview: Preview | null): void;
   onPick(fn: (hit: Target | null, ev: { x: number; y: number }) => void): () => void;  // tap/click
+  /**
+   * The lit target under a mouse or pen pointer that hovers without a button down (never touch),
+   * picked as a tap there would pick it, at most once per frame; told only when it changes. null:
+   * nothing lit under the pointer, the pointer left the canvas, a button went down, or the view is
+   * being dragged or zoomed.
+   */
+  onHover(fn: (hit: Target | null) => void): () => void;
   screenPosition(of: Target): { x: number; y: number } | null;      // canvas-relative CSS pixels, for HTML popovers
   rotateBy(steps: number): void;                    // 30-degree steps, animated; positive: the table turns anticlockwise on screen
   recenter(): void;                                 // frame the whole table (board and piles), keeping the rotation

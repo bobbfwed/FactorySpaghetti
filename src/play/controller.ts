@@ -22,7 +22,7 @@ import { hasTeleporter, teleportersOf } from '../engine/rules/teleporters';
 import { lossIfModuleLeaves } from '../engine/rules/ownership';
 import type { RoutePoint } from '../engine/routing';
 import { refusalText } from '../app/gameText';
-import { placement, planningState as planningStateOf, planRoute, reachableEnds, remaining, routeEnds, stillPossible, tiers, type Seg } from './route';
+import { drawnTiers, placement, planningState as planningStateOf, planRoute, reachableEnds, refusalNow, remaining, routeEnds, stillPossible, tiers, type RouteSeg, type Seg } from './route';
 import type { Ghost, Target } from '../table/types';
 import type { Item, PlayView, Prompt, Selection, SupplyView, TrayEntry } from './types';
 import {
@@ -77,6 +77,9 @@ export type PlayGesture = Mode;
 export interface TpSpot { readonly pieceId: string; readonly buffer: Buf; readonly input: number | null }
 
 const IDLE: Mode = { k: 'idle' };
+
+/** Routes to hovered end points, by state, then `player|start|end` (PlayController.hoverRouteFor). */
+const hoverRoutes = new WeakMap<GameState, Map<string, RouteSeg[] | null>>();
 
 /** Modes of a Leverage card being played or a Production Increase being spent: any step of my own turn. */
 function isExtraMode(m: Mode): boolean {
@@ -201,7 +204,8 @@ function emptyView(): PlayView {
   return {
     step: 'waiting', stepIndex: null, myTurn: false, activePlayer: null, instruction: '',
     primary: null, targets: [], ghost: null, confirmBar: null, selection: null, menu: null,
-    tray: [], bank: [], inventory: [], totalValue: null, hand: [], prompts: [], choices: null, route: null, meeplePick: null, hint: null,
+    tray: [], bank: [], inventory: [], totalValue: null, hand: [], prompts: [], choices: null, route: null, beltStart: null, hoverRoute: null,
+    meeplePick: null, hint: null,
   };
 }
 
@@ -236,6 +240,8 @@ export class PlayController {
    * only if it was not already there, so taking back a route never picks up an earlier route.
    */
   private planBase: ReadonlySet<string> = new Set();
+  /** The lit target under the mouse or pen (hover), or null. */
+  private hovered: Target | null = null;
 
   constructor(opts: PlayControllerOptions) {
     this.sendFn = opts.send;
@@ -365,6 +371,24 @@ export class PlayController {
     if (!fn) return;
     fn(steps);
     this.render(false);
+  }
+
+  /**
+   * The mouse or pen is over this lit target (null: over nothing lit, or away). It changes nothing
+   * the player has chosen and nothing that is allowed: with a belt's start chosen, it only shows
+   * the route to a hovered end point (view.hoverRoute), the same route a tap there would plan.
+   */
+  hover(target: Target | null): void {
+    const same = (this.hovered === null && target === null)
+      || (this.hovered !== null && target !== null && targetKey(this.hovered) === targetKey(target));
+    if (same) return;
+    this.hovered = target;
+    const g = this.game, me = this.me, m = this.mode;
+    const v = this.current.view;
+    const next = g && me !== null && m.k === 'belt' && m.start && v.beltStart ? this.hoverRouteFor(g, me, m.start) : null;
+    if (next === v.hoverRoute) return;
+    v.hoverRoute = next;
+    this.notify();
   }
 
   // ── Plumbing ────────────────────────────────────────────────────────────────
@@ -1254,12 +1278,36 @@ export class PlayController {
     if (!ends.some(p => p.pieceId === start.pieceId && p.position === start.position)) return false;
     v.instruction = W.beltPickEnd;
     v.selection = { kind: 'belt', label: W.beltStart };
+    v.beltStart = { pieceId: start.pieceId, point: start.position };
+    v.hoverRoute = this.hoverRouteFor(g, me, start);
     b.lit({ kind: 'point', pieceId: start.pieceId, point: start.position }, () => this.setMode({ k: 'belt', start: null }));
     // Only ends a route can reach from this start are lit.
     for (const p of reachableEnds(g, me, start)) {
       b.lit({ kind: 'point', pieceId: p.pieceId, point: p.position }, () => this.planBetween(start, p));
     }
     return true;
+  }
+
+  /**
+   * The route to the hovered end point, drawn as a planned route would be (drawnTiers); null when
+   * the pointer is not over an end point a route from `start` can reach. Cached per state, player,
+   * start and end, so moving the pointer never searches again.
+   */
+  private hoverRouteFor(g: GameState, me: PlayerId, start: RoutePoint): RouteSeg[] | null {
+    const t = this.hovered;
+    if (!t || t.kind !== 'point') return null;
+    const end = reachableEnds(g, me, start).find(p => p.pieceId === t.pieceId && p.position === t.point);
+    if (!end) return null;
+    let m = hoverRoutes.get(g);
+    if (!m) { m = new Map(); hoverRoutes.set(g, m); }
+    const k = `${me}|${start.pieceId}:${start.position}|${end.pieceId}:${end.position}`;
+    let r = m.get(k);
+    if (r === undefined) {
+      const segs = planRoute(g, me, start, end);
+      r = segs ? drawnTiers(g, me, segs) : null;
+      m.set(k, r);
+    }
+    return r;
   }
 
   /** The second point of a route was tapped: plan the shortest route, whatever it costs. */
@@ -1356,10 +1404,7 @@ export class PlayController {
 
     // Belts are at hand (in the supply or to buy) but the engine refuses the next one now: say
     // why for as long as the route is shown, and offer no Place button that would only fail.
-    const tryOwn = own > 0 ? placement(g, me, left, false) : null;
-    const tryBuy = buy > 0 ? placement(g, me, left, true) : null;
-    const refusal = (tryOwn?.placed ?? 0) === 0 && (tryBuy?.placed ?? 0) === 0
-      ? tryOwn?.refusal ?? tryBuy?.refusal ?? null : null;
+    const refusal = refusalNow(g, me, left, t);
     if (refusal) {
       // Nothing of it can be laid now: every belt is drawn and counted as one for a later turn,
       // not as "from your supply" or "to buy now".

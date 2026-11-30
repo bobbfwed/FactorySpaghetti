@@ -311,7 +311,7 @@ export class ClientSession {
   sendPreview(p: Preview | null): void {
     try {
       const room = this.room;
-      if (!room?.game || !this.mayPreviewNow()) return;
+      if (!room?.game || !this.mayPreviewNow(p)) return;
       const key = JSON.stringify(p);
       if (!this.peekNext && this.peekSent?.seq === room.seq && this.peekSent.key === key) return; // nothing new
       this.peekNext = { seq: room.seq, p };
@@ -330,19 +330,19 @@ export class ClientSession {
     return () => { this.previewListeners.delete(fn); };
   }
 
-  private mayPreviewNow(): boolean {
+  private mayPreviewNow(p: Preview | null): boolean {
     const room = this.room;
     if (this.status !== 'joined' || !this.conn.open || this.seat === null || this.peeksRefusedOn === this.conn) return false;
     if (!room?.game || room.phase !== 'playing' || room.hold || this.pending || this.recovery) return false;
     const s = room.seats[this.seat];
-    return !!s && s.kind === 'human' && !s.autopilot && mayPreview(room.game, this.seat);
+    return !!s && s.kind === 'human' && !s.autopilot && mayPreview(room.game, this.seat, p?.k ?? null);
   }
 
   private flushPreview(): void {
     try {
       const next = this.peekNext;
       this.peekNext = null;
-      if (!next || next.seq !== this.room?.seq || !this.mayPreviewNow()) return;
+      if (!next || next.seq !== this.room?.seq || !this.mayPreviewNow(next.p)) return;
       this.peekLast = this.sched.now();
       this.peekSent = { seq: next.seq, key: JSON.stringify(next.p) };
       this.conn.send({ t: 'peek', seq: next.seq, p: next.p, id: PEEK_ID + String(++this.peekCount) } satisfies ClientMsg);
