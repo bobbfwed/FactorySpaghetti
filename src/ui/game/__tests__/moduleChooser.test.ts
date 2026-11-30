@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { TrayEntry } from '../../../play';
-import { chooserOpen, homeTray, popFrom } from '../moduleChooser';
+import { chooserOpen, dodge, homeTray, popFrom } from '../moduleChooser';
 
 const tray: TrayEntry[] = [
   { module: 1, state: 'onBoard' },
@@ -43,5 +43,36 @@ describe('the tray chooser', () => {
     // Nothing to grow from (hidden, or no tray on screen): it scales up in place.
     expect(popFrom(null, dst)).toBeNull();
     expect(popFrom({ left: 0, top: 0, width: 0, height: 0 }, dst)).toBeNull();
+  });
+});
+
+describe('the chooser keeps clear of the building being claimed or upgraded', () => {
+  const box = { left: 500, top: 200, width: 400, height: 300 };
+  const desk = { left: 8, top: 8, right: 1432, bottom: 630 };
+
+  it('stays in the middle when the building is clear of it (or unknown)', () => {
+    expect(dodge(box, { x: 300, y: 350 }, 40, desk)).toEqual({ dx: 0, dy: 0 });
+    expect(dodge(box, { x: 700, y: 560 }, 40, desk)).toEqual({ dx: 0, dy: 0 });
+    expect(dodge(box, null, 40, desk)).toEqual({ dx: 0, dy: 0 });
+  });
+
+  it('moves sideways by the smallest step that clears the building', () => {
+    // Building left of the middle: the chooser goes right of it.
+    expect(dodge(box, { x: 560, y: 350 }, 40, desk)).toEqual({ dx: 108, dy: 0 });
+    // Building right of the middle: the chooser goes left of it.
+    expect(dodge(box, { x: 860, y: 350 }, 40, desk)).toEqual({ dx: -88, dy: 0 });
+  });
+
+  it('on a narrow screen it moves up or down instead', () => {
+    const phone = { left: 8, top: 8, right: 352, bottom: 732 };
+    const pbox = { left: 8, top: 212, width: 344, height: 316 };
+    expect(dodge(pbox, { x: 180, y: 250 }, 40, phone)).toEqual({ dx: 0, dy: 86 });
+    expect(dodge(pbox, { x: 180, y: 500 }, 40, phone)).toEqual({ dx: 0, dy: -76 });
+  });
+
+  it('stays put when no move fits', () => {
+    const tight = { left: 8, top: 8, right: 352, bottom: 360 };
+    const pbox = { left: 8, top: 30, width: 344, height: 316 };
+    expect(dodge(pbox, { x: 180, y: 190 }, 40, tight)).toEqual({ dx: 0, dy: 0 });
   });
 });

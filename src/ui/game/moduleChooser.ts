@@ -70,6 +70,33 @@ export function popFrom(src: Box | null, dst: Box): { dx: number; dy: number; s:
   };
 }
 
+interface Area { left: number; top: number; right: number; bottom: number }
+
+/**
+ * How far to move the chooser from the middle so it does not cover the building being claimed or
+ * upgraded (at screen point `p`, `r` px around it): no move when it is clear; otherwise the
+ * smallest move sideways that keeps the chooser inside `area`, else up or down; no move when
+ * nothing fits (the building stays under the chooser, the table can be moved).
+ */
+export function dodge(box: Box, p: { x: number; y: number } | null, r: number, area: Area): { dx: number; dy: number } {
+  const none = { dx: 0, dy: 0 };
+  if (!p) return none;
+  const right = box.left + box.width, bottom = box.top + box.height;
+  if (p.x < box.left - r || p.x > right + r || p.y < box.top - r || p.y > bottom + r) return none;
+  const gap = r + 8;
+  const fits = (dx: number, dy: number): boolean => box.left + dx >= area.left && right + dx <= area.right
+    && box.top + dy >= area.top && bottom + dy <= area.bottom;
+  const tries = [
+    [Math.round(p.x + gap - box.left), 0], [Math.round(p.x - gap - right), 0],
+    [0, Math.round(p.y + gap - box.top)], [0, Math.round(p.y - gap - bottom)],
+  ] as const;
+  const ok = tries.filter(([dx, dy]) => fits(dx, dy));
+  const side = ok.filter(([, dy]) => dy === 0).sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]))[0];
+  const updown = ok.filter(([dx]) => dx === 0).sort((a, b) => Math.abs(a[1]) - Math.abs(b[1]))[0];
+  const pick = side ?? updown;
+  return pick ? { dx: pick[0], dy: pick[1] } : none;
+}
+
 /** How long the pop takes. */
 export const POP_MS = 230;
 
@@ -90,31 +117,82 @@ const SOURCES = {
   phone: ['.tg-sheet .tg-modtray', '.tg-sheet [data-quicktray]', '.tg-sheet'],
 } as const;
 
+/** The part of the screen the chooser may use: inside the HUD, above the desktop turn bar, left of the phone's side panel. */
+function usable(hud: HTMLElement, phone: boolean): Area {
+  const r = hud.getBoundingClientRect();
+  const a: Area = { left: r.left + 8, top: r.top + 8, right: r.right - 8, bottom: r.bottom - 8 };
+  const bar = phone ? null : hud.querySelector<HTMLElement>('.tg-turnbar')?.getBoundingClientRect();
+  if (bar && bar.height > 0) a.bottom = Math.min(a.bottom, bar.top - 8);
+  const side = phone ? hud.querySelector<HTMLElement>('.tg-sheet')?.getBoundingClientRect() : null;
+  // A phone held sideways: the sheet is the panel down the right side.
+  if (side && side.height >= r.height - 2 && side.left > r.left + r.width / 3) a.right = Math.min(a.right, side.left - 8);
+  return a;
+}
+
+export interface ChooserPlace {
+  phone: boolean;
+  /** Animation off (the player's setting or the system's reduced motion): the chooser just appears. */
+  reduced: boolean;
+  /** The screen point of the building being claimed or upgraded, and how far around it to keep clear. */
+  building: { x: number; y: number } | null;
+  r: number;
+}
+
 /**
- * After each redraw of the HUD: when the chooser has just appeared, make it pop (unless motion is
- * off) and put the keyboard focus on its first glowing module; when it has just gone, give the
- * focus back (to what had it before, or the big button) if the focus went with it. `nudge` draws
- * the eye back to an open chooser (a tap on the table while it waits).
+ * After each redraw of the HUD: when the chooser has just appeared, move it off the building being
+ * claimed or upgraded if it would cover it, make it pop (unless motion is off) and put the keyboard
+ * focus on its first glowing module; when it has just gone, give the focus back (to what had it
+ * before, or the big button) if the focus went with it. `nudge` draws the eye back to an open
+ * chooser (a tap on the table while it waits).
  */
-export function chooserEffects(): { after(hud: HTMLElement, o: { phone: boolean; reduced: boolean }): void; nudge(hud: HTMLElement, reduced: boolean): void } {
+export function chooserEffects(): { after(hud: HTMLElement, o: ChooserPlace): void; nudge(hud: HTMLElement, reduced: boolean): void } {
   let shown: HTMLElement | null = null;
   let returnTo: HTMLElement | null = null;
+  let sizeKey = '';
+  /** The chooser's current move off the middle, and until when its pop runs. */
+  let at = { dx: 0, dy: 0 };
+  let popUntil = 0;
+  /**
+   * Where the chooser goes (its move off the building), held by a finished animation so redraws
+   * keep it. `pop`: grow from the tray's usual place; otherwise glide (or jump) from where it is.
+   */
+  const place = (el: HTMLElement, hud: HTMLElement, o: ChooserPlace, pop: boolean): void => {
+    if (typeof el.animate !== 'function') return;
+    // The box without the current move: where the stylesheet puts it.
+    const r = el.getBoundingClientRect();
+    const box = { left: r.left - at.dx, top: r.top - at.dy, width: r.width, height: r.height };
+    const to = dodge(box, o.building, o.r, usable(hud, o.phone));
+    if (!pop && Math.abs(to.dx - at.dx) < 4 && Math.abs(to.dy - at.dy) < 4) return;
+    for (const a of el.getAnimations()) a.cancel();
+    const end = { translate: `${to.dx}px ${to.dy}px`, scale: '1', opacity: 1 };
+    const from = pop ? popFrom(firstShown(hud, o.phone ? SOURCES.phone : SOURCES.desk), box) : null;
+    const start = pop
+      ? { translate: from ? `${from.dx}px ${from.dy}px` : `${to.dx}px ${to.dy}px`, scale: String(from ? from.s : 0.85), opacity: 0.3 }
+      : { translate: `${at.dx}px ${at.dy}px`, scale: '1', opacity: 1 };
+    const ms = o.reduced ? 0 : pop ? POP_MS : 160;
+    el.animate([start, end], { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' });
+    at = to;
+    if (pop) popUntil = performance.now() + ms;
+  };
   return {
     after(hud, o): void {
       const el = hud.querySelector<HTMLElement>('.tg-chooser');
+      const hr = hud.getBoundingClientRect();
+      const key = `${Math.round(hr.width)}x${Math.round(hr.height)}`;
       if (el && el !== shown) {
         const was = document.activeElement;
         if (!shown) returnTo = was instanceof HTMLElement && was !== document.body && !el.contains(was) ? was : null;
         shown = el;
-        if (!o.reduced && typeof el.animate === 'function') {
-          const r = el.getBoundingClientRect();
-          const from = popFrom(firstShown(hud, o.phone ? SOURCES.phone : SOURCES.desk), r);
-          el.animate([
-            { translate: from ? `${from.dx}px ${from.dy}px` : '0px 0px', scale: String(from ? from.s : 0.85), opacity: 0.3 },
-            { translate: '0px 0px', scale: '1', opacity: 1 },
-          ], { duration: POP_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
-        }
+        sizeKey = key;
+        at = { dx: 0, dy: 0 };
+        for (const a of el.getAnimations?.() ?? []) a.cancel();
+        place(el, hud, o, true);
         el.querySelector<HTMLElement>('button.tg-mod.lit')?.focus({ preventScroll: true });
+      } else if (el && performance.now() >= popUntil) {
+        // Later redraws: the table framed itself, a panel came or went, the window changed size (the
+        // middle moved): keep clear of the building, gliding there (nothing moves when all is clear).
+        if (key !== sizeKey) { sizeKey = key; at = { dx: 0, dy: 0 }; for (const a of el.getAnimations?.() ?? []) a.cancel(); }
+        place(el, hud, o, false);
       } else if (!el && shown) {
         shown = null;
         const now = document.activeElement;
@@ -129,7 +207,7 @@ export function chooserEffects(): { after(hud: HTMLElement, o: { phone: boolean;
     nudge(hud, reduced): void {
       const el = hud.querySelector<HTMLElement>('.tg-chooser');
       if (!el || reduced || typeof el.animate !== 'function') return;
-      el.animate([{ scale: '1' }, { scale: '1.04' }, { scale: '1' }], { duration: 220, easing: 'ease-out' });
+      el.animate([{ scale: '1' }, { scale: '1.04' }, { scale: '1' }], { duration: 220, easing: 'ease-out', composite: 'replace' });
     },
   };
 }

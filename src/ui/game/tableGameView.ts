@@ -668,7 +668,12 @@ export function tableGameView(ctrl: AppController): View {
     placeAnchors();
     placePreview.place(hud, phone);
     placeTipEdges(hud);
-    chooserFx.after(hud, { phone, reduced: feelState.speed === 'off' || prefersReducedMotion() });
+    // The tray chooser (moduleChooser.ts) keeps clear of the building being claimed or upgraded.
+    const gest = play.gesture;
+    chooserFx.after(hud, {
+      phone, reduced: feelState.speed === 'off' || prefersReducedMotion(), r: tilePx() * 0.6,
+      building: gest.k === 'claim' || gest.k === 'upgrade' ? debug.point({ kind: 'piece', pieceId: gest.pieceId }) : null,
+    });
     syncTable(ctx);
     tick();
     promptCue(ctx);
