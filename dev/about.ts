@@ -57,7 +57,12 @@ async function main(): Promise<void> {
   }
   for (const p of g.board) {
     for (const [buf, what] of [[p.input, 'input'], [p.output, 'output']] as const) {
-      (buf?.teleporters ?? []).forEach((t, i) => { if (t != null) lines.push(`${names(t)}'s teleporter on ${what}${what === 'input' && (buf?.slots.length ?? 0) > 1 ? ` ${i + 1}` : ''} of the ${BUILDING_NAME[p.type]} ${whereWords(g, p.coord)}`); });
+      (buf?.teleporters ?? []).forEach((t, i) => {
+        if (t == null) return;
+        // The target a tap on the teleporter model gives (table/pick.ts): its own input, or the output.
+        const target = what === 'input' ? { kind: 'buffer', pieceId: p.id, buffer: 'input', slot: i } : { kind: 'buffer', pieceId: p.id, buffer: 'output' };
+        lines.push(`${names(t)}'s teleporter on ${what}${what === 'input' && (buf?.slots.length ?? 0) > 1 ? ` ${i + 1}` : ''} of the ${BUILDING_NAME[p.type]} ${whereWords(g, p.coord)}: tap the middle of the teleporter model; target ${JSON.stringify(target)}`);
+      });
     }
   }
   list.replaceChildren(...lines.map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
