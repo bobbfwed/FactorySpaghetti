@@ -24,7 +24,10 @@ function mustApply(s: GameState, a: Action): GameState {
   return r.state;
 }
 
-const key = (a: Action): string => JSON.stringify(a);
+// A listed round-end move names its player when the round end is taken together (`by`,
+// RULES_CHANGES.md #61); compared here without it, so the test holds with the procedure on or off.
+const noBy = (a: Action): unknown => ({ ...a, by: undefined });
+const key = (a: Action): string => JSON.stringify(noBy(a));
 
 // ── Defect 1: Scouting Drone ──────────────────────────────────────────────────
 

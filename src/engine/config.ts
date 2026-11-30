@@ -172,6 +172,15 @@ export const PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT = true;
 // of the printed game, so it is not part of the rules fingerprint; off removes the option.
 export const GO_BACK_AFTER_ACTIONS = true;
 
+// Digital-game procedure (RULES_CHANGES.md #61): the round-end steps are taken by all players at the
+// same time ("together"), with the results of one-at-a-time play: a free claim waits for the earlier
+// players who may still claim, a Tesseract is broken down only in turn, and Bonus Tesseracts and the
+// Tesseract victory are settled in round-end order (rules/roundEndTogether.ts). Off: one player
+// after another, as before. Not a rule change, so it is not part of the rules fingerprint. An object
+// so a simulator variant (`npm run sim -- --import`) can switch it for one run, and a test in place;
+// read it at call time.
+export const ROUND_END_PROCEDURE: { together: boolean } = { together: true };
+
 // ── Leverage card counts ──────────────────────────────────────────────────────
 
 export const CARD_COUNTS: Record<CardType, number> = {

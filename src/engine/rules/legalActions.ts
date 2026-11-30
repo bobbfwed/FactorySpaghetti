@@ -16,6 +16,7 @@ import { MINE_COSTS, cardCost, pieceTemplate, BELT_COST, INVENTORY_CAP, MAX_CARD
 import type { Material } from '../config';
 import { GO_BACK_AFTER_ACTIONS } from '../config';
 import { goBackError } from './goBack';
+import { actingAs, togetherActive, togetherMoves } from './roundEndTogether';
 import { canAfford, beltEndpointFacesOreExit, beltEndpointBlocked } from './flow';
 import { applyOperateBuilding, canLoadMaterial, meepleTargets, operateSupplies } from './production';
 import {
@@ -58,6 +59,10 @@ export function legalActions(incoming: GameState, playerId: PlayerId): Action[] 
     return acts;
   }
 
+  // The round end taken together (#61): every player who has not finished has their own round-end
+  // moves (claims in turn), each naming its player (`by`).
+  if (togetherActive(state)) return togetherMoves(state, playerId, computeRoundEnd);
+
   if (state.turnOrder[state.activePlayerIndex] !== playerId) return [];
 
   switch (state.phase) {
@@ -91,8 +96,10 @@ function ownTurnExtras(state: GameState, playerId: PlayerId): Action[] {
 // The form in which legalActions would list `action` in this state: canonicalAction (belt end
 // order, default rotation, false flags), and for a Scouting Drone play the first index of the
 // named piece's type in its stack — the copy the engine takes (scoutingDronePieceIndex).
+// In a round end taken together a round-end move without a player is the pointer player's (as the
+// engine reads it, #61), so its listed form names them (`by`).
 export function listedForm(state: GameState, action: Action): Action {
-  const a = canonicalAction(action);
+  const a = actingAs(state, state.turnOrder[state.activePlayerIndex] ?? 0, canonicalAction(action));
   if (a.type === 'PLAY_CARD' && a.cardType === 'scoutingDrone' && a.stackIndex !== undefined && a.pieceIndex !== undefined) {
     const pieceIndex = scoutingDronePieceIndex(state, a.stackIndex, a.pieceIndex);
     if (pieceIndex !== a.pieceIndex) return { ...a, pieceIndex };

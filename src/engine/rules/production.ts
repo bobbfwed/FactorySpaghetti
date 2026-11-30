@@ -11,6 +11,7 @@ import {
   INVENTORY_CAP,
   MATERIAL_ORDER,
   POWER_PLANT_INPUTS,
+  ROUND_END_PROCEDURE,
 } from '../config';
 import { resolveDirectAdjacency, fillInputsFromAdjacentMines } from './flow';
 import { factoryProduct, canLoadMaterial } from './recipes';
@@ -476,26 +477,31 @@ export function applyEndActions(state: GameState): ActionResult {
   const flowed = resolveDirectAdjacency(state);
 
   const isLastRoundEndPlayer = flowed.activePlayerIndex === flowed.turnOrder.length - 1;
-  if (isLastRoundEndPlayer) {
-    const newPlayers = flowed.players.map(p => ({
-      ...p,
-      freeUpgradesRemaining: 0,
-      freeUpgradePieceId: null as string | null,
-      freeActionCredits: 0,
-      freeClaimUsed: false,
-      meepleOnPieceId: null as string | null,
-      meepleSlotIndex: null as number | null,
-      meepleOperatedThisRound: false,
-    }));
-    return {
-      ok: true,
-      state: { ...flowed, players: newPlayers, activePlayerIndex: 0, phase: 'placePiece', drawnStackIndex: null },
-    };
-  }
+  if (isLastRoundEndPlayer) return { ok: true, state: endRound(flowed) };
   return {
     ok: true,
     state: { ...flowed, activePlayerIndex: flowed.activePlayerIndex + 1 },
   };
+}
+
+// The round is over (every round-end turn finished): the round-end credits lapse, the meeples come
+// off, and the next round starts with its first player placing a piece. Shared by the last
+// round-end END_ACTIONS and the last finish of a round end taken together (roundEndTogether.ts),
+// which drops its record of the round end here too.
+export function endRound(state: GameState): GameState {
+  const newPlayers = state.players.map(p => ({
+    ...p,
+    freeUpgradesRemaining: 0,
+    freeUpgradePieceId: null as string | null,
+    freeActionCredits: 0,
+    freeClaimUsed: false,
+    meepleOnPieceId: null as string | null,
+    meepleSlotIndex: null as number | null,
+    meepleOperatedThisRound: false,
+  }));
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped from the state
+  const { roundEnd: _done, ...rest } = state;
+  return { ...rest, players: newPlayers, activePlayerIndex: 0, phase: 'placePiece', drawnStackIndex: null };
 }
 
 // ── PLACE_MEEPLE ──────────────────────────────────────────────────────────────
@@ -725,9 +731,12 @@ export function applyOperateBuilding(
       : s;
 
   // Mine ore is unlimited and instant: refill the just-consumed input from any
-  // directly-adjacent mine so the building is immediately ready/visible again.
+  // directly-adjacent mine so the building is immediately ready/visible again. In a round end
+  // taken together only the operator's own buildings, since the other players may be in the
+  // middle of their own round-end steps (#61).
+  const together = state.phase === 'roundEnd' && !!state.roundEnd && ROUND_END_PROCEDURE.together;
   const finalize = (s: GameState): GameState =>
-    fillInputsFromAdjacentMines(markOperated({ ...s, pendingFactoryOps: newPending }));
+    fillInputsFromAdjacentMines(markOperated({ ...s, pendingFactoryOps: newPending }), together ? operatorId : undefined);
 
   // The product STAYS in the output buffer (placed there by tryOperateFactory). It is
   // not auto-collected — the owner must have a meeple on the building and COLLECT_OUTPUT,

@@ -171,7 +171,8 @@ describe('supply chooser: the meeple\'s building at round end', () => {
     let s = patchPiece(state, id, { input: { slots: [null], teleporters: [player] }, output: { slots: [null], teleporters: [] } });
     s = patchPlayer(s, player, { inventory: { ore: 2, plate: 0, sphere: 0, tesseract: 0 } });
     const runs = legalActions(s, player).filter(a => a.type === 'OPERATE_BUILDING' && a.pieceId === id);
-    expect(runs).toEqual([{ type: 'OPERATE_BUILDING', pieceId: id, supply: ['ore'] }]);
+    // A listed round-end move names its player when the round end is taken together (`by`, #61).
+    expect(runs.map(a => ({ ...a, by: undefined }))).toEqual([{ type: 'OPERATE_BUILDING', pieceId: id, supply: ['ore'] }]);
     const { c, sent } = harness(s, player);
     c.tap({ kind: 'piece', pieceId: id });
     expect(c.view.menu?.supply?.heading).toBe('The Plate Factory needs an Ore to run.');

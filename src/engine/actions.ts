@@ -35,8 +35,19 @@ export interface RollDiceAction {
   readonly rolls: ReadonlyArray<number>;
 }
 
-// Step 3: signal the end of the free-action window (no more belt/card/mine actions).
-export interface EndActionsAction {
+// Who makes a round-end move (RULES_CHANGES.md #61). In a round end taken together
+// (GameState.roundEnd, ROUND_END_PROCEDURE.together) every player who has not finished may act at
+// the same time, so a move names its player; absent means the pointer player (the first one who has
+// not finished), so moves recorded before, and callers acting for the active player, keep working.
+// Outside such a round end it must be absent or the active player. legalActions lists every
+// round-end move of a round end taken together with it filled in.
+export interface RoundEndActor {
+  readonly by?: PlayerId;
+}
+
+// Step 3: signal the end of the free-action window (no more belt/card/mine actions). At the round
+// end: the player has finished their round-end steps.
+export interface EndActionsAction extends RoundEndActor {
   readonly type: 'END_ACTIONS';
 }
 
@@ -101,7 +112,7 @@ export interface BuyBeltAction {
 // Paid in upgrade-units: from the Mine free claim (round end) or a Production Increase played
 // this turn (any step of your own turn). Minimum module = mineCount (claim floor).
 // A player may hold at most 3 claims on a single building.
-export interface ClaimBuildingAction {
+export interface ClaimBuildingAction extends RoundEndActor {
   readonly type: 'CLAIM_BUILDING';
   readonly pieceId: string;
   readonly controlModule: number;       // which module from player.controlModules to place
@@ -113,7 +124,7 @@ export interface ClaimBuildingAction {
 // Paid cost = newModule - oldModule value-units.
 // freeCredits (0–diff): how many freeUpgradesRemaining to consume instead of paying.
 // All free credits in a round must go to the same building (tracked via freeUpgradePieceId).
-export interface UpgradeBuildingAction {
+export interface UpgradeBuildingAction extends RoundEndActor {
   readonly type: 'UPGRADE_BUILDING';
   readonly pieceId: string;
   readonly oldModule: number;
@@ -193,7 +204,7 @@ export interface SkipFactoryRollAction {
 
 // Break down 1 unit of a material into lower-tier materials (see EXCHANGE_DOWN in production.ts).
 // Valid in actions and roundEnd phases.
-export interface ExchangeMaterialsAction {
+export interface ExchangeMaterialsAction extends RoundEndActor {
   readonly type: 'EXCHANGE_MATERIALS';
   readonly give: Material; // break down 1 unit of this material
 }
@@ -202,7 +213,7 @@ export interface ExchangeMaterialsAction {
 
 // Load one material from inventory into the first empty input slot of the building
 // the active player's meeple is on. Only valid in roundEnd phase.
-export interface LoadBuildingInputAction {
+export interface LoadBuildingInputAction extends RoundEndActor {
   readonly type: 'LOAD_BUILDING_INPUT';
   readonly pieceId: string;
   readonly material: Material;
@@ -212,7 +223,7 @@ export interface LoadBuildingInputAction {
 // building's OUTPUT BUFFER and stays there — it is NOT auto-collected to inventory.
 // (Exception: an output teleporter diverts the product straight to its owner.)
 // Valid in roundEnd (meeple-based) or in actions phase when the piece is pending.
-export interface OperateBuildingAction {
+export interface OperateBuildingAction extends RoundEndActor {
   readonly type: 'OPERATE_BUILDING';
   readonly pieceId: string;
   // For resolving a pending factory activation, the owner acting (may be a non-active
@@ -233,7 +244,7 @@ export interface OperateBuildingAction {
 // when the player's meeple is on that building. Optional — output left uncollected
 // stays in the buffer (and may flow to a connected building's input). Input
 // buffers are never collected this way.
-export interface CollectOutputAction {
+export interface CollectOutputAction extends RoundEndActor {
   readonly type: 'COLLECT_OUTPUT';
   readonly pieceId: string;
 }
@@ -287,6 +298,25 @@ export type Action =
   | CollectOutputAction
   | SkipFactoryRollAction
   | ExchangeMaterialsAction;
+
+// The moves of a round-end turn: the action types that carry `by` (RoundEndActor).
+export type RoundEndAction =
+  | EndActionsAction
+  | ClaimBuildingAction
+  | UpgradeBuildingAction
+  | ExchangeMaterialsAction
+  | LoadBuildingInputAction
+  | OperateBuildingAction
+  | CollectOutputAction;
+
+export const ROUND_END_ACTION_TYPES: ReadonlySet<Action['type']> = new Set<Action['type']>([
+  'END_ACTIONS', 'CLAIM_BUILDING', 'UPGRADE_BUILDING', 'EXCHANGE_MATERIALS',
+  'LOAD_BUILDING_INPUT', 'OPERATE_BUILDING', 'COLLECT_OUTPUT',
+]);
+
+export function isRoundEndAction(a: Action): a is RoundEndAction {
+  return ROUND_END_ACTION_TYPES.has(a.type);
+}
 
 // ── Comparing moves ───────────────────────────────────────────────────────────
 
@@ -358,10 +388,15 @@ export function sortMaterials(mats: ReadonlyArray<Material>): Material[] {
 
 // True when two actions are the same move: equal fields after canonicalAction (so a PLACE_BELT
 // matches its reversed form). Field order and absent-vs-undefined optional fields are ignored.
+// A round-end move that names no player (`by`, #61) is the same move as that move named for any
+// player: whose move it is depends on the state (the pointer player; listedForm in
+// rules/legalActions.ts fills it in, so isListedMove is exact about the player). Two moves that both
+// name a player are the same only for the same player.
 export function sameMove(a: Action, b: Action): boolean {
   const ca = canonicalAction(a) as unknown as Record<string, unknown>;
   const cb = canonicalAction(b) as unknown as Record<string, unknown>;
   const keys = new Set([...Object.keys(ca), ...Object.keys(cb)]);
+  if (ca.by === undefined || cb.by === undefined) keys.delete('by');
   for (const k of keys) {
     if (JSON.stringify(ca[k]) !== JSON.stringify(cb[k])) return false;
   }

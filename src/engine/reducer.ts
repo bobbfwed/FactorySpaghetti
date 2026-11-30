@@ -34,6 +34,8 @@ import {
   postRoundChecks,
 } from './rules/scoring';
 import { legalActions as computeLegalActions } from './rules/legalActions';
+import { applyTogether, togetherActive, withRoundEndRecord } from './rules/roundEndTogether';
+import { isRoundEndAction } from './actions';
 
 export type ApplyResult =
   | { ok: true; state: GameState }
@@ -104,8 +106,24 @@ export function applyAction(incoming: GameState, action: Action): ApplyResult {
   }
   // Every other move drops the record: one step back only (an END_ACTIONS below makes a new one).
   const state = withoutGoBack(settledState);
+  // The round end taken together (#61): every player who has not finished may act; the procedure
+  // makes its own checks after the move (rules/roundEndTogether.ts).
+  if (togetherActive(state)) return applyTogether(state, action, dispatch);
+  const wrongActor = actorError(state, action);
+  if (wrongActor) return wrongActor;
   if (action.type === 'END_ACTIONS') return withGoBackRecord(state, applyAfterChecks(state, action));
   return applyAfterChecks(state, action);
+}
+
+// A round-end move may name its player (`by`, #61); outside a round end taken together that must be
+// the player the engine acts for: the active player, or the owner named by an operate.
+function actorError(state: GameState, action: Action): ApplyResult | null {
+  if (!isRoundEndAction(action) || action.by === undefined) return null;
+  const acting = action.type === 'OPERATE_BUILDING' && action.ownerId !== undefined
+    ? action.ownerId
+    : state.turnOrder[state.activePlayerIndex];
+  if (action.by === acting) return null;
+  return { ok: false, error: { code: 'NOT_YOUR_TURN', message: 'It is not your turn' } };
 }
 
 // The record that lets the player go back, on an END_ACTIONS that ends their actions step and leads
@@ -148,7 +166,8 @@ function applyAfterChecks(state: GameState, action: Action): ApplyResult {
     // The board running out no longer ends the game here: the round is finished first (the
     // check runs when the round-end turns are over, below). A next player with nothing to draw
     // goes straight to the roll (RULES_CHANGES.md #44).
-    return { ok: true, state: skipEmptyPlacePiece(recomputeBonuses(settleLostClaims(result.state))) };
+    // A round end taken together starts with its record (#61; nothing else changes then).
+    return { ok: true, state: withRoundEndRecord(skipEmptyPlacePiece(recomputeBonuses(settleLostClaims(result.state)))) };
   }
 
   const result = dispatch(state, action);

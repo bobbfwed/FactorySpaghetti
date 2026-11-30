@@ -211,7 +211,8 @@ describe('a teleporter on an input lets its owner choose what to supply (#45)', 
     const s = patchPlayer(onBoard([building('pf', 'plateFact', [{ ownerId: 0, controlModule: 4 }], [null], 0)], 'roundEnd'), 0,
       { meepleOnPieceId: 'pf', meepleSlotIndex: null, powerTokens: 5, inventory: inv(2, 0, 0, 0) });
     const ops = legalActions(s, 0).filter(a => a.type === 'OPERATE_BUILDING');
-    expect(ops).toEqual([{ type: 'OPERATE_BUILDING', pieceId: 'pf', supply: ['ore'] }]);
+    // A listed round-end move names its player when the round end is taken together (`by`, #61).
+    expect(ops.map(a => ({ ...a, by: undefined }))).toEqual([{ type: 'OPERATE_BUILDING', pieceId: 'pf', supply: ['ore'] }]);
     const after = expectOk(applyAction(s, ops[0]!));
     expect(after.players[0]!.inventory.ore).toBe(1);
     expect(after.board.find(p => p.id === 'pf')!.output!.slots).toEqual(['plate']);

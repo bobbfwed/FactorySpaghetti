@@ -34,7 +34,9 @@ function gameFingerprint(seed: number, seats: readonly string[], maxActions = 12
       for (let i = 0; i < s.mineCount; i++) { const [v, next] = nextIntBelow(dice, 6); dice = next; rolls.push(v + 1); }
       a = { type: 'ROLL_DICE' as const, rolls };
     } else a = fns[who]!(s, who);
-    h.update(JSON.stringify(a));
+    // A round-end move names its player (`by`, RULES_CHANGES.md #61) when the round end is taken
+    // together; here that is always the player the runner acts for, so the hash leaves it out.
+    h.update(JSON.stringify({ ...a, by: undefined }));
     const r = applyAction(s, a);
     if (!r.ok) throw new Error(`refused ${r.error.code}: ${JSON.stringify(a)}`);
     s = r.state;

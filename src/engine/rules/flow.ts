@@ -180,6 +180,15 @@ export function teleporterCutsOff(piece: Partial<Pick<BoardPiece, 'input' | 'out
   return !!piece.input && inputIndex >= 0 && inputIndex < piece.input.slots.length && teleporterOn(piece.input, inputIndex) !== null;
 }
 
+// True when `player` owns `piece` (holds a claim on it; a building has one owner, #57). The flow
+// functions below take an optional owner and then move material only into, out of and from that
+// player's own buildings and teleporters: one player's part of the board (the round end taken
+// together, #61). Every flow runs between buildings of one player (or from a Mine, which belongs to
+// nobody, into a player's building), so the flow for each player is independent of the others'.
+function ownedBy(piece: BoardPiece, player: PlayerId): boolean {
+  return piece.claims.some(c => c.ownerId === player);
+}
+
 // The input slot (engine order) that input point `pos` of `piece` fills, or -1 when `pos` is not
 // one of its inputs. Exported for the table and the bots, which ask teleporterCutsOff per point.
 export function inputIndexAt(piece: Pick<BoardPiece, 'type' | 'id'>, pos: number): number {
@@ -681,14 +690,15 @@ export function applyUndoBelts(state: GameState): ActionResult {
 // geometry is exact) rather than iterating the mine's points — the mine's lean
 // hex uses positions 12–23, for which adjAt cannot resolve neighbours correctly.
 // This is purely additive (fills empty slots only) and safe to call any time after
-// pieces are placed, independent of belt finalisation.
-export function fillInputsFromAdjacentMines(state: GameState): GameState {
+// pieces are placed, independent of belt finalisation. With `owner`: that player's buildings only.
+export function fillInputsFromAdjacentMines(state: GameState, owner?: PlayerId): GameState {
   const board: BoardPiece[] = [...state.board];
   let changed = false;
 
   for (let i = 0; i < board.length; i++) {
     const piece = board[i]!;
     if (piece.claims.length === 0 || !piece.input) continue;
+    if (owner !== undefined && !ownedBy(piece, owner)) continue; // only that player's part (#61)
 
     const template = pieceTemplate(piece);
     for (const ptDef of template.points) {
@@ -726,12 +736,13 @@ export function fillInputsFromAdjacentMines(state: GameState): GameState {
 // teleporter was placed, or overflow from when inventory was at cap and later had room.
 // So we also drain any teleported output buffer to inventory whenever flow resolves; a
 // full buffer would otherwise block the factory from ever producing again.
-export function drainOutputTeleporters(state: GameState): GameState {
+export function drainOutputTeleporters(state: GameState, onlyOwner?: PlayerId): GameState {
   let players = state.players;
   let changed = false;
   const board = state.board.map(piece => {
     const owner = teleporterOn(piece.output, 0);
     if (!piece.output || owner === null) return piece;
+    if (onlyOwner !== undefined && owner !== onlyOwner) return piece; // only that player's part (#61)
     // Only for its placer's own building (a Teleporter whose placer lost the claim is returned
     // after the move, and the building's material goes to the bank: #37, #58).
     if (!piece.claims.some(c => c.ownerId === owner)) return piece;
@@ -763,13 +774,14 @@ export function drainOutputTeleporters(state: GameState): GameState {
 //            (a building's output only into a building of the same player; #51)
 //   Pass 2 — belt-mediated:    through a chain of one or more belts (input-driven search)
 // Called after PLACE_BELT and CLAIM_BUILDING so new connections activate immediately.
-export function resolveDirectAdjacency(state: GameState): GameState {
+// With `owner`: only that player's part of the board (ownedBy above; the round end taken together).
+export function resolveDirectAdjacency(state: GameState, owner?: PlayerId): GameState {
   // Output teleporters take priority: buffered material goes to inventory before it could
   // flow downstream (and this clears material stuck from before the teleporter was placed).
-  state = drainOutputTeleporters(state);
+  state = drainOutputTeleporters(state, owner);
   // Mine ore (direct adjacency) is handled by the robust input-driven pass first
   // so both mine hexes deliver correctly; the loop below then routes building output.
-  state = fillInputsFromAdjacentMines(state);
+  state = fillInputsFromAdjacentMines(state, owner);
 
   const board: BoardPiece[] = [...state.board];
   let changed = false;
@@ -836,6 +848,7 @@ export function resolveDirectAdjacency(state: GameState): GameState {
   // output, as it does when the input is full.
   // (Direct mine ore is already delivered by fillInputsFromAdjacentMines above.)
   for (const piece of state.board) {
+    if (owner !== undefined && !ownedBy(piece, owner)) continue; // only that player's part (#61)
     const template = pieceTemplate(piece);
     for (const ptDef of template.points) {
       if (ptDef.role !== 'output_buffer' || !ptDef.enabled) continue;
@@ -923,6 +936,7 @@ export function resolveDirectAdjacency(state: GameState): GameState {
 
   for (const building of state.board) {
     if (building.claims.length === 0) continue; // only claimed buildings receive material
+    if (owner !== undefined && !ownedBy(building, owner)) continue; // only that player's part (#61)
     const template = pieceTemplate(building);
     for (const ptDef of template.points) {
       if (ptDef.role !== 'input_buffer' || !ptDef.enabled) continue;

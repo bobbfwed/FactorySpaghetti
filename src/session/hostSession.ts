@@ -557,10 +557,12 @@ export class HostSession {
         ownChoice = game.pendingFactoryOps.some(e => e.pieceId === pieceId && e.ownerId === seat);
       } else {
         // Elsewhere the active player operates: no owner field is taken from the sender (what
-        // they supply through their input teleporter is kept: it is their choice).
+        // they supply through their input teleporter is kept: it is their choice). The player a
+        // round-end move names (`by`, #61) is kept: the move must then be listed for the sender.
+        const by = action.type === 'OPERATE_BUILDING' && action.by !== undefined ? { by: action.by } : {};
         action = action.type === 'OPERATE_BUILDING' && action.supply !== undefined
-          ? { type: action.type, pieceId: action.pieceId, supply: action.supply }
-          : { type: action.type, pieceId: action.pieceId };
+          ? { type: action.type, pieceId: action.pieceId, supply: action.supply, ...by }
+          : { type: action.type, pieceId: action.pieceId, ...by };
       }
     }
     if (!ownChoice && activeSeat(game) !== seat) {

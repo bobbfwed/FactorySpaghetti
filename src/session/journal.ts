@@ -15,6 +15,7 @@ import type { GameState } from '../engine/state';
 import { applyAction, createGame } from '../engine';
 import type { ActionsUndo } from '../engine/rules/goBack';
 import { withoutGoBack } from '../engine/rules/goBack';
+import { withoutRoundEndRecord } from '../engine/rules/roundEndTogether';
 import { asGameState } from './save';
 
 /** Where a journal (or a replay) begins: a new game from its seed, or a snapshot at move `seq`. */
@@ -169,10 +170,11 @@ export function replayedGoBack(j: JournalData, game: GameState, seq: number): Ac
 
 /**
  * The same game position: equal as JSON text, leaving out the record for going back to the actions
- * (#59), which a save or a new host drops while the journal's replay still makes it.
+ * (#59), which a save or a new host drops while the journal's replay still makes it, and the record of a
+ * round end taken together (#61), which a save drops too (the engine makes it again from the game).
  */
 export function sameGame(a: GameState | null, b: GameState | null): boolean {
-  const text = (s: GameState | null): string => JSON.stringify(s && withoutGoBack(s));
+  const text = (s: GameState | null): string => JSON.stringify(s && withoutRoundEndRecord(withoutGoBack(s)));
   return text(a) === text(b);
 }
 
