@@ -1,0 +1,48 @@
+/* Information cards on the table (aboutCard.ts). */
+
+.tg-about {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 10px 12px; border-radius: 14px;
+  color: var(--text); outline: none; user-select: text; -webkit-user-select: text; z-index: 16;
+  box-shadow: 0 0 0 2px var(--seat, rgba(255, 255, 255, 0.12)), 0 14px 30px rgba(0, 0, 0, 0.55);
+}
+/* Desktop: beside the part tapped (placed by the anchor code, inside the free area of the table). */
+.tg-about.desk { position: absolute; left: 0; top: 0; width: 340px; max-height: min(520px, calc(100vh - 140px)); }
+/* Phone held upright: a panel just above the bottom sheet; never taller than the room above it. */
+.tg-about.phone {
+  position: absolute; left: 8px; right: 8px; bottom: calc(var(--bottom-h) + 12px);
+  max-height: max(160px, calc(100% - var(--bottom-h) - 140px));
+}
+/* Phone held sideways: left of the side sheet, from below the top row to the bottom. */
+.tg.landscape .tg-about.phone { right: calc(var(--side-w) + 12px); bottom: 8px; max-height: calc(100% - 72px); }
+
+.tg-about .hd { display: flex; align-items: center; gap: 8px; flex: none; }
+.tg-about .hd h2 { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 800; line-height: 1.25; }
+.tg-about .hd .sw { width: 12px; height: 12px; border-radius: 3px; background: var(--seat); flex: none; }
+.tg-about .hd > .ic { width: 20px; height: 20px; color: var(--gold); flex: none; }
+.tg-about .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+.tg-about h3 { margin: 0 0 3px; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); font-weight: 800; }
+.tg-about p { margin: 0 0 4px; font-size: 13.5px; line-height: 1.42; }
+.tg-about .now p { color: var(--text); }
+.tg-about .how p { color: var(--text-2); }
+
+/* The small example picture: pieces as little tiles, with what flows between them. */
+.tg-about-fig { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; background: #0c0c0e; }
+.tg-about-fig .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.tg-about-fig .pc {
+  padding: 5px 8px; border-radius: 7px; background: #e9e5da; color: #1d1b18; font-size: 12px; font-weight: 800; line-height: 1.15;
+  max-width: 108px; text-align: center;
+}
+.tg-about-fig .pc.mine { background: #3a3631; color: #efede6; }
+.tg-about-fig .pc.blank { background: #cfc9ba; }
+.tg-about-fig .pc.owner { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35); }
+.tg-about-fig .pc.focus { box-shadow: 0 0 0 2px var(--gold); }
+.tg-about-fig .fl { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: var(--text-2); }
+.tg-about-fig .fl .ar { color: var(--gold); font-weight: 800; }
+
+.tg-about .links { display: flex; flex-direction: column; gap: 4px; }
+.tg-about .lnk {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border-radius: 9px; text-align: left;
+  background: transparent; color: var(--gold); font-weight: 700; font-size: 14px; cursor: pointer;
+}
+.tg-about .lnk:hover, .tg-about .lnk:focus-visible { background: #232327; }
+.tg-about-off { flex: none; min-height: 44px; font-size: 13.5px; }

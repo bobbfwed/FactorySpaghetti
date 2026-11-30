@@ -7,6 +7,7 @@ import { h } from '../dom';
 import type { Ctx } from './context';
 import { movingPortals, setMovingPortals } from '../portalPref';
 import { REMINDER_NOTE } from '../reminder/timing';
+import { cardsOn, setCardsOn } from './aboutCard';
 
 const SPEEDS: readonly [AnimSpeed, string][] = [['off', 'Off'], ['fast', 'Fast'], ['normal', 'Normal']];
 const BOT_SPEEDS: readonly [BotSpeed, string][] = [['instant', 'Instant'], ['fast', 'Fast'], ['normal', 'Normal']];
@@ -47,6 +48,9 @@ export function feelItems(ctx: Ctx): HTMLElement[] {
   if (ctx.feel.canVibrate) items.push(toggle('Vibration', f.vibrate, 'data-vibrate', () => set({ vibrate: !f.vibrate })));
   // The turn reminder (ui/reminder) only ever comes in online games, so its switch is shown only there.
   if (!ctx.ctrl.state.solo) items.push(noted('Turn reminder', REMINDER_NOTE, f.reminder, 'data-reminder', () => set({ reminder: !f.reminder })));
+  // Information cards on a tap on the board (aboutCard.ts): for this game on this page only.
+  const cards = cardsOn(ctx.ui, ctx.game);
+  items.push(toggle('Information when you tap the board', cards, 'data-aboutcards', () => { setCardsOn(ctx.ui, ctx.game, !cards); ctx.redraw(); }));
   // Remembered on this device (portalPref.ts); takes effect on the table at once.
   const portals = movingPortals();
   items.push(noted('Moving Teleporter portals', 'Uses more battery', portals, 'data-portals', () => { setMovingPortals(!portals); ctx.redraw(); }));

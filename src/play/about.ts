@@ -119,7 +119,7 @@ export const ABOUT_ITEM = 'about';
  */
 export function aboutFor(g: GameState, t: Target, opts: AboutOptions): AboutCard | null {
   const reason = opts.reason ? [`Right now: ${opts.reason}`] : [];
-  const card = (() => {
+  const card = ((): AboutCard | null => {
     switch (t.kind) {
       case 'cell': case 'discard': return null;
       case 'deck': return deckCard(g);
@@ -364,9 +364,10 @@ function minePointCard(g: GameState, mine: BoardPiece, slot: 0 | 1, opts: AboutO
 // ── Blank tiles, belts, teleporters ──────────────────────────────────────────
 
 function blankCard(g: GameState, piece: BoardPiece, opts: AboutOptions): AboutCard {
+  const facts = belongings(g, piece, opts);
   return {
     kind: 'blank', title: BUILDING_NAME.blank, seat: null,
-    now: (() => { const b = belongings(g, piece, opts); return b.length > 0 ? b : ['No belts lie on it.']; })(),
+    now: facts.length > 0 ? facts : ['No belts lie on it.'],
     how: [
       'A blank tile makes nothing and cannot be claimed.',
       'It has a hole at each of its 12 connection points, so belts can be laid across it to carry Ore and products between other pieces.',

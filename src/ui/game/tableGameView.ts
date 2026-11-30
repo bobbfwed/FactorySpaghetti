@@ -75,6 +75,7 @@ import { hoverFor, liveOther, ownWireStep, resendAfter } from './previewSync';
 import { chatSlot } from '../chat/chatDock';
 import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
 import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
+import { aboutPanel, aboutTap, askAbout, syncAboutFocus } from './aboutCard';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
 const PHONE_MAX_W = 760;
@@ -296,7 +297,8 @@ export function tableGameView(ctrl: AppController): View {
     sound.play('refuse');
     haptic('refuse');
   };
-  const play = new PlayController({ send, names: (id): string => seatName(room ?? ctrl.room!, id) });
+  // A menu's "About the …" entry opens the part's information card (aboutCard.ts).
+  const play = new PlayController({ send, names: (id): string => seatName(room ?? ctrl.room!, id), about: (t): void => { askAbout(ui, t); schedule(); } });
   offs.push(play.subscribe(() => { onPlayChange(); schedule(); }));
   // Tutorial mode switched on or off (here or on another screen): the tip appears or goes at once.
   offs.push(onTutorModeChange(() => schedule()));
@@ -733,7 +735,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('prompts', ctx.ui.sheetOpen && !ctx.landscape ? null : promptCards(ctx)),
         slot('bmenu', buildingMenu(ctx)), slot('confirm', confirmBar(ctx, confirmAnchor(ctx))),
         slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)), slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)), slot('sheet', phoneSheet(ctx)),
-        slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)),
+        slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)), slot('about', aboutPanel(ctx, showToast)),
         slot('place', placePreview.view(ctx)),
       ]
       : [
@@ -747,7 +749,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('confirm', confirmBar(ctx, confirmAnchor(ctx))), slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)),
         slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)),
         slot('turnbar', turnBar(ctx)), slot('yours', yourPanel(ctx)), slot('handpop', handPopover(ctx)),
-        slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)),
+        slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)), slot('about', aboutPanel(ctx, showToast)),
         slot('place', placePreview.view(ctx)),
         // The chat button (chat/chatDock.ts) sits left of the camera buttons.
         slot('chat', ctrl.chatAvailable ? chatSlot('desk') : null),
@@ -755,6 +757,7 @@ export function tableGameView(ctrl: AppController): View {
     const fresh = h('div', { class: `tg-hud ${phone ? 'phone' : 'desk'}${ctx.ui.sheetOpen ? ' sheet-open' : ''}${ctx.view.myTurn && !ended ? ' my-turn' : ''}${ctx.busy ? ' busy' : ''}${ended ? ' ended' : ''}` }, ...parts);
     morph(hud, fresh);
     syncPlaysFocus(hud);
+    syncAboutFocus(hud);
     if (tut) applyTutorMarks(hud, tut, phone);
     root.classList.toggle('phone', phone);
     root.classList.toggle('landscape', ctx.landscape);
@@ -1111,6 +1114,11 @@ export function tableGameView(ctrl: AppController): View {
     // A tap while the picture lags jumps to the newest state; it is never taken as a move (except
     // while only other players' round-end moves are playing: roundEndLive.ts).
     if (!inputOpen()) { stage.skip(); return; }
+    // Information cards (aboutCard.ts): a tap on a part that offers no move opens its card, for
+    // anyone at any time (not while the Control Module chooser waits); never a move.
+    if (!chooserOpen(play.view) && aboutTap(play, ui, room?.game ?? null, hit)) {
+      ui.menuOpen = false; ui.seat = null; ui.bonus = null; schedule(); return;
+    }
     // A move in flight or a bot playing this seat: the table does not take moves.
     if (lockReason() && hit) { blocked++; return; }
     if (ui.menuOpen || ui.seat !== null || ui.bonus !== null) {
@@ -1138,6 +1146,7 @@ export function tableGameView(ctrl: AppController): View {
   function onKey(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (e.key === 'Escape' && ui.plays) { ui.plays = null; schedule(); return; }
+    if (e.key === 'Escape' && ui.about) { ui.about = null; schedule(); return; }
     if (!inputOpen()) {
       if (e.key === 'Escape') stage.skip();
       return;
