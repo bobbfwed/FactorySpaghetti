@@ -545,6 +545,14 @@ html.tg-active #app { min-height: 0; height: 100%; }
 /* Narrow phones: "Lay a belt" and "Place a teleporter" wrap onto two lines instead of spilling out. */
 .tg-trayrow .tg-comp .nm, .tg-trayrow .tg-beltbtn .nm, .tg-trayrow .tg-tpbtn .nm { white-space: normal; line-height: 1.1; min-width: 0; overflow: visible; text-overflow: clip; }
 .tg-trayrow .tg-mats { gap: 6px; }
+/* Lay a belt never gets narrower than its icon, its longest word and its number: where the column
+   is too narrow for that and Remove side by side (a phone held sideways), Remove goes onto its own
+   line under it, full width. Without this the name's column shrank to nothing and the number was
+   drawn over "Belts" ("B5ts"). Side by side, Lay a belt takes the spare room (grow 1000 : 1). */
+.tg-trayrow .tg-beltrow { flex-wrap: wrap; }
+.tg-trayrow .tg-beltrow > .tg-beltbtn { flex: 1000 1 0; min-width: auto; }
+.tg-trayrow .tg-beltrow > .tg-beltbtn .nm { min-width: auto; }
+.tg-trayrow .tg-beltrow > .tg-rmbelt { flex: 1 0 auto; min-height: 44px; }
 .tg-bankrows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .tg-brow { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; font-size: 14px; font-weight: 650; text-align: left; }
 .tg-brow.wide { grid-column: 1 / -1; }

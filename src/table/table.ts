@@ -414,7 +414,9 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     if (!g) return null;
     const b = rig.groundAt(px, py, BELT_PICK_Y) ?? g;
     const t = rig.groundAt(px, py, TELEPORTER_PICK_Y) ?? g;
-    return choose(boardCandidates(game ?? { board: [], belts: [] }, g.x, g.z, { x: b.x, z: b.z }, { x: t.x, z: t.z }), targetKeys, quietKeys);
+    // A Mine's meeple points are finger-sized on screen (pick.ts SLOT_PX).
+    const screenDist = (wx: number, wz: number): number => { const s = rig.project(wx, TILE_TOP, wz); return Math.hypot(s.x - px, s.y - py); };
+    return choose(boardCandidates(game ?? { board: [], belts: [] }, g.x, g.z, { x: b.x, z: b.z }, { x: t.x, z: t.z }, screenDist), targetKeys, quietKeys);
   }
 
   // ── Public interface ─────────────────────────────────────────────────────────────────────────

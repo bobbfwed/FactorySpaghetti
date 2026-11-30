@@ -156,8 +156,7 @@ export function marksFor(a: Action, g: Readonly<PlayGesture>, v: PlayView): Mark
     case 'PLACE_MEEPLE': {
       const slot = a.slotIndex;
       if (g.k === 'meeple' && g.pieceId === a.pieceId && (slot === undefined ? g.slot === null : g.slot === slot)) return confirm(v);
-      if (g.k === 'meepleSlot' && g.pieceId === a.pieceId && slot !== undefined) return item(v, `slot:${slot}`);
-      if (!idle && g.k !== 'meeple' && g.k !== 'meepleSlot') return OFF;
+      if (!idle && g.k !== 'meeple') return OFF;
       return slot === undefined ? target(v, { kind: 'piece', pieceId: a.pieceId }) : target(v, { kind: 'mineSlot', pieceId: a.pieceId, slot });
     }
 

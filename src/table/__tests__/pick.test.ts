@@ -3,8 +3,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import type { BoardPiece, GameState, PlayerId } from '../../engine/state';
 import { createBotGame, playUntil } from '../botGame';
-import { boardCandidates, choose, rayBox, resolvePick, sideBoxes, targetAnchor, targetKey, BELT_PICK_Y, TELEPORTER_PICK_Y, type SideHeights } from '../pick';
-import { boardBounds, sideLayout, pointCount, pointRole, teleporterPlacement, TILE_TOP } from '../layout';
+import { boardCandidates, choose, rayBox, resolvePick, sideBoxes, targetAnchor, targetKey, BELT_PICK_Y, R_SLOT, TELEPORTER_PICK_Y, type SideHeights } from '../pick';
+import { ACROSS_FLATS, boardBounds, mineSlotWorld, sideLayout, pointCount, pointRole, teleporterPlacement, TILE_TOP } from '../layout';
 import type { Target } from '../types';
 
 let game: GameState;
@@ -140,6 +140,82 @@ describe('picking', () => {
       }
     }
     expect(n).toBeGreaterThan(10);
+  });
+
+  it('a Mine\'s meeple points: finger-sized when lit, split evenly between the two, never the rest of the Mine', () => {
+    // About 44 CSS pixels across at a phone's starting view (a tile at least 64 px wide).
+    expect(2 * R_SLOT * (64 / ACROSS_FLATS)).toBeGreaterThanOrEqual(44);
+    const mines = game.board.filter(p => p.type === 'mine');
+    expect(mines.length).toBeGreaterThan(0);
+    for (const mine of mines) {
+      const s0 = mineSlotWorld(mine, 0), s1 = mineSlotWorld(mine, 1);
+      const T0: Target = { kind: 'mineSlot', pieceId: mine.id, slot: 0 }, T1: Target = { kind: 'mineSlot', pieceId: mine.id, slot: 1 };
+      const both = new Set([targetKey(T0), targetKey(T1)]);
+      const pick = (x: number, z: number, lit: ReadonlySet<string>): Target | null => choose(boardCandidates(game, x, z), lit);
+      const gap = Math.hypot(s1.x - s0.x, s1.z - s0.z);
+      expect(gap).toBeLessThan(2 * R_SLOT); // the circles would overlap: the split matters
+      const u = { x: (s1.x - s0.x) / gap, z: (s1.z - s0.z) / gap };
+      // Along the line between them: each side of the middle goes to the nearer point.
+      for (const f of [0, 0.2, 0.45]) {
+        expect(pick(s0.x + u.x * gap * f, s0.z + u.z * gap * f, both), `${mine.id} ${f}`).toEqual(T0);
+        expect(pick(s1.x - u.x * gap * f, s1.z - u.z * gap * f, both), `${mine.id} ${1 - f}`).toEqual(T1);
+      }
+      // Across the line, well off the icon but within reach of a finger.
+      const n = { x: -u.z, z: u.x };
+      for (const [s, t] of [[s0, T0], [s1, T1]] as const) {
+        for (const side of [1, -1]) {
+          const x = s.x + n.x * 18 * side, z = s.z + n.z * 18 * side;
+          const hit = pick(x, z, both);
+          // Only where that spot is still on the Mine (a tap on a neighbouring tile is that tile's).
+          if (boardCandidates(game, x, z).some(c => targetKey(c.target) === targetKey({ kind: 'piece', pieceId: mine.id }))) expect(hit).toEqual(t);
+        }
+      }
+      // Only one point lit (the other taken): a tap on the taken one does not pick the lit one.
+      expect(pick(s0.x, s0.z, new Set([targetKey(T1)]))).toEqual(T0);
+      expect(pick(s1.x, s1.z, new Set([targetKey(T0)]))).toEqual(T1);
+      // With nothing lit, a tap off the icons is the Mine itself, as before.
+      expect(pick(s0.x + n.x * 18, s0.z + n.z * 18, new Set())?.kind === 'mineSlot').toBe(false);
+    }
+  });
+
+  it('measured on screen (the real table), a Mine\'s meeple point reaches 22 px round it in the tilted view', () => {
+    // A phone's starting view: a tile 64 px wide, the table seen from 45 degrees up (screen-up
+    // squashed by sin 45), from each side of the table.
+    const k = 64 / ACROSS_FLATS, squash = Math.SQRT1_2;
+    let n = 0;
+    for (const az of [0, Math.PI / 6, Math.PI / 2, Math.PI]) {
+      const c = Math.cos(az), s = Math.sin(az);
+      const toScreen = (x: number, z: number): { x: number; y: number } => ({ x: (x * c - z * s) * k, y: (x * s + z * c) * k * squash });
+      const toTable = (sx: number, sy: number): { x: number; z: number } => {
+        const u = sx / k, v = sy / (k * squash);
+        return { x: u * c + v * s, z: -u * s + v * c };
+      };
+      for (const mine of game.board.filter(p => p.type === 'mine')) {
+        const T = [0, 1].map(slot => ({ kind: 'mineSlot', pieceId: mine.id, slot }) as Target);
+        const both = new Set(T.map(targetKey));
+        const sp = [0, 1].map(slot => { const w = mineSlotWorld(mine, slot); return toScreen(w.x, w.z); });
+        for (const slot of [0, 1]) {
+          const o = sp[slot]!, other = sp[1 - slot]!;
+          for (const [dx, dy] of [[0, 20], [0, -20], [20, 0], [-20, 0], [14, 14], [-14, -14]] as const) {
+            const tx = o.x + dx, ty = o.y + dy;
+            // Only where the tap is still nearer this point on screen, and still on the Mine.
+            if (Math.hypot(tx - other.x, ty - other.y) <= Math.hypot(dx, dy)) continue;
+            const w = toTable(tx, ty);
+            const cands = boardCandidates(game, w.x, w.z, undefined, undefined, (x, z) => { const p = toScreen(x, z); return Math.hypot(p.x - tx, p.y - ty); });
+            if (!cands.some(x => targetKey(x.target) === `piece:${mine.id}`)) continue;
+            expect(choose(cands, both), `${mine.id} ${slot} ${az} ${dx},${dy}`).toEqual(T[slot]);
+            n++;
+          }
+          // 30 px away (outside a fingertip) on the side away from the other point: not a point.
+          const ax = o.x - other.x, ay = o.y - other.y, al = Math.hypot(ax, ay);
+          const tx = o.x + (ax / al) * 30, ty = o.y + (ay / al) * 30;
+          const w = toTable(tx, ty);
+          const far = choose(boardCandidates(game, w.x, w.z, undefined, undefined, (x, z) => { const p = toScreen(x, z); return Math.hypot(p.x - tx, p.y - ty); }), both);
+          expect(far?.kind, `${mine.id} ${slot} ${az} far`).not.toBe('mineSlot');
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(20);
   });
 
   it('empty cells resolve to cells, and a current target wins over a more specific hit', () => {

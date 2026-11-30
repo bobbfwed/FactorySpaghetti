@@ -47,17 +47,30 @@ interface Candidate { target: Target; score: number }
 const R_POINT = 4.5;
 const R_BELT = 3.5;
 const R_BUFFER = 7.5;
-const R_SLOT = 12;
+/**
+ * A Mine's meeple point is a finger-sized target: SLOT_PX CSS pixels round it on screen (44 px
+ * across) when the table can say how far the tap is on screen, else R_SLOT mm (about the same at a
+ * phone's starting view, where a tile of 68.8 mm is drawn at least 64 px wide); never less than its
+ * printed icon (R_SLOT_ICON) nor more than R_SLOT_MAX. The two points are about 31 mm apart: where
+ * their circles overlap, the nearer point wins.
+ */
+export const SLOT_PX = 22;
+export const R_SLOT = 24;
+/** The printed icon of a Mine's meeple point (its glow is 13 mm). */
+const R_SLOT_ICON = 12;
+const R_SLOT_MAX = 40;
 
 /**
  * Everything on the board that a tap at table point (x, z) could mean, most specific first.
  * `beltAt` is where the same tap ray crosses belt mid-height (belts stand ~5 mm proud of the tile,
  * so in a tilted view that is a few millimetres from (x, z)); defaults to (x, z). `teleporterAt`
  * is where it crosses TELEPORTER_PICK_Y, half-way up a teleporter; defaults to (x, z).
+ * `screenDist`: how far a table point (at tile height) is from the tap on screen, in CSS pixels,
+ * when the camera is known (a Mine's meeple points are measured on screen then).
  */
 export function boardCandidates(
   game: Pick<GameState, 'board' | 'belts'>, x: number, z: number, beltAt: { x: number; z: number } = { x, z },
-  teleporterAt: { x: number; z: number } = { x, z },
+  teleporterAt: { x: number; z: number } = { x, z }, screenDist?: (x: number, z: number) => number,
 ): Candidate[] {
   const cell = worldToAxial(x, z);
   const piece = pieceAt(game.board, cell.q, cell.r);
@@ -101,10 +114,18 @@ export function boardCandidates(
     if (best < R_BUFFER) out.push({ target: { kind: 'buffer', pieceId: piece.id, buffer: which }, score: best / R_BUFFER + 0.1 });
   }
   if (piece.type === 'mine') {
-    for (const slot of [0, 1]) {
-      const s = mineSlotWorld(piece, slot);
-      const d = Math.hypot(s.x - x, s.z - z);
-      if (d < R_SLOT) out.push({ target: { kind: 'mineSlot', pieceId: piece.id, slot }, score: d / R_SLOT + 0.1 });
+    // The two meeple points are closer together than two finger-sized circles: each takes the
+    // part of the Mine nearer to it (on screen when known), so neither swallows the other.
+    const at = [0, 1].map(slot => mineSlotWorld(piece, slot));
+    const mm = at.map(s => Math.hypot(s.x - x, s.z - z));
+    const px = screenDist ? at.map(s => screenDist(s.x, s.z)) : null;
+    const slot = (px ? px[1]! < px[0]! : mm[1]! < mm[0]!) ? 1 : 0;
+    const ds = mm[slot]!;
+    const reach = ds < R_SLOT_ICON || (ds < R_SLOT_MAX && (px ? px[slot]! < SLOT_PX : ds < R_SLOT));
+    // Off its icon it ranks after the Mine itself: the wider circle is for a lit point (a lit
+    // target wins wherever it ranks); with nothing lit, the Mine is the hit there, as before.
+    if (reach) {
+      out.push({ target: { kind: 'mineSlot', pieceId: piece.id, slot }, score: ds < R_SLOT_ICON ? ds / R_SLOT_ICON + 0.1 : 1 + ds / R_SLOT_MAX });
     }
   }
   out.push({ target: { kind: 'piece', pieceId: piece.id }, score: 1 });

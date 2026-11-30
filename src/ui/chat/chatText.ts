@@ -31,6 +31,17 @@ export const feedLabel = 'New chat messages';
  */
 export const FEED_INK = '#f6f1e7';
 export const FEED_BACK = { color: '#0c0a09', alpha: 0.66 } as const;
+/**
+ * The backing on screens without the 3D table (the lobby, the text view): the same colour, nearly
+ * opaque, so the seat cards and other text under a line do not show through it.
+ */
+export const FEED_BACK_SOLID = { color: FEED_BACK.color, alpha: 0.94 } as const;
+
+/** The feed's backing as CSS: see-through over the table, nearly opaque elsewhere. */
+export function feedBack(overTable: boolean): string {
+  const b = overTable ? FEED_BACK : FEED_BACK_SOLID;
+  return hexAlpha(b.color, b.alpha);
+}
 
 /** A #rrggbb colour with an opacity, as CSS rgba(). */
 export function hexAlpha(hex: string, alpha: number): string {

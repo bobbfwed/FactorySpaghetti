@@ -110,7 +110,8 @@
 .chat-send:disabled { background: #2a2a2e; color: var(--text-3); }
 
 /* ---- the feed of recent lines (chatDock.ts places it; --feed-ink and --feed-back come from chatText.ts) ----
-   See-through lines over the table or the screen. They never take a tap, click, wheel or drag:
+   See-through lines over the table; nearly opaque over the lobby and the text view (chatDock.ts
+   placeFeed sets --feed-back). They never take a tap, click, wheel or drag:
    everything goes to what is underneath. Below the panel (50) and the dialogs (60). */
 .chat-feed {
   position: fixed; left: 0; top: 0; z-index: 45; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;

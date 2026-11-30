@@ -25,7 +25,7 @@ import { h } from '../dom';
 import { icon } from '../icons';
 import { chatMuted, onChatMuteChange, setChatMuted } from './mutePref';
 import {
-  FEED_BACK, FEED_INK, MUTE_TITLE, NOT_SENT_TEXT, TOO_FAST_TEXT, badgeText, chatButtonLabel, chatTime, feedLabel, hexAlpha, senderColor, sharesNameLine,
+  FEED_BACK, FEED_INK, MUTE_TITLE, feedBack, NOT_SENT_TEXT, TOO_FAST_TEXT, badgeText, chatButtonLabel, chatTime, feedLabel, hexAlpha, senderColor, sharesNameLine,
 } from './chatText';
 import { placeFeedBox, type Box, type FeedColumn } from './feedPlace';
 
@@ -590,6 +590,8 @@ export function createChatDock(root: HTMLElement, src: ChatSource, opts: ChatDoc
     const hud = document.querySelector('.tg-hud');
     const obstacles = feedObstacles(hud);
     const s = feedEl.style;
+    // See-through over the table; nearly opaque over the lobby's and the text view's cards.
+    s.setProperty('--feed-back', feedBack(!!hud));
     const at = placeFeedBox(feedColumns(hud), (col) => {
       s.left = `${col.left}px`;
       s.top = '0px';

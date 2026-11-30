@@ -144,7 +144,6 @@ export const W = {
   meepleGainCut: (m: Material, have: number, fits: number): string => (fits <= 0
     ? ` You already hold ${INVENTORY_CAP} ${materialPlural(m)}, so it would be lost unless you spend some first.`
     : ` You hold ${amountOf(have, m)}, so only ${fits} ${fits === 1 ? 'fits' : 'fit'} under your limit of ${INVENTORY_CAP}.`),
-  meepleSlotDetail: (gain: string): string => `Gain ${gain} at the end of the round`,
   meepleDone: 'Your meeple is placed. End your turn.',
   meepleDoneCards: 'Your meeple is placed. You may still play a Leverage card; then end your turn.',
   endTurn: 'End turn',
@@ -451,7 +450,6 @@ export const W = {
   // Meeple
   resourcePoint: 'Mine resource point',
   upgradePoint: 'Mine upgrade point',
-  meepleWhich: 'Which Mine point?',
   meepleOffTarget: 'Your meeple can go only on a glowing building or Mine point: tap one of them.',
 
   // Why-not hints
