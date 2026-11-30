@@ -74,6 +74,12 @@ export interface PlayView {
   activePlayer: PlayerId | null;
   /** One sentence telling the player what to do now. */
   instruction: string;
+  /**
+   * Standing remarks beside the instruction, at a round end taken together (#61): a claim that
+   * waits, upgrades that do not count for the Bonus Tesseracts yet, a win that waits, a module that
+   * cannot be rolled but can be upgraded now. Empty otherwise.
+   */
+  notes: string[];
   /** The big button. */
   primary: { label: string; enabled: boolean; hint?: string } | null;
   /** Everything that should glow on the table. */

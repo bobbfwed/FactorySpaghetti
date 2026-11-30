@@ -1,0 +1,146 @@
+// The round end taken together (RULES_CHANGES.md #61), as the interface tells it: who is still
+// busy, who waits for whom, and what the local player's moves would be once nothing waits. Pure
+// reads of the engine (roundEndStatus, legalActions); nothing here decides what is allowed.
+
+import type { Action, ClaimBuildingAction } from '../engine/actions';
+import type { GameState, PlayerId } from '../engine/state';
+import { TESSERACTS_TO_WIN } from '../engine/config';
+import { roundEndStatus, type RoundEndPlayerStatus, type RoundEndStatus } from '../engine';
+import { tesseractCount } from '../engine/rules/scoring';
+import { actionKey, legalFor } from './info';
+import { W, andList } from './words';
+
+export interface RoundEndFacts {
+  readonly status: RoundEndStatus;
+  /** The local player's line, or null (watching, or not in the game). */
+  readonly mine: RoundEndPlayerStatus | null;
+  /** Players who have not finished, in round-end order. */
+  readonly busy: PlayerId[];
+  /** Players before the local player in round-end order who have not finished. */
+  readonly before: PlayerId[];
+}
+
+/** Where everyone stands, seen from `me`; null when the round end is not taken together now. */
+export function roundEndFacts(g: GameState, me: PlayerId | null): RoundEndFacts | null {
+  const status = roundEndStatus(g);
+  if (!status) return null;
+  const mine = me === null ? null : status.players.find(p => p.player === me) ?? null;
+  const busy = status.players.filter(p => !p.finished).map(p => p.player);
+  const pos = me === null ? -1 : g.turnOrder.indexOf(me);
+  const before = pos < 0 ? [] : status.players.slice(0, pos).filter(p => !p.finished).map(p => p.player);
+  return { status, mine, busy, before };
+}
+
+/** Whether `me` may take round-end steps now (a round end taken together, not finished yet). */
+export function busyAtRoundEnd(g: GameState, me: PlayerId | null): boolean {
+  const f = roundEndFacts(g, me);
+  return !!f?.mine && !f.mine.finished;
+}
+
+/** "Ann", "Ann and Cy", "Ann, Bea and Cy". */
+export function namesOf(ids: readonly PlayerId[], nameOf: (id: PlayerId) => string): string {
+  return andList(ids.map(nameOf));
+}
+
+/** "Waiting for Ann and Cy to finish their round-end steps." (null when nobody is busy). */
+export function waitingLine(g: GameState, me: PlayerId | null, nameOf: (id: PlayerId) => string): string | null {
+  const f = roundEndFacts(g, me);
+  if (!f) return null;
+  const others = f.busy.filter(p => p !== me);
+  return others.length === 0 ? null : W.waitingRoundEndTogether(namesOf(others, nameOf));
+}
+
+/** Moves of mine that wait for earlier players: the free claims and the Tesseract break-down. */
+export interface WaitingMoves {
+  /** Free claims the engine would list once the earlier players have finished (not listed now). */
+  readonly claims: ClaimBuildingAction[];
+  /** Breaking down a Tesseract would be listed once the earlier players have finished. */
+  readonly tesseract: boolean;
+}
+
+const NONE: WaitingMoves = { claims: [], tesseract: false };
+const waitCache = new WeakMap<GameState, Map<PlayerId, WaitingMoves>>();
+
+/**
+ * What the engine would list for `me` if every player before them had finished (the same state,
+ * those players marked finished and `me` as the pointer), less what it lists now: the claims and
+ * the Tesseract break-down that wait. Asked of the engine, never worked out here.
+ */
+export function waitingMoves(g: GameState, me: PlayerId): WaitingMoves {
+  const f = roundEndFacts(g, me);
+  if (!f?.mine || f.mine.finished || (f.mine.claimWaitsFor === null && !f.mine.tesseractWaits)) return NONE;
+  let m = waitCache.get(g);
+  if (!m) { m = new Map(); waitCache.set(g, m); }
+  const hit = m.get(me);
+  if (hit) return hit;
+  const pos = g.turnOrder.indexOf(me);
+  const earlier = g.turnOrder.slice(0, pos);
+  const hypo: GameState = {
+    ...g,
+    activePlayerIndex: pos,
+    ...(g.roundEnd ? { roundEnd: { ...g.roundEnd, done: [...new Set([...g.roundEnd.done, ...earlier])] } } : {}),
+  };
+  const now = new Set(legalFor(g, me).map(actionKey));
+  const later = legalFor(hypo, me).filter(a => !now.has(actionKey(a)));
+  const out: WaitingMoves = {
+    claims: later.filter((a): a is ClaimBuildingAction => a.type === 'CLAIM_BUILDING' && !!a.fromFreeClaim),
+    tesseract: later.some((a: Action) => a.type === 'EXCHANGE_MATERIALS' && a.give === 'tesseract'),
+  };
+  m.set(me, out);
+  return out;
+}
+
+/** The free claim of `me` waits for an earlier player (and there is something to claim then): that player, or null. */
+export function claimWaitingFor(g: GameState, me: PlayerId): PlayerId | null {
+  const f = roundEndFacts(g, me);
+  const p = g.players[me];
+  if (!f?.mine || f.mine.finished || f.mine.claimWaitsFor === null || !p) return null;
+  if (p.freeActionCredits <= 0 || p.freeClaimUsed) return null;
+  return waitingMoves(g, me).claims.length > 0 ? f.mine.claimWaitsFor : null;
+}
+
+/** "Ann and Bea" for the players before me when they are few; null when there are more than two. */
+function shortBefore(f: RoundEndFacts, nameOf: (id: PlayerId) => string): string | null {
+  return f.before.length > 0 && f.before.length <= 2 ? namesOf(f.before, nameOf) : null;
+}
+
+/** Why breaking down a Tesseract waits, in words. */
+export function tesseractWaitText(g: GameState, me: PlayerId, nameOf: (id: PlayerId) => string): string {
+  const f = roundEndFacts(g, me);
+  return W.tesseractWaits(f ? shortBefore(f, nameOf) : null);
+}
+
+/**
+ * The standing notes of the local player's round end taken together: a claim that waits, upgrades
+ * that do not count for the Bonus Tesseracts yet, 4 Tesseracts that win only once the players
+ * before have finished. Empty outside a round end taken together.
+ */
+export function roundEndNotes(g: GameState, me: PlayerId | null, nameOf: (id: PlayerId) => string): string[] {
+  if (me === null) return [];
+  const f = roundEndFacts(g, me);
+  if (!f?.mine) return [];
+  const out: string[] = [];
+  const claimWait = claimWaitingFor(g, me);
+  if (claimWait !== null) out.push(W.claimWaits(nameOf(claimWait)));
+  if (f.mine.changesWaiting && f.before.length > 0) out.push(W.changesWait(namesOf(f.before, nameOf), f.before.length));
+  if (me !== f.status.pointer && tesseractCount(g, me) >= TESSERACTS_TO_WIN) out.push(W.winWaits(TESSERACTS_TO_WIN));
+  return out;
+}
+
+/** The parts of a room the round-end countdowns are read from (session/room.ts Room). */
+export interface DeadlineSource {
+  readonly roundEndDeadline: number | null;
+  /** By seat (the host of a round end taken together); absent from an older host. */
+  readonly roundEndDeadlines?: ReadonlyArray<number | null>;
+}
+
+/**
+ * The round-end countdown of one seat (host clock ms), or null when none runs for it: the seat's
+ * own entry when the room carries one per seat, else the single deadline, which is the active seat's.
+ */
+export function seatDeadline(room: DeadlineSource, g: GameState, seat: number): number | null {
+  if (g.gameOver || g.phase !== 'roundEnd') return null;
+  const per = room.roundEndDeadlines;
+  if (per) return per[seat] ?? null;
+  return g.turnOrder[g.activePlayerIndex] === seat ? room.roundEndDeadline : null;
+}
