@@ -8,7 +8,7 @@
 //
 // Run: npx vite --port 5199, then open /dev/tray.html (links, plus #save= links for the main page),
 // or directly:
-//   /dev/tray.html?case=claim|upgrade|upgrade2&players=3&seed=7&open=1
+//   /dev/tray.html?case=claim|upgrade|upgrade2&players=3&seed=7&open=1&tutor=1
 // open=1 (the default) taps the building and its menu entry, so the chooser is on screen at once;
 // open=0 leaves the building lit for you to tap. Sets window.__ready once the game is on screen and
 // window.__tray = { case, pieceId, item } (the building and the menu entry).
@@ -24,6 +24,7 @@ import { createMemoryHub } from '../src/net/memory';
 import { memoryStore } from '../src/session/store';
 import { AppController, NAME_KEY, type AppDeps } from '../src/app/controller';
 import { mountApp } from '../src/ui/mount';
+import { setTutorMode } from '../src/ui/tutorPref';
 import { momentRoom, type Moment } from '../src/advice/moments';
 import { packLink, serializeSaveFile, toSave } from '../src/session/save';
 import type { Room } from '../src/session/room';
@@ -133,6 +134,8 @@ const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 
 async function open(c: Case): Promise<void> {
   const { players, seed } = settings();
+  // tutor=1 / tutor=0 switches tutorial mode on or off on this device (left as it is without it).
+  if (params.has('tutor')) setTutorMode(params.get('tutor') === '1');
   const p = prepare(c, seed, players);
   if (typeof p === 'string') { root.innerHTML = `<p style="color:#f66;padding:16px">${p}</p>`; return; }
   const identity = memoryStore();
