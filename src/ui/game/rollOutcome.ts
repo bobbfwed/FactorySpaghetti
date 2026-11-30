@@ -3,7 +3,7 @@
 // updated when an activated factory is run or skipped), never from the rules themselves.
 
 import type { Material, PieceType } from '../../engine/config';
-import type { ActivationOutcome, TableEvent } from '../../session/room';
+import type { ActivationOutcome, LogEntry, TableEvent } from '../../session/room';
 import { BUILDING_NAME, MATERIAL_NAME } from '../../session/describe';
 
 export interface OutcomeItem {
@@ -39,6 +39,46 @@ export function outcomeOf(seq: number, events: readonly TableEvent[], ore = 0): 
     }
   }
   return update(o, events.slice(at + 1));
+}
+
+/**
+ * Every roll among `events` (one broadcast can carry several moves: an instant bot's roll and the
+ * rest of its turn, or two bots' turns), each with what it produced and filed under ITS OWN move
+ * number: `rollSeqs` are the move numbers of the rolls of this broadcast, in order (rollSeqsIn).
+ * When they cannot be matched one to one, the last rolls take the last numbers and a roll without
+ * one falls back to `seq` (the room's move number). `ore` belongs to the last roll.
+ */
+export function outcomesOf(seq: number, events: readonly TableEvent[], rollSeqs: readonly number[], ore = 0): RollOutcome[] {
+  const at: number[] = [];
+  events.forEach((e, i) => { if (e.kind === 'roll') at.push(i); });
+  return at.map((start, k) => {
+    const end = at[k + 1] ?? events.length;
+    const fromEnd = at.length - k;
+    const own = rollSeqs.length - fromEnd >= 0 ? rollSeqs[rollSeqs.length - fromEnd]! : seq;
+    return outcomeOf(own, events.slice(start, end), k === at.length - 1 ? ore : 0)!;
+  });
+}
+
+/** A move as the journal holds it (only its kind matters here). */
+interface MoveLike { readonly type: string }
+
+/**
+ * The move numbers of the rolls made after move `after` up to move `upTo`: from this device's
+ * journal of moves when it covers them (`from`: the move number before its first move), else from
+ * the log's roll lines ("Bea rolled 5", one per move). Ascending.
+ */
+export function rollSeqsIn(after: number, upTo: number, journal: { from: number; moves: readonly MoveLike[] } | null, log: readonly LogEntry[]): number[] {
+  if (journal && journal.from <= after && journal.from + journal.moves.length >= upTo) {
+    const out: number[] = [];
+    for (let s = after + 1; s <= upTo; s++) if (journal.moves[s - journal.from - 1]?.type === 'ROLL_DICE') out.push(s);
+    return out;
+  }
+  const seen = new Set<number>();
+  for (const e of log) {
+    if (e.seq <= after || e.seq > upTo || e.seat === null || seen.has(e.seq)) continue;
+    if (/ rolled \d/.test(e.text)) seen.add(e.seq);
+  }
+  return [...seen].sort((a, b) => a - b);
 }
 
 /** Fold later events (a factory run or skipped after the roll) into the outcome. */
