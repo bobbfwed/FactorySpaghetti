@@ -178,6 +178,46 @@ describe('picking', () => {
     }
   });
 
+  it('measured on screen (the real table), a Mine\'s meeple point reaches 22 px round it in the tilted view', () => {
+    // A phone's starting view: a tile 64 px wide, the table seen from 45 degrees up (screen-up
+    // squashed by sin 45), from each side of the table.
+    const k = 64 / ACROSS_FLATS, squash = Math.SQRT1_2;
+    let n = 0;
+    for (const az of [0, Math.PI / 6, Math.PI / 2, Math.PI]) {
+      const c = Math.cos(az), s = Math.sin(az);
+      const toScreen = (x: number, z: number): { x: number; y: number } => ({ x: (x * c - z * s) * k, y: (x * s + z * c) * k * squash });
+      const toTable = (sx: number, sy: number): { x: number; z: number } => {
+        const u = sx / k, v = sy / (k * squash);
+        return { x: u * c + v * s, z: -u * s + v * c };
+      };
+      for (const mine of game.board.filter(p => p.type === 'mine')) {
+        const T = [0, 1].map(slot => ({ kind: 'mineSlot', pieceId: mine.id, slot }) as Target);
+        const both = new Set(T.map(targetKey));
+        const sp = [0, 1].map(slot => { const w = mineSlotWorld(mine, slot); return toScreen(w.x, w.z); });
+        for (const slot of [0, 1]) {
+          const o = sp[slot]!, other = sp[1 - slot]!;
+          for (const [dx, dy] of [[0, 20], [0, -20], [20, 0], [-20, 0], [14, 14], [-14, -14]] as const) {
+            const tx = o.x + dx, ty = o.y + dy;
+            // Only where the tap is still nearer this point on screen, and still on the Mine.
+            if (Math.hypot(tx - other.x, ty - other.y) <= Math.hypot(dx, dy)) continue;
+            const w = toTable(tx, ty);
+            const cands = boardCandidates(game, w.x, w.z, undefined, undefined, (x, z) => { const p = toScreen(x, z); return Math.hypot(p.x - tx, p.y - ty); });
+            if (!cands.some(x => targetKey(x.target) === `piece:${mine.id}`)) continue;
+            expect(choose(cands, both), `${mine.id} ${slot} ${az} ${dx},${dy}`).toEqual(T[slot]);
+            n++;
+          }
+          // 30 px away (outside a fingertip) on the side away from the other point: not a point.
+          const ax = o.x - other.x, ay = o.y - other.y, al = Math.hypot(ax, ay);
+          const tx = o.x + (ax / al) * 30, ty = o.y + (ay / al) * 30;
+          const w = toTable(tx, ty);
+          const far = choose(boardCandidates(game, w.x, w.z, undefined, undefined, (x, z) => { const p = toScreen(x, z); return Math.hypot(p.x - tx, p.y - ty); }), both);
+          expect(far?.kind, `${mine.id} ${slot} ${az} far`).not.toBe('mineSlot');
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(20);
+  });
+
   it('empty cells resolve to cells, and a current target wins over a more specific hit', () => {
     expect(tap({ kind: 'cell', q: 40, r: 40 })).toEqual({ kind: 'cell', q: 40, r: 40 });
     const piece = game.board.find(p => p.type === 'blank')!;
