@@ -212,7 +212,7 @@ export const W = {
   // Generic reasons
   notYourTurn: 'It is not your turn.',
   onlyActions: 'Only during your actions step.',
-  onlyActionsOrRoundEnd: 'Only during your actions step or your round-end turn.',
+  onlyActionsOrRoundEnd: 'Only during your actions step or your round-end steps.',
   nothingHere: 'Nothing to do there right now.',
   notLit: 'That is not one of the glowing choices.',
 
@@ -467,7 +467,7 @@ export const W = {
   // Cards
   playCard: (name: string): string => `Play ${name}?`,
   cardsMaxed: `You have already played ${MAX_CARDS_PLAYED_PER_TURN} Leverage cards this turn.`,
-  cardOwnTurnOnly: 'Leverage cards are played in the four steps of your own turn, not in the setup or the round-end turns.',
+  cardOwnTurnOnly: 'Leverage cards are played in the four steps of your own turn, not in the setup or the round-end steps.',
   droneBeforeDraw: 'In step 1, Scouting Drone can be played only before you draw a piece.',
   cardNoModule: (floor: number): string => `You have no Control Module of ${floor} or more left.`,
   cardNoTarget: 'There is nothing this card can be used on right now.',

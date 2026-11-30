@@ -2,6 +2,7 @@
 // comes from the engine's config, so a tuned value shows up here without editing this file.
 
 import type { Material, PieceType } from '../../engine/config';
+import { ROUND_END_PROCEDURE } from '../../engine/config';
 import { recipesInOrder } from '../../play/recipes';
 import {
   BELT_COST, FACTORY_POWER_COST, GO_BACK_AFTER_ACTIONS, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
@@ -64,8 +65,11 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
       h('li', null, h('b', { text: 'Actions' }), ': buy and lay belts, buy Leverage cards and Mines, place teleporters, exchange materials. A building of yours the roll activated is run or skipped first.'),
       h('li', null, h('b', { text: 'Place meeple' }), ' on one of your buildings or on a Mine point. If it has anywhere to go, it must be placed.'
         + (GO_BACK_AFTER_ACTIONS ? ' Forgot something? Back to actions, until the meeple is placed.' : ''))),
-    h('p', { class: 'muted', text: `Leverage cards: play up to ${MAX_CARDS_PLAYED_PER_TURN} per turn, in any of the four steps of your own turn (before or after your meeple is down), never in another player's turn or a round-end turn. Buy them in step 3. Scouting Drone in step 1 only before you draw.` }),
-    h('p', { class: 'muted', text: `End of the round (after everyone has had a turn): each player in turn gets ${plural(mines, 'free upgrade', 'free upgrades')} (one per Mine) for one building, may spend Mine credits, may exchange materials, and may load, run and collect the building their meeple stands on. Doing nothing is fine.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` A round-end turn ends by itself if its player makes no move in time: ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s for the first move, then ${Math.round(roundEndFollowUpMs(ctx.room.settings.roundEndTimeoutMs) / 1000)} s after each move.` : ''}` }),
+    h('p', { class: 'muted', text: `Leverage cards: play up to ${MAX_CARDS_PLAYED_PER_TURN} per turn, in any of the four steps of your own turn (before or after your meeple is down), never in another player's turn or the round-end steps. Buy them in step 3. Scouting Drone in step 1 only before you draw.` }),
+    h('p', { class: 'muted', text: ROUND_END_PROCEDURE.together
+      // The round end taken together (#61): everyone at once, settled in turn order.
+      ? `End of the round (after everyone has had a turn): all players take their round-end steps at the same time. Each gets ${plural(mines, 'free upgrade', 'free upgrades')} (one per Mine) for one building, may spend Mine credits, may exchange materials, and may load, run and collect the building their meeple stands on. Doing nothing is fine. Claims, bonus Tesseracts and the win are settled in turn order.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` Each player's round-end steps end by themselves if they make no move in time: ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s for the first move, then ${Math.round(roundEndFollowUpMs(ctx.room.settings.roundEndTimeoutMs) / 1000)} s after each move.` : ''}`
+      : `End of the round (after everyone has had a turn): each player in turn gets ${plural(mines, 'free upgrade', 'free upgrades')} (one per Mine) for one building, may spend Mine credits, may exchange materials, and may load, run and collect the building their meeple stands on. Doing nothing is fine.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` A round-end turn ends by itself if its player makes no move in time: ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s for the first move, then ${Math.round(roundEndFollowUpMs(ctx.room.settings.roundEndTimeoutMs) / 1000)} s after each move.` : ''}` }),
 
     h('h3', { text: 'Prices' }),
     row([icon('belt'), 'Belt'], String(BELT_COST)),
@@ -81,7 +85,7 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
     row('Production Increase', `${PRODUCTION_INCREASE_BUDGET} upgrades`),
     h('div', { class: 'tg-values' }, (Object.keys(MATERIAL_VALUES) as Material[]).map(m =>
       h('span', { class: 'tg-count' }, icon(MATERIAL_ICON[m]), h('span', { text: MATERIAL_NAME[m] }), h('b', { class: 'num', text: String(MATERIAL_VALUES[m]) })))),
-    h('p', { class: 'muted', text: `Prices are paid in material value, with change: you can buy whatever your materials are worth in total, and the game hands in materials so you keep the highest ones, giving change in smaller materials. Change that does not fit under your limit of ${INVENTORY_CAP} is lost. Exchange (in your actions step or round-end turn) breaks a material down into smaller ones.` }),
+    h('p', { class: 'muted', text: `Prices are paid in material value, with change: you can buy whatever your materials are worth in total, and the game hands in materials so you keep the highest ones, giving change in smaller materials. Change that does not fit under your limit of ${INVENTORY_CAP} is lost. Exchange (in your actions step or your round-end steps) breaks a material down into smaller ones.` }),
 
     h('h3', { text: 'Belts' }),
     h('p', { class: 'muted', text: 'A belt needs at least two connection points between its two ends, counted the short way round the piece (a spot with no hole still counts as one). So a belt cannot run along one edge or cut across a single corner. Each connection point holds one belt.' }),

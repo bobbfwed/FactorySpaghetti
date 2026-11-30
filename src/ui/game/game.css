@@ -846,8 +846,13 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-q.busy, .tg-q.waiting { color: var(--text); max-width: 300px; box-shadow: 0 0 0 2px var(--seat), 0 4px 12px rgba(0, 0, 0, 0.45); }
 .tg-q.waiting { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); outline: 2px dashed var(--seat); outline-offset: -2px; }
 .tg-q.waiting .st { color: var(--text-2); }
-.tg-qlist.compact .tg-q.busy { box-shadow: 0 0 0 2px var(--seat); }
-.tg-qlist.compact .tg-q.waiting { box-shadow: none; outline: 2px dashed var(--seat); outline-offset: 0; }
+/* Phone row: the rings are drawn inside each chip's own box (the row clips what lies outside it);
+   a waiting chip has a dashed ring on its letter and a "…" after it, so it does not rely on colour. */
+.tg-qlist.compact { padding: 4px 2px; }
+.tg-qlist.compact .tg-q.waiting .dot { height: 24px; }
+.tg-qlist.compact .tg-q.busy { box-shadow: inset 0 0 0 2px var(--seat); }
+.tg-qlist.compact .tg-q.waiting { box-shadow: none; outline: none; }
+.tg-qlist.compact .tg-q.waiting .dot { background: rgba(20, 20, 22, 0.86); color: var(--text); border: 2px dashed var(--seat); box-sizing: border-box; }
 /* Remarks beside the instruction at a round end taken together (a claim that waits, a win that waits). */
 .tg-instrcol { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
 .tg-renotes { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.3; color: #ffd27a; white-space: normal; }

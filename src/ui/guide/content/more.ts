@@ -94,13 +94,13 @@ export const winning: Topic = {
   title: 'Winning and the end of the game',
   summary: `${TESSERACTS_TO_WIN} Tesseracts on your own turn — or the most valuable materials when the pieces run out.`,
   blocks: [
-    { k: 'p', t: `You win the moment you hold **${TESSERACTS_TO_WIN} Tesseracts** — in your materials plus your bonus cards — during your own turn, your round-end turn included. The game checks after every move; there is nothing to announce.` },
+    { k: 'p', t: `You win the moment you hold **${TESSERACTS_TO_WIN} Tesseracts** — in your materials plus your bonus cards — during your own turn, your round-end steps included. The game checks after every move; there is nothing to announce.` },
     WIN_PLAY_FIGURE,
-    { k: 'p', t: 'Tesseracts that reach you on someone else\'s turn, for example through an output teleporter, count as soon as your next turn (or round-end turn) begins and you make a move.' },
+    { k: 'p', t: 'Tesseracts that reach you on someone else\'s turn, for example through an output teleporter, count as soon as your next turn (or your round-end steps) begins and you make a move.' },
     { k: 'p', t: 'At the end of a round all players take their round-end steps at the same time, but the win is settled in turn order: with 4 Tesseracts you win once the players before you have finished, unless one of them wins first. See [[round-end|The end of a round]].' },
     { k: 'h', t: 'When the pieces run out', id: 'exhausted' },
-    { k: 'p', t: 'When all three stacks are empty (and no Mine is waiting to be placed), the round is finished: the notice **The pieces have run out: this is the final round** appears, every player still to play takes their turn — starting at the roll, since there is nothing to place — and the round-end turns are played. You can still win with Tesseracts in those last turns.' },
-    { k: 'p', t: `After the last round-end turn the game ends, and the player whose materials are worth the most wins: ${listWords(MATERIALS.map(m => `${MATERIAL_NAME[m]} ${MATERIAL_VALUES[m]}`))}. Bonus cards add nothing to this total. The game-over card says the game was won on points because the pieces ran out.` },
+    { k: 'p', t: 'When all three stacks are empty (and no Mine is waiting to be placed), the round is finished: the notice **The pieces have run out: this is the final round** appears, every player still to play takes their turn — starting at the roll, since there is nothing to place — and the round-end steps are taken. You can still win with Tesseracts in those last turns.' },
+    { k: 'p', t: `When the last player has finished their round-end steps the game ends, and the player whose materials are worth the most wins: ${listWords(MATERIALS.map(m => `${MATERIAL_NAME[m]} ${MATERIAL_VALUES[m]}`))}. Bonus cards add nothing to this total. The game-over card says the game was won on points because the pieces ran out.` },
     {
       k: 'details', title: 'Tie-breaks', blocks: [
         { k: 'p', t: 'If players are level, the game compares, in this order, until one is ahead:' },
@@ -111,11 +111,11 @@ export const winning: Topic = {
             'The most Spheres.',
             'The most Plates.',
             'The most Ore.',
-            'Who comes earliest in the turn order the last round-end turns used.',
+            'Who comes earliest in the turn order the last round end used.',
           ],
         },
         { k: 'p', t: 'Only if they are still level do they share the win — which the last step makes impossible in practice.' },
-        { k: 'p', t: 'The Mine points pay out at the end of the last round as usual, before the round-end turns.' },
+        { k: 'p', t: 'The Mine points pay out at the end of the last round as usual, before the round-end steps.' },
       ],
     },
   ],
@@ -146,7 +146,7 @@ export const online: Topic = {
     {
       k: 'table', head: ['Timer', 'Normally', 'What it does'], rows: [
         ['Operate timer', secs(FACTORY_OP_TIMEOUT_MS), 'Time to answer for a building of yours activated on someone else\'s turn. When it runs out, the building runs only if it can without your materials, and is skipped otherwise; nothing is taken from your inventory.'],
-        ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, 'A round-end turn ends by itself if you make no move in time. You have this long for your first move; each move starts the countdown again, at the shorter length.'],
+        ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, 'Your round-end steps end by themselves if you make no move in time (each player has their own countdown). You have this long for your first move; each move starts the countdown again, at the shorter length.'],
         ['If a player drops', `A bot takes over after ${secs(st.awayGraceMs)}`, 'Or the game waits for the player to come back.'],
       ],
     },

@@ -512,7 +512,7 @@ function endRoundEnd(x: X): Explained {
   else reasons.push('You have nothing left to claim, upgrade or run this round.');
   const keep = savingFor(x);
   if (keep) { reasons.push(keep); tags.push('end:saving'); }
-  return out('End your round-end turn', reasons, tags);
+  return out('Finish your round-end steps', reasons, tags);
 }
 
 function endTurn(x: X): Explained {
