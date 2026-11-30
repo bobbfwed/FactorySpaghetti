@@ -3,7 +3,8 @@
 // what it did; the menu's "About" entry opens the card; nothing is sent and nothing the player was
 // doing changes; "Don't show these again" and the game-menu switch.
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ROUND_END_PROCEDURE } from '../../../engine/config';
 import type { Action } from '../../../engine/actions';
 import type { GameState, PlayerId } from '../../../engine/state';
 import { PlayController } from '../../../play';
@@ -75,6 +76,22 @@ describe('a tap on a part that offers no move', () => {
     }
   });
 
+  it('an empty space has no card: the tap goes on as before', () => {
+    const g = caseSkippedOutOfReach();
+    const { c } = harness(g, 1 as PlayerId);
+    const ui = initialUi();
+    expect(aboutTap(c, ui, g, { kind: 'cell', q: 30, r: 30 })).toBe(false);
+    expect(aboutTap(c, ui, g, null)).toBe(false);
+  });
+});
+
+// These states are round ends: the round end taken together gives the reasons tested here; one
+// player after another (the toggle off) gives others, tested below. States are made after switching.
+describe('round-end reasons on the card (the round end taken together)', () => {
+  const DEFAULT = ROUND_END_PROCEDURE.together;
+  beforeEach(() => { ROUND_END_PROCEDURE.together = true; });
+  afterEach(() => { ROUND_END_PROCEDURE.together = DEFAULT; });
+
   it('a general reason ("That building is not yours.", "Nothing to do there right now.") is not repeated on the card', () => {
     const g = caseSkippedOutOfReach();
     const { c } = harness(g, 1 as PlayerId);
@@ -107,13 +124,22 @@ describe('a tap on a part that offers no move', () => {
     c.tap(t);
     expect(c.view.hint).toBe(W.claimWaits('Player 1'));
   });
+});
 
-  it('an empty space has no card: the tap goes on as before', () => {
-    const g = caseSkippedOutOfReach();
+describe('round-end reasons on the card (one player after another)', () => {
+  const DEFAULT = ROUND_END_PROCEDURE.together;
+  beforeEach(() => { ROUND_END_PROCEDURE.together = false; });
+  afterEach(() => { ROUND_END_PROCEDURE.together = DEFAULT; });
+
+  it('off turn the general "It is not your turn." is not repeated on the card either', () => {
+    const g = caseClaimWaits();
     const { c } = harness(g, 1 as PlayerId);
     const ui = initialUi();
-    expect(aboutTap(c, ui, g, { kind: 'cell', q: 30, r: 30 })).toBe(false);
-    expect(aboutTap(c, ui, g, null)).toBe(false);
+    const t: Target = { kind: 'piece', pieceId: 'u' };
+    expect(c.reason(t)).toBe(W.notYourTurn);
+    expect(aboutTap(c, ui, g, t)).toBe(true);
+    expect(ui.about?.reason).toBeNull();
+    expect(shownAbout(ctxOf(g, 1, ui, c))!.now[0]).toMatch(/^Not claimed/);
   });
 });
 
