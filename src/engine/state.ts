@@ -120,6 +120,24 @@ export interface PendingFactoryOp {
   readonly ownerId: PlayerId;
 }
 
+// The three Bonus Tesseract measures of one player: highest Control Module in play (Investor),
+// buildings owned (Factory Empire), longest belt chain (Belt Weaver; 0 below the bonus threshold's
+// belt count). See rules/scoring.ts bonusMeasures.
+export interface BonusMeasures {
+  readonly investor: number;
+  readonly empire: number;
+  readonly chain: number;
+}
+
+// The round end taken together (GameState.roundEnd). Plain JSON, kept small for the save link.
+export interface RoundEndTogether {
+  // Players who have finished their round-end steps (END_ACTIONS), in the order they finished.
+  readonly done: ReadonlyArray<PlayerId>;
+  // Per player id: the bonus measures at the start of this round end. Bonuses are worked out with
+  // these for the players after the pointer, so what they did in parallel counts only in turn.
+  readonly base: ReadonlyArray<BonusMeasures>;
+}
+
 export type TurnPhase =
   | 'setupClaimPF'  // setup S7a: each player claims a Plate Factory (round-robin)
   | 'setupClaimPP'  // setup S7b: each player claims a Power Plant (reverse round-robin)
@@ -185,6 +203,12 @@ export interface GameState {
   // allowance, RULES_CHANGES.md #59). Dropped by every other move, and when a room is saved or
   // taken over (session/save.ts toSave, the host's start): absent in older saves.
   readonly actionsUndo?: ActionsUndo;
+  // The round end taken together (RULES_CHANGES.md #61, ROUND_END_PROCEDURE.together): present only
+  // in the roundEnd phase. While it is, `activePlayerIndex` is the POINTER: the first player in
+  // `turnOrder` who has not finished; the players after it may already act. Absent in a roundEnd
+  // state from an older save or with the procedure off: then the players before the pointer count
+  // as finished and the base measures are read from the board as it is (rules/roundEndTogether.ts).
+  readonly roundEnd?: RoundEndTogether | null;
   // ── End-game ──────────────────────────────────────────────────────────────────
   // gameOver: true once the game has ended (either win condition).
   // winner: set to the winning PlayerId on an outright win; null if tied or ongoing.

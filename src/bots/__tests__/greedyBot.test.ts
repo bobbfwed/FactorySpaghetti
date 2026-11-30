@@ -46,12 +46,13 @@ describe('greedyBot round-end conversion policy', () => {
 
   it('collects finished output first', () => {
     const st = roundEnd([factory('pf', 'plateFact', buf([null]), buf(['plate']))], {}, 'pf');
-    expect(greedyBot(st, 0)).toEqual({ type: 'COLLECT_OUTPUT', pieceId: 'pf' });
+    // A round-end move names its player when the round end is taken together (`by`, #61).
+    expect({ ...greedyBot(st, 0), by: undefined }).toEqual({ type: 'COLLECT_OUTPUT', pieceId: 'pf' });
   });
 
   it('operates a factory whose recipe is already loaded', () => {
     const st = roundEnd([factory('pf', 'plateFact', buf(['ore']), buf([null]))], {}, 'pf');
-    expect(greedyBot(st, 0)).toEqual({ type: 'OPERATE_BUILDING', pieceId: 'pf' });
+    expect({ ...greedyBot(st, 0), by: undefined }).toEqual({ type: 'OPERATE_BUILDING', pieceId: 'pf' });
   });
 
   it('loads from inventory to complete a profitable recipe (tesseract from ore+plate+sphere)', () => {

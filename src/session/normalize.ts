@@ -1,7 +1,8 @@
 // A move from another browser, rebuilt from the known fields of its type and nothing else. The
 // host applies and stores only the rebuilt move, so a modified client cannot slip extra data into
 // the journal (which every device keeps and every save file carries), and a field it is not
-// entitled to set (who operates a building) is decided by the host, not taken on trust.
+// entitled to set (who operates a building, who makes a round-end move: `by`, #61) is decided by the
+// host, not taken on trust (the host accepts a move only when it is listed for the sending seat).
 //
 // Kept in step with the engine by a test: every move legalActions offers, over many games,
 // rebuilds to itself. A new action type or field the normaliser does not know fails that test.
@@ -59,7 +60,7 @@ export function normalizeAction(raw: unknown): Action | null {
       case 'DRAW_PIECE': return { type: 'DRAW_PIECE', stackIndex: stack(a.stackIndex) };
       case 'PLACE_PIECE': return { type: 'PLACE_PIECE', stackIndex: stack(a.stackIndex), coord: coord(a.coord), ...opt(a, { rotation }) };
       case 'ROLL_DICE': return { type: 'ROLL_DICE', rolls: dice(a.rolls) };
-      case 'END_ACTIONS': return { type: 'END_ACTIONS' };
+      case 'END_ACTIONS': return { type: 'END_ACTIONS', ...opt(a, { by: seat }) } as Action;
       case 'END_TURN': return { type: 'END_TURN' };
       case 'BUY_BELT': return { type: 'BUY_BELT' };
       case 'BUY_CARD': return { type: 'BUY_CARD' };
@@ -73,13 +74,13 @@ export function normalizeAction(raw: unknown): Action | null {
       case 'CLAIM_BUILDING':
         return {
           type: 'CLAIM_BUILDING', pieceId: str(a.pieceId), controlModule: module(a.controlModule),
-          ...opt(a, { fromProductionIncrease: bool, fromFreeClaim: bool }),
-        };
+          ...opt(a, { fromProductionIncrease: bool, fromFreeClaim: bool, by: seat }),
+        } as Action;
       case 'UPGRADE_BUILDING':
         return {
           type: 'UPGRADE_BUILDING', pieceId: str(a.pieceId), oldModule: module(a.oldModule), newModule: module(a.newModule),
-          ...opt(a, { freeCredits: x => int(x, 0, 99), fromProductionIncrease: bool, fromMineCredit: bool }),
-        };
+          ...opt(a, { freeCredits: x => int(x, 0, 99), fromProductionIncrease: bool, fromMineCredit: bool, by: seat }),
+        } as Action;
       case 'BUY_MINE': return { type: 'BUY_MINE', coord: coord(a.coord), ...opt(a, { rotation }) };
       case 'PLACE_MINE': return { type: 'PLACE_MINE', coord: coord(a.coord), ...opt(a, { rotation }) };
       case 'PLACE_OVERSTOCK_PIECE': return { type: 'PLACE_OVERSTOCK_PIECE', coord: coord(a.coord), ...opt(a, { rotation }) };
@@ -92,10 +93,10 @@ export function normalizeAction(raw: unknown): Action | null {
           }),
         } as Action;
       case 'SKIP_FACTORY_ROLL': return { type: 'SKIP_FACTORY_ROLL', pieceId: str(a.pieceId), ...opt(a, { ownerId: seat }) } as Action;
-      case 'OPERATE_BUILDING': return { type: 'OPERATE_BUILDING', pieceId: str(a.pieceId), ...opt(a, { ownerId: seat, supply }) } as Action;
-      case 'EXCHANGE_MATERIALS': return { type: 'EXCHANGE_MATERIALS', give: material(a.give) };
-      case 'LOAD_BUILDING_INPUT': return { type: 'LOAD_BUILDING_INPUT', pieceId: str(a.pieceId), material: material(a.material) };
-      case 'COLLECT_OUTPUT': return { type: 'COLLECT_OUTPUT', pieceId: str(a.pieceId) };
+      case 'OPERATE_BUILDING': return { type: 'OPERATE_BUILDING', pieceId: str(a.pieceId), ...opt(a, { ownerId: seat, supply, by: seat }) } as Action;
+      case 'EXCHANGE_MATERIALS': return { type: 'EXCHANGE_MATERIALS', give: material(a.give), ...opt(a, { by: seat }) } as Action;
+      case 'LOAD_BUILDING_INPUT': return { type: 'LOAD_BUILDING_INPUT', pieceId: str(a.pieceId), material: material(a.material), ...opt(a, { by: seat }) } as Action;
+      case 'COLLECT_OUTPUT': return { type: 'COLLECT_OUTPUT', pieceId: str(a.pieceId), ...opt(a, { by: seat }) } as Action;
       default: return null;
     }
   } catch (e) {

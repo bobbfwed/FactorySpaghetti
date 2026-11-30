@@ -15,6 +15,7 @@ import type { Action } from '../../engine/actions';
 import type { BoardPiece, CardType, GameState, Material, PieceType, Player, PlayerId } from '../../engine/state';
 import type { BotFn } from '../botInterface';
 import { applyAction, legalActions } from '../../engine/reducer';
+import { actingAs } from '../../engine/rules/roundEndTogether';
 import { botMay, botMoves } from '../botInterface';
 import {
   BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, MATERIAL_VALUES, MINE_COSTS, POWER_TOKEN_CAP,
@@ -212,7 +213,9 @@ function decide(state: GameState, me: PlayerId, style: Style): Action {
       default: break;
     }
   }
-  if (a && legal(state, a)) return a;
+  // In a round end taken together a move the bot built itself names the bot (#61).
+  const move = a && actingAs(state, me, a);
+  if (move && legal(state, move)) return move;
   return fallback(state, me);
 }
 

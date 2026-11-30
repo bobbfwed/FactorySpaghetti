@@ -20,6 +20,7 @@ import type { Action } from '../../engine/actions';
 import type { Material } from '../../engine/config';
 import type { BotFn } from '../botInterface';
 import { applyAction, legalActions } from '../../engine/reducer';
+import { actingAs } from '../../engine/rules/roundEndTogether';
 import { FACTORY_POWER_COST, MATERIAL_VALUES } from '../../engine/config';
 import { factoryCanOperate, factoryExpectedProduct, findInputCompletion } from '../../engine/rules/production';
 import { evaluateState } from './evaluateState';
@@ -81,8 +82,10 @@ export const chooseAction: BotFn = (state: GameState, playerId: PlayerId): Actio
   // Round-end: drive any profitable produce-from-inventory conversion the one-ply
   // lookahead can't sequence. Guarded by applyAction so we never emit an illegal move.
   if (state.phase === 'roundEnd') {
+    // A move built here names the bot in a round end taken together (#61).
     const conv = roundEndConversion(state, playerId);
-    if (conv && applyAction(state, conv).ok) return conv;
+    const move = conv && actingAs(state, playerId, conv);
+    if (move && applyAction(state, move).ok) return move;
   }
 
   const actions = legalActions(state, playerId);

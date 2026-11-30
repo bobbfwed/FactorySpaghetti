@@ -7,6 +7,7 @@ import type { GameState, PieceType } from '../engine/state';
 import { makeBuffers } from '../engine/rules/pieces';
 import { settleLostClaims } from '../engine/rules/ownership';
 import { HIDDEN as GO_BACK_HIDDEN, restoreActions, withoutGoBack } from '../engine/rules/goBack';
+import { withoutRoundEndRecord } from '../engine/rules/roundEndTogether';
 import { createGame } from '../engine';
 import type { ChatEntry, Room, SeatColor } from './room';
 import { LOG_TEXT_MAX, NAME_MAX, SEAT_COLORS, cleanName } from './room';
@@ -148,7 +149,9 @@ export function toSave(
     roundEndDeadline: null,
     log: opts.forLink ? [] : room.log,
     // Going back to the actions (#59) is not kept in a save: a resumed game does not offer it.
-    game: room.game && withoutGoBack(room.game),
+    // Nor the record of a round end taken together (#61): the engine makes it again from the game,
+    // the same while only the pointer player acts (engine withoutRoundEndRecord).
+    game: room.game && withoutRoundEndRecord(withoutGoBack(room.game)),
     // Like the journal and the log, a link carries only part of the chat.
     chat: Array.isArray(chat) ? (opts.forLink ? linkChat(chat) : [...chat]) : [],
   };

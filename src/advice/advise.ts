@@ -22,6 +22,9 @@ export const MAX_REASONS = 3;
  */
 export function hasDecision(state: GameState, me: PlayerId): boolean {
   if (state.gameOver) return false;
+  // The engine lists round-end moves for every player who has not finished (the round end taken
+  // together, RULES_CHANGES.md #61), but the host still takes them from the active player only.
+  if (state.phase === 'roundEnd' && state.turnOrder[state.activePlayerIndex] !== me) return false;
   if (legalActions(state, me).length > 0) return true;
   return state.phase === 'roll' && state.turnOrder[state.activePlayerIndex] === me
     && !state.pendingFactoryOps.some(e => e.ownerId === me);

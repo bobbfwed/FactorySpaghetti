@@ -1,10 +1,11 @@
 // M6: Scoring, bonus-Tesseract computation, victory checks, and tiebreaks.
 // All functions are pure: never mutate state.
 
-import type { GameState, Player, PlayerId } from '../state';
+import type { BonusMeasures, GameState, Player, PlayerId } from '../state';
 import {
   MATERIAL_VALUES,
   BONUS_THRESHOLDS,
+  ROUND_END_PROCEDURE,
   bonusesEnabled,
 } from '../config';
 import { longestBeltChain } from './beltWeaver';
@@ -47,88 +48,70 @@ function keepOrLowest(candidates: PlayerId[], currentHolders: PlayerId[]): Playe
   return candidates.slice().sort((a, b) => a - b)[0]!;
 }
 
-// The Investor: player with the highest in-play Control Module (≥ threshold).
-function findInvestorHolder(state: GameState): PlayerId | null {
-  const maxByPlayer = new Map<PlayerId, number>();
+// A player's three Bonus Tesseract measures on the board as it is:
+//   investor — the highest Control Module they have in play (0 with none);
+//   empire   — the distinct buildings they own (multi-claims on one building count once, and a
+//              building has one owner, #57);
+//   chain    — their longest belt chain (RULES_CHANGES.md #60, beltWeaver.longestBeltChain); 0 while
+//              they have fewer belts on the board than the Belt Weaver threshold (a chain cannot be
+//              longer than that, so the traversal is skipped; recomputeBonuses runs after every move).
+// Each depends only on the player's own claims and belts. During a round end they only rise.
+export function bonusMeasures(state: GameState, playerId: PlayerId): BonusMeasures {
+  let investor = 0;
+  let empire = 0;
   for (const piece of state.board) {
     for (const claim of piece.claims) {
-      const cur = maxByPlayer.get(claim.ownerId) ?? 0;
-      if (claim.controlModule > cur) maxByPlayer.set(claim.ownerId, claim.controlModule);
+      if (claim.ownerId === playerId && claim.controlModule > investor) investor = claim.controlModule;
     }
+    if (piece.type !== 'mine' && piece.type !== 'blank' && buildingOwner(piece) === playerId) empire++;
   }
-
-  let best = 0;
-  for (const v of maxByPlayer.values()) { if (v > best) best = v; }
-  if (best < BONUS_THRESHOLDS.investor) return null;
-
-  const candidates = [...maxByPlayer.entries()]
-    .filter(([, v]) => v === best)
-    .map(([id]) => id);
-
-  const current = state.players
-    .filter(p => p.bonusTesseracts.investor)
-    .map(p => p.id);
-
-  return keepOrLowest(candidates, current);
+  const placed = state.belts.reduce((n, b) => (b.ownerId === playerId ? n + 1 : n), 0);
+  const chain = placed >= BONUS_THRESHOLDS.beltWeaver ? longestBeltChain(state, playerId) : 0;
+  return { investor, empire, chain };
 }
 
-// Belt Weaver: player with the longest belt chain (≥ threshold): links of belts from a Mine or
-// an output of the player's to an input of the player's, joined through the player's claimed
-// buildings (RULES_CHANGES.md #60). See beltWeaver.longestBeltChain for the traversal.
-function findBeltWeaverHolder(state: GameState): PlayerId | null {
-  let best = 0;
-  let candidates: PlayerId[] = [];
-
-  for (const player of state.players) {
-    // A chain can't exceed the belts the player has placed; skip the traversal below the
-    // threshold to keep this cheap (recomputeBonuses runs after every action).
-    const placed = state.belts.reduce((n, b) => (b.ownerId === player.id ? n + 1 : n), 0);
-    const chain = placed >= BONUS_THRESHOLDS.beltWeaver ? longestBeltChain(state, player.id) : 0;
-    if (chain > best)              { best = chain; candidates = [player.id]; }
-    else if (chain === best && chain > 0) candidates.push(player.id);
-  }
-
-  if (best < BONUS_THRESHOLDS.beltWeaver) return null;
-
-  const current = state.players
-    .filter(p => p.bonusTesseracts.beltWeaver)
-    .map(p => p.id);
-
-  return keepOrLowest(candidates, current);
+// Whether `playerId`'s measures count as they are now. In a round end taken together (#61) the
+// measures of a player after the pointer (GameState.roundEnd) count as they were at the start of the
+// round end (roundEnd.base) until the pointer reaches them, so what they did in parallel counts only
+// in turn order. Everywhere else, and with the procedure off, every player's measures count live.
+function countsLive(state: GameState, playerId: PlayerId): boolean {
+  if (!state.roundEnd || state.phase !== 'roundEnd' || !ROUND_END_PROCEDURE.together) return true;
+  const pos = state.turnOrder.indexOf(playerId);
+  return pos < 0 || pos <= state.activePlayerIndex || state.roundEnd.base[playerId] === undefined;
 }
 
-// Factory Empire: player with the most distinct buildings claimed (≥ threshold).
-// Multi-claims on one building count as one claimed building (and a building has one owner, #57).
-function findFactoryEmpireHolder(state: GameState): PlayerId | null {
-  const countByPlayer = new Map<PlayerId, number>();
-  for (const piece of state.board) {
-    if (piece.type === 'mine' || piece.type === 'blank') continue;
-    const owner = buildingOwner(piece);
-    if (owner !== null) countByPlayer.set(owner, (countByPlayer.get(owner) ?? 0) + 1);
-  }
-
-  let best = 0;
-  for (const v of countByPlayer.values()) { if (v > best) best = v; }
-  if (best < BONUS_THRESHOLDS.factoryEmpire) return null;
-
-  const candidates = [...countByPlayer.entries()]
-    .filter(([, v]) => v === best)
-    .map(([id]) => id);
-
-  const current = state.players
-    .filter(p => p.bonusTesseracts.factoryEmpire)
-    .map(p => p.id);
-
-  return keepOrLowest(candidates, current);
+// The measures the bonuses are worked out with: live, or the round end's base for a player whose
+// round-end moves do not count yet (countsLive).
+export function countedMeasures(state: GameState, playerId: PlayerId): BonusMeasures {
+  return countsLive(state, playerId) ? bonusMeasures(state, playerId) : state.roundEnd!.base[playerId]!;
 }
 
-// Update every player's bonusTesseracts flags to reflect the current board.
+// The holder of one bonus: the player with the highest measure, when that is at least the threshold
+// (and above 0); on a tie the current holder keeps it, else the lowest-indexed player of the tie.
+function holderOf(
+  values: ReadonlyArray<readonly [PlayerId, number]>,
+  threshold: number,
+  current: PlayerId[],
+): PlayerId | null {
+  let best = 0;
+  for (const [, v] of values) if (v > best) best = v;
+  if (best <= 0 || best < threshold) return null;
+  return keepOrLowest(values.filter(([, v]) => v === best).map(([id]) => id), current);
+}
+
+// Update every player's bonusTesseracts flags to reflect the current board: The Investor (highest
+// Control Module in play), Factory Empire (most buildings), Belt Weaver (longest belt chain), each
+// from the players' counted measures (countedMeasures).
 export function recomputeBonuses(state: GameState): GameState {
   if (!bonusesEnabled) return state;
 
-  const investorId      = findInvestorHolder(state);
-  const beltWeaverId    = findBeltWeaverHolder(state);
-  const factoryEmpireId = findFactoryEmpireHolder(state);
+  const measures = state.players.map(p => [p.id, countedMeasures(state, p.id)] as const);
+  const holders = (key: keyof BonusMeasures, flag: keyof Player['bonusTesseracts'], threshold: number): PlayerId | null =>
+    holderOf(measures.map(([id, m]) => [id, m[key]] as const), threshold, state.players.filter(p => p.bonusTesseracts[flag]).map(p => p.id));
+
+  const investorId      = holders('investor', 'investor', BONUS_THRESHOLDS.investor);
+  const beltWeaverId    = holders('chain', 'beltWeaver', BONUS_THRESHOLDS.beltWeaver);
+  const factoryEmpireId = holders('empire', 'factoryEmpire', BONUS_THRESHOLDS.factoryEmpire);
 
   const newPlayers = state.players.map(p => ({
     ...p,
@@ -179,8 +162,9 @@ function tiebreakWinners(state: GameState): ReadonlyArray<PlayerId> {
 // ── Victory check: 4 Tesseracts ───────────────────────────────────────────────
 
 // Check whether the CURRENT active player has won by accumulating 4 Tesseracts.
-// Must be called with bonuses already recomputed.
-function checkTesseractVictory(state: GameState): GameState {
+// Must be called with bonuses already recomputed. Exported for the round end taken together
+// (rules/roundEndTogether.ts), where the active player is the pointer.
+export function checkTesseractVictory(state: GameState): GameState {
   const activeId = state.turnOrder[state.activePlayerIndex];
   if (activeId === undefined) return state;
   if (tesseractCount(state, activeId) < 4) return state;

@@ -11,6 +11,11 @@ export {
   mineSlotReward, cappedAmount, MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS, type MineSlotReward,
 } from './rules/mineRewards';
 export { listedForm, isListedMove } from './rules/legalActions';
+export {
+  roundEndStatus, actingAs, togetherActive, claimWaitsFor, hasFinished, pointerPlayer,
+  type RoundEndStatus, type RoundEndPlayerStatus,
+} from './rules/roundEndTogether';
+export { isRoundEndAction, ROUND_END_ACTION_TYPES, type RoundEndAction } from './actions';
 export { payMaterials, canAfford, isReservedPoint, directFlowAllowed, beltLaidThisTurn } from './rules/flow';
 export { moduleBelowFloor } from './rules/modules';
 export { buildingOwner, mayAddClaim, hasTwoOwners, materialsIn, lossIfModuleLeaves } from './rules/ownership';
@@ -32,6 +37,8 @@ export type {
   PieceType,
   CardType,
   RngState,
+  RoundEndTogether,
+  BonusMeasures,
 } from './state';
 
 export type { Action, RulesError } from './actions';

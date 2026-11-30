@@ -208,6 +208,9 @@ function actionKey(a: Action): string {
 export function optionGroups(room: Room, seat: number | null): OptionGroup[] {
   const game = room.game;
   if (!game || seat === null || game.gameOver || room.hold || room.phase !== 'playing') return [];
+  // The engine lists round-end moves for every player who has not finished (the round end taken
+  // together, RULES_CHANGES.md #61), but the host still takes them from the active seat only.
+  if (game.phase === 'roundEnd' && activeSeat(game) !== seat) return [];
   const names = room.seats.map(s => s.name);
   const actions: Action[] = legalActions(game, seat as PlayerId)
     .filter(a => a.type !== 'OPERATE_BUILDING' || game.phase === 'roundEnd')
