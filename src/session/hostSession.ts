@@ -641,6 +641,13 @@ export class HostSession {
     if (source === 'human' && !isListedMove(game, seat as PlayerId, action)) {
       return { ok: false, error: err('NOT_LISTED', 'That move is not available right now.') };
     }
+    // In a round end taken together (#61) a bot's or a timer's round-end move must name the seat it
+    // is made for and be listed for it, as a person's is: the engine would otherwise accept a move
+    // made for another player.
+    if (source !== 'human' && togetherRoundEnd(game) && isRoundEndAction(action)
+      && (action.by !== seat || !isListedMove(game, seat as PlayerId, action))) {
+      return { ok: false, error: err('NOT_LISTED', 'That move is not available right now.') };
+    }
 
     const after = res.state;
     const seq = r.seq + 1;
