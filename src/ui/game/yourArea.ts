@@ -12,7 +12,8 @@ import { icon } from '../icons';
 import { bankRows } from './bank';
 import type { Ctx, SheetTab } from './context';
 import { seatColor, seatHex, seatName } from './context';
-import { MATERIAL_ICON, MATERIAL_LIST, cardFace, count, materialWell, moduleTray, sectionHead, totalValue } from './pieces';
+import { MATERIAL_ICON, MATERIAL_LIST, cardFace, count, materialWell, sectionHead, totalValue } from './pieces';
+import { homeModuleTray } from './moduleChooser';
 import { promptList } from './prompts';
 import { storageStrip } from './feedback';
 import { bonusLabels, tallyRow } from './bonusUi';
@@ -160,7 +161,7 @@ export function yourPanel(ctx: Ctx): HTMLElement | null {
       piButton(ctx),
       ctx.view.myTurn ? h('div', { class: 'tg-kv2' }, h('span', { text: 'Leverage cards played' }), h('span', { class: 'v num', text: `${g.cardsPlayedThisTurn} / ${MAX_CARDS_PLAYED_PER_TURN}` })) : null),
     h('div', { class: 'vr' }),
-    h('div', { class: 'tg-sec' }, h('span', { class: 'label', text: 'Control Modules' }), moduleTray(ctx.view.tray, color, id => ctx.play.choose(id), 'desk', ctx.view.instruction)),
+    h('div', { class: 'tg-sec' }, h('span', { class: 'label', text: 'Control Modules' }), homeModuleTray(ctx, 'desk')),
     h('div', { class: 'vr' }),
     h('div', { class: 'tg-sec comps' }, components(ctx, 'tg-comp')),
     h('div', { class: 'vr' }),
@@ -243,10 +244,9 @@ function tabContent(ctx: Ctx): Child {
   switch (ctx.ui.sheetTab) {
     case 'tray': {
       if (ctx.me === null) return h('p', { class: 'muted', text: 'You are watching this game.' });
-      const color = seatColor(ctx.room, ctx.me);
       return h('div', { class: 'tg-traytab' },
         h('div', { class: 'tg-trayrow' },
-          h('div', null, sectionHead('Control Modules'), moduleTray(ctx.view.tray, color, id => ctx.play.choose(id), 'phone', ctx.view.instruction)),
+          h('div', null, sectionHead('Control Modules'), homeModuleTray(ctx, 'phone')),
           h('div', { class: 'side' }, sectionHead('Components'), components(ctx, 'tg-comp'),
             h('div', { class: 'tg-mats' }, materialWells(ctx, 'tg-mat small')), totalValue(ctx.view.totalValue ?? 0))),
         // The bank right under your components (it is what the actions step uses), before the
