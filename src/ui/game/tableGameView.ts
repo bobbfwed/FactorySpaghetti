@@ -354,6 +354,7 @@ export function tableGameView(ctrl: AppController): View {
     const at = toastAnchor;
     const rr = root.getBoundingClientRect();
     toast.classList.toggle('at-tap', !!at);
+    toast.style.width = '';
     if (!at) {
       if (phone && !isLandscapePhone()) {
         // Phone: below everything in the top-left corner (top row, turn order, the roll chip, notices),
@@ -369,16 +370,27 @@ export function tableGameView(ctrl: AppController): View {
     // The tapped spot now (it moves with a resize), else where it was.
     const p = at.target && table ? table.screenPosition(at.target) : null;
     const ax = (p ? p.x : at.x) - rr.left, ay = (p ? p.y : at.y) - rr.top;
-    // Measure with the whole width available (at left: 50% it could only take half of it).
+    // The room the toast may use across: the window, less a side sheet (phone held sideways) or an
+    // open side panel. Its width is fixed from that room before it is moved, because an absolutely
+    // placed box narrows as it moves right (it would wrap into a tall, thin column).
+    let lo = 12, hi = rr.width - 12;
+    const side = hud.querySelector<HTMLElement>(phone && isLandscapePhone() ? '.tg-sheet' : '.tg-side');
+    const sb = side?.getBoundingClientRect();
+    if (sb && sb.width > 0 && sb.left - rr.left > rr.width / 2) hi = Math.min(hi, sb.left - rr.left - 8);
+    toast.style.width = '';
     toast.style.left = '0px';
     toast.style.top = '0px';
-    const w = toast.offsetWidth, hh = toast.offsetHeight;
+    const w = Math.min(toast.offsetWidth, hi - lo);
+    toast.style.width = `${Math.round(w)}px`;
+    const hh = toast.offsetHeight;
+    // Below: down to the phone's bottom sheet (held upright) or the window's edge.
+    const sheet = phone && !isLandscapePhone() ? hud.querySelector<HTMLElement>('.tg-sheet')?.getBoundingClientRect() : undefined;
+    const floor = sheet && sheet.height > 0 ? Math.min(rr.height, sheet.top - rr.top) - 8 : rr.height - 8;
     const above = ay - hh - 22;
     let top = above >= 8 ? above : ay + 22;
-    top = Math.max(8, Math.min(top, rr.height - hh - 8));
-    let lo = 12, hi = rr.width - 12;
+    top = Math.max(8, Math.min(top, floor - hh));
     // Keep clear of the panels at the sides that the toast would overlap at this height.
-    for (const el of hud.querySelectorAll<HTMLElement>('.tg-tabs, .tg-side, .tg-bank, .tg-yours')) {
+    for (const el of hud.querySelectorAll<HTMLElement>('.tg-edgetabs, .tg-side, .tg-bank, .tg-yours')) {
       const b = el.getBoundingClientRect();
       if (b.width < 1 || b.height < 1 || b.bottom - rr.top < top || b.top - rr.top > top + hh) continue;
       const l = b.left - rr.left, r = b.right - rr.left;
