@@ -140,6 +140,7 @@ export const screen: Topic = {
     {
       k: 'list', items: [
         'Tap a **building** to see its Control Modules, what is in its input and output, and what you can do with it right now: claim it, upgrade a Control Module, load material, run it, or collect its output.',
+        'Tap any part of the board that offers you nothing to do — a building, a Mine or one of its meeple points, a blank tile, a belt, a teleporter, a stack or the Leverage deck — for a short **information card**: what it is doing right now, how it works, and a link to the page of this guide about it. It works on anyone\'s turn, also when you are watching. A building\'s menu has the same card as its last entry, **About the …**. **Don\'t show these again** on a card turns them off for this game; **Information when you tap the board** in the game menu turns them back on.',
         'Drag to move around the table; pinch, or use the mouse wheel, to zoom.',
         'Each player first sees the table from their own side, as if sitting around it. The two turn buttons turn it 30° at a time, one each way: from a seat at the side of the table, three presses give the straight-on view the first player has, and twelve go all the way round.',
       ],
