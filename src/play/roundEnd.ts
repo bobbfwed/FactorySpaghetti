@@ -20,7 +20,11 @@ export interface RoundEndFacts {
   readonly before: PlayerId[];
 }
 
-/** Where everyone stands, seen from `me`; null when the round end is not taken together now. */
+/**
+ * Where everyone stands, seen from `me`; null when the round end is not taken together now. The
+ * one place the interface reads the engine's roundEndStatus (engine player id = seat index), so a
+ * seat-based helper can take its place.
+ */
 export function roundEndFacts(g: GameState, me: number | null): RoundEndFacts | null {
   const status = roundEndStatus(g);
   if (!status) return null;

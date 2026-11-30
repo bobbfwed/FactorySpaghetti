@@ -3,8 +3,7 @@
 // phase, round); the order of the next round comes from the engine when it is given.
 
 import type { GameState, PlayerId } from '../engine/state';
-import { roundEndStatus } from '../engine';
-import { claimWaitingFor } from './roundEnd';
+import { claimWaitingFor, roundEndFacts } from './roundEnd';
 
 /**
  * 'busy' and 'waiting' only at a round end taken together (#61): every player who has not
@@ -80,7 +79,7 @@ export function turnQueue(g: GameState, names: (seat: PlayerId) => string, upcom
     if (starts !== undefined) items.push({ kind: 'mark', text: `Round 1: ${names(starts)} starts`, status: 'later', role: 'next' });
   } else if (g.phase === 'roundEnd') {
     items.push({ kind: 'mark', text: 'End of round', status: 'active', role: 'roundEnd' });
-    const together = roundEndStatus(g);
+    const together = roundEndFacts(g, null)?.status;
     if (together) {
       // Everyone at once: finished players ticked, the others busy (or waiting with a claim).
       // A waiting claim counts only when the player has one to make then (roundEnd.ts claimWaitingFor).
