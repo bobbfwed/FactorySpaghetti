@@ -5,8 +5,9 @@ import type { GameState } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
 import { PLAY_ON_DRAW_CARDS } from '../engine/config';
 import { nextCardDrawn } from '../engine/rules/cards';
-import { applyAction, lossIfModuleLeaves, piecesExhausted } from '../engine';
+import { applyAction, piecesExhausted } from '../engine';
 import { whereWords } from './where';
+import { cardHow, playedWords } from './cardPlays';
 import { roundLabel } from './rounds';
 import { LOG_TEXT_MAX, NAME_MAX } from './room';
 
@@ -43,7 +44,7 @@ export const CARD_NAME: Record<CardType, string> = {
 };
 
 /** "the Plate Factory", with where it is when there are several of that kind on the board. */
-function pieceName(state: GameState, pieceId: string | undefined): string {
+export function pieceName(state: GameState, pieceId: string | undefined): string {
   const piece = pieceId === undefined ? undefined : state.board.find(p => p.id === pieceId);
   if (!piece) return 'a piece';
   if (piece.id === 'mine-1') return 'the first Mine';
@@ -55,7 +56,7 @@ function pieceName(state: GameState, pieceId: string | undefined): string {
  * Where a teleporter goes, in the words the play screen uses: "the output", "the input" (a building
  * with one input) or "input 2" (one of several inputs, #55; the first when none is named).
  */
-function teleporterSpot(state: GameState, pieceId: string, buffer: 'input' | 'output', inputIndex: number | undefined): string {
+export function teleporterSpot(state: GameState, pieceId: string, buffer: 'input' | 'output', inputIndex: number | undefined): string {
   if (buffer === 'output') return 'the output';
   const inputs = state.board.find(p => p.id === pieceId)?.input?.slots.length ?? 1;
   return inputs > 1 ? `input ${(inputIndex ?? 0) + 1}` : 'the input';
@@ -121,8 +122,10 @@ function stateAfter(before: GameState, action: Action, after: GameState | null |
  * to) is used to say what paid for a claim or an upgrade; when it is not given, it is worked out
  * with the engine, and a move the engine refuses is described without it.
  */
-export function describeAction(before: GameState, action: Action, name: string, after?: GameState | null): string {
-  return `${name} ${describeVerb(before, action, after)}`;
+export function describeAction(
+  before: GameState, action: Action, name: string, after?: GameState | null, names?: (seat: number) => string,
+): string {
+  return `${name} ${describeVerb(before, action, after, names ?? ((seat: number): string => `Player ${seat + 1}`))}`;
 }
 
 /**
@@ -146,7 +149,7 @@ export function roundLines(before: GameState, after: GameState): string[] {
 /** The log line of the move after which no piece is left: the round being played is the last. */
 export const LAST_ROUND_LINE = 'All pieces are placed: this is the last round.';
 
-function describeVerb(s: GameState, a: Action, after: GameState | null | undefined): string {
+function describeVerb(s: GameState, a: Action, after: GameState | null | undefined, names: (seat: number) => string): string {
   switch (a.type) {
     case 'SETUP_CLAIM': {
       const module = s.phase === 'setupClaimPF' ? 3 : 2;
@@ -193,43 +196,20 @@ function describeVerb(s: GameState, a: Action, after: GameState | null | undefin
     case 'BUY_CARD': {
       const card = nextCardDrawn(s);
       const reshuffled = s.cardDeck.length === 0 && s.cardDiscard.length > 0 ? 'shuffled the discard pile into a new deck and ' : '';
-      return card && PLAY_ON_DRAW_CARDS.has(card)
-        ? `${reshuffled}bought ${CARD_NAME[card]}, which is played at once`
-        : `${reshuffled}bought a Leverage card`;
+      if (!card || !PLAY_ON_DRAW_CARDS.has(card)) return `${reshuffled}bought a Leverage card`;
+      // A card played as soon as it is drawn: how it was used, as the record of card plays says it.
+      const lead = `${reshuffled}bought ${CARD_NAME[card]}, which is played at once`;
+      const next = stateAfter(s, a, after);
+      const how = next ? cardHow(s, a, next, names) : null;
+      return how ? playedWords(lead, how, LOG_TEXT_MAX - NAME_MAX - 1) : lead;
     }
     case 'PLAY_CARD': {
+      // How the card was used, in the same words as the record of card plays (cardPlays.ts); within
+      // the log's limit with the longest player name when it can be (else the first sentence).
       const played = `played ${CARD_NAME[a.cardType]}`;
-      if (a.cardType === 'shortSale') {
-        // The card is the payment: it claims with the player's lowest Control Module allowed.
-        const next = stateAfter(s, a, after);
-        const me = activeOf(s);
-        const claims = next?.board.find(p => p.id === a.pieceId)?.claims ?? [];
-        const added = claims[claims.length - 1];
-        return added && me && added.ownerId === me.id
-          ? `${played}, claiming ${pieceName(s, a.pieceId)} with Control Module ${added.controlModule}`
-          : played;
-      }
-      if (a.cardType === 'changingPriorities' && a.toPieceId !== undefined && a.controlModule !== undefined) {
-        // Moving the player's last module off a building leaves it with no owner: its material
-        // goes to the bank and their teleporters there come back to them (RULES_CHANGES.md #58).
-        const me = activeOf(s);
-        const from = s.board.find(p => p.id === a.pieceId);
-        const loss = me && from ? lossIfModuleLeaves(from, me.id) : { materials: 0, teleporters: 0 };
-        const parts = [
-          ...(loss.materials > 0 ? [`${count(loss.materials, 'material', 'materials')} to the bank`] : []),
-          ...(loss.teleporters > 0 ? [`their ${loss.teleporters === 1 ? 'teleporter' : `${loss.teleporters} teleporters`} back to them`] : []),
-        ];
-        const lost = parts.length > 0 ? `; the building it left has no owner: ${parts.join(', ')}` : '';
-        const line = (to: string): string => `${played}, moving Control Module ${a.controlModule} to ${to}${lost}`;
-        const full = line(pieceName(s, a.toPieceId));
-        // Kept within the log's limit with the longest player name: the building without where it is.
-        const to = s.board.find(p => p.id === a.toPieceId);
-        return full.length + NAME_MAX + 1 > LOG_TEXT_MAX && to ? line(`the ${BUILDING_NAME[to.type]}`) : full;
-      }
-      if (a.cardType === 'rdTaxWriteOff' && a.pieceId !== undefined && a.bufferType !== undefined) {
-        return `${played}, placing a free teleporter on ${teleporterSpot(s, a.pieceId, a.bufferType, a.inputIndex)} of ${pieceName(s, a.pieceId)}`;
-      }
-      return played;
+      const next = stateAfter(s, a, after);
+      const how = next ? cardHow(s, a, next, names) : null;
+      return how ? playedWords(played, how, LOG_TEXT_MAX - NAME_MAX - 1) : played;
     }
     case 'PLACE_OVERSTOCK_PIECE': return 'placed an Overstock Supplies piece';
     case 'BUY_BELT': return 'bought a belt';

@@ -16,6 +16,7 @@ import { parseJournal } from './journal';
 import { versionDisplay } from './versionText';
 import { BadLinkData, NewerLinkLayout, decodeSave, encodeSave } from './linkCodec';
 import { chatLength, normalizeChat } from './chat';
+import { normalizeCardPlays } from './cardPlays';
 
 export const SAVE_FORMAT = 'factory-spaghetti-save';
 
@@ -128,9 +129,13 @@ export function toSave(
   room: Room, meta: { savedAt: number; app: string }, opts: { forLink?: boolean; journal?: JournalData | null } = {},
 ): SaveEnvelope {
   // The chat is always the room's last field in a save (the compact link form reads it back there).
-  const { chat, ...rest } = room;
+  // The record of Leverage cards played (cardPlays.ts) is kept in device saves and save files; a
+  // save link carries none of it, like the log, so links stay short (a 4-player link must stay
+  // under 6,000 characters). A game continued from a link starts with an empty record.
+  const { chat, cardPlays, ...rest } = room;
   const clean: Room = {
     ...rest,
+    ...(cardPlays && !opts.forLink ? { cardPlays: [...cardPlays] } : {}),
     seats: room.seats.map(s => ({
       ...s, connected: false, ready: false, awaySince: null, autopilot: false,
       // The stand-in bot of an away human is presence, not a seat setting.
@@ -691,6 +696,11 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   // Chat (app 0.1.10) is kept when well formed: a room without one (an older save) gets an empty
   // chat, and malformed messages are dropped, never the room.
   const current = { ...room, v: ROOM_FORMAT, chat: normalizeChat(room.chat, pc) };
+  // The record of card plays (app 0.1.11) likewise: bad entries are dropped; none at all is an
+  // empty record (an older save, a save link).
+  const cardPlays = normalizeCardPlays(room.cardPlays, pc);
+  if (cardPlays === undefined) delete (current as Obj).cardPlays;
+  else (current as Obj).cardPlays = cardPlays;
   if (room.phase === 'lobby') {
     check(room.game === null, 'lobby has no game');
   } else {
