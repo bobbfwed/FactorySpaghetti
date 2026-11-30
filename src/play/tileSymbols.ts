@@ -108,7 +108,7 @@ export function tileSymbols(g: GameState, me: PlayerId | null, legal: readonly A
 }
 
 /** "Plate Factory: upgrade, run and collect" (the row's accessible name); a waiting claim is said as such. */
-export function symbolRowWords(building: string, row: TileSymbolRow, waitingWords = 'claim later'): string {
+export function symbolRowWords(building: string, row: TileSymbolRow, waitingWords = 'claim, waiting for an earlier player'): string {
   const parts = [...row.symbols.map(s => SYMBOL_WORDS[s]), ...row.waiting.map(() => waitingWords)];
   return `${building}: ${parts.join(', ')}${row.more ? ' and more' : ''}`;
 }

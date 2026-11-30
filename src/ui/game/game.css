@@ -1027,3 +1027,24 @@ button.tg-place.dice { color: var(--text); cursor: pointer; }
 .tg-hud.desk:has(.tg-place.dice) .tg-roll.has-line .top > :not(.shrink) { display: none; }
 /* Piece and dice panels are the same height, so the corner panel does not jump between them. */
 .tg-place.desk .tg-place-txt { min-height: 37px; }
+
+/* The end of the round (owner's item 13): what can be done at each lit tile, as a small pill of
+   symbols above it (symbolPills.ts). It never takes a tap; the menu entries carry the same symbols. */
+.tg-syms {
+  position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none !important;
+  display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: 11px;
+  background: rgba(20, 20, 22, 0.9); color: var(--gold); white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgba(232, 183, 48, 0.55), 0 3px 10px rgba(0, 0, 0, 0.45);
+  animation: tg-syms-in 0.35s ease;
+}
+.tg-syms .tg-sym { width: 17px; height: 17px; }
+.tg-syms .wait { display: inline-flex; align-items: center; opacity: 0.55; }
+.tg-syms .wait .hg { width: 11px; height: 11px; margin-left: -2px; }
+.tg-syms .more { font-size: 13px; font-weight: 900; line-height: 1; margin-left: 1px; }
+.tg-syms.only-wait { box-shadow: inset 0 0 0 1px rgba(232, 183, 48, 0.3); }
+.tg-hud.phone .tg-syms { padding: 2px 5px; gap: 2px; }
+.tg-hud.phone .tg-syms .tg-sym { width: 16px; height: 16px; }
+@keyframes tg-syms-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tg-syms { animation: none; } }
+/* The same symbol at the left of a menu entry. */
+.lb .tg-sym { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; color: var(--gold); display: inline-block; }
