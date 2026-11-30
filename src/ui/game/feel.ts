@@ -1,5 +1,5 @@
-// "Feel" settings (animation speed, sound, vibration), remembered per device, and the haptic
-// patterns. Storage and the vibrate function are passed in, so this is testable without a browser.
+// "Feel" settings (animation speed, sound, vibration, turn reminder), remembered per device, and the
+// haptic patterns. Storage and the vibrate function are passed in, so this is testable without a browser.
 
 import type { AnimSpeed } from '../../table/playback';
 
@@ -7,6 +7,8 @@ export interface Feel {
   speed: AnimSpeed;
   sound: boolean;
   vibrate: boolean;
+  /** The turn reminder (ui/reminder): a flash and a sound after 45 seconds without input, online only. */
+  reminder: boolean;
 }
 
 export const FEEL_KEY = 'fs.feel';
@@ -14,7 +16,7 @@ const SPEEDS: readonly AnimSpeed[] = ['off', 'fast', 'normal'];
 
 /** Normal speed, or no animation when the system asks for reduced motion. */
 export function defaultFeel(reducedMotion: boolean): Feel {
-  return { speed: reducedMotion ? 'off' : 'normal', sound: true, vibrate: true };
+  return { speed: reducedMotion ? 'off' : 'normal', sound: true, vibrate: true, reminder: true };
 }
 
 interface KeyValue { getItem(k: string): string | null; setItem(k: string, v: string): void }
@@ -29,14 +31,35 @@ export function loadFeel(storage: KeyValue | null | undefined, reducedMotion: bo
       speed: SPEEDS.includes(v.speed as AnimSpeed) ? v.speed as AnimSpeed : base.speed,
       sound: typeof v.sound === 'boolean' ? v.sound : base.sound,
       vibrate: typeof v.vibrate === 'boolean' ? v.vibrate : base.vibrate,
+      // Stored before the reminder existed: it is on.
+      reminder: typeof v.reminder === 'boolean' ? v.reminder : base.reminder,
     };
   } catch {
     return base;
   }
 }
 
+const listeners = new Set<(feel: Feel) => void>();
+
+/** Remember the settings, and tell every listener (the page's sound, the turn reminder) at once. */
 export function saveFeel(storage: KeyValue | null | undefined, feel: Feel): void {
   try { storage?.setItem(FEEL_KEY, JSON.stringify(feel)); } catch { /* private mode, quota: not remembered */ }
+  for (const fn of [...listeners]) {
+    try { fn(feel); } catch { /* a listener's failure is its own */ }
+  }
+}
+
+/** Called with the new settings whenever they are saved; the returned function stops listening. */
+export function onFeelChange(fn: (feel: Feel) => void): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+
+/** Change some settings on this device (for views that keep no copy of their own, like the text view). */
+export function setDeviceFeel(patch: Partial<Feel>): Feel {
+  const next = { ...loadFeel(deviceStorage(), prefersReducedMotion()), ...patch };
+  saveFeel(deviceStorage(), next);
+  return next;
 }
 
 /** The browser's storage, or null where reading it throws (blocked cookies, some private modes). */
@@ -49,13 +72,15 @@ export function prefersReducedMotion(): boolean {
 }
 
 // ── Haptics ─────────────────────────────────────────────────────────────────────────────────────
-export type Haptic = 'turn' | 'prompt' | 'confirm' | 'refuse';
+export type Haptic = 'turn' | 'prompt' | 'confirm' | 'refuse' | 'reminder';
 
 export const HAPTIC_PATTERN: Readonly<Record<Haptic, number | number[]>> = {
   turn: [35, 70, 35],
   prompt: [60, 50, 60, 50, 60],
   confirm: 14,
   refuse: [45, 35, 45],
+  // The turn reminder: two longer, softer pulses.
+  reminder: [120, 140, 120],
 };
 
 /** Phones that can vibrate (Android browsers); iOS Safari has no navigator.vibrate. */

@@ -26,6 +26,7 @@ import { canRemovePlayer } from '../app/lobby';
 import { removePlayerButton } from './removePlayer';
 import { tutorTextBlock } from './tutorText';
 import { chatSlot } from './chat/chatDock';
+import { textFeelItems } from './reminder/textMenu';
 
 const LOG_LINES = 15;
 
@@ -67,6 +68,7 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
       ? h('button', { class: 'menu-item', onclick: () => setPreferredView('table') }, icon('table'), 'Switch to the table view')
       : null,
     h('button', { class: 'menu-item', attrs: { 'data-guide-item': '1' }, onclick: () => { ui.menuOpen = false; redraw(); openGuide(); } }, icon('book'), 'Game guide'),
+    ...textFeelItems(ctrl.state.solo, redraw),
     h('button', {
       class: 'menu-item danger',
       onclick: () => {

@@ -1,7 +1,7 @@
 // Feel settings: defaults, remembered per device, broken or missing storage never throws.
 
 import { describe, it, expect } from 'vitest';
-import { FEEL_KEY, defaultFeel, loadFeel, saveFeel } from '../feel';
+import { FEEL_KEY, defaultFeel, loadFeel, onFeelChange, saveFeel } from '../feel';
 
 function memory(init: Record<string, string> = {}): { getItem(k: string): string | null; setItem(k: string, v: string): void; data: Record<string, string> } {
   const data = { ...init };
@@ -9,8 +9,8 @@ function memory(init: Record<string, string> = {}): { getItem(k: string): string
 }
 
 describe('feel settings', () => {
-  it('defaults to Normal speed with sound and vibration, or Off for reduced motion', () => {
-    expect(defaultFeel(false)).toEqual({ speed: 'normal', sound: true, vibrate: true });
+  it('defaults to Normal speed with sound, vibration and the turn reminder, or Off for reduced motion', () => {
+    expect(defaultFeel(false)).toEqual({ speed: 'normal', sound: true, vibrate: true, reminder: true });
     expect(defaultFeel(true).speed).toBe('off');
     expect(loadFeel(memory(), true).speed).toBe('off');
     expect(loadFeel(null, false)).toEqual(defaultFeel(false));
@@ -18,10 +18,28 @@ describe('feel settings', () => {
 
   it('remembers the choice under fs.feel', () => {
     const m = memory();
-    saveFeel(m, { speed: 'fast', sound: false, vibrate: true });
-    expect(JSON.parse(m.data[FEEL_KEY]!)).toEqual({ speed: 'fast', sound: false, vibrate: true });
+    saveFeel(m, { speed: 'fast', sound: false, vibrate: true, reminder: false });
+    expect(JSON.parse(m.data[FEEL_KEY]!)).toEqual({ speed: 'fast', sound: false, vibrate: true, reminder: false });
     // A saved choice wins over reduced motion.
-    expect(loadFeel(m, true)).toEqual({ speed: 'fast', sound: false, vibrate: true });
+    expect(loadFeel(m, true)).toEqual({ speed: 'fast', sound: false, vibrate: true, reminder: false });
+  });
+
+  it('turns the reminder on for settings stored before it existed, or stored damaged', () => {
+    const old = memory({ [FEEL_KEY]: '{"speed":"fast","sound":false,"vibrate":false}' });
+    expect(loadFeel(old, false)).toEqual({ speed: 'fast', sound: false, vibrate: false, reminder: true });
+    expect(loadFeel(memory({ [FEEL_KEY]: '{"reminder":"no"}' }), false).reminder).toBe(true);
+    expect(loadFeel(memory({ [FEEL_KEY]: '{"reminder":false}' }), false).reminder).toBe(false);
+  });
+
+  it('tells listeners about every save, even when storage fails', () => {
+    const seen: boolean[] = [];
+    const off = onFeelChange(f => seen.push(f.reminder));
+    const broken = { getItem: (): string => { throw new Error('blocked'); }, setItem: (): void => { throw new Error('blocked'); } };
+    saveFeel(memory(), { ...defaultFeel(false), reminder: false });
+    saveFeel(broken, defaultFeel(false));
+    off();
+    saveFeel(memory(), defaultFeel(false));
+    expect(seen).toEqual([false, true]);
   });
 
   it('ignores damaged values and storage that throws', () => {

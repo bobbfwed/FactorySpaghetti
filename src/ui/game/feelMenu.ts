@@ -6,6 +6,7 @@ import type { AnimSpeed } from '../../table/playback';
 import { h } from '../dom';
 import type { Ctx } from './context';
 import { movingPortals, setMovingPortals } from '../portalPref';
+import { REMINDER_NOTE } from '../reminder/timing';
 
 const SPEEDS: readonly [AnimSpeed, string][] = [['off', 'Off'], ['fast', 'Fast'], ['normal', 'Normal']];
 const BOT_SPEEDS: readonly [BotSpeed, string][] = [['instant', 'Instant'], ['fast', 'Fast'], ['normal', 'Normal']];
@@ -35,7 +36,7 @@ function segmented<T extends string>(label: string, options: readonly [T, string
       }, text))));
 }
 
-/** Menu entries: animation speed, sound, vibration (where the device can), moving portals, bot speed. */
+/** Menu entries: animation speed, sound, vibration (where the device can), turn reminder (online), moving portals, bot speed. */
 export function feelItems(ctx: Ctx): HTMLElement[] {
   const f = ctx.feel.settings;
   const set = (patch: Parameters<Ctx['feel']['set']>[0]): void => { ctx.feel.set(patch); ctx.redraw(); };
@@ -44,6 +45,8 @@ export function feelItems(ctx: Ctx): HTMLElement[] {
     toggle('Sound', f.sound, 'data-sound', () => set({ sound: !f.sound })),
   ];
   if (ctx.feel.canVibrate) items.push(toggle('Vibration', f.vibrate, 'data-vibrate', () => set({ vibrate: !f.vibrate })));
+  // The turn reminder (ui/reminder) only ever comes in online games, so its switch is shown only there.
+  if (!ctx.ctrl.state.solo) items.push(noted('Turn reminder', REMINDER_NOTE, f.reminder, 'data-reminder', () => set({ reminder: !f.reminder })));
   // Remembered on this device (portalPref.ts); takes effect on the table at once.
   const portals = movingPortals();
   items.push(noted('Moving Teleporter portals', 'Uses more battery', portals, 'data-portals', () => { setMovingPortals(!portals); ctx.redraw(); }));

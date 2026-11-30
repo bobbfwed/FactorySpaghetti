@@ -3,13 +3,17 @@
 // unavailable, play() does nothing. Nothing here ever throws.
 
 import type { SoundName } from '../../table/transition';
+import { deviceStorage, loadFeel, onFeelChange } from './feel';
 
 type Ctx = AudioContext;
-/** The table's sounds, and the cue of the interface's Tesseract fanfare (tesseractFanfare.ts). */
-export type Cue = SoundName | 'tesseract' | 'lastRound';
+/**
+ * The table's sounds, the cue of the interface's Tesseract fanfare (tesseractFanfare.ts) and the
+ * turn reminder's chime (ui/reminder).
+ */
+export type Cue = SoundName | 'tesseract' | 'lastRound' | 'reminder';
 
 /** The same sound is not started again within this many milliseconds (a burst of ticks). */
-const MIN_GAP_MS: Partial<Record<Cue, number>> = { tick: 70, belt: 60, place: 60, card: 90, dice: 300, tesseract: 400 };
+const MIN_GAP_MS: Partial<Record<Cue, number>> = { tick: 70, belt: 60, place: 60, card: 90, dice: 300, tesseract: 400, reminder: 1500 };
 
 export class Sound {
   enabled = true;
@@ -66,6 +70,22 @@ export class Sound {
     this.ctx = null;
     this.master = null;
   }
+}
+
+let shared: Sound | null = null;
+
+/**
+ * The page's one Sound (one audio context per page): the table view plays through it and the turn
+ * reminder, which outlives the views, too. It follows the "Sound" switch by itself. Never disposed.
+ */
+export function pageSound(): Sound {
+  if (!shared) {
+    const s = new Sound();
+    s.enabled = loadFeel(deviceStorage(), false).sound;
+    onFeelChange(f => { s.enabled = f.sound; });
+    shared = s;
+  }
+  return shared;
 }
 
 // ── Recipes ─────────────────────────────────────────────────────────────────────────────────────
@@ -158,6 +178,15 @@ const RECIPES: Record<Cue, (ctx: Ctx, out: AudioNode, s: Sound) => void> = {
   // Not allowed: a low buzz.
   refuse: (ctx, out) => {
     tone(ctx, out, { type: 'sawtooth', from: 190, to: 120, dur: 0.2, gain: 0.12 });
+  },
+  // The turn reminder: a soft three-note chime, high-low-high like a doorbell, about a second long
+  // (gentler than `alert`'s beeps, and unlike `turn` it falls before it rises).
+  reminder: (ctx, out) => {
+    const notes: readonly [hz: number, at: number, dur: number][] = [[1047, 0, 0.4], [784, 0.3, 0.4], [1047, 0.6, 0.45]];
+    for (const [hz, at, dur] of notes) {
+      tone(ctx, out, { type: 'sine', from: hz, at, dur, gain: 0.3 });
+      tone(ctx, out, { type: 'sine', from: hz * 2, at, dur: dur * 0.6, gain: 0.04 });
+    }
   },
   // Game over: a little rising arpeggio.
   over: (ctx, out) => {

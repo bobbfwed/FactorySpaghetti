@@ -17,6 +17,7 @@ import { closeConfirm, refreshConfirm } from './confirmDialog';
 import { onViewChange, preferredView } from './viewPref';
 import { setGuideHost } from './guide/open';
 import { createChatDock } from './chat/chatDock';
+import { createTurnReminder, reminderSource } from './reminder/turnReminder';
 
 type ViewKey = Exclude<Screen, 'game'> | 'game-table' | 'game-text';
 
@@ -32,6 +33,10 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
   const chatRoot = h('div', { class: 'chat-root', id: 'chat-root' });
   root.replaceChildren(screenHost, toast, chatRoot, overlay, guide);
   const chat = createChatDock(chatRoot, ctrl);
+  // The turn reminder's flash layer (reminder/turnReminder.ts), also made once; it follows the controller by itself.
+  const reminderRoot = h('div', { class: 'turn-reminder-root' });
+  chatRoot.after(reminderRoot);
+  createTurnReminder(reminderRoot, reminderSource(ctrl));
 
   let key: ViewKey | null = null;
   let view: View | null = null;

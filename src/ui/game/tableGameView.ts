@@ -40,7 +40,7 @@ import { canVibrate, deviceStorage, loadFeel, prefersReducedMotion, saveFeel, vi
 import { movingPortals, onPortalMotionChange } from '../portalPref';
 import { isGuideOpen, onGuideOpen } from '../guide/open';
 import { FxLayer } from './fx';
-import { Sound } from './sound';
+import { pageSound } from './sound';
 import { Stage, type Shown, type StageHost } from './stage';
 import { allowPress, observe, type Seen } from './pressGuard';
 import { placeAll, type AnchorItem, type Pt } from './anchors';
@@ -150,7 +150,8 @@ export function tableGameView(ctrl: AppController): View {
 
   // ── Feel: animation speed, sound, vibration ─────────────────────────────────
   let feelState: Feel = loadFeel(deviceStorage(), prefersReducedMotion());
-  const sound = new Sound();
+  // The page's one sound (sound.ts), shared with the turn reminder; it outlives this view.
+  const sound = pageSound();
   sound.enabled = feelState.sound;
   const feel: FeelCtl = {
     get settings() { return feelState; },
@@ -1169,7 +1170,6 @@ export function tableGameView(ctrl: AppController): View {
       stage.dispose();
       fx.dispose();
       fanfare.dispose();
-      sound.dispose();
       if (flashTimer) clearTimeout(flashTimer);
       if (sendingTimer) clearTimeout(sendingTimer);
       seenByEl = new WeakMap();
