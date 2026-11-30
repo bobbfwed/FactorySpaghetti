@@ -54,7 +54,7 @@ export const claiming: Topic = {
     { k: 'h', t: 'Claiming', id: 'claim' },
     { k: 'p', t: 'Put a Control Module from your tray on a building nobody else has claimed. The lowest module you may place equals the number of Mines (the **claim floor**), and it costs 1 upgrade; each step higher costs 1 more:' },
     { k: 'note', t: '**Cost of placing module M = M − number of Mines + 1**' },
-    { k: 'p', t: 'Tap the building and choose **Claim with your free claim** (paid with Mine credits, in your round-end turn) or, with Production Increase, **Claim with a Control Module**; then tap a glowing Control Module in your tray.' },
+    { k: 'p', t: 'Tap the building and choose **Claim with your free claim** (paid with Mine credits, in your round-end steps) or, with Production Increase, **Claim with a Control Module**; then tap a glowing Control Module in your tray.' },
     { k: 'table', head: ['Module', ...MINE_NUMBERS.map(m => (m === 1 ? '1 Mine' : `${m} Mines`))], rows: claimCostRows(), caption: 'What a claim costs' },
     CLAIM_PLAY_FIGURE,
     { k: 'note', tone: 'example', t: 'With 2 Mines and 4 upgrades you can claim a building with module 5 (5 − 2 + 1 = 4) — the 1 is skipped because it is below the floor.' },
@@ -139,7 +139,7 @@ export const factories: Topic = {
     {
       k: 'list', items: [
         'From a Mine or another building\'s output, by direct contact or along belts. See [[moving|Moving material]].',
-        'From your own materials, with your meeple on the building, in your round-end turn.',
+        'From your own materials, with your meeple on the building, in your round-end steps.',
         'From your own materials, through your teleporter on that input, at the moment the building runs — only the materials you choose.',
       ],
     },
@@ -166,7 +166,7 @@ export const moving: Topic = {
       k: 'list', items: [
         '**Direct contact**: a Mine\'s ore exit touching the input of a claimed building, or a building\'s output touching the input of another building of the same player. No belt needed.',
         '**Belts**: a chain of belts from a source to an input. See [[belts|Belts]].',
-        '**Your meeple** on your building lets you load its input and collect its output in your round-end turn.',
+        '**Your meeple** on your building lets you load its input and collect its output in your round-end steps.',
         '**Teleporters** connect a building\'s input or output with your materials. See [[teleporters|Teleporters]].',
       ],
     },
@@ -178,8 +178,8 @@ export const moving: Topic = {
       k: 'list', items: [
         'When the dice are rolled: just before the buildings run, and again just after.',
         'When the player taking actions presses **Done with actions**.',
-        'After each round-end turn.',
-        'In addition, a Mine refills an input it touches directly as soon as that building runs, and just before the round-end turns.',
+        'After each player\'s round-end steps.',
+        'In addition, a Mine refills an input it touches directly as soon as that building runs, and just before the round-end steps.',
       ],
     },
     {
@@ -296,7 +296,7 @@ export const teleporters: Topic = {
     },
     { k: 'p', t: 'If you do not hold the materials it needs (or lack the Power Tokens), the game says so and offers only Skip.' },
     { k: 'p', t: 'A **Power Plant** with your teleporter on its empty input asks too: **Run it as it is** (+1 Power Token) or provide one Ore, Plate or Sphere for more tokens. It always runs, so there is no Skip unless you are already at the Power Token limit.' },
-    { k: 'p', t: 'The same choice appears in your round-end turn for the building your meeple stands on.' },
+    { k: 'p', t: 'The same choice appears in your round-end steps for the building your meeple stands on.' },
     {
       k: 'details', blocks: [
         { k: 'p', t: 'Only whole materials you hold go in, exactly one for each empty input with your teleporter; nothing is exchanged down for it. What already lies in the inputs stays and is used.' },
@@ -343,7 +343,7 @@ export const bank: Topic = {
       ],
     },
     { k: 'h', t: 'Exchanging down', id: 'exchange' },
-    { k: 'p', t: 'You can break a material into smaller ones whenever it is your actions step or your round-end turn: press a Plate, Sphere or Tesseract in your materials, or the bank\'s **Exchange**.' },
+    { k: 'p', t: 'You can break a material into smaller ones whenever it is your actions step or your round-end steps: press a Plate, Sphere or Tesseract in your materials, or the bank\'s **Exchange**.' },
     { k: 'table', head: ['Give', 'Get'], rows: exchangeRows() },
     exchangeFigure(),
     { k: 'p', t: 'There is no exchanging up, and no trading between players.' },

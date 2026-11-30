@@ -220,7 +220,7 @@ function timerSteppers(ctrl: AppController, st: RoomSettings): HTMLElement[] {
   return [
     stepper('Operate timer', 'Time to answer an off-turn operate-or-skip prompt', st.factoryOpTimeoutMs, OPERATE_STEPS, v => cfg({ factoryOpTimeoutMs: v })),
     // The follow-up is ROUND_END_FOLLOW_UP_MS, never longer than the setting (roundEndFollowUpMs).
-    stepper('Round-end timer', `Time for your first move in a round-end turn, then ${durationWords(st.roundEndTimeoutMs > 0 ? roundEndFollowUpMs(st.roundEndTimeoutMs) : ROUND_END_FOLLOW_UP_MS)} after each move`,
+    stepper('Round-end timer', `Each player's time for their round-end steps: the first move, then ${durationWords(st.roundEndTimeoutMs > 0 ? roundEndFollowUpMs(st.roundEndTimeoutMs) : ROUND_END_FOLLOW_UP_MS)} after each move`,
       st.roundEndTimeoutMs, ROUND_END_STEPS, v => cfg({ roundEndTimeoutMs: v })),
   ];
 }

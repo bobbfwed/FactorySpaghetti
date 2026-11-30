@@ -163,7 +163,7 @@ export const cards: Topic = {
   summary: `Buying and playing them, and what each of the ${CARD_TYPES.length} cards does.`,
   blocks: [
     { k: 'p', t: `Buy Leverage cards from the bank in your actions step, for the number of Mines + 1 (${cardPriceWords()}). You get the top card of the deck without seeing it first. Buy as many as you can pay for.` },
-    { k: 'p', t: `Play cards from your hand in any of the four steps of your own turn — before you place your piece, before or after you roll, in your actions, and before or after your meeple is down: tap a card to read it and press **Play**, then choose what it acts on if it asks, and confirm. The step then carries on where you left it. You can play **${MAX_CARDS_PLAYED_PER_TURN} cards per turn**; your area shows how many you have played this turn ("Leverage cards played 1 / ${MAX_CARDS_PLAYED_PER_TURN}"). Cards are never played in another player's turn or in a round-end turn.` },
+    { k: 'p', t: `Play cards from your hand in any of the four steps of your own turn — before you place your piece, before or after you roll, in your actions, and before or after your meeple is down: tap a card to read it and press **Play**, then choose what it acts on if it asks, and confirm. The step then carries on where you left it. You can play **${MAX_CARDS_PLAYED_PER_TURN} cards per turn**; your area shows how many you have played this turn ("Leverage cards played 1 / ${MAX_CARDS_PLAYED_PER_TURN}"). Cards are never played in another player's turn or in the round-end steps.` },
     {
       k: 'details', blocks: [
         p('Scouting Drone can be played in step 1 only before you draw from a stack: once you have drawn, the drawn piece must be placed first. In the other steps it can be played as usual.'),

@@ -417,7 +417,7 @@ export const ROUND_END_PLAY: PlayExample = {
   side: { player: 2, tray: true, upgrades: true, holdings: [2] },
   steps: [
     {
-      caption: '**Green**\'s round-end turn: the meeple stands on Green\'s Plate Factory, so Green loads its empty input with an Ore from Green\'s materials.',
+      caption: '**Green**\'s round-end steps: the meeple stands on Green\'s Plate Factory, so Green loads its empty input with an Ore from Green\'s materials.',
       moves: [{ act: { type: 'LOAD_BUILDING_INPUT', pieceId: 'gpf', material: 'ore' } }],
     },
     {
@@ -436,8 +436,8 @@ export const ROUND_END_PLAY: PlayExample = {
 };
 
 export const ROUND_END_PLAY_FIGURE = play(
-  'In Green\'s round-end turn, with the meeple on Green\'s Plate Factory: Green loads an Ore into it, runs it, collects the Plate, and upgrades its Control Module from 3 to 4 with the free upgrade.',
-  'A round-end turn: the meeple\'s building, and the free upgrade.',
+  'In Green\'s round-end steps, with the meeple on Green\'s Plate Factory: Green loads an Ore into it, runs it, collects the Plate, and upgrades its Control Module from 3 to 4 with the free upgrade.',
+  'Round-end steps: the meeple\'s building, and the free upgrade.',
   ROUND_END_PLAY,
 );
 
@@ -629,7 +629,7 @@ export const BONUS_PLAY: PlayExample = {
       moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'bpf', oldModule: 9, newModule: 10, fromMineCredit: true } }],
     },
     {
-      caption: 'In **Red**\'s round-end turn Red raises a module from 9 to 11, higher than Blue\'s: The Investor moves to Red, and Blue\'s count drops back.',
+      caption: 'In **Red**\'s round-end steps Red raises a module from 9 to 11, higher than Blue\'s: The Investor moves to Red, and Blue\'s count drops back.',
       moves: [
         { act: { type: 'END_ACTIONS' } },
         { act: { type: 'UPGRADE_BUILDING', pieceId: 'rpf', oldModule: 9, newModule: 11, fromMineCredit: true } },

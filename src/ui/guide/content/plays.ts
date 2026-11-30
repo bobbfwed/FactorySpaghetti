@@ -186,7 +186,7 @@ export const CLAIM_PLAY: PlayExample = {
       moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 1 } }, { act: { type: 'END_TURN' } }],
     },
     {
-      caption: 'In the round-end turn Blue claims the Sphere Factory with Control Module 2. It costs 2 − 1 Mine + 1 = **2** Mine credits.',
+      caption: 'In the round-end steps Blue claims the Sphere Factory with Control Module 2. It costs 2 − 1 Mine + 1 = **2** Mine credits.',
       moves: [{ act: { type: 'CLAIM_BUILDING', pieceId: 'sf', controlModule: 2, fromFreeClaim: true } }],
     },
     {

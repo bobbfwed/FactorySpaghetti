@@ -487,7 +487,7 @@ class SidePanel {
     const seat = game.turnOrder[game.activePlayerIndex] ?? 0;
     const color = PLAYER_COLOR_HEX[this.tl.colors[seat] ?? 'blue'];
     const idx = ({ placePiece: 1, roll: 2, actions: 3, placeMeeple: 4 } as Record<string, number>)[game.phase] ?? 0;
-    const who = `${COLOR_WORD[this.tl.colors[seat] ?? 'blue']}'s ${game.phase === 'roundEnd' ? 'round-end turn' : 'turn'}`;
+    const who = `${COLOR_WORD[this.tl.colors[seat] ?? 'blue']}'s ${game.phase === 'roundEnd' ? 'round-end steps' : 'turn'}`;
     this.stepsEl!.replaceChildren(...nodes(
       h('span', { class: 'g-pname', style: `--seat:${color}` }, h('span', { class: 'sw' }), who),
       idx ? h('div', { class: 'tg-steps' }, TURN_STEPS.map((label, i) => {

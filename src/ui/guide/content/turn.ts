@@ -25,7 +25,7 @@ export function resourcePointWords(): string {
 export function minePointRows(): string[][] {
   return [
     ['Resource point', resourcePointWords()],
-    ['Upgrade point', `**Mine credits**: the number printed on the Mine (${upgradePointWords()}), however many Mines are in play. Spend them on one claim and on upgrades during your round-end turn.`],
+    ['Upgrade point', `**Mine credits**: the number printed on the Mine (${upgradePointWords()}), however many Mines are in play. Spend them on one claim and on upgrades during your round-end steps.`],
   ];
 }
 
@@ -46,7 +46,7 @@ export const turn: Topic = {
     TURN_STEPS_FIGURE,
     TURN_PLAY_FIGURE,
     { k: 'p', t: `You may play up to **${MAX_CARDS_PLAYED_PER_TURN} Leverage cards** per turn, in any of the four steps of your own turn — even before you place your piece, or after your meeple is down${PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT ? '; a card played as soon as it is drawn counts as one of them' : ''}. Cards are bought in the actions step, with no limit. See [[cards|Leverage cards]].` },
-    { k: 'p', t: 'Once the pieces have run out, a turn has no piece to place: it starts at the roll. The round is still played to the end, round-end turns included, and then the game ends. See [[winning#exhausted|When the pieces run out]].' },
+    { k: 'p', t: 'Once the pieces have run out, a turn has no piece to place: it starts at the roll. The round is still played to the end, round-end steps included, and then the game ends. See [[winning#exhausted|When the pieces run out]].' },
     { k: 'p', t: 'When everyone has had a turn, the round ends and all players take their short **round-end steps** at the same time: free upgrades, Mine rewards, and the building their meeple stands on. See [[round-end|The end of a round]].' },
     { k: 'p', t: 'Each round starts one player further on: the player who went first moves to the end of the order.' },
     { k: 'note', tone: 'tip', t: 'Other players\' rolls can activate your buildings too. If one of your factories is activated (or a Power Plant with your teleporter on its empty input), the game asks you how to run it, even when it is not your turn. See [[production|Production]].' },
@@ -65,7 +65,7 @@ export const stepPlace: Topic = {
     { k: 'note', tone: 'tip', t: 'Turn a building so its input faces something useful: a Mine\'s ore exit, another building\'s output, or a spot where your belts can reach it.' },
     { k: 'h', t: 'When a stack runs out' },
     { k: 'p', t: 'When a stack becomes empty, the next Mine **drops** into play by itself and the stack under it opens. The next player places that Mine instead of drawing a piece. See [[mines|Mines]].' },
-    { k: 'p', t: 'When all three stacks are empty, the round is finished: every remaining turn starts at the roll (the turn bar shows step 1 struck through), the round-end turns are played, and then the game ends. A notice says **The pieces have run out: this is the final round.** See [[winning#exhausted|When the pieces run out]].' },
+    { k: 'p', t: 'When all three stacks are empty, the round is finished: every remaining turn starts at the roll (the turn bar shows step 1 struck through), the round-end steps are taken, and then the game ends. A notice says **The pieces have run out: this is the final round.** See [[winning#exhausted|When the pieces run out]].' },
     {
       k: 'details', blocks: [
         { k: 'p', t: 'Choosing a stack is final, even though you only see the piece afterwards.' },
@@ -149,7 +149,7 @@ export const stepActions: Topic = {
       k: 'details', blocks: [
         { k: 'p', t: 'If you bought Overstock Supplies, place all its pieces before **Done with actions**.' },
         { k: 'p', t: `Upgrades left over from Production Increase (it gives ${PRODUCTION_INCREASE_BUDGET}) can still be spent in step 4 (press **Spend Production Increase** under Upgrades in your area); they are lost when your turn ends.` },
-        { k: 'p', t: 'Belts cannot be laid or removed at any other time: not in another step, not in your round-end turn.' },
+        { k: 'p', t: 'Belts cannot be laid or removed at any other time: not in another step, not in your round-end steps.' },
       ],
     },
   ],
@@ -165,7 +165,7 @@ export const stepMeeple: Topic = {
     ...(GO_BACK_AFTER_ACTIONS ? [{ k: 'p' as const, t: 'Forgot something before placing your meeple, such as breaking a material down? Press **Back to actions**: your actions step comes back exactly as it was before **Done with actions**, and the material that moved goes back too. It is offered until your meeple is placed; it is a convenience of this digital version, not a rule of the printed game.' }] : []),
     {
       k: 'table', head: ['Where', 'What it gives you at the end of the round'], rows: [
-        ['One of your buildings', 'In your round-end turn you may load its input from your materials, run it once (even if its number was not rolled), and collect its output. See [[round-end|The end of a round]].'],
+        ['One of your buildings', 'In your round-end steps you may load its input from your materials, run it once (even if its number was not rolled), and collect its output. See [[round-end|The end of a round]].'],
         ...minePointRows(),
       ],
     },
@@ -194,7 +194,7 @@ export const roundEnd: Topic = {
       k: 'steps', items: [
         'Meeples on a Mine\'s resource point collect their reward.',
         'Everyone gets **free upgrades**, one per Mine. Meeples on an upgrade point earn **Mine credits**.',
-        'All players take their **round-end steps** (their round-end turn) **at the same time**. The turn queue shows who is still busy and who has finished.',
+        'All players take their **round-end steps** **at the same time**. The turn queue shows who is still busy and who has finished.',
       ],
     },
     { k: 'p', t: 'The results are settled as if the players had gone one after another, in the new turn order (the next round\'s first player first). In practice that means two short waits. A claim with Mine credits waits until every player before you who could still claim has claimed or finished: **Claim with your free claim** shows the reason until then and becomes available by itself. And you can break down a Tesseract only once the players before you have finished.' },
