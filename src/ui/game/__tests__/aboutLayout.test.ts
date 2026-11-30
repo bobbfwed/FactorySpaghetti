@@ -32,6 +32,10 @@ describe('the information card: what shrinks and what does not', () => {
     expect(rule('.tg-about .lnk .lt')).toContain('white-space: nowrap');
     expect(rule('.tg-about-off')).toContain('white-space: nowrap');
   });
+  it('a low desktop window: the compact form (one-row footer)', () => {
+    expect(rule('.tg.about-tight .tg-about.desk .ft.two:not(.plays)')).toContain("grid-template-areas: 'main off'");
+    expect(rule('.tg.about-tight .tg-about.desk .lnk[data-guide-link]:not(.main)')).toContain('display: none');
+  });
   it('the picture never breaks a name over two lines', () => {
     expect(rule('.tg-about-fig .pc')).toContain('white-space: nowrap');
     expect(rule('.tg-about-fig .pc')).not.toContain('overflow-wrap');

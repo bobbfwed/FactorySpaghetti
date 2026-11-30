@@ -85,3 +85,14 @@
    control); a second guide link is left out there; the way to the cards played stays, below. */
 .tg-about.phone .lnk[data-guide-link]:not(.main) { display: none; }
 .tg-about.phone .ft.two:not(.plays) { grid-template-areas: 'main off'; }
+/* A low desktop window (tableGameView.ts sets .about-tight when the card's room is under 360 px):
+   the compact form, as on a phone, so the facts keep their room: small picture, one-row footer. */
+.tg.about-tight .tg-about.desk { gap: 4px; }
+.tg.about-tight .tg-about.desk .tg-about-fig { padding: 4px 6px; gap: 3px; }
+.tg.about-tight .tg-about.desk .tg-about-fig .row { gap: 2px 3px; }
+.tg.about-tight .tg-about.desk .tg-about-fig .pc { padding: 2px 4px; font-size: 10.5px; border-radius: 5px; }
+.tg.about-tight .tg-about.desk .tg-about-fig .fl { gap: 2px; font-size: 10px; }
+.tg.about-tight .tg-about.desk .tg-about-fig .fl .ic { width: 12px; height: 12px; }
+.tg.about-tight .tg-about.desk .lnk[data-guide-link]:not(.main) { display: none; }
+.tg.about-tight .tg-about.desk .ft.two:not(.plays) { grid-template-areas: 'main off'; }
+.tg.about-tight .tg-about.desk .lnk, .tg.about-tight .tg-about.desk .tg-about-off { min-height: 36px; }

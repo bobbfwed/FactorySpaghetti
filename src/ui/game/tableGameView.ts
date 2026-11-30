@@ -91,6 +91,8 @@ const ROLL_OPEN_MS = 6000;
 const DESK_PANELS = '.tg-roll.has-line, .tg-bank, .tg-choices, .tg-confirm.docked, .tg-tutor, .tg-bstrip';
 // On the phone the column of camera buttons is cut away too, so no lit target ends up under one.
 const PHONE_PANELS = '.tg-roll.has-line, .tg-choices, .tg-confirm.docked, .tg-hud.phone .tg-cam, .tg-tutor';
+/** Below this room (px) a desktop information card takes its compact form (one-row footer, small picture). */
+const ABOUT_TIGHT_PX = 360;
 /** Smallest tile size when framing on a phone, so tiles stay comfortable to tap (pinch out for more). */
 const PHONE_MIN_TILE_PX = 64;
 
@@ -982,6 +984,8 @@ export function tableGameView(ctrl: AppController): View {
       cardFree = { left: base.left, top: base.top, right: Math.min(base.right, leftOf('.tg-bank'), leftOf('.tg-edgetabs')), bottom: Math.min(base.bottom, yoursTop) };
     }
     root.style.setProperty('--about-max', `${Math.max(160, Math.round(cardFree.bottom - cardFree.top))}px`);
+    // A low desktop window (little room for the card): the card's compact form, as on a phone.
+    root.classList.toggle('about-tight', !phone && cardFree.bottom - cardFree.top < ABOUT_TIGHT_PX);
     // Panels that float just above the bottom panel or sheet read its height from here.
     root.style.setProperty('--bottom-h', `${Math.round(H - bottom - 8)}px`);
     // Frame the camera to the free area. On the phone, use the collapsed sheet so pulling it up
