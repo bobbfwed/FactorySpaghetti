@@ -102,7 +102,7 @@ describe('chat in saves', () => {
     expect(host.room.chat[0]).toMatchObject({ id: 6, text: 'old 6' });
     expect(host.room.chat.at(-1)).toMatchObject({ id: 40 + more, text: `new ${more}` });
     host.dispose();
-  });
+  }, 30_000); // 65 messages through the host, each settled
 
   it('a full chat of the longest, widest messages fits a room message and a save (worst case in bytes)', () => {
     // 200 characters outside the basic plane (4 bytes each in UTF-8, the most a cleaned text takes),

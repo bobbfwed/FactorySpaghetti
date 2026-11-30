@@ -407,9 +407,11 @@ export function createChatDock(root: HTMLElement, src: ChatSource, opts: ChatDoc
     root.hidden = !available;
     if (!available || !room) {
       if (open) setOpen(false);
-      feed.clear();
-      emptyFeed();
-      if (!available) { unread.reset(); lastCode = null; shown = []; list.replaceChildren(); empty.hidden = false; }
+      if (!available) {
+        unread.reset(); lastCode = null; shown = []; list.replaceChildren(); empty.hidden = false;
+        feed.clear();
+        emptyFeed();
+      }
       button.remove();
       return;
     }

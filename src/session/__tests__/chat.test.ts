@@ -249,7 +249,7 @@ describe('chat through the host', () => {
     expect(host.room.chat.at(-1)).toMatchObject({ id: sent, text: `message ${sent}` });
     expect(me.room!.chat).toEqual(host.room.chat);
     host.dispose();
-  });
+  }, 30_000); // 105 messages through the host, each settled: about 4 s alone, longer under a full run
 
   it('refuses a sixth message inside 10 seconds with CHAT_TOO_FAST, and allows one again after the window', async () => {
     const { host, sched } = await newLobby();
