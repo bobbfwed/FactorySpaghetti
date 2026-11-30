@@ -252,8 +252,11 @@ export class ReplayCursor {
     const p = this.clamp(pos);
     if (p === 0) {
       if (!this.partial) return 'The game begins.';
-      const r = shownRound(this.stateAt(0));
-      return `The replay starts at move ${this.firstSeq}, in ${r.roundEnd ? 'the round-end turns of ' : ''}round ${r.round}.`;
+      const s0 = this.stateAt(0);
+      const r = shownRound(s0);
+      // A round end taken together (#61) has round-end steps, not turns.
+      const roundEnd = togetherActive(s0) ? 'the round-end steps of ' : 'the round-end turns of ';
+      return `The replay starts at move ${this.firstSeq}, in ${r.roundEnd ? roundEnd : ''}round ${r.round}.`;
     }
     const before = this.stateAt(p - 1);
     const actor = this.actors[p - 1]!;

@@ -613,7 +613,8 @@ export class HostSession {
   }
 
   /** Apply one move for `seat`. Rolls the dice itself. On refusal nothing changes. */
-  private applyMove(seat: number, action: Action, id: string | null, source: MoveSource): MoveResult {
+  // `preface`: a log line that explains the move and comes before its own lines (a time limit ran out).
+  private applyMove(seat: number, action: Action, id: string | null, source: MoveSource, preface?: string): MoveResult {
     const r = this.room;
     const game = r.game;
     if (!game) return { ok: false, error: err('NOT_PLAYING', 'No game is in progress.') };
@@ -652,7 +653,7 @@ export class HostSession {
     const after = res.state;
     const seq = r.seq + 1;
     const names = (s: number): string => this.seatName(s);
-    const log: LogEntry[] = [{ seq, seat, text: describeAction(game, action, this.seatName(seat), after, names) }];
+    const log: LogEntry[] = [...(preface ? [{ seq, seat, text: preface }] : []), { seq, seat, text: describeAction(game, action, this.seatName(seat), after, names) }];
     // A card onto the discard pile, or a later move that carries one out: the record of card plays.
     const cardPlays = nextCardPlays(r.cardPlays, game, action, after, seq, seat, names);
     // The end of a round and the start of the next get lines of their own.
@@ -1281,8 +1282,8 @@ export class HostSession {
     const s = roundEndSeats(g)?.seats[seat];
     if (r.phase === 'playing' && !r.hold && g && !g.gameOver && s && !s.finished && s.claimWaitsFor === null
       && isHumanControlled(r.seats[seat])) {
-      if (this.applyMove(seat, { type: 'END_ACTIONS', by: seat as PlayerId }, null, 'auto').ok) {
-        this.note(seat, `${this.seatName(seat)}'s round-end steps timed out.`);
+      // The note comes before the move's own lines (and before "Round N begins." when it was the last).
+      if (this.applyMove(seat, { type: 'END_ACTIONS', by: seat as PlayerId }, null, 'auto', `${this.seatName(seat)}'s round-end steps timed out.`).ok) {
         this.room = { ...this.room, lastEvents: this.mergeEvents([{ kind: 'timeout', seat, what: 'round-end' }]) };
       }
     }
@@ -1322,8 +1323,7 @@ export class HostSession {
     const active = activeSeat(g);
     if (r.phase === 'playing' && !r.hold && g && !g.gameOver && g.phase === 'roundEnd'
       && active !== null && isHumanControlled(r.seats[active])) {
-      if (this.applyMove(active, { type: 'END_ACTIONS' }, null, 'auto').ok) {
-        this.note(active, `${this.seatName(active)}'s round-end turn timed out.`);
+      if (this.applyMove(active, { type: 'END_ACTIONS' }, null, 'auto', `${this.seatName(active)}'s round-end turn timed out.`).ok) {
         this.room = { ...this.room, lastEvents: this.mergeEvents([{ kind: 'timeout', seat: active, what: 'round-end' }]) };
       }
     }

@@ -19,7 +19,15 @@ import { packLink, parseSaveFile, serializeSaveFile, toSave, unpackLink, validat
 import { journalEnd, replayTo } from '../journal';
 import { roundEndSeats, seatMayAct, seatsMayAct } from '../roundEndSeats';
 import type { Joined } from './helpers';
-import { ManualScheduler, findState, playingRoom, rejoin, settle } from './helpers';
+import { ManualScheduler, findState, join, playingRoom, rejoin, settle } from './helpers';
+
+/** A quick move for a person in these tests: the roll, a round-end upgrade or claim when there is one, else the first listed move. */
+const quickMove = (g: GameState, seat: number): Action => {
+  if (g.phase === 'roll' && !g.pendingFactoryOps.some(e => e.ownerId === seat)) return { type: 'ROLL_DICE', rolls: [] };
+  const listed = legalActions(g, seat as PlayerId);
+  if (g.phase === 'roundEnd') return listed.find(a => a.type === 'UPGRADE_BUILDING' || a.type === 'CLAIM_BUILDING') ?? listed[0]!;
+  return listed[0]!;
+};
 
 const DEFAULT = ROUND_END_PROCEDURE.together;
 beforeEach(() => { ROUND_END_PROCEDURE.together = true; });
@@ -552,4 +560,62 @@ describe('a round-end record that does not agree with the game is dropped', () =
     // In step: kept.
     expect(check({ ...g, activePlayerIndex: 1, roundEnd: { done: [CAL, ANN], base } }).roundEnd).toEqual({ done: [CAL, ANN], base });
   });
+});
+describe('the log at a round end taken together', () => {
+  it('says "finished their round-end steps"; a timeout note comes before the lines of the move it explains', async () => {
+    const t = await table(roundEndGame());
+    expect(await t.cal.client.act(END)).toEqual({ ok: true });
+    const t0 = t.host.room.roundEndDeadlines![ANN]!;
+    await t.sched.advance(t0 - t.sched.now()); // Ann and Bea time out; Bea's is the last finish
+    const texts = t.host.room.log.map(e => e.text);
+    expect(texts).toContain('Cal finished their round-end steps');
+    const at = (s: string): number => texts.indexOf(s);
+    expect(at("Ann's round-end steps timed out.")).toBeLessThan(at('Ann finished their round-end steps'));
+    expect(at("Bea's round-end steps timed out.")).toBeLessThan(at('Bea finished their round-end steps'));
+    expect(at('Bea finished their round-end steps')).toBeLessThan(at('Round 3 begins.'));
+    expect(texts.at(-1)).toBe('Round 3 begins.');
+    t.host.dispose();
+  });
+
+  it('keeps the order in which moves were applied when a bot and two people move at once (instant bots)', async () => {
+    const sched = new ManualScheduler();
+    const room = playingRoom(createGame(5, 3), [{ kind: 'human', name: 'Ann' }, { kind: 'bot', name: 'Medium Bot' }, { kind: 'human', name: 'Bea' }], 0,
+      { botDelayMs: 0, factoryOpTimeoutMs: 0 });
+    room.seats[1] = { ...room.seats[1]!, botId: 'medium' };
+    const host = new HostSession({ code: 'ROOMF', hostName: 'Ann', hostToken: 'tok-ann-0123456789', room, mode: 'takeover', hostSeat: 0, scheduler: sched });
+    const ann = new ClientSession(host.connectLocal(), { name: 'Ann', token: 'tok-ann-0123456789' });
+    const bea = join(host, 'Bea', 'tok-bea-0123456789').client;
+    await settle();
+    const people: Record<number, ClientSession> = { 0: ann, 2: bea };
+    let roundEnds = 0;
+    for (let n = 0; n < 1500 && roundEnds < 2; n++) {
+      await sched.flushDue();
+      const g = host.room.game!;
+      let seat: number | undefined;
+      // Seat 1 is the bot here; the people are seats 0 and 2 (the later one first).
+      if (g.phase === 'roundEnd') seat = [2, 0].find(s => roundEndSeats(g)!.seats[s]!.mayAct);
+      else { const a = g.pendingFactoryOps[0]?.ownerId ?? g.turnOrder[g.activePlayerIndex]!; seat = a === 1 ? undefined : a; }
+      if (seat === undefined) continue;
+      expect(await people[seat]!.act(quickMove(g, seat))).toEqual({ ok: true });
+      if (g.phase === 'roundEnd' && host.room.game!.phase !== 'roundEnd') roundEnds++;
+    }
+    expect(roundEnds).toBe(2);
+    // The log is in the order the moves were applied: move numbers never go down, each move's own
+    // line names the seat that made it, and no roll is logged inside a round end.
+    const log = host.room.log;
+    for (let i = 1; i < log.length; i++) expect(log[i]!.seq).toBeGreaterThanOrEqual(log[i - 1]!.seq);
+    const j = host.journal!;
+    for (const e of log) {
+      const m = j.moves[e.seq - 1];
+      if (!m || e.seat === null || e.text.includes('timed out')) continue;
+      if (m.type === 'ROLL_DICE') expect(e.text).toMatch(/ rolled /);
+    }
+    let inRoundEnd = false;
+    for (const e of log) {
+      if (/: all players take their round-end steps\.$/.test(e.text)) inRoundEnd = true;
+      if (/^Round \d+ begins\.$/.test(e.text)) inRoundEnd = false;
+      if (inRoundEnd) expect(e.text).not.toMatch(/ rolled /);
+    }
+    host.dispose();
+  }, 60_000);
 });
