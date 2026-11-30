@@ -3,7 +3,9 @@
 
 import type { BotType } from '../bots/registry';
 import { BOT_TYPES, DEFAULT_BOT_ID, botById } from '../bots/registry';
-import type { Room, Seat, SeatColor } from '../session/room';
+import type { BotSpeed } from '../session/pacing';
+import { botSpeedOf } from '../session/pacing';
+import type { Room, RoomSettings, Seat, SeatColor } from '../session/room';
 import { SEAT_COLORS } from '../session/room';
 
 export interface LobbyInfo {
@@ -145,4 +147,42 @@ export function durationWords(ms: number): string {
   if (s < 60) return `${s} s`;
   if (s % 60 === 0) return `${s / 60} min`;
   return `${Math.floor(s / 60)} min ${s % 60} s`;
+}
+
+/** A timer's value as the lobby shows it: "No limit" for a timer that is switched off (0). */
+export const timerWords = (ms: number): string => (ms <= 0 ? 'No limit' : durationWords(ms));
+/** When the stand-in bot comes: "At once" (0) or "After 90 s". */
+export const graceWords = (ms: number): string => (ms <= 0 ? 'At once' : `After ${durationWords(ms)}`);
+
+/** The words for each bot speed (the host's buttons and everyone's summary). */
+export const BOT_SPEED_LABEL: Record<BotSpeed, string> = { instant: 'Instant', fast: 'Fast', normal: 'Normal' };
+/** The words for what happens when a player drops (the host's buttons). */
+export const AWAY_POLICY_LABEL: Record<RoomSettings['awayPolicy'], string> = { bot: 'A bot takes over', wait: 'Wait for the player' };
+
+/** One line of the settings as a player who cannot change them sees it: a name and the chosen value. */
+export interface SettingLine { readonly name: string; readonly value: string }
+
+/** The operate timer and the round-end timer, named and worded as the host's steppers show them. */
+export function timerSettingLines(st: RoomSettings): SettingLine[] {
+  return [
+    { name: 'Operate timer', value: timerWords(st.factoryOpTimeoutMs) },
+    { name: 'Round-end timer', value: timerWords(st.roundEndTimeoutMs) },
+  ];
+}
+
+/**
+ * The room's settings as plain "name: value" lines, for everyone in the lobby but the host: only
+ * the chosen value of each setting, in the host's own words. The drop policy and its grace time
+ * read as one line ("A bot takes over after 1 min", "A bot takes over at once", "Wait for the player").
+ */
+export function lobbySettingLines(st: RoomSettings): SettingLine[] {
+  const away = st.awayPolicy === 'bot'
+    ? `${AWAY_POLICY_LABEL.bot} ${graceWords(st.awayGraceMs).toLowerCase()}`
+    : AWAY_POLICY_LABEL.wait;
+  return [
+    { name: 'Players', value: String(st.playerCount) },
+    { name: 'Bot speed', value: BOT_SPEED_LABEL[botSpeedOf(st)] },
+    ...timerSettingLines(st),
+    { name: 'If a player drops', value: away },
+  ];
 }
