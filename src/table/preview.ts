@@ -1,7 +1,9 @@
-// What players are considering but have not done yet, shown to everyone: a planned belt route
-// (drawn with the real belt model, solid / translucent / fading by what the player can afford) and
-// one unconfirmed choice per player (a board piece or mine hovering over a space, or a meeple on a
-// building or mine slot), each in its player's colour and animated when it changes.
+// What players are considering but have not done yet, shown to everyone: this player's planned belt
+// route (drawn with the real belt model, solid / translucent / fading by what the player can afford;
+// lighter while only looked at), other players' belts being planned (start marker and see-through
+// route in their colour), and one unconfirmed choice per player (a board piece or mine hovering over
+// a space, or a meeple on a building or mine slot), each in its player's colour and animated when it
+// changes. When the move is made, the real piece, meeple or belt takes the preview's place.
 
 import * as THREE from 'three';
 import type { BoardPiece, GameState } from '../engine/state';

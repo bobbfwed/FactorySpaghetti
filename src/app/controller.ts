@@ -648,9 +648,9 @@ export class AppController {
   // ── Previews (what the active player is considering) ──────────────────────────────
 
   /**
-   * Show the other players the piece, Mine or meeple this player is considering (null: nothing
-   * any more). Sent only when it is this player's turn to place one; never in a solo game or
-   * while the autopilot plays. Never throws.
+   * Show the other players the piece, Mine or meeple this player is considering, or the belts they
+   * are planning (null: nothing any more). Sent only when it is this player's turn to place one (for
+   * belts: their actions step); never in a solo game or while the autopilot plays. Never throws.
    */
   sendPreview(p: Preview | null): void {
     if (this.state.solo || this.state.autoplay) return;
