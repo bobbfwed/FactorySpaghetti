@@ -105,8 +105,9 @@ export function discardedCard(before: GameState, action: Action): CardType | nul
  * How a card was used, in short complete sentences without a subject (the panel says who played
  * it; the log line puts it after "<name> played <card>:"). `before` and `after` are the states
  * around the move; `names` gives a seat's name. Null when the move puts no card on the discard pile.
+ * `brief`: buildings by their kind alone, without where they are (for a log line that must be short).
  */
-export function cardHow(before: GameState, action: Action, after: GameState, names: (seat: number) => string): string | null {
+export function cardHow(before: GameState, action: Action, after: GameState, names: (seat: number) => string, brief = false): string | null {
   const card = discardedCard(before, action);
   if (!card) return null;
   const me = activeOf(before);
@@ -115,6 +116,10 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
   const a = after.players[me];
   if (!a || !b) return null;
   const p = action.type === 'PLAY_CARD' ? action : null;
+  const named = (id: string | undefined): string => {
+    const piece = brief ? before.board.find(x => x.id === id) : undefined;
+    return piece && piece.type !== 'mine' ? `the ${BUILDING_NAME[piece.type]}` : pieceName(before, id);
+  };
 
   switch (card) {
     case 'scoutingDrone': {
@@ -126,8 +131,8 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
       const claims = after.board.find(x => x.id === p?.pieceId)?.claims ?? [];
       const added = claims[claims.length - 1];
       return added && added.ownerId === me
-        ? `Claimed ${pieceName(before, p?.pieceId)} for free with Control Module ${added.controlModule}.`
-        : `Claimed ${pieceName(before, p?.pieceId)} for free.`;
+        ? `Claimed ${named(p?.pieceId)} for free with Control Module ${added.controlModule}.`
+        : `Claimed ${named(p?.pieceId)} for free.`;
     }
     case 'embezzlement': {
       const got = a.inventory.sphere - b.inventory.sphere;
@@ -136,7 +141,7 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
     case 'sinkHole': {
       const piece = before.board.find(x => x.id === p?.pieceId);
       if (!piece) return 'Removed a board piece.';
-      const parts = [`Removed ${pieceName(before, piece.id)} from the board.`];
+      const parts = [`Removed ${named(piece.id)} from the board.`];
       const belts = before.belts.filter(x => x.pieceId === piece.id);
       if (belts.length > 0) {
         const byOwner = new Map<number, number>();
@@ -178,7 +183,7 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
         ...(loss.teleporters > 0 ? [`their ${loss.teleporters === 1 ? 'teleporter' : `${loss.teleporters} teleporters`} went back to them`] : []),
       ];
       const lost = parts.length > 0 ? ` The building it left has no owner now: ${parts.join(' and ')}.` : '';
-      return `Moved Control Module ${p.controlModule} from ${pieceName(before, p.pieceId)} to ${pieceName(before, p.toPieceId)}.${lost}`;
+      return `Moved Control Module ${p.controlModule} from ${named(p.pieceId)} to ${named(p.toPieceId)}.${lost}`;
     }
     case 'productionIncrease':
       return `Got ${cnt(after.productionIncreaseBudget, 'upgrade', 'upgrades')} to spend this turn on claims and upgrades (at most one claim).`;
@@ -219,7 +224,7 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
     }
     case 'rdTaxWriteOff':
       return p?.pieceId !== undefined && p.bufferType !== undefined
-        ? `Placed a free teleporter on ${teleporterSpot(before, p.pieceId, p.bufferType, p.inputIndex)} of ${pieceName(before, p.pieceId)}.`
+        ? `Placed a free teleporter on ${teleporterSpot(before, p.pieceId, p.bufferType, p.inputIndex)} of ${named(p.pieceId)}.`
         : 'Placed a free teleporter.';
     case 'solarFlare': {
       const gains = before.turnOrder.map(id => ({ id, got: (after.players[id]?.powerTokens ?? 0) - (before.players[id]?.powerTokens ?? 0) }));

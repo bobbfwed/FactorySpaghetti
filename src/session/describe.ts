@@ -149,6 +149,22 @@ export function roundLines(before: GameState, after: GameState): string[] {
 /** The log line of the move after which no piece is left: the round being played is the last. */
 export const LAST_ROUND_LINE = 'All pieces are placed: this is the last round.';
 
+/**
+ * A card put on the discard pile: `lead` ("played Sink Hole"), then how it was used, in the words of
+ * the record of card plays (cardPlays.ts). Within the log's limit with the longest player name when
+ * it can be: all of it, else its first sentence, else the same with buildings named by kind alone.
+ */
+function cardLine(s: GameState, a: Action, after: GameState | null | undefined, names: (seat: number) => string, lead: string): string {
+  const room = LOG_TEXT_MAX - NAME_MAX - 1;
+  const next = stateAfter(s, a, after);
+  const how = next ? cardHow(s, a, next, names) : null;
+  if (!next || !how) return lead;
+  const line = playedWords(lead, how, room);
+  if (line.length <= room) return line;
+  const brief = cardHow(s, a, next, names, true);
+  return brief ? playedWords(lead, brief, room) : line;
+}
+
 function describeVerb(s: GameState, a: Action, after: GameState | null | undefined, names: (seat: number) => string): string {
   switch (a.type) {
     case 'SETUP_CLAIM': {
@@ -198,19 +214,10 @@ function describeVerb(s: GameState, a: Action, after: GameState | null | undefin
       const reshuffled = s.cardDeck.length === 0 && s.cardDiscard.length > 0 ? 'shuffled the discard pile into a new deck and ' : '';
       if (!card || !PLAY_ON_DRAW_CARDS.has(card)) return `${reshuffled}bought a Leverage card`;
       // A card played as soon as it is drawn: how it was used, as the record of card plays says it.
-      const lead = `${reshuffled}bought ${CARD_NAME[card]}, which is played at once`;
-      const next = stateAfter(s, a, after);
-      const how = next ? cardHow(s, a, next, names) : null;
-      return how ? playedWords(lead, how, LOG_TEXT_MAX - NAME_MAX - 1) : lead;
+      return cardLine(s, a, after, names, `${reshuffled}bought ${CARD_NAME[card]}, which is played at once`);
     }
-    case 'PLAY_CARD': {
-      // How the card was used, in the same words as the record of card plays (cardPlays.ts); within
-      // the log's limit with the longest player name when it can be (else the first sentence).
-      const played = `played ${CARD_NAME[a.cardType]}`;
-      const next = stateAfter(s, a, after);
-      const how = next ? cardHow(s, a, next, names) : null;
-      return how ? playedWords(played, how, LOG_TEXT_MAX - NAME_MAX - 1) : played;
-    }
+    case 'PLAY_CARD':
+      return cardLine(s, a, after, names, `played ${CARD_NAME[a.cardType]}`);
     case 'PLACE_OVERSTOCK_PIECE': return 'placed an Overstock Supplies piece';
     case 'BUY_BELT': return 'bought a belt';
     case 'LOAD_BUILDING_INPUT': return `loaded 1 ${MATERIAL_NAME[a.material]} into ${pieceName(s, a.pieceId)}`;
