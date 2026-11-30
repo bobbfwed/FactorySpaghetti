@@ -176,6 +176,10 @@ describe('how each Leverage card was used', () => {
     expect(howOf(g, play(g, 'assetForfeiture'))).toBe(`Took all ${total} Plates from the output buffers: ${order}.`);
     const nearly = setPlayer(g, id, { inventory: { ...g.players[id]!.inventory, plate: INVENTORY_CAP - 1 } });
     expect(howOf(nearly, play(nearly, 'assetForfeiture'))).toMatch(new RegExp(`Kept 1; the other ${total - 1} went to the bank \\(the limit is ${INVENTORY_CAP}\\)\\.$`));
+    // One Plate in all: said plainly.
+    const one: GameState = { ...g, board: g.board.map(p => (p.id === mine.id ? { ...p, output: { ...p.output!, slots: p.output!.slots.map(() => null) } }
+      : p.id === theirs.id ? { ...p, output: { ...p.output!, slots: p.output!.slots.map((_, i) => (i === 0 ? 'plate' as const : null)) } } : p)) };
+    expect(howOf(one, play(one, 'assetForfeiture'))).toBe(`Took the only Plate in the output buffers, from ${names(other)}'s buildings.`);
   });
 
   it('R&D Tax Write-Off: where the free teleporter went', () => {

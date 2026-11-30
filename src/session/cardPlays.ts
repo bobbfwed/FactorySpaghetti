@@ -216,11 +216,14 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
         byOwner.set(o, (byOwner.get(o) ?? 0) + n);
       }
       if (total === 0) return 'There were no Plates in any output buffer, so nothing was taken.';
-      const whose = [...byOwner].map(([o, n]) => `${n} from ${o === null ? 'unclaimed buildings' : o === me ? 'their own buildings' : `${names(o)}'s buildings`}`);
+      const place = (o: number | null): string => (o === null ? 'unclaimed buildings' : o === me ? 'their own buildings' : `${names(o)}'s buildings`);
+      const groups = [...byOwner];
       const kept = a.inventory.plate - b.inventory.plate;
       const rest = total - kept;
       const tail = rest > 0 ? ` Kept ${kept}; the other ${rest} went to the bank (the limit is ${INVENTORY_CAP}).` : '';
-      return `Took all ${matCount('plate', total)} from the output buffers: ${listWords(whose)}.${tail}`;
+      if (total === 1) return `Took the only Plate in the output buffers, from ${place(groups[0]![0])}.${kept === 0 ? ` It went to the bank (the limit is ${INVENTORY_CAP}).` : ''}`;
+      if (groups.length === 1) return `Took all ${total} Plates from the output buffers, all from ${place(groups[0]![0])}.${tail}`;
+      return `Took all ${total} Plates from the output buffers: ${listWords(groups.map(([o, n]) => `${n} from ${place(o)}`))}.${tail}`;
     }
     case 'rdTaxWriteOff':
       return p?.pieceId !== undefined && p.bufferType !== undefined
@@ -238,20 +241,24 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
  * A later move that carries out a card played before, as a sentence to add to that card's entry:
  * a claim or upgrade paid by Production Increase, or the placement of an Overstock Supplies piece.
  * Read from the engine's own bookkeeping before and after the move. Null for any other move.
+ * `brief`: the same, with buildings named by their kind alone (for an entry that would get too long).
  */
-export function followUp(before: GameState, action: Action, after: GameState): { card: CardType; text: string } | null {
+export function followUp(before: GameState, action: Action, after: GameState, brief = false): { card: CardType; text: string } | null {
   if (action.type === 'CLAIM_BUILDING' || action.type === 'UPGRADE_BUILDING') {
     const spent = before.productionIncreaseBudget - after.productionIncreaseBudget;
     if (spent <= 0) return null;
     const upgrades = cnt(spent, 'upgrade', 'upgrades');
+    const piece = before.board.find(x => x.id === action.pieceId);
+    const named = brief && piece && piece.type !== 'mine' ? `the ${BUILDING_NAME[piece.type]}` : pieceName(before, action.pieceId);
     return action.type === 'CLAIM_BUILDING'
-      ? { card: 'productionIncrease', text: `Then claimed ${pieceName(before, action.pieceId)} with Control Module ${action.controlModule} (${upgrades}).` }
-      : { card: 'productionIncrease', text: `Then upgraded Control Module ${action.oldModule} to ${action.newModule} on ${pieceName(before, action.pieceId)} (${upgrades}).` };
+      ? { card: 'productionIncrease', text: `Then claimed ${named} with Control Module ${action.controlModule} (${upgrades}).` }
+      : { card: 'productionIncrease', text: `Then upgraded Control Module ${action.oldModule} to ${action.newModule} on ${named} (${upgrades}).` };
   }
   if (action.type === 'PLACE_OVERSTOCK_PIECE') {
     const piece = before.overstockPieces[0];
     if (!piece) return null;
-    return { card: 'overstockSupplies', text: `Then placed ${article(BUILDING_NAME[piece.type])} ${whereWords(before, action.coord)}.${mineDropped(before, after)}` };
+    const where = brief ? '' : ` ${whereWords(before, action.coord)}`;
+    return { card: 'overstockSupplies', text: `Then placed ${article(BUILDING_NAME[piece.type])}${where}.${mineDropped(before, after)}` };
   }
   return null;
 }
@@ -280,8 +287,15 @@ export function nextCardPlays(
     if (e.card !== more.card || e.seat !== seat) continue;
     // A text already cut short stays as it is: the follow-up would not be seen.
     if (e.how.endsWith('…')) return plays;
+    // Too long with where the building is: the building by its kind alone, then cut if still too long.
+    let text = `${e.how} ${more.text}`;
+    if (length(text) > CARD_HOW_MAX) {
+      let brief: ReturnType<typeof followUp>;
+      try { brief = followUp(before, action, after, true); } catch { brief = null; }
+      if (brief) text = `${e.how} ${brief.text}`;
+    }
     const out = [...plays];
-    out[i] = { ...e, how: clipHow(`${e.how} ${more.text}`) };
+    out[i] = { ...e, how: clipHow(text) };
     return out;
   }
   return plays;
