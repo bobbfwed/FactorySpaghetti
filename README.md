@@ -2,6 +2,8 @@
 
 An online, isometric 3D version of the board game **Factory Spaghetti** (2–4 players). The aim is a game that looks and plays like the physical, 3D-printed game: the same pieces on the table and the same steps in a turn, with only legal moves on offer.
 
+![A Mine with belts of all four players winding around it](docs/screens/v0111-belts-mine.png)
+
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
 The version there to play is **0.1.11**, an early playtest build, and it plays **rules v0.70**. Two numbers are kept: the game's own version (0.1.x) follows the digital game, and the rules version follows the rules themselves. The printed rulebook is rules v0.61 (its footer says so), and every rule change since is listed in [RULES_CHANGES.md](RULES_CHANGES.md); the start menu and the guide show the rules version so you can compare it with your printed copy. The site is rebuilt from the `main` branch on every push, and the start menu shows the version under the title, a large "0.1" followed by a small ".11" for version 0.1.11 (the game menu shows it too), so you can always tell which one you have; save files, replays and rules-problem reports record the exact build.
@@ -15,6 +17,10 @@ Versions 0.1.2 (24 Nov 2026) and 0.1.3 (27 Nov 2026) went live still showing 0.1
 The built game on a desktop, on your Actions step with a building's menu open:
 
 ![The game screen on a desktop](docs/screens/n6-desktop-actions.png)
+
+The spaghetti: late in a game the belts of all four players wind from the Mines through factories and across each other. (This board and the one at the top of the page were made up for the pictures, with every belt laid as a legal move; `dev/spaghetti.html` rebuilds them.)
+
+![A late-game board with belts of four colours crossing between two Mines](docs/screens/v0111-belts-wide.png)
 
 On a phone: placing a piece with the legal spaces lit, the bottom sheet pulled up to show the Control Module tray, components and the bank, and the end of a round late in a game, where all players take their round-end steps at the same time.
 
