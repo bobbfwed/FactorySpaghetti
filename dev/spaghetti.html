@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>Belt spaghetti</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; background: #17130f; color: #eee; font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 820px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 20px; margin: 8px 0 12px; }
+    h2 { font-size: 17px; margin: 18px 0 8px; }
+    a { color: #e8b730; }
+    li { margin: 0 0 8px; }
+    code { background: #2a2420; padding: 1px 5px; border-radius: 4px; }
+    #status, #areas { margin-top: 12px; padding: 10px 12px; border: 1px solid #5a4a3a; border-radius: 8px; white-space: pre-wrap; }
+    button { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: #e8b730; color: #17130f; font-weight: 700; font-size: 15px; }
+    button:disabled { opacity: 0.5; }
+    #table { display: none; }
+    /* ?show=table: only the table, full window. */
+    body.bare main { display: none; }
+    body.bare #table { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <canvas id="table"></canvas>
+  <main>
+    <h1>Belt spaghetti: a late game with many belts</h1>
+    <p>This page plays a 4-player game (Ann and three Hard Bots) through the rules engine and, from round 4 on, adds long belt routes as ordinary belt moves the engine accepts (each player is handed just the belts for them). It stops late in the game on Ann's actions step and stores it on this device as the saved game of room <b>SPAGH</b>.</p>
+    <ol>
+      <li>The real game: open <a href="../">the game</a>, choose <b>SPAGH</b> under the saved games on the start menu, continue it as <b>Ann</b> (on the next screen press continue if asked).</li>
+      <li>The bare table for screenshots: <a href="?show=table">?show=table</a>. Only the 3D table, full window. In a script: <code>await __shot.ready()</code>, <code>__shot.areas()</code> (densest areas), <code>await __shot.frame({ piece: __shot.areas()[0].pieceId, tiles: 12 })</code>, <code>await __shot.turn(n)</code> (30° steps), <code>await __shot.topDown(true)</code>, <code>await __shot.zoom(1.2)</code>, <code>await __shot.whole()</code>, <code>__shot.pieces()</code>.</li>
+    </ol>
+    <p><button id="file" disabled>Download the save file (belt-spaghetti.fsgame)</button></p>
+    <p>Options: <code>seed=N</code> (another seed with the same recipe).</p>
+    <div id="status">Working…</div>
+    <h2>Densest areas (centre piece: belts within one step, within two)</h2>
+    <div id="areas"></div>
+  </main>
+  <script type="module" src="./spaghetti.ts"></script>
+</body>
+</html>
