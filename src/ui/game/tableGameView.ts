@@ -130,6 +130,8 @@ export interface GameDebug {
   readonly view: PlayController['view'];
   /** The picture shows the newest state (no animation playing or waiting). */
   readonly drained: boolean;
+  /** Moves can be made now (drained, or a round end taken together: roundEndLive.ts). */
+  readonly live: boolean;
   /** Milliseconds until the newest state is fully shown. */
   readonly lag: number;
   /** seq of the room on screen. */
@@ -454,7 +456,11 @@ export function tableGameView(ctrl: AppController): View {
     const prev = shownRoom;
     shownRoom = info.room;
     if (!prev || prev.seq !== info.room.seq) {
-      stateChangedAt = performance.now();
+      // The double-tap guard also waits out a change of the displayed state for its strict
+      // controls. At a round end taken together the controls show the newest state
+      // (roundEndLive.ts), so the picture catching up changes nothing under the finger; a control
+      // whose own meaning changes is still caught by its key (pressGuard.ts).
+      if (!liveDuringLag(info.room, room, ctrl.mySeat)) stateChangedAt = performance.now();
       if (ownPreviewKey && ctrl.mySeat !== null) table?.setPreview(ctrl.mySeat, null);
       ownPreviewKey = '';
       // Previews belong to one move number: what I am still considering is sent again for the new one.
@@ -672,10 +678,13 @@ export function tableGameView(ctrl: AppController): View {
     if (!newest || !shown || !shown.game) return null;
     const busy = !inputOpen();
     const me = ctrl.mySeat;
+    // A round end taken together while the picture lags (roundEndLive.ts): the panels, menus,
+    // counters and lit targets describe the newest state; only the 3D picture catches up behind.
+    const ahead = !busy && !stage.drained && !!newest.game;
     // The displayed room, with the newest seats, settings and deadlines (the per-seat round-end
     // deadlines too, when the host sends them).
     const perSeat = (newest as Room & { roundEndDeadlines?: ReadonlyArray<number | null> }).roundEndDeadlines;
-    const r: Room = shown === newest ? shown : {
+    const r: Room = shown === newest || ahead ? newest : {
       ...shown, seats: newest.seats, hostSeat: newest.hostSeat, waiting: newest.waiting, settings: newest.settings,
       opDeadline: newest.opDeadline, roundEndDeadline: newest.roundEndDeadline, hold: newest.hold,
       ...(perSeat ? { roundEndDeadlines: perSeat } : {}),
@@ -692,10 +701,11 @@ export function tableGameView(ctrl: AppController): View {
       }
       view = busyView(displayPlay.view);
     }
+    const game = ahead ? newest.game! : shown.game;
     return {
-      ctrl, room: r, game: shown.game, me, view, play: lock ? lockedInput : busy ? busyInput : liveInput, ui, phone, landscape: phone && isLandscapePhone(),
+      ctrl, room: r, game, me, view, play: lock ? lockedInput : busy ? busyInput : liveInput, ui, phone, landscape: phone && isLandscapePhone(),
       feel, busy, skip: () => stage.skip(),
-      upcomingOrder: safeUpcoming(shown.game),
+      upcomingOrder: safeUpcoming(game),
       redraw: schedule,
       camera: {
         rotate: (steps) => table?.rotateBy(steps),
@@ -1322,6 +1332,7 @@ export function tableGameView(ctrl: AppController): View {
     play,
     get view() { return context()?.view ?? play.view; },
     get drained() { return stage.drained; },
+    get live() { return inputOpen(); },
     get lag() { return stage.lagMs(); },
     get shownSeq() { return shownRoom?.seq ?? -1; },
     get blocked() { return blocked; },

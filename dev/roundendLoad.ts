@@ -122,6 +122,7 @@ async function main(): Promise<void> {
         seq: bea.room?.seq ?? -1,
         shownSeq: window.__game?.shownSeq ?? -1,
         drained: window.__game?.drained ?? null,
+        live: window.__game?.live ?? null,
         lag: window.__game?.lag ?? null,
         blocked: window.__game?.blocked ?? null,
         menu: document.querySelector('.tg-pop[role=menu]')?.getAttribute('aria-label') ?? null,
