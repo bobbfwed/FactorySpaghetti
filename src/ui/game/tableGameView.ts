@@ -784,7 +784,9 @@ export function tableGameView(ctrl: AppController): View {
         // The chat button (chat/chatDock.ts) sits left of the camera buttons.
         slot('chat', ctrl.chatAvailable ? chatSlot('desk') : null),
       ];
-    const fresh = h('div', { class: `tg-hud ${phone ? 'phone' : 'desk'}${ctx.ui.sheetOpen ? ' sheet-open' : ''}${ctx.view.myTurn && !ended ? ' my-turn' : ''}${ctx.busy ? ' busy' : ''}${ended ? ' ended' : ''}` }, ...parts);
+    // 'tg-busy', not 'busy': app.css styles a plain .busy (the menu's waiting message) with a bottom
+    // margin and padding, which lifted the whole HUD 12 px while the table played moves (0.1.12).
+    const fresh = h('div', { class: `tg-hud ${phone ? 'phone' : 'desk'}${ctx.ui.sheetOpen ? ' sheet-open' : ''}${ctx.view.myTurn && !ended ? ' my-turn' : ''}${ctx.busy ? ' tg-busy' : ''}${ended ? ' ended' : ''}` }, ...parts);
     morph(hud, fresh);
     syncPlaysFocus(hud);
     syncAboutFocus(hud);

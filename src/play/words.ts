@@ -522,6 +522,12 @@ export const W = {
   resourcePoint: 'Mine resource point',
   upgradePoint: 'Mine upgrade point',
   meepleOffTarget: 'Your meeple can go only on a glowing building or Mine point: tap one of them.',
+  /**
+   * The countdown of my own turn or round-end steps on a phone ("Ends by itself in 22 s without a
+   * move"): the same meaning as the desktop's "No move for 22 s and it ends by itself" / "… and
+   * your round-end steps end by themselves", short enough for the sheet's width.
+   */
+  countdownMinePhone: { prefix: 'Ends by itself in ', suffix: ' without a move' },
 
   // Why-not hints
   notYourBuilding: 'That building is not yours.',

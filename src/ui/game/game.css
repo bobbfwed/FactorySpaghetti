@@ -492,7 +492,7 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-hud.phone .round.small { width: 44px; height: 44px; }
 .tg-hud.phone .tg-pop { width: min(340px, calc(100vw - 16px)); }
 .tg-hud.phone .tg-confirm.docked { bottom: calc(var(--bottom-h) + 14px); }
-.tg-hud.phone .tg-choices { width: calc(100% - 16px); bottom: calc(var(--bottom-h) + 12px); max-height: 48vh; }
+.tg-hud.phone .tg-choices { width: calc(100% - 16px); bottom: calc(var(--bottom-h) + 12px); max-height: min(48vh, calc(100% - var(--bottom-h) - 80px)); }
 .tg-hud.phone .tg-over { top: 64px; transform: translateX(-50%); max-height: calc(100% - 72px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .tg-hud.phone .tg-over .btn-lg { font-size: 15px; line-height: 1.15; padding-left: 10px; padding-right: 10px; }
 @media (max-width: 400px) { .tg-hud.phone .tg-over .btn-lg .ic { display: none; } }
@@ -504,10 +504,22 @@ html.tg-active #app { min-height: 0; height: 100%; }
   position: absolute; left: 0; right: 0; bottom: calc(-1 * env(safe-area-inset-bottom, 0px)); border-radius: 22px 22px 0 0; padding: 0 14px calc(14px + env(safe-area-inset-bottom, 0px));
   display: flex; flex-direction: column; max-height: calc(100% - 100px); z-index: 10; /* keeps a clear gap below the menu button */
 }
+/* Held upright the sheet keeps one height at rest and one pulled up, whatever its text says (0.1.12):
+   its edge, the table's free area and everything placed above it stay still. At rest the rows
+   around the middle have fixed heights; the middle (.tg-sheetmid: notices, decisions, the
+   instruction, its countdown and notes) takes the room left over and scrolls when it is longer. */
+.tg:not(.landscape) .tg-sheet:not(.open) { height: calc(var(--sheet-rest) + env(safe-area-inset-bottom, 0px)); }
+.tg:not(.landscape) .tg-sheet.open { height: calc(100% - 100px); }
+.tg { --sheet-rest: min(350px, 47vh); }
+.tg-sheet > * { flex: none; }
+.tg-sheet > .tg-sheetbody { flex: 1 1 auto; }
+.tg-sheetmid { flex: 1 1 auto !important; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; margin: 0 -14px 8px; padding: 0 14px; scrollbar-width: thin; }
+.tg-sheetmid > .tg-promptlist { margin: 8px 0 0; }
+.tg-sheetmid > .tg-instr2 { margin: 6px 2px 0; }
 .tg-grab { display: grid; place-items: center; height: 44px; margin-bottom: -12px; width: 100%; flex: none; touch-action: none; }
 .tg-grab .bar { width: 48px; height: 5px; border-radius: 3px; background: #57544f; }
 .tg-sheet.open .tg-grab .bar { background: var(--gold); }
-.tg-stepline { display: flex; align-items: center; gap: 8px; }
+.tg-stepline { display: flex; align-items: center; gap: 8px; height: 34px; }
 .tg-stepline .tg-step { height: 34px; font-size: 14.5px; font-weight: 800; }
 .tg-dots { display: inline-flex; gap: 4px; margin-left: 2px; }
 .tg-dots i { width: 6px; height: 6px; border-radius: 50%; background: #3a3936; display: inline-block; }
@@ -857,6 +869,13 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-instrcol { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
 .tg-renotes { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.3; color: #ffd27a; white-space: normal; }
 .tg-instr2 .tg-renotes { flex-basis: 100%; }
+/* Desktop turn bar (0.1.12): the instruction and its notes share one box of two lines' height.
+   Shorter text sits in its middle; longer text (a long instruction, or the notes under it) starts
+   at the top and the rest scrolls inside the box, so nothing is cut off and the first line does
+   not move when a note comes or goes. */
+.tg-turnbar .tg-instrcol { height: 36px; overflow-y: auto; justify-content: safe center; scrollbar-width: thin; overscroll-behavior: contain; }
+.tg-turnbar .tg-instrcol > * { flex: none; }
+.tg-turnbar .tg-instr { display: block; overflow: visible; -webkit-line-clamp: unset; }
 /* A round end taken together: an opponent's state word and own countdown. */
 .tg-restate.done { color: var(--text-2); }
 /* A planned belt route: the panel docks at the bottom right, clear of the board's middle. */
