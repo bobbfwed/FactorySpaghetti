@@ -519,7 +519,7 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-grab { display: grid; place-items: center; height: 44px; margin-bottom: -12px; width: 100%; flex: none; touch-action: none; }
 .tg-grab .bar { width: 48px; height: 5px; border-radius: 3px; background: #57544f; }
 .tg-sheet.open .tg-grab .bar { background: var(--gold); }
-.tg-stepline { display: flex; align-items: center; gap: 8px; }
+.tg-stepline { display: flex; align-items: center; gap: 8px; height: 34px; }
 .tg-stepline .tg-step { height: 34px; font-size: 14.5px; font-weight: 800; }
 .tg-dots { display: inline-flex; gap: 4px; margin-left: 2px; }
 .tg-dots i { width: 6px; height: 6px; border-radius: 50%; background: #3a3936; display: inline-block; }
