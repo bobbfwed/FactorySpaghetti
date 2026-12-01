@@ -2,7 +2,7 @@
 
 An online, isometric 3D version of the board game **Factory Spaghetti** (2–4 players). The aim is a game that looks and plays like the physical, 3D-printed game: the same pieces on the table and the same steps in a turn, with only legal moves on offer.
 
-![A Mine with belts of all four players winding around it](docs/screens/v0111-belts-mine.png)
+![A Mine seen from above, with belts of all four players winding around it](docs/screens/v0111-belts-mine.png)
 
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
