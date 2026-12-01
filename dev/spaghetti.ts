@@ -110,11 +110,14 @@ async function tableMode(): Promise<void> {
     if (!o || !a || !c) return 1;
     return Math.abs((a.x - o.x) * (c.y - o.y) - (a.y - o.y) * (c.x - o.x));
   }
-  /** Move screen point (x, y) to the middle: zoom out by 2 about the middle, then in by 2 about the point. */
+  /**
+   * Move screen point (x, y) to the middle M: zooming out by 2 about M takes the point to halfway
+   * between it and M; zooming back in by 2 about the point's old place then lands it on M.
+   */
   function centre(x: number, y: number): void {
     const r = rect();
     wheel(r.width / 2, r.height / 2, 0.5);
-    wheel(r.width / 2 + (x - r.width / 2) * 2, r.height / 2 + (y - r.height / 2) * 2, 2);
+    wheel(x, y, 2);
   }
   const owner = (id: string): string | null => {
     const p = g.board.find(x => x.id === id);
@@ -125,7 +128,10 @@ async function tableMode(): Promise<void> {
 
   type Spec = { piece?: string; pieces?: string[]; q?: number; r?: number; tiles?: number };
   const shot = {
-    /** Every board piece with its owner, the belts on it and where it is on screen now. */
+    /**
+     * Every board piece with its owner, the belts on it and where it is on screen now (x, y in
+     * canvas CSS pixels from the top-left corner; outside 0..width / 0..height when off screen).
+     */
     pieces: () => g.board.map(p => ({ id: p.id, type: p.type, owner: owner(p.id), belts: beltsOn(p.id), ...(at({ kind: 'piece', pieceId: p.id }) ?? { x: NaN, y: NaN }) })),
     /** The densest areas (centre piece, belts within one and two steps). */
     areas: (n = 12) => denseAreas(g, n),
