@@ -193,6 +193,25 @@ describe('breaking down a Tesseract waits for the players before', () => {
   });
 });
 
+describe('an exchange by a player who is not the pointer (0.1.12)', () => {
+  it('says what it gives and stays open while the pointer player has nothing to break down', () => {
+    // Ann (the pointer) holds no Plate; Bea breaks one down. The outcome is worked out for Bea's own
+    // move (a move without a player would be Ann's, refused, and the choice put back).
+    let s = roundEndState(BASE_PIECES(), [{ inventory: inv(0, 0, 2) }, { inventory: inv(0, 2) }, {}]);
+    const { c, sent } = ctl(s, BEA);
+    c.choose('inv:plate');
+    expect(c.view.instruction).toBe('Exchange 1 Plate for 3 Ore?');
+    expect(c.view.confirmBar?.confirm).toBe(true);
+    // Ann's moves arrive meanwhile: the choice stays.
+    s = play(s, { type: 'EXCHANGE_MATERIALS', give: 'sphere' });
+    c.update(s, BEA);
+    expect(c.view.confirmBar?.confirm).toBe(true);
+    expect(c.view.hint).toBeNull();
+    c.confirm();
+    expect(sent).toEqual([by({ type: 'EXCHANGE_MATERIALS', give: 'plate' } as Action, BEA)]);
+  });
+});
+
 describe('bonuses and the win that are not settled yet', () => {
   it('upgrades that do not count yet: a note naming the players before', () => {
     const pieces = [building('a', 'plateFact', 0, 10, 50), building('b', 'plateFact', 1, 3, 53), building('c', 'plateFact', 2, 9, 56)];

@@ -14,6 +14,7 @@ import {
   POWER_TOKEN_CAP,
 } from '../engine/config';
 import { applyAction, legalActions } from '../engine/reducer';
+import { actingAs } from '../engine/rules/roundEndTogether';
 import { payMaterials } from '../engine/rules/flow';
 import { factoryExpectedProduct } from '../engine/rules/production';
 import { factoryProduct } from '../engine/rules/recipes';
@@ -236,7 +237,8 @@ export interface ExchangeOutcome {
 export function exchangeOutcome(game: GameState, me: PlayerId, give: Material): ExchangeOutcome | null {
   const p = game.players[me];
   if (!p) return null;
-  const a: Action = { type: 'EXCHANGE_MATERIALS', give };
+  // Made by `me` (at a round end taken together a move without a player is the pointer player's).
+  const a: Action = actingAs(game, me, { type: 'EXCHANGE_MATERIALS', give });
   const real = applyAction(game, a);
   const only: Record<Material, number> = { ore: 0, plate: 0, sphere: 0, tesseract: 0, [give]: 1 };
   const bare = applyAction({ ...game, players: game.players.map((x, i) => (i === me ? { ...x, inventory: only } : x)) }, a);
