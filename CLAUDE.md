@@ -197,7 +197,10 @@ rule).
   - Ore must enter a building on the input side. Show this with a plate factory attached directly to the mine.
   - When that control module's number is rolled, it runs (pulling power from the player's inventory) and it produces plate.
   - A sphere factory, that requires two materials. Attached it directly to the sphere factory. Then place board pieces in a way where a belt can be run between the mine and the second input of the sphere factory.
+  - Material only flow into a building one way (follow the arrows) and out one way (follow the arrows).
+  - Material only enters a building at its input (not through the belt connection points).
   - Belts. How material will travel over the belts to attached buildings.
+    - How belts transport material by being connected to the piece adjacient to the building.
     - How belts can't be placed opposite another player's building.
     - How belts can't turn too tightly (the two belt-point gap rule)
   - The different material and their value.
