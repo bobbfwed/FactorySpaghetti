@@ -1,5 +1,5 @@
 // The turn bar (the rulebook's four steps with the current one lit), the primary button and the
-// confirm bar (✓ confirm, ✕ cancel, ⟳ rotate) that floats beside the piece being placed.
+// confirm bar (âœ“ confirm, âœ• cancel, âŸ³ rotate) that floats beside the piece being placed.
 
 import type { PlayView } from '../../play';
 import type { Child } from '../dom';
@@ -87,15 +87,19 @@ function steps(ctx: Ctx, compact: boolean): HTMLElement {
 function roundEndClock(ctx: Ctx): Child {
   // The host ends idle round-end steps by itself; any move restarts the clock. Taken together, each
   // seat has its own clock: here only mine (the seat plates show the others').
+  // On a phone the shorter wording (W.countdownMinePhone), which fits the sheet's width.
   if (ctx.game.gameOver) return null;
   if (roundEndFacts(ctx.game, ctx.me)) {
     if (ctx.me === null || !busyAtRoundEnd(ctx.game, ctx.me)) return null;
     const d = seatDeadline(ctx.room, ctx.game, ctx.me);
-    return d === null ? null : countdownText(ctx.ctrl, d, 'No move for ', 'tg-countdown', ' and your round-end steps end by themselves');
+    if (d === null) return null;
+    return ctx.phone ? countdownText(ctx.ctrl, d, W.countdownMinePhone.prefix, 'tg-countdown', W.countdownMinePhone.suffix)
+      : countdownText(ctx.ctrl, d, 'No move for ', 'tg-countdown', ' and your round-end steps end by themselves');
   }
   const d = ctx.room.roundEndDeadline;
   if (d === null) return null;
   const mine = activePlayer(ctx.game) === ctx.me;
+  if (mine && ctx.phone) return countdownText(ctx.ctrl, d, W.countdownMinePhone.prefix, 'tg-countdown', W.countdownMinePhone.suffix);
   return countdownText(ctx.ctrl, d, mine ? 'No move for ' : 'Ends by itself in ', 'tg-countdown', mine ? ' and it ends by itself' : '');
 }
 
@@ -149,7 +153,7 @@ export function confirmLabel(v: PlayView): string {
 /**
  * The big button. One rule for the whole game: while a choice waits for confirmation (a
  * placement, the meeple, a belt, a card's targets) the big button is that confirmation, named
- * for what it confirms; the floating ✓ is a second way. Otherwise it is the step's next action;
+ * for what it confirms; the floating âœ“ is a second way. Otherwise it is the step's next action;
  * when that cannot be pressed yet, the button says why. Off turn it says whom the game waits for.
  */
 export function primaryButton(ctx: Ctx, cls = ''): HTMLElement | null {
@@ -199,7 +203,7 @@ export function backToActionsButton(ctx: Ctx): HTMLElement | null {
   return h('button', { class: 'btn btn-dark tg-undo tg-back', title: it.detail ?? it.label, attrs: { 'data-act': it.id }, onclick: () => ctx.play.choose(it.id) }, icon('undo'), it.label);
 }
 
-/** ✕ ⟳ ✓ beside the ghost (or the last touched piece); docked when there is nothing to point at. */
+/** âœ• âŸ³ âœ“ beside the ghost (or the last touched piece); docked when there is nothing to point at. */
 export function confirmBar(ctx: Ctx, anchor: string | null): HTMLElement | null {
   const v = ctx.view;
   const cb = v.confirmBar;

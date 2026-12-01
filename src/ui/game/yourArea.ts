@@ -275,6 +275,23 @@ function handTitle(ctx: Ctx): string {
   return `Your hand · ${n} ${n === 1 ? 'card' : 'cards'}`;
 }
 
+/**
+ * Phone held upright, the sheet at rest: one fixed height (game.css), so it never moves when the
+ * text changes. Rows of fixed height (the step line, the materials strip, the quick row, the big
+ * button) around one flexible middle (.tg-sheetmid) holding everything whose length varies: the
+ * storage notice, decisions, the last-round note, the instruction with its countdown and notes.
+ * The middle takes the room left over and scrolls when its text is longer.
+ */
+function restingRows(ctx: Ctx): Child[] {
+  const [line, final, instr] = stepLine(ctx);
+  return [
+    line ?? null,
+    h('div', { class: 'tg-sheetmid' }, storageStrip(ctx), promptList(ctx), final ?? null, instr ?? null),
+    ctx.me !== null ? strip(ctx) : null,
+    quickRow(ctx),
+  ];
+}
+
 /** Phone: the bottom sheet. */
 export function phoneSheet(ctx: Ctx): HTMLElement {
   // A phone held sideways shows the sheet as a full-height panel on the right, always open.
@@ -294,9 +311,9 @@ export function phoneSheet(ctx: Ctx): HTMLElement {
   // Pulled up, the sheet covers part of the table; one tap on its handle (or on the table) puts it away.
   return h('div', { class: `tg-sheet tray${open ? ' open' : ''}`, attrs: { 'aria-label': 'Your area', ...(open && !ctx.landscape ? { 'data-dismiss': 'handle' } : {}) } },
     grab,
-    storageStrip(ctx),
+    open ? storageStrip(ctx) : null,
     ctx.landscape ? stepLine(ctx) : null,
-    promptList(ctx),
+    open ? promptList(ctx) : null,
     open
       ? [
         // The last round stays said while the sheet is pulled up (closed, the step line says it).
@@ -308,6 +325,6 @@ export function phoneSheet(ctx: Ctx): HTMLElement {
         }, t.label, t.id === 'cards' && cards > 0 ? h('span', { class: 'badge', text: String(ctx.game.players[ctx.me ?? 0]?.hand.length ?? cards) }) : null))),
         h('div', { class: 'tg-sheetbody', attrs: { role: 'tabpanel' } }, tabContent(ctx)),
       ]
-      : [stepLine(ctx), ctx.me !== null ? strip(ctx) : null, quickRow(ctx)],
+      : restingRows(ctx),
     ctx.me !== null ? h('div', { class: 'tg-sheetact' }, autoplayNote(ctx), undoBeltsButton(ctx), backToActionsButton(ctx), primaryButton(ctx)) : null);
 }
