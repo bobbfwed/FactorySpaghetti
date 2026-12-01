@@ -43,7 +43,7 @@ import { isGuideOpen, onGuideOpen } from '../guide/open';
 import { FxLayer } from './fx';
 import { pageSound } from './sound';
 import { Stage, type Shown, type StageHost } from './stage';
-import { allowPress, observe, type Seen } from './pressGuard';
+import { allowPress, observe, type Press, type Seen } from './pressGuard';
 import { placeAll, type AnchorItem, type Pt } from './anchors';
 import { refusalText } from '../../app/gameText';
 import { DUR } from '../../table/transition';
@@ -831,10 +831,23 @@ export function tableGameView(ctrl: AppController): View {
     if (ui.queueOpen && !(e.target instanceof Element && e.target.closest('.tg-queue'))) { ui.queueOpen = false; schedule(); }
   }, true);
 
+  // Where the player's presses were (the table and the interface alike): the guard tells a new
+  // press on a control that just appeared from a double tap's second tap by them.
+  let pressLast: Press | null = null;
+  let pressPrev: Press | null = null;
+  root.addEventListener('pointerdown', (e) => {
+    pressPrev = pressLast;
+    pressLast = { x: e.clientX, y: e.clientY, t: performance.now() };
+  }, true);
+
   hud.addEventListener('click', (e) => {
     const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-act]') : null;
     if (!el) return;
-    const ok = allowPress(seenByEl.get(el), el.dataset.act ?? '', performance.now(), { strict: el.dataset.strict === '1', stateChangedAt });
+    // A click from the keyboard (detail 0) has no position: the guard then waits out the window as before.
+    const at = e.detail > 0 ? { x: e.clientX, y: e.clientY } : undefined;
+    const ok = allowPress(seenByEl.get(el), el.dataset.act ?? '', performance.now(), {
+      strict: el.dataset.strict === '1', stateChangedAt, ...(at ? { at, prev: pressPrev } : {}),
+    });
     if (!ok) { blocked++; e.stopImmediatePropagation(); e.preventDefault(); return; }
     pressedEl = el;
   }, true);
