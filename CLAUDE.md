@@ -190,3 +190,28 @@ rule).
 - Afterwards, tag the pushed commit as described under "Release tags" if its tag is missing, say
   which commit and version went out, and remember that every push redeploys the live site.
 - If a check fails or anything looks risky, do not push; report it and leave the push to the owner.
+
+## To-do:
+- Provide a "first time player's" quick introduction before the game starts. Introduce the following ideas:
+  - The mine provides unlimited ore from any of its 13 exit points.
+  - Ore must enter a building on the input side. Show this with a plate factory attached directly to the mine.
+  - When that control module's number is rolled, it runs (pulling power from the player's inventory) and it produces plate.
+  - A sphere factory, that requires two materials. Attached it directly to the sphere factory. Then place board pieces in a way where a belt can be run between the mine and the second input of the sphere factory.
+  - Belts. How material will travel over the belts to attached buildings.
+    - How belts can't be placed opposite another player's building.
+    - How belts can't turn too tightly (the two belt-point gap rule)
+  - The different material and their value.
+    - Show 1 ore and a "1".
+    - Put an equals sign, then drop 2 more ore (so there's 3) and show "3" with a plate on the other side of the equals (with a "3 x 1")
+    - Move them over and put another equals sign. Increase the ore to 7 pieces, add a plate to the plate area, plus another plate, then add a sphere to the right side of the new equals sign.
+    - Do the same thing for tesseracts, so showing they are have value used for similar things.
+  - End of round upgrades (1 per mind on the board.)
+    - Limited to the numbers on your number tile tray
+  - The two mine positions
+    - Show one gives the players more upgrades during end of round and/or provides the only means to claim a building (other than with cards)
+    - Show the first mine provides two ore to the players inventory, but later mines provide plate and sphere.
+  - Teleporters instantly proving material to your inventory.
+  - Teleporters proving material from your inventory to the input of a building.
+  - Each mine on the board increases the number of dice rolled, and thus the probability of numbers being rolled
+  - Leverage cards
+- Animate the initial setup of the board, showing tiles being pulled from the stack set asside for the starting pieces and showing them being placed in order (accoring to the rules)

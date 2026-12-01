@@ -6,9 +6,7 @@ An online, isometric 3D version of the board game **Factory Spaghetti** (2–4 p
 
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
-The version there to play is **0.1.12**, an early playtest build, and it plays **rules v0.70**. Two numbers are kept: the game's own version (0.1.x) follows the digital game, and the rules version follows the rules themselves. The printed rulebook is rules v0.61 (its footer says so), and every rule change since is listed in [RULES_CHANGES.md](RULES_CHANGES.md); the start menu and the guide show the rules version so you can compare it with your printed copy. The site is rebuilt from the `main` branch on every push, and the start menu shows the version under the title, a large "0.1" followed by a small ".12" for version 0.1.12 (the game menu shows it too), so you can always tell which one you have; save files, replays and rules-problem reports record the exact build.
-
-Versions 0.1.2 (24 Nov 2026) and 0.1.3 (27 Nov 2026) went live still showing 0.1.01, because the version was not raised with those pushes; the release that follows them is 0.1.4.
+The digital version is **0.1.12** and it plays **Factory Spaghetti rules v0.70**.
 
 **Status: playable, in development.** A full game can be played against bots or online with a room code on the 3D table, with animation and sound, saved as a link or a file, resumed on another device, and replayed move by move afterwards. It installs from the browser and plays solo offline. It has not yet been tested on real phones or between real networks: [docs/TESTING.md](docs/TESTING.md) is the checklist for that. The plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -40,19 +38,16 @@ New in 0.1.11: at the end of a round each building you can act on shows symbols 
 
 More screens of the built game are in [docs/screens](docs/screens); the converted piece models are shown in [docs/models/gallery.png](docs/models/gallery.png).
 
-## What it does and what is planned
+## What it does
 
 - **Play online with a room code.** One player hosts in their browser; the others join with a 5-letter code or an invite link. There is no game server: browsers connect to each other directly.
 - **Chat with the others at the table.** In an online room everyone can send short text messages to everyone, in the lobby, during the game and at game over: a chat button with an unread count, new messages shown on the screen for 30 seconds without opening the chat, and **Mute** per device. The last 100 messages are kept in the saved game.
-- **A turn reminder in online games.** When the game has waited 45 seconds for you and you have not touched it, the screen's edges glow in your colour, a soft chime plays and the tab's title says "Your turn", again every 45 seconds until you do something. Only on your own device; a **Turn reminder** switch in the game menu turns it off.
 - **Save and resume anywhere.** A game can be saved as a link or a small file, sent to another device, and resumed on a later day.
 - **A 3D table that matches the printed game.** Hex tiles with belt holes, black belt stubs, green material symbols and yellow power bolts, numbered Control Modules in a tray, chain-link belts, meeples and materials, modelled from the designer's own print files.
 - **An interface that follows the rulebook.** The four steps of a turn are always on screen, the pieces you may touch light up, and each move is "pick up, see where it can go, put down, confirm".
 - **Tap the board to learn about it.** A tap on any part that offers no move (a building, a Mine and its meeple points, a blank tile, a belt, a teleporter, a stack, the deck) opens a short card: what it is doing right now, how it works, a small example picture for buildings, and a link into the game guide. It works off turn and for visitors, and can be turned off for a game.
-- **See the Leverage cards played.** Tap the discard pile (or **Leverage cards played** in the Rules tab) to see the last card played, who played it and how it was used, and the earlier plays of the game. When another player plays a card, a short notice on the table says what it did.
 - **A game guide in the app** (start menu and in the game): a table of contents, a page per topic written for how you play on screen, "How exactly does this work?" fine print taken from the rules engine, and "What changed", a change log of the rules by rules version that starts from the printed rulebook. Its text lives in `src/ui/guide/content`, with every number read from the engine's config.
 - **Phone-friendly and installable** from the browser on Android.
-- **Hosted on GitHub Pages**, updated on every push to `main`.
 
 ## Running what exists
 
@@ -68,8 +63,6 @@ npm run typecheck
 npm run lint
 npm run sim -- --players 2,3,4 --seeds 10 --jobs 4   # bot tournament; options at the top of src/sim/cli.ts
 ```
-
-To try two players on one computer, open the game in two tabs with `?t=local` added to the address, host in one and join with the code in the other. The chat button (speech bubble, beside **Leave** in the lobby) works between the two tabs too.
 
 ## License
 
