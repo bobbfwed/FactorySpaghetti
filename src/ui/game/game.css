@@ -869,6 +869,13 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-instrcol { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
 .tg-renotes { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.3; color: #ffd27a; white-space: normal; }
 .tg-instr2 .tg-renotes { flex-basis: 100%; }
+/* Desktop turn bar (0.1.12): the instruction and its notes share one box of two lines' height.
+   Shorter text sits in its middle; longer text (a long instruction, or the notes under it) starts
+   at the top and the rest scrolls inside the box, so nothing is cut off and the first line does
+   not move when a note comes or goes. */
+.tg-turnbar .tg-instrcol { height: 36px; overflow-y: auto; justify-content: safe center; scrollbar-width: thin; overscroll-behavior: contain; }
+.tg-turnbar .tg-instrcol > * { flex: none; }
+.tg-turnbar .tg-instr { display: block; overflow: visible; -webkit-line-clamp: unset; }
 /* A round end taken together: an opponent's state word and own countdown. */
 .tg-restate.done { color: var(--text-2); }
 /* A planned belt route: the panel docks at the bottom right, clear of the board's middle. */
