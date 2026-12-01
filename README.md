@@ -16,12 +16,20 @@ The built game on a desktop, on your Actions step with a building's menu open:
 
 ![The game screen on a desktop](docs/screens/n6-desktop-actions.png)
 
-On a phone: placing a piece with the legal spaces lit, and the bottom sheet pulled up to show the Control Module tray, components and the bank.
+On a phone: placing a piece with the legal spaces lit, the bottom sheet pulled up to show the Control Module tray, components and the bank, and the end of a round late in a game, where all players take their round-end steps at the same time.
 
 <p>
 <img src="docs/screens/n6-phone-place.png" width="32%" alt="Phone: placing a piece">
 <img src="docs/screens/n6-phone-sheet.png" width="32%" alt="Phone: tray and bank">
-<img src="docs/screens/n6-phone-prompt.png" width="32%" alt="Phone: a roll activates your factory">
+<img src="docs/screens/v0111-phone-round-end.png" width="32%" alt="Phone: the end of a round">
+</p>
+
+New in 0.1.11: at the end of a round each building you can act on shows symbols for what can be done there (here: run and collect, and upgrade); a tap on any part of the board that offers no move opens a short information card with a link into the game guide; and a tap on the discard pile shows the Leverage cards that were played and how.
+
+<p>
+<img src="docs/screens/v0111-round-end-symbols.png" width="32%" alt="The end of a round with symbols above the buildings">
+<img src="docs/screens/v0111-information-card.png" width="32%" alt="An information card for a Plate Factory">
+<img src="docs/screens/v0111-cards-played.png" width="32%" alt="The Leverage cards played">
 </p>
 
 More screens of the built game are in [docs/screens](docs/screens); the converted piece models are shown in [docs/models/gallery.png](docs/models/gallery.png).
