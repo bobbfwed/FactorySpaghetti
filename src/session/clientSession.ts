@@ -431,6 +431,10 @@ export class ClientSession {
   kick(seat: number): Promise<ActResult> { return this.command({ t: 'kick', seat }); }
   /** Host only: the level (a BOT_TYPES id) of the bot playing, or about to play, a seat. */
   setBotLevel(seat: number, botId: string): Promise<ActResult> { return this.command({ t: 'botLevel', seat, botId }); }
+  /** This player has finished (or skipped) the introduction before the first move (see Room.introWait). */
+  introDone(): Promise<ActResult> { return this.command({ t: 'introDone' }); }
+  /** Host only: start the game now for everyone still watching the introduction. */
+  introSkipAll(): Promise<ActResult> { return this.command({ t: 'introSkipAll' }); }
 
   private command(msg: DistributiveOmit<CommandMsg, 'id'>): Promise<ActResult> {
     if (this.status === 'closed' || !this.conn.open) return Promise.resolve(closedError('Not connected to the host.'));

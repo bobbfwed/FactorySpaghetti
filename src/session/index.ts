@@ -4,7 +4,8 @@ export type {
   ActivationOutcome, LogEntry, Room, RoomSettings, Seat, SeatColor, TableEvent,
 } from './room';
 export {
-  NAME_MAX, RECENT_PER_SEAT, SEAT_COLORS, STAND_IN_BOT, activeSeat, defaultSettings, isBotControlled, isHumanControlled,
+  NAME_MAX, RECENT_PER_SEAT, SEAT_COLORS, STAND_IN_BOT, activeSeat, defaultSettings, introPending, introWaitingSeats, isBotControlled,
+  isHumanControlled,
 } from './room';
 export type { ClientMsg, ClosedWhy, HostMsg, SessionErrorCode, WireError } from './protocol';
 export { CLOSED_WHY, PROTOCOL } from './protocol';
@@ -12,7 +13,7 @@ export type { Preview } from './preview';
 export { PREVIEW_INTERVAL_MS, PREVIEW_MAX_BYTES, mayPreview, normalizePreview } from './preview';
 export { chooseSuccessor } from './seating';
 export type { HostOptions } from './hostSession';
-export { HostSession, SessionError } from './hostSession';
+export { HostSession, INTRO_DONE_TEXT, INTRO_PENDING_TEXT, SessionError } from './hostSession';
 export type { ActResult, ClientOptions, PendingMove, RefusedMove } from './clientSession';
 export { ClientSession, promoteToHost } from './clientSession';
 export type { Scheduler } from './scheduler';

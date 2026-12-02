@@ -17,7 +17,7 @@ import { DEFAULT_BOT_ID } from './lobby';
 import type { ActResult, ChatRefusal, ChatSend } from '../session/clientSession';
 import { chooseSuccessor } from '../session/seating';
 import type { ChatEntry, Room, RoomSettings, SeatColor } from '../session/room';
-import { NAME_MAX, botRoleOf, cleanName, sameName, seatBotId } from '../session/room';
+import { NAME_MAX, botRoleOf, cleanName, introPending, introWaitingSeats, sameName, seatBotId } from '../session/room';
 import type { SaveEnvelope, SaveErrorKind } from '../session/save';
 import {
   SaveError, compressedSaveJson, isCompressedSaveText, oldSavesText, packLink, packSaveFile, parseSaveFile, readSaveFile, sameRules, saveFromHash,
@@ -777,6 +777,46 @@ export class AppController {
     const ok = await this.command(this.client?.configure(patch) ?? null);
     if (ok && this.state.solo) await this.fillSolo();
     return ok;
+  }
+
+  // ── The introduction before the first move (the host's lobby setting) ────────────
+
+  /**
+   * The host, in the lobby (also of a solo game): whether the game starts with the introduction,
+   * which every person at the table then watches before the first move.
+   */
+  setIntroAtStart(on: boolean): void {
+    void this.configure({ intro: on });
+  }
+
+  /** The current room is held for the introduction: no move, bot or timer until everyone has finished it. */
+  get introPending(): boolean {
+    return introPending(this.room);
+  }
+
+  /** This device's seat is still in the room's list of people watching the introduction. */
+  get introWaitingForMe(): boolean {
+    const seat = this.mySeat;
+    return seat !== null && introWaitingSeats(this.room).includes(seat);
+  }
+
+  /** The names of the seats still watching the introduction, in seat order. */
+  get introWaitingNames(): string[] {
+    const room = this.room;
+    return introWaitingSeats(room).map(i => room?.seats[i]?.name || `Seat ${i + 1}`);
+  }
+
+  /** This player has finished (or skipped) the introduction. Does nothing when the room is not held for it. */
+  introDone(): void {
+    if (!this.introPending) return;
+    void this.client?.introDone();
+  }
+
+  /** The host starts the game now for everyone still watching the introduction. Does nothing when the room is not held. */
+  introSkipAll(): void {
+    const room = this.room;
+    if (!room || !introPending(room) || this.mySeat !== room.hostSeat) return;
+    void this.command(this.client?.introSkipAll() ?? null);
   }
 
   copyInvite(): Promise<void> {

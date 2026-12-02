@@ -135,10 +135,16 @@ export function toSave(
   // save link carries none of it, like the log, so links stay short (a 4-player link must stay
   // under 6,000 characters). A game continued from a link starts with an empty record.
   // The per-seat round-end deadlines (#61) are timers, like roundEndDeadline: a resumed game starts them again.
+  // The introduction before the first move (Room.introWait, the setting `intro`) is never saved: a
+  // game resumed from a save never waits for it, and the setting only matters in the lobby. Saves
+  // keep the shape they had before it (old builds and the compact link form read them unchanged).
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
-  const { chat, cardPlays, roundEndDeadlines: _deadlines, ...rest } = room;
+  const { chat, cardPlays, roundEndDeadlines: _deadlines, introWait: _intro, ...rest } = room;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+  const { intro: _introSetting, ...settings } = room.settings;
   const clean: Room = {
     ...rest,
+    settings: settings as Room['settings'],
     ...(cardPlays && !opts.forLink ? { cardPlays: [...cardPlays] } : {}),
     seats: room.seats.map(s => ({
       ...s, connected: false, ready: false, awaySince: null, autopilot: false,
@@ -648,13 +654,35 @@ function validateUnsafe(x: unknown): SaveEnvelope {
   if (isInt(x.v) && x.v > 1) fail('unsupported-version', `save format ${x.v}`);
   check(x.v === 1, 'save format');
   check(isNum(x.savedAt) && isStr(x.app, 100) && isStr(x.rules, 100), 'envelope');
-  const room = checkRoom(x.room);
+  // A save never brings the introduction with it (toSave leaves it out; one put in by hand is dropped).
+  const room = withoutIntro(checkRoom(x.room));
   const save = { ...(x as unknown as SaveEnvelope), room }; // the checked room, cleaned where needed
   if (x.journal === undefined) return save;
   // A journal that is damaged, or does not belong to this game, is dropped: the save still loads.
   const { journal: rawJournal, ...rest } = save;
   const journal = room.game ? parseJournal(rawJournal) : null;
   return journal && room.game && journalFits(journal, room.game, room.seq) ? { ...rest, journal } : rest;
+}
+
+/** A save's room without the wait for the introduction and without the setting `intro` (see toSave). */
+function withoutIntro(room: Room): Room {
+  const settings = room.settings as Partial<Room['settings']>;
+  if (room.introWait === undefined && settings.intro === undefined) return room;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+  const { introWait: _w, ...rest } = room;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+  const { intro: _i, ...plain } = settings;
+  return { ...rest, settings: plain as Room['settings'] };
+}
+
+/**
+ * The wait for the introduction as a room may hold it (Room.introWait): 1 to 4 different seat
+ * indexes of this game, in seat order; anything else is no wait at all (undefined).
+ */
+function checkedIntroWait(x: unknown, pc: number): number[] | undefined {
+  if (!Array.isArray(x) || x.length === 0 || x.length > pc) return undefined;
+  if (!x.every(i => isInt(i) && i >= 0 && i < pc) || new Set(x).size !== x.length) return undefined;
+  return [...(x as number[])].sort((a, b) => a - b);
 }
 
 /** Check a room's shape, versions, seat count against the game, and that the pieces add up. */
@@ -708,6 +736,16 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   const cardPlays = normalizeCardPlays(room.cardPlays, pc);
   if (cardPlays === undefined) delete (current as Obj).cardPlays;
   else (current as Obj).cardPlays = cardPlays;
+  // The wait for the introduction (app 0.1.13), only in a game being played: kept when well formed,
+  // otherwise there is none. The setting `intro` is a boolean or absent.
+  const introWait = room.phase === 'playing' ? checkedIntroWait(room.introWait, pc) : undefined;
+  if (introWait === undefined) delete (current as Obj).introWait;
+  else (current as Obj).introWait = introWait;
+  if (settings.intro !== undefined && typeof settings.intro !== 'boolean') {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+    const { intro: _i, ...plain } = settings;
+    (current as Obj).settings = plain;
+  }
   if (room.phase === 'lobby') {
     check(room.game === null, 'lobby has no game');
   } else {

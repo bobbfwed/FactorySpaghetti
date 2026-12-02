@@ -36,6 +36,10 @@ export interface RoomSettings {
   awayGraceMs: number;          // how long an away seat waits before a bot plays it
   botDelayMs: number;           // the pause at "fast" bot speed (see pacing.ts)
   botSpeed: BotSpeed;           // how fast bots move: instant, fast, or paced to the animations
+  // "Start with the introduction" (lobby only): at Start every person at the table watches the
+  // introduction and the game waits until all of them have finished it (Room.introWait). Saves do
+  // not carry it (save.ts toSave): a game resumed from a save never waits. Missing: false.
+  intro: boolean;
 }
 
 /** One line of the game log, in rulebook words. `seat` is null for table-wide notes. */
@@ -109,6 +113,19 @@ export function introPending(room: Pick<Room, 'introWait'> | null | undefined): 
   return room?.introWait !== undefined;
 }
 
+/** The seats still watching the introduction, in seat order (empty when the room is not held). */
+export function introWaitingSeats(room: Pick<Room, 'introWait'> | null | undefined): number[] {
+  return room?.introWait ? [...room.introWait] : [];
+}
+
+/** The room without the introduction wait (the room itself when it has none). */
+export function withoutIntroWait<R extends Pick<Room, 'introWait'>>(room: R): R {
+  if (room.introWait === undefined) return room;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+  const { introWait: _w, ...rest } = room;
+  return rest as R;
+}
+
 /**
  * One chat message, to everyone in the room. Chat is not a game move: adding one never changes
  * seq, the game, the log or the journal. The host fills in everything but the text from the
@@ -175,6 +192,7 @@ export function defaultSettings(): RoomSettings {
     awayGraceMs: 90_000,
     botDelayMs: 300,
     botSpeed: DEFAULT_BOT_SPEED,
+    intro: false,
   };
 }
 
