@@ -3,8 +3,9 @@
 // drawn or where 3D cannot be drawn), the dice, the Tesseract marks and the Leverage card faces.
 // The numbers come from the engine's config and the dice odds are computed, never typed in.
 //
-// Motion is CSS: new parts carry `in-new` and a delay (--d, in ms at Normal speed, scaled by --k on
-// the picture). With motion off the picture carries `is-still` and shows its finished state.
+// Motion is CSS: new parts carry `in-new` and a delay (--d, in ms at the guide's Normal speed),
+// and every delay and duration is scaled by --k on the picture (the introduction's time scale,
+// speed.ts). With motion off the picture carries `is-still` and shows its finished state.
 
 import { MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, TESSERACTS_TO_WIN, cardCost, type Material } from '../../engine/config';
 import { h, type Child } from '../dom';
@@ -176,7 +177,7 @@ function close(): HTMLElement {
     fresh(h('div', { class: 'in-tile' }, h('span', { class: 'in-round' }, tutorBulb()), h('span', { text: 'Tutorial mode' })), 300));
 }
 
-/** The flat picture of a step. `still`: no motion (the finished picture). `k`: speed factor (1 Normal, 0.5 Fast). */
+/** The flat picture of a step. `still`: no motion (the finished picture). `k`: time scale (the introduction's, speed.ts). */
 export function flatPicture(f: FlatPicture, mp: MaterialPictures, still: boolean, k: number): HTMLElement {
   const el = f.k === 'goal' ? goal(mp)
     : f.k === 'values' ? values(mp, f.stage)
