@@ -17,15 +17,15 @@ import { icon } from '../icons';
 import { isGuideOpen } from '../guide/open';
 import { figureCache, releaseFigures } from '../guide/figures/mount';
 import { DomStage, playMotion, suspendPlays } from '../guide/figures/playMount';
-import { MOTION_SCALE, type Clock, type Motion } from '../guide/figures/player';
-import { stepTiming } from '../guide/figures/play';
+import type { Clock, Motion } from '../guide/figures/player';
 import type { FigureCache } from '../guide/figures/jobs';
 import type { PlayExample } from '../guide/figures/types';
 import { buildIntro, type BuiltIntro, type BuiltStep } from './build';
 import { INTRO } from './content';
 import { MaterialPictures, flatDuration, flatPicture } from './flat';
 import { clampStep, navKey, navLabels } from './nav';
-import { PartRunner } from './runner';
+import { PartRunner, boardParts } from './runner';
+import { INTRO_SLOWDOWN, introTimeScale } from './speed';
 import { markIntroSeen } from './introPref';
 import { INTRO_STARTED_TEXT, nameList } from './gameStart';
 import { confirmOpen } from '../confirmDialog';
@@ -393,7 +393,8 @@ export class IntroView {
     this.loading.hidden = true;
     this.nopic.hidden = true;
     const still = !play || this.motion === 'stills';
-    const k = this.motion === 'stills' ? 1 : MOTION_SCALE[this.motion];
+    // The flat pictures' CSS delays and durations are scaled by --k: the introduction's time scale.
+    const k = this.motion === 'stills' ? INTRO_SLOWDOWN : introTimeScale(this.motion);
     const el = flatPicture(step.picture.flat, this.mats, still, k);
     this.picHost.replaceChildren(el);
     if (!still) {
@@ -438,7 +439,7 @@ export class IntroView {
   private mountBoard(n: number): BoardMount {
     if (this.board?.board === n) return this.board;
     this.disposeBoard();
-    const { example, timeline, holds } = this.intro.boards[n]!;
+    const { example, timeline } = this.intro.boards[n]!;
     const ex = { ...example, aspect: 16 / 9 };
     const pic = h('div', { class: 'g-pic g-scene g-playpic in-pic' });
     const side = h('div', { class: 'g-pside in-side', attrs: { 'aria-hidden': 'true' } });
@@ -449,13 +450,8 @@ export class IntroView {
     const turn = this.intro.boards[n]!.portraitTurn;
     if (portrait && turn !== undefined) ex.turn = turn;
     const stage = new DomStage(ex, timeline, pic, ex.side ? side : null, this.cache ?? NO_3D);
-    const tray = !!ex.side?.tray;
-    const runner = new PartRunner({
-      stage, clock: this.clock, motion: this.motion,
-      duration: (i, k): number => stepTiming(timeline.steps[i]!, k, tray).total,
-      moves: (i): boolean => (timeline.steps[i]?.moves.length ?? 0) > 0,
-      hold: (i): number | null => holds[i] ?? null,
-    });
+    // The stage draws every move, flight and lit part at the runner's scale: the introduction's (speed.ts).
+    const runner = new PartRunner({ stage, clock: this.clock, motion: this.motion, slowdown: INTRO_SLOWDOWN, ...boardParts(this.intro.boards[n]!) });
     const mount: BoardMount = { board: n, wrap, pic, ex, stage, runner, ok: this.cache ? null : false };
     this.board = mount;
     this.resizeObs?.observe(pic);

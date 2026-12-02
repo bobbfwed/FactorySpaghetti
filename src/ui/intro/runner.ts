@@ -2,9 +2,13 @@
 // (figures/playMount.ts DomStage): each part with moves is animated as the game animates it,
 // a part without moves (something lights up) rests for its hold time, then the step rests on its
 // last part. Pure: the clock and the stage are passed in, so the tests drive it with a fake clock.
+// All its times (the parts, the rests, the gaps) are scaled by the introduction's time scale
+// (speed.ts): the guide's for the motion setting times `slowdown`.
 
 import type { Clock, Motion } from '../guide/figures/player';
-import { MOTION_SCALE } from '../guide/figures/player';
+import { stepTiming } from '../guide/figures/play';
+import type { BuiltBoard } from './build';
+import { introTimeScale } from './speed';
 
 /** What the runner draws with (the guide's DomStage has these). */
 export interface PartStage {
@@ -24,6 +28,18 @@ export interface RunnerOptions {
   readonly moves: (i: number) => boolean;
   /** How long a part without moves rests (ms at Normal speed; null: STILL_PART_MS). */
   readonly hold: (i: number) => number | null;
+  /** How many times slower than the guide's examples it plays (the introduction: INTRO_SLOWDOWN; default 1). */
+  readonly slowdown?: number;
+}
+
+/** The part timings of a built board, as the guide's stage plays them (`tray`: the example shows a Control Module tray). */
+export function boardParts(b: BuiltBoard): Pick<RunnerOptions, 'duration' | 'moves' | 'hold'> {
+  const tray = !!b.example.side?.tray;
+  return {
+    duration: (i, k): number => stepTiming(b.timeline.steps[i]!, k, tray).total,
+    moves: (i): boolean => (b.timeline.steps[i]?.moves.length ?? 0) > 0,
+    hold: (i): number | null => b.holds[i] ?? null,
+  };
 }
 
 /** A part without moves rests this long (Normal speed) unless it says otherwise. */
@@ -38,8 +54,11 @@ export class PartRunner {
   private readonly k: number;
 
   constructor(private readonly o: RunnerOptions) {
-    this.k = o.motion === 'stills' ? 0 : MOTION_SCALE[o.motion];
+    this.k = introTimeScale(o.motion, o.slowdown ?? 1);
   }
+
+  /** The time scale it plays at (0 without motion). */
+  get scale(): number { return this.k; }
 
   /** Something is being animated now. */
   get playing(): boolean { return this.active; }

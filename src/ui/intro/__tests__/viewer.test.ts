@@ -43,7 +43,7 @@ afterEach(async () => {
   w.restore();
 });
 
-async function open(opts: Parameters<typeof import('../viewer').showIntro>[1] = {}, motion: 'stills' | 'normal' = 'stills', clock = new FakeClock()): Promise<{ view: import('../viewer').IntroView; root: FakeEl; clock: FakeClock }> {
+async function open(opts: Parameters<typeof import('../viewer').showIntro>[1] = {}, motion: 'stills' | 'normal' | 'fast' = 'stills', clock = new FakeClock()): Promise<{ view: import('../viewer').IntroView; root: FakeEl; clock: FakeClock }> {
   const { showIntro } = await import('../viewer');
   const host = w.body;
   const view = showIntro(host as unknown as HTMLElement, opts, { motion, cache: null, clock });
@@ -180,6 +180,30 @@ describe('the introduction overlay', () => {
     click(q(root, '[data-intro="again"]'));
     expect(view.step).toBe(16);
     expect(view.animating).toBe(true);
+  });
+
+  it('a flat step plays at half the guide\'s speed: its CSS time scale is doubled, and it settles twice as late', async () => {
+    const { flatDuration } = await import('../flat');
+    const { INTRO_SLOWDOWN } = await import('../speed');
+    for (const [motion, k] of [['normal', 2], ['fast', 1]] as const) {
+      const { root, view, clock } = await open({ step: 17 }, motion);
+      expect(text(root, '.in-caption')).toMatch(/^A Sphere is worth/);
+      const el = q(root, '.in-flat');
+      expect((el as unknown as HTMLElement).style.getPropertyValue('--k')).toBe(String(k));
+      // The guide's time for this setting, before the slowdown.
+      const guideMs = flatDuration(el as unknown as HTMLElement, k / INTRO_SLOWDOWN);
+      expect(guideMs).toBeGreaterThan(1000);
+      while (view.animating && clock.t < 60_000) clock.advance(1);
+      expect(clock.t).toBe(INTRO_SLOWDOWN * guideMs);
+      expect(el.className).toContain('is-still');
+      // Play again: the same (slowed) time again.
+      click(q(root, '[data-intro="again"]'));
+      const t0 = clock.t;
+      while (view.animating && clock.t < 60_000) clock.advance(1);
+      expect(clock.t - t0).toBe(INTRO_SLOWDOWN * guideMs);
+      const { hideIntro } = await import('../viewer');
+      hideIntro();
+    }
   });
 
   it('without motion every step shows its finished picture and offers no Play again', async () => {
