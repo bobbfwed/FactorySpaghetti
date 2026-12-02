@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoomSettings } from '../../session/room';
 import { newLobbyRoom } from '../../session/room';
-import { AWAY_POLICY_LABEL, BOT_SPEED_LABEL, lobbySettingLines, timerSettingLines } from '../lobby';
+import { AWAY_POLICY_LABEL, BOT_SPEED_LABEL, INTRO_SETTING_TEXT, lobbySettingLines, timerSettingLines } from '../lobby';
 
 const base = (): RoomSettings => newLobbyRoom('ABCDE', 'Ann').settings;
 const lines = (patch: Partial<RoomSettings>): Record<string, string> =>
@@ -46,6 +46,15 @@ describe('the lobby settings summary', () => {
     expect(lines({ playerCount: 2 }).Players).toBe('2');
     expect(lines({ playerCount: 3 }).Players).toBe('3');
     expect(lines({ factoryOpTimeoutMs: 8_000 })['Operate timer']).toBe('8 s');
+  });
+
+  it('shows "Start with the introduction" only when the host switched it on', () => {
+    expect(base().intro).toBe(false);
+    expect(lines({ intro: false }).Introduction).toBeUndefined();
+    expect(lobbySettingLines({ ...base(), intro: true }).at(-1)).toEqual({ name: 'Introduction', value: 'The game starts with the introduction' });
+    expect(INTRO_SETTING_TEXT).toBe('The game starts with the introduction');
+    // An older room without the setting reads as off.
+    expect(lines({ intro: undefined as unknown as boolean }).Introduction).toBeUndefined();
   });
 
   it('a saved game\'s timers on their own', () => {
