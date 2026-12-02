@@ -8,6 +8,7 @@ import {
   FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, TESSERACTS_TO_WIN, cardCost, pieceTemplate,
 } from '../../../engine/config';
 import { applyAction } from '../../../engine/reducer';
+import { adjAt, getRole } from '../../../engine/rules/flow';
 import { MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS } from '../../../engine/rules/mineRewards';
 import type { GameState } from '../../../engine/state';
 import { startState } from '../../guide/figures/play';
@@ -40,9 +41,9 @@ describe('the introduction builds', () => {
     }
   });
 
-  it('has about 25 to 30 steps, each with a picture, a caption of at most two sentences and a description', () => {
+  it('has about 25 to 31 steps, each with a picture, a caption of at most two sentences and a description', () => {
     expect(intro.steps.length).toBeGreaterThanOrEqual(25);
-    expect(intro.steps.length).toBeLessThanOrEqual(30);
+    expect(intro.steps.length).toBeLessThanOrEqual(31);
     for (const s of intro.steps) {
       expect(s.caption.length).toBeGreaterThan(10);
       expect(s.alt.length).toBeGreaterThan(10);
@@ -121,6 +122,16 @@ describe('what the captions say is what the engine does', () => {
     const s = after('one-way-side');
     expect(piece(s, 'pf').claims.length).toBe(1);
     expect(piece(s, 'pf').input!.slots).toEqual([null]);
+    // The staging itself: the side with belt points faces Mine exits, the input faces nothing.
+    const pf = piece(s, 'pf');
+    const facing = [4, 5].map(pos => adjAt(pf.coord, pf.rotation ?? 0, pos, s.board));
+    for (const [i, pos] of [4, 5].entries()) {
+      expect(getRole(pf, pos)).toBe('belt');
+      expect(facing[i]!.piece.type).toBe('mine');
+      expect(getRole(facing[i]!.piece, facing[i]!.pos)).toBe('ore_output');
+    }
+    expect(getRole(pf, 0)).toBe('input_buffer');
+    expect(adjAt(pf.coord, pf.rotation ?? 0, 0, s.board)).toBeNull();
   });
 
   it('scene 6: a tight turn and the points next to another player\'s building and belt are refused by the engine', () => {
@@ -152,7 +163,8 @@ describe('what the captions say is what the engine does', () => {
     expect(caps[1]).toContain(`worth ${MATERIAL_VALUES.plate}`);
     expect(caps[2]).toContain(`worth ${MATERIAL_VALUES.sphere}`);
     expect(caps[3]).toContain(`worth ${MATERIAL_VALUES.tesseract}`);
-    // "the bank changes any material into smaller ones worth the same"
+    // "the bank breaks a Plate, Sphere or Tesseract down into smaller materials of the same value"
+    expect(caps[3]).toContain('breaks a Plate, Sphere or Tesseract down into smaller materials of the same value');
     for (const give of ['plate', 'sphere', 'tesseract'] as const) {
       const s0 = startState({ scene: { pieces: [{ id: 'mine-1', type: 'mine', q: 0, r: 0 }] }, players: [{ materials: { ore: 0, [give]: 1 } }] });
       const r = applyAction(s0, { type: 'EXCHANGE_MATERIALS', give });
@@ -161,7 +173,11 @@ describe('what the captions say is what the engine does', () => {
       const inv = r.state.players[0]!.inventory;
       const worth = (Object.keys(inv) as (keyof typeof inv)[]).reduce((t, m) => t + inv[m] * MATERIAL_VALUES[m], 0);
       expect(worth).toBe(MATERIAL_VALUES[give]);
+      expect(inv[give]).toBe(0);
     }
+    // Ore cannot be broken down.
+    const s1 = startState({ scene: { pieces: [{ id: 'mine-1', type: 'mine', q: 0, r: 0 }] }, players: [{ materials: { ore: 2 } }] });
+    expect(applyAction(s1, { type: 'EXCHANGE_MATERIALS', give: 'ore' }).ok).toBe(false);
   });
 
   it('scene 8: the round end gives one free upgrade per Mine; the upgrade swaps the module for a higher one from the tray', () => {
@@ -172,19 +188,39 @@ describe('what the captions say is what the engine does', () => {
     expect(piece(b, 'pf').claims).toEqual([{ ownerId: 0, controlModule: 4 }]);
     expect(b.players[0]!.controlModules).toContain(3);
     expect(b.players[0]!.controlModules).not.toContain(4);
+    expect(intro.steps.filter(x => x.sceneId === 'round-end')[0]!.caption).toContain('one for each Mine on the board, all on one building');
+    // "all on one building": with two Mines (two free upgrades) a second building is refused.
+    const two = startState({
+      scene: { pieces: [
+        { id: 'mine-1', type: 'mine', q: 0, r: 0 }, { id: 'mine-2', type: 'mine', q: 2, r: -1, rot: 3 },
+        { id: 'p1', type: 'plateFact', q: -1, r: 0, rot: 3, claims: [[0, 3]] }, { id: 'p2', type: 'plateFact', q: 0, r: 1, rot: 1, claims: [[0, 7]] },
+      ] },
+      turn: { seat: 0, phase: 'roundEnd', order: [0, 1] },
+      players: [{ freeUpgrades: 2 }],
+    });
+    const up1 = applyAction(two, { type: 'UPGRADE_BUILDING', pieceId: 'p1', oldModule: 3, newModule: 4, freeCredits: 1 });
+    expect(up1.ok).toBe(true);
+    if (!up1.ok) throw new Error(up1.error.code);
+    const up2 = applyAction(up1.state, { type: 'UPGRADE_BUILDING', pieceId: 'p2', oldModule: 7, newModule: 8, freeCredits: 1 });
+    expect(up2.ok ? 'ok' : up2.error.code).toBe('WRONG_FREE_UPGRADE_TARGET');
+    // The same building may take the second one.
+    expect(applyAction(up1.state, { type: 'UPGRADE_BUILDING', pieceId: 'p1', oldModule: 4, newModule: 5, freeCredits: 1 }).ok).toBe(true);
   });
 
   it('scene 9: the resource point gives the first Mine\'s material, the upgrade point its Mine credits', () => {
-    const s0 = before('meeple', 0);
-    const a = after('meeple', 0);
+    // Step 1 lights the two meeple points; step 2 puts the meeple on the resource point.
+    expect(intro.steps.filter(x => x.sceneId === 'meeple')[0]!.caption).toBe('Your turn ends by placing your meeple on a meeple point. Every Mine has two of them.');
+    const s0 = before('meeple', 1);
+    const a = after('meeple', 1);
     const r = MINE_RESOURCE_REWARDS[0]!;
     expect(a.players[0]!.inventory[r.material] - s0.players[0]!.inventory[r.material]).toBe(r.amount);
-    const b = after('meeple', 1);
+    const b = after('meeple', 2);
     expect(b.players[0]!.freeActionCredits).toBe(MINE_UPGRADE_REWARDS[0]);
     const caps = intro.steps.filter(s => s.sceneId === 'meeple').map(s => s.caption);
     expect(MINE_RESOURCE_REWARDS.map(x => x.amount)).toEqual([2, 1, 1]);
-    expect(caps[0]).toContain('2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third');
-    expect(caps[1]).toContain(`${MINE_UPGRADE_REWARDS[0]} on the first, ${MINE_UPGRADE_REWARDS[1]} on the second and ${MINE_UPGRADE_REWARDS[2]} on the third`);
+    expect(caps[1]).toBe('The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third.');
+    expect(MINE_UPGRADE_REWARDS).toEqual([2, 3, 4]);
+    expect(caps[2]).toBe('The upgrade point gives Mine credits: upgrades for the end of the round, 2 on the first Mine, 3 on the second and 4 on the third. Apart from Leverage cards, they are the only way to claim another building.');
   });
 
   it('scenes 10 and 11: the output Teleporter sends the Plate to the materials; the input Teleporter takes Ore from them', () => {
@@ -209,13 +245,13 @@ describe('what the captions say is what the engine does', () => {
 
   it('scene 13: the card price and the play limit come from the config', () => {
     const cap = intro.steps.find(s => s.sceneId === 'cards')!.caption;
-    expect(cardCost(1)).toBe(2);
+    for (const n of [1, 2, 3]) expect(cardCost(n)).toBe(n + 1);
     expect(cap).toContain('number of Mines + 1');
     expect(cap).toContain(`up to ${MAX_CARDS_PLAYED_PER_TURN} a turn`);
     expect(CARD_EXAMPLES.length).toBeGreaterThanOrEqual(3);
   });
 
   it('the goal names the Tesseracts needed to win', () => {
-    expect(intro.steps[0]!.caption).toContain(`${TESSERACTS_TO_WIN} Tesseracts`);
+    expect(intro.steps[0]!.caption).toContain(`show ${TESSERACTS_TO_WIN} Tesseracts on their own turn`);
   });
 });

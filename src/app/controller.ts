@@ -461,6 +461,11 @@ export class AppController {
     return this.deps.appVersion;
   }
 
+  /** A short notice in the toast (for the screens, e.g. when the introduction could not be opened). */
+  showNotice(text: string): void {
+    this.notify(text);
+  }
+
   private notify(text: string): void {
     if (this.noticeTimer !== null) this.sched.clearTimeout(this.noticeTimer);
     this.noticeTimer = this.sched.setTimeout(() => {

@@ -190,10 +190,59 @@ describe('the introduction overlay', () => {
   });
 
   it('the dice bars are computed: one bar per total, the likeliest marked', async () => {
-    const { root } = await open({ step: 26 });
+    const { root } = await open({ step: 27 });
     const bars = root.querySelectorAll('.in-bar');
     expect(bars).toHaveLength(12);
     expect(root.querySelectorAll('.in-bar.top').map(b => b.dataset.total)).toEqual(['7']);
     expect(root.querySelector('.in-bar[data-total="1"]')!.className).toContain('never');
+  });
+});
+
+describe('closing and opening again quickly', () => {
+  it('opened again while the last one still waits for its history entry: a new overlay opens, and the late popstate does not close it', async () => {
+    const { showIntro } = await import('../viewer');
+    const { isIntroOpen } = await import('../open');
+    w.history.late = true;
+    const clock = new FakeClock();
+    const closes: string[] = [];
+    const a = await open({ onClose: how => closes.push(how) }, 'stills', clock);
+    click(q(a.root, '[data-intro="close"]'));
+    // Still waiting for the popstate of its history.back().
+    expect(a.view.closingNow).toBe(true);
+    const b = showIntro(w.body as unknown as HTMLElement, { step: 4 }, { motion: 'stills', cache: null, clock });
+    expect(b).not.toBe(a.view);
+    expect(a.root.parentNode).toBeNull();
+    expect(closes).toEqual(['skipped']);
+    expect(b.step).toBe(4);
+    expect(isIntroOpen()).toBe(true);
+    // The old overlay's popstate arrives late: it is not the phone's Back button for the new one.
+    w.pop();
+    expect(isIntroOpen()).toBe(true);
+    expect((b.root as unknown as FakeEl).parentNode).not.toBeNull();
+    w.history.late = false;
+  });
+
+  it('a popstate owed by a closed overlay is claimed once, by whichever listener asks first', async () => {
+    const { owePop, claimIntroPop } = await import('../open');
+    const e = {};
+    expect(claimIntroPop({})).toBe(false);
+    owePop();
+    expect(claimIntroPop(e)).toBe(true);
+    expect(claimIntroPop(e)).toBe(true); // the guide asking about the same event
+    expect(claimIntroPop({})).toBe(false);
+  });
+
+  it('a late popstate after the 400 ms fallback is swallowed, not taken as Back', async () => {
+    const { isIntroOpen, claimIntroPop } = await import('../open');
+    w.history.late = true;
+    const clock = new FakeClock();
+    const a = await open({}, 'stills', clock);
+    click(q(a.root, '[data-intro="close"]'));
+    clock.advance(450);
+    expect(isIntroOpen()).toBe(false);
+    expect(a.root.parentNode).toBeNull();
+    // The guide's listener would ask about this event: it belongs to the introduction.
+    expect(claimIntroPop({})).toBe(true);
+    w.history.late = false;
   });
 });

@@ -29,7 +29,7 @@ import { PartRunner } from './runner';
 import { markIntroSeen } from './introPref';
 import { INTRO_STARTED_TEXT, nameList } from './gameStart';
 import { confirmOpen } from '../confirmDialog';
-import { setIntroOpen, type IntroCloseHow, type IntroOptions } from './open';
+import { claimIntroPop, owePop, setIntroOpen, type IntroCloseHow, type IntroOptions } from './open';
 
 const HISTORY_KEY = 'fsIntro';
 
@@ -69,6 +69,8 @@ let current: IntroView | null = null;
 
 /** Open the overlay in `host`, or bring the open one to these options. */
 export function showIntro(host: HTMLElement, opts: IntroOptions = {}, deps: IntroDeps = {}): IntroView {
+  // A view still giving back its history entry (closed a moment ago) finishes first; a new one opens.
+  if (current?.closingNow) current.finishNow();
   if (current) { current.reopen(opts); return current; }
   current = new IntroView(host, opts, deps);
   return current;
@@ -124,7 +126,7 @@ export class IntroView {
   /** The picture box changed size while a step played. */
   private refit = false;
   private readonly onKeyBound = (e: KeyboardEvent): void => this.onKey(e);
-  private readonly onPopBound = (): void => this.onPop();
+  private readonly onPopBound = (e: Event): void => this.onPop(e);
   private readonly onResizeBound = (): void => this.onResize();
 
   constructor(private readonly host: HTMLElement, opts: IntroOptions, deps: IntroDeps) {
@@ -142,7 +144,8 @@ export class IntroView {
     this.picHost = h('div', { class: 'in-pichost' });
     this.loading = h('div', { class: 'tg-loading in-loading', hidden: true }, h('span', { class: 'spinner' }), 'Loading the pieces…');
     this.nopic = h('div', { class: 'in-nopic', hidden: true, text: 'The 3D pictures cannot be drawn on this device. The words still tell the whole story.' });
-    this.againBtn = h('button', { class: 'btn btn-dark in-again', attrs: { 'data-intro': 'again', 'aria-label': 'Play this step again' }, onclick: () => this.again() }, icon('replay'), 'Play again');
+    // In the header, beside Close: it never covers the picture.
+    this.againBtn = h('button', { class: 'btn btn-quiet in-again', title: 'Play again', attrs: { 'data-intro': 'again', 'aria-label': 'Play this step again' }, onclick: () => this.again() }, icon('replay'), h('span', { class: 'in-againtext', text: 'Play again' }));
     this.captionEl = h('p', { class: 'in-caption', attrs: { id: 'in-caption' } });
     this.gameNote = h('div', { class: 'in-gamenote', hidden: true, attrs: { role: 'status', 'data-intro-note': '1' } });
     this.liveEl = h('div', { class: 'g-sr', attrs: { 'aria-live': 'polite' } });
@@ -152,8 +155,8 @@ export class IntroView {
     this.barEl = h('span', { class: 'in-barfill' });
 
     this.root = h('div', { class: 'intro', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Introduction', 'aria-describedby': 'in-caption' } },
-      h('header', { class: 'in-head' }, h('span', { class: 'in-mark' }, icon('play')), this.titleEl, this.closeBtn),
-      h('div', { class: 'in-stage' }, this.picHost, this.loading, this.nopic, this.againBtn),
+      h('header', { class: 'in-head' }, h('span', { class: 'in-mark' }, icon('play')), this.titleEl, this.againBtn, this.closeBtn),
+      h('div', { class: 'in-stage' }, this.picHost, this.loading, this.nopic),
       this.captionEl,
       this.gameNote,
       this.liveEl,
@@ -250,11 +253,22 @@ export class IntroView {
     if (this.pushed) {
       this.pushed = false;
       try {
+        owePop();
         window.history.back();
         this.clock.later(() => this.finishClose(), 400);
         return;
       } catch { /* fall through */ }
     }
+    this.finishClose();
+  }
+
+  /** Closed, and waiting for its history entry to be given back. */
+  get closingNow(): boolean {
+    return this.closing !== undefined && !this.closed;
+  }
+
+  /** Finish closing now (the popstate it waits for is claimed later, whenever it comes). */
+  finishNow(): void {
     this.finishClose();
   }
 
@@ -300,8 +314,10 @@ export class IntroView {
     else this.close('skipped');
   }
 
-  private onPop(): void {
+  private onPop(e: Event): void {
     if (this.closed) return;
+    // The answer to our own history.back() (or an earlier overlay's, arriving late): not a Back press.
+    if (claimIntroPop(e)) { if (this.closing !== undefined) this.finishClose(); return; }
     if (this.closing !== undefined) { this.finishClose(); return; }
     // The phone's Back button: our entry is gone already.
     this.pushed = false;

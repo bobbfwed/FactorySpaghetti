@@ -73,7 +73,7 @@ function render(ctrl: AppController, room: Room): Child[] {
         messageStrip(ctrl),
         h('div', { class: 'seats' }, room.seats.map(s => seatCard(ctrl, room, s, info.isHost, resuming))),
         info.isHost && room.seats.some(s => s.kind === 'bot') ? levelLegend() : null,
-        resuming ? waitingList(ctrl, room, info.isHost) : settingsBlock(ctrl, room.settings, info.isHost),
+        resuming ? waitingList(ctrl, room, info.isHost) : settingsBlock(ctrl, room, info.isHost),
         tutorSwitch('lobby'),
         introButton('lobby'),
         // A saved game keeps its own timers; the host may change them before it continues.
@@ -92,20 +92,36 @@ function introButton(place: 'lobby' | 'solo'): HTMLElement {
     h('p', { class: 'hint', text: 'A short tour of the game, on this device only. You stay in the room.' }));
 }
 
-/** The note under the host's switch. */
+/** The note under the host's switch in an online room. */
 export const INTRO_SWITCH_NOTE = 'Every player watches a short introduction before the first move. The game waits until all have finished or skipped it.';
+/** The same note in a solo set-up (nobody else to wait for). */
+export const INTRO_SWITCH_NOTE_SOLO = 'A short introduction plays before the first move.';
+
+/**
+ * The value the host just chose, by room code, until the room says the same: the switch shows the
+ * choice at once instead of its old value for the moment the setting takes to come back.
+ */
+const chosenIntro = new Map<string, boolean>();
+
+function chooseIntro(ctrl: AppController, code: string, on: boolean): void {
+  chosenIntro.set(code, on);
+  ctrl.setIntroAtStart(on);
+}
 
 /** The host's switch "Start with the introduction" (online lobby settings and the solo set-up). */
-function introSwitch(ctrl: AppController, st: RoomSettings): HTMLElement {
-  const on = st.intro === true;
+function introSwitch(ctrl: AppController, room: Room, solo: boolean): HTMLElement {
+  const st = room.settings;
+  const chosen = chosenIntro.get(room.code);
+  if (chosen !== undefined && chosen === (st.intro === true)) chosenIntro.delete(room.code);
+  const on = chosen ?? st.intro === true;
   return h('div', { class: 'set wide intro-set' },
     h('div', { class: 'k' },
       h('button', {
         class: `switch${on ? ' on' : ''}`,
         attrs: { role: 'switch', 'aria-checked': String(on), 'aria-describedby': 'intro-switch-note', 'data-intro-switch': '1' },
-        onclick: () => ctrl.setIntroAtStart(!on),
+        onclick: () => chooseIntro(ctrl, room.code, !on),
       }, h('span', { class: 'knob' }), 'Start with the introduction'),
-      h('small', { attrs: { id: 'intro-switch-note' }, text: INTRO_SWITCH_NOTE })));
+      h('small', { attrs: { id: 'intro-switch-note' }, text: solo ? INTRO_SWITCH_NOTE_SOLO : INTRO_SWITCH_NOTE })));
 }
 
 /** Solo games whose set-up has had its default for the switch. */
@@ -120,7 +136,7 @@ function soloIntroDefault(ctrl: AppController, room: Room): void {
   const key = `${room.code}:${JSON.stringify(room.diceRng)}`;
   if (!ctrl.state.solo || room.phase !== 'lobby' || soloDefaulted.has(key)) return;
   soloDefaulted.add(key);
-  if (!introSeen() && room.settings.intro !== true) ctrl.setIntroAtStart(true);
+  if (!introSeen() && room.settings.intro !== true) chooseIntro(ctrl, room.code, true);
 }
 
 function roomPanel(ctrl: AppController, room: Room, resuming: boolean, solo: boolean): HTMLElement {
@@ -277,7 +293,8 @@ function resumeTimers(ctrl: AppController, st: RoomSettings, editable: boolean, 
 }
 
 /** The lobby's settings: the host's controls, or for everyone else what the host has chosen. */
-function settingsBlock(ctrl: AppController, st: RoomSettings, isHost: boolean): HTMLElement {
+function settingsBlock(ctrl: AppController, room: Room, isHost: boolean): HTMLElement {
+  const st = room.settings;
   if (!isHost) return settingsSummary('Game settings · set by the host', lobbySettingLines(st));
   const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
   const seg = <T extends string | number>(items: { v: T; label: string }[], cur: T, set: (v: T) => unknown, name: string): HTMLElement =>
@@ -291,7 +308,7 @@ function settingsBlock(ctrl: AppController, st: RoomSettings, isHost: boolean): 
       h('div', { class: 'k' }, 'Bot speed', h('small', { text: BOT_SPEED_HINT[botSpeedOf(st)] })),
       h('div', { class: 'v' }, seg(BOT_SPEEDS.map(v => ({ v, label: BOT_SPEED_LABEL[v] })), botSpeedOf(st), v => ctrl.setBotSpeed(v), 'Bot speed'))),
     timerSteppers(ctrl, st),
-    introSwitch(ctrl, st),
+    introSwitch(ctrl, room, false),
     h('div', { class: 'set wide' },
       h('div', { class: 'k' }, 'If a player drops', h('small', {
         text: st.awayPolicy === 'bot'
@@ -347,7 +364,7 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
             h('small', { text: `${COLOR_NAME[b.color]} · ${botDescription(b)}` })),
           h('div', { class: 'v' }, botLevelPicker(ctrl, b)))),
         bots.length > 0 ? h('div', { class: 'set wide' }, levelLegend()) : null,
-        introSwitch(ctrl, st)),
+        introSwitch(ctrl, room, true)),
       h('div', { class: 'row end' },
         h('button', { class: 'btn btn-quiet btn-lg', onclick: () => ctrl.leave() }, 'Back'),
         actionButton([icon('play'), 'Start'], 'btn btn-gold btn-xl', () => ctrl.start(), { disabled: !info.canStart }))),

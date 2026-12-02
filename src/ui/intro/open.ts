@@ -26,6 +26,8 @@ export interface IntroOptions {
   readonly status?: () => IntroGameStatus;
   /** At a game start, for the host: "Start without waiting" was pressed (ask, then start). */
   readonly onStartNow?: () => void;
+  /** It could not be opened (the chunk did not load, or building it failed). */
+  readonly onFailed?: (err: unknown) => void;
 }
 
 let host: HTMLElement | null = null;
@@ -59,15 +61,62 @@ export function setIntroHost(el: HTMLElement): void {
   host = el;
 }
 
-/** Open the introduction on this device (nothing is sent to anyone), or bring it up if it is open. */
+/** The introduction's chunk is being loaded for an open that has not been cancelled. */
+let loading = false;
+
+/** Whether an open is on its way (the chunk is loading). */
+export function isIntroLoading(): boolean {
+  return loading;
+}
+
+/**
+ * Open the introduction on this device (nothing is sent to anyone), or bring it up if it is open.
+ * When it cannot be opened (the chunk fails to load, for example after a new version was deployed
+ * while this page stayed open, or building it throws), `onFailed` is called.
+ */
 export function openIntro(opts: IntroOptions = {}): void {
   cancelled = false;
+  loading = true;
+  const fail = (err: unknown): void => {
+    loading = false;
+    // eslint-disable-next-line no-console
+    console.warn('The introduction could not be opened', err);
+    try { opts.onFailed?.(err); } catch { /* the caller's problem */ }
+    for (const fn of [...watchers]) { try { fn(introOpen); } catch { /* ignore */ } }
+  };
   void import('./viewer')
-    .then(m => { if (!cancelled) m.showIntro(host ?? document.body, opts); })
-    .catch((err: unknown) => {
-      // eslint-disable-next-line no-console
-      console.warn('The introduction could not be loaded', err);
-    });
+    .then(m => {
+      if (cancelled) { loading = false; return; }
+      try { m.showIntro(host ?? document.body, opts); } catch (err) { fail(err); return; }
+      loading = false;
+    })
+    .catch(fail);
+}
+
+// ── History entries owed by a closing overlay ───────────────────────────────────────────────────
+// Closing gives back the overlay's history entry with history.back(); the popstate it causes may
+// arrive late (after the overlay gave up waiting for it). Until it does, it is the introduction's:
+// neither a new overlay nor the guide underneath may take it for the phone's Back button.
+
+let owedPops = 0;
+const claimed = new WeakSet<object>();
+
+/** A history.back() was sent for an introduction entry. */
+export function owePop(): void {
+  owedPops++;
+}
+
+/**
+ * Whether this popstate event answers a history.back() of the introduction. Every listener may
+ * ask about the same event: the first to ask claims it, the others get the same answer.
+ */
+export function claimIntroPop(e: object | null | undefined): boolean {
+  const key = e ?? {};
+  if (claimed.has(key)) return true;
+  if (owedPops <= 0) return false;
+  owedPops--;
+  claimed.add(key);
+  return true;
 }
 
 /** Draw the open overlay's wait line again (the room changed). */
@@ -79,6 +128,10 @@ export function refreshIntro(): void {
 /** Close it without counting it as finished or skipped (the screen it belongs to went away). */
 export function closeIntro(): void {
   cancelled = true;
+  if (loading) {
+    loading = false;
+    for (const fn of [...watchers]) { try { fn(introOpen); } catch { /* ignore */ } }
+  }
   if (!introOpen) return;
   void import('./viewer').then(m => m.hideIntro()).catch(() => undefined);
 }
