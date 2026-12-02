@@ -12,7 +12,7 @@ import {
   BELT_SPILL, BELT_TUCK, BUFFER_MATERIAL_SCALE, CARD, DIE_SIZE, HEX_RADIUS, PENDING_MINE_LIFT,
   POINT_INSET, REVEAL_LIFT, TELEPORTER_SCALE, TILE_MODEL, TILE_TOP,
   beltCurve, boardBounds, bufferSlotWorld, buildingMeepleWorld, claimLayout,
-  curveFrameAt, mineModel, minePileAt, mineSlotWorld, modelToWorld, pieceCells, piecePlacement, pointNormal,
+  curveFrameAt, mineModel, minePileAt, mineSlotWorld, modelToWorld, pieceCells, piecePlacement, pileTopY, pointNormal,
   pointWorld, revealedStack, sampleCurve, sideLayout, stackHeight, teleporterPlacement, axialToWorld, type ModelName,
   type Bounds, type SideLayout,
 } from './layout';
@@ -644,11 +644,7 @@ export class TableScene {
 
   /** Height of the top of pile i, including a mine lying on it or the drawn piece above it (for picking and glow). */
   stackTopY(i: number): number {
-    const n = this.game?.stacks[i]?.pieces.length ?? 0;
-    const rev = this.revealed();
-    if (rev?.index === i) return stackHeight(n - 1) + REVEAL_LIFT + TILE_TOP;
-    const lockedBy = this.game ? [...this.game.unplacedMines.map(m => m.id), ...this.game.pendingMineIds].some(id => id.endsWith(String(i + 1))) : false;
-    return stackHeight(n) + (lockedBy && i > 0 ? TILE_TOP : 0);
+    return this.game ? pileTopY(this.game, i) : 0;
   }
 
   deckHeight(which: 'deck' | 'discard'): number {

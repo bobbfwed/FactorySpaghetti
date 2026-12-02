@@ -8,7 +8,7 @@
 // piece normally moves neither the piles nor the camera.
 
 import type { GameState } from '../engine/state';
-import { ACROSS_FLATS, TILE_TOP, containsBounds, unionBounds, type Bounds } from './layout';
+import { ACROSS_FLATS, TILE_TOP, boardBounds, containsBounds, pileTopY, tableBounds, unionBounds, type Bounds } from './layout';
 
 /** What the table remembers of the game it showed last, to tell the same game going on from another. */
 export interface ShownGame { readonly seed: number; readonly playerCount: number; readonly pieces: number }
@@ -132,6 +132,20 @@ export interface FramingTable {
   readonly needed: Bounds;
   /** Height of the tallest pile (plus what lies on it), included when the piles are framed. */
   readonly stackTop: number;
+}
+
+/**
+ * The table as framing sees it with `game` shown: its board, the board with everything beside it
+ * (piles laid out round `anchor`, see sideAnchor) and the tallest pile. Used by the 3D table; the
+ * setup of the board shows the starting position, so it is framed for that from its first frame.
+ */
+export function framingTableOf(game: GameState | null, portrait: boolean, anchor: Bounds | null): FramingTable {
+  if (!game) return { board: boardBounds([]), needed: boardBounds([]), stackTop: 20 };
+  return {
+    board: boardBounds(game.board),
+    needed: tableBounds(game, portrait, anchor ?? undefined),
+    stackTop: Math.max(20, ...[0, 1, 2].map(i => pileTopY(game, i) + TILE_TOP)),
+  };
 }
 
 /**
