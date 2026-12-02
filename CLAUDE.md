@@ -209,4 +209,4 @@ rule).
 - If a check fails or anything looks risky, do not push; report it and leave the push to the owner.
 
 ## To-do:
-- All of the first time players introduction animations should be half their current/normal speed. So it's easier to see what is happening when trying to follow things moving around. Keep this change as part of the current version (0.1.13)
+- Nothing open. (Done in 0.1.13: the first-time player's introduction, the animated setup of the board, and the introduction's animations at half speed.)
