@@ -14,9 +14,6 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 - The host can switch on "Start with the introduction" in the lobby. Then every player watches it before the first move, and the game waits until all have finished or skipped it. The host can start without waiting.
 - When a game starts, the setup of the board is shown: the starting pieces lift off the first stack onto a small pile and are placed around the first Mine one by one, in the order the rules give. A tap skips it.
 
-**Better**
-- Saved games from earlier versions still open.
-
 ## 0.1.12 · 1 December 2026
 
 **Fixed**
