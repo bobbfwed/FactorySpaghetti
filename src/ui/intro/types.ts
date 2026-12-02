@@ -46,7 +46,10 @@ export interface IntroStep {
 }
 
 /** How the 3D board of a scene looks for its whole length (an animated example without its steps). */
-export type IntroBoard = Omit<PlayExample, 'id' | 'steps' | 'aspect' | 'keepMarks'>;
+export type IntroBoard = Omit<PlayExample, 'id' | 'steps' | 'aspect' | 'keepMarks'> & {
+  /** On a picture taller than wide (a phone held upright), turn the view this many 60-degree steps (1.5: a quarter turn). */
+  readonly portraitTurn?: number;
+};
 
 export interface IntroScene {
   /** Unique; names the scene in tests and in the page. */

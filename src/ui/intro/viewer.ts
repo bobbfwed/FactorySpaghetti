@@ -59,6 +59,9 @@ export interface IntroDeps {
   readonly intro?: BuiltIntro;
 }
 
+/** The stage's picture source where 3D is not drawn at all (the side panel still works). */
+const NO_3D = { view: (): Promise<null> => Promise.resolve(null), hold: (): void => undefined, unhold: (): void => undefined } as unknown as FigureCache;
+
 let built: BuiltIntro | null = null;
 let current: IntroView | null = null;
 
@@ -109,6 +112,8 @@ export class IntroView {
   private closing: IntroCloseHow | null | undefined = undefined;
   private closed = false;
   private resizeObs: ResizeObserver | null = null;
+  /** The picture box changed size while a step played. */
+  private refit = false;
   private readonly onKeyBound = (e: KeyboardEvent): void => this.onKey(e);
   private readonly onPopBound = (): void => this.onPop();
   private readonly onResizeBound = (): void => this.onResize();
@@ -120,7 +125,8 @@ export class IntroView {
     this.motion = deps.motion ?? playMotion();
     this.cache = deps.cache === undefined ? figureCache() : deps.cache;
     this.mats = new MaterialPictures(this.cache);
-    this.opener = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+    this.opener = active && typeof active.focus === 'function' ? active : null;
 
     this.titleEl = h('div', { class: 'in-title' });
     this.closeBtn = h('button', { class: 'btn btn-quiet in-close', attrs: { 'data-intro': 'close' }, onclick: () => this.close('skipped') });
@@ -142,7 +148,7 @@ export class IntroView {
       this.liveEl,
       h('footer', { class: 'in-foot' },
         this.backBtn,
-        h('div', { class: 'in-where' }, this.posEl, h('span', { class: 'in-bar', attrs: { 'aria-hidden': 'true' } }, this.barEl)),
+        h('div', { class: 'in-where' }, this.posEl, h('span', { class: 'in-progress', attrs: { 'aria-hidden': 'true' } }, this.barEl)),
         this.nextBtn));
     host.append(this.root);
     if (typeof document !== 'undefined') document.documentElement?.classList?.add('intro-open');
@@ -247,7 +253,7 @@ export class IntroView {
     const what = navKey(e.key);
     if (!what) return;
     // Space and Enter on a focused button press that button (Back, Play again, Close).
-    const onButton = (e.key === ' ' || e.key === 'Enter') && e.target instanceof Element && e.target.closest('button');
+    const onButton = (e.key === ' ' || e.key === 'Enter') && !!(e.target as Element | null)?.closest?.('button');
     if (onButton) return;
     e.preventDefault();
     if (what === 'next') this.next();
@@ -276,6 +282,8 @@ export class IntroView {
   private onResize(): void {
     const b = this.board;
     if (!b || this.closed) return;
+    // While a step plays its picture keeps its shape; it is fitted again when the step comes to rest.
+    if (this.moving) { this.refit = true; return; }
     if (!this.fit(b)) return;
     // A new shape: the step's picture is drawn again at rest (its animation would jump).
     if (b.ok) {
@@ -349,9 +357,15 @@ export class IntroView {
       this.loading.hidden = true;
       this.nopic.hidden = b.ok !== false;
       this.root.classList.toggle('is-nopic', b.ok === false);
+      this.refit = false;
+      this.fit(b);
       if (play && b.ok && this.motion !== 'stills') {
         this.moving = true;
-        b.runner.play(pic.first, pic.last, () => { this.moving = false; this.syncAgain(); });
+        b.runner.play(pic.first, pic.last, () => {
+          this.moving = false;
+          this.syncAgain();
+          if (this.refit) { this.refit = false; if (this.fit(b)) b.runner.rest(pic.last); }
+        });
       } else {
         // Without 3D the stage still updates the side panel (tray, Power Tokens, dice).
         b.runner.rest(pic.last);
@@ -371,11 +385,15 @@ export class IntroView {
     this.disposeBoard();
     const { example, timeline, holds } = this.intro.boards[n]!;
     const ex = { ...example, aspect: 16 / 9 };
+    // A board wider than high is turned on a picture taller than wide (a phone held upright).
+    const portrait = this.picHost.clientWidth > 0 && this.picHost.clientWidth < this.picHost.clientHeight * 0.9;
+    const turn = this.intro.boards[n]!.portraitTurn;
+    if (portrait && turn !== undefined) ex.turn = turn;
     const pic = h('div', { class: 'g-pic g-scene g-playpic in-pic' });
     const side = h('div', { class: 'g-pside in-side', attrs: { 'aria-hidden': 'true' } });
     const wrap = h('div', { class: `in-board${ex.side ? ' has-side' : ''}` }, pic, side);
     this.picHost.replaceChildren(wrap);
-    const stage = new DomStage(ex, timeline, pic, ex.side ? side : null, this.cache ?? figureCache());
+    const stage = new DomStage(ex, timeline, pic, ex.side ? side : null, this.cache ?? NO_3D);
     const tray = !!ex.side?.tray;
     const runner = new PartRunner({
       stage, clock: this.clock, motion: this.motion,
@@ -385,6 +403,7 @@ export class IntroView {
     });
     const mount: BoardMount = { board: n, wrap, pic, ex, stage, runner, ok: this.cache ? null : false };
     this.board = mount;
+    this.resizeObs?.observe(pic);
     this.fit(mount);
     return mount;
   }
@@ -393,7 +412,7 @@ export class IntroView {
   private fit(b: BoardMount): boolean {
     const w = b.pic.clientWidth, hgt = b.pic.clientHeight;
     if (!(w > 0 && hgt > 0)) return false;
-    const aspect = Math.max(0.5, Math.min(3, w / hgt));
+    const aspect = w / hgt;
     if (Math.abs(aspect - (b.ex.aspect ?? 0)) < 0.005) return false;
     b.ex.aspect = aspect;
     return true;
@@ -403,6 +422,7 @@ export class IntroView {
     const b = this.board;
     if (!b) return;
     b.runner.stop();
+    this.resizeObs?.unobserve(b.pic);
     b.stage.dispose();
     b.wrap.remove();
     this.board = null;
