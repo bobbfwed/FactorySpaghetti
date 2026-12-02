@@ -118,7 +118,11 @@ export const INTRO: readonly IntroScene[] = [
   {
     id: 'input',
     title: 'Ore enters at the input',
-    board: 'continues',
+    board: {
+      start: { scene: { pieces: [MINE] }, turn: { seat: 0, phase: 'placePiece' }, stack: ['plateFact', 'blank'] },
+      portraitTurn: 1.5,
+      side: { player: 0, tray: true },
+    },
     steps: [
       {
         caption: 'A building takes material in at its input, the side with the arrow pointing in. This Plate Factory\'s input faces a Mine exit.',

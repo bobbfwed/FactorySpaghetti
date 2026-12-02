@@ -166,3 +166,31 @@ html.intro-open, html.intro-open body { overflow: hidden; }
 .in-round { display: inline-grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: #1d1d20; box-shadow: inset 0 0 0 2px rgba(232, 183, 48, 0.5); color: var(--gold); }
 .in-round .ic { width: 40px; height: 40px; }
 
+
+/* The roll line: two lines on a phone, one on a wide screen; never wider than it needs to read. */
+.in-side .g-proll { max-width: 620px; margin: 0 auto; }
+@media (max-width: 600px) { .in-side .g-proll { min-height: 82px; } }
+
+/* Short screens (a phone held sideways): the flat pictures shrink to fit their height. */
+@media (max-height: 520px) {
+  .in-flat { gap: 10px; padding: 6px; }
+  .in-mat.big { --s: 48px; }
+  .in-mat.mid { --s: 32px; }
+  .in-mat.small { --s: 15px; }
+  .in-eq { flex-wrap: nowrap; }
+  .in-group { padding: 6px 6px 4px; gap: 4px; }
+  .in-mid .in-pics { max-width: 104px; }
+  .in-val { font-size: 16px; }
+  .in-bars { height: 46vh; }
+  .in-card .tg-card { width: 92px; height: 128px; }
+  .in-card .tg-card .txt { font-size: 9px; }
+  .in-cardrow { grid-template-columns: repeat(4, auto); }
+  .in-round { width: 64px; height: 64px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .in-board { flex-direction: row; }
+  .in-board .in-side { flex: 0 0 180px; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; overflow: hidden; }
+  .in-side .g-proll { min-height: 0; max-width: none; margin: 0; }
+  .in-side .g-proll .tg-roll .line { font-size: 12px; }
+  .in-side .g-ptray .tg-modtray { grid-template-columns: repeat(6, var(--m, 22px)); --m: 22px; }
+}

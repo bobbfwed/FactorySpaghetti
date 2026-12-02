@@ -1,7 +1,7 @@
 // Where the introduction is offered: the start menu (more prominent until seen), the online lobby
 // and the solo set-up ("Watch the introduction": this device only, nothing is sent), and the guide.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeEl } from '../../guide/__tests__/fakeDom';
 import { createMemoryHub } from '../../../net/memory';
 import { memoryStore } from '../../../session/store';
@@ -16,6 +16,8 @@ vi.mock('../open', async (orig) => {
 });
 
 let w: FakeWorld;
+// The first import loads the guide's and the table's code: slow on a busy machine.
+beforeAll(async () => { await import('../../lobbyView'); }, 60000);
 beforeEach(() => { w = installIntroDom(); opened.length = 0; });
 afterEach(() => { w.restore(); });
 

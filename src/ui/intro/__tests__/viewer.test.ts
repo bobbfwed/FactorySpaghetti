@@ -2,7 +2,7 @@
 // Back button and the "seen" preference, with a fake document, no 3D (the side panels and the flat
 // pictures are still built) and a fake clock.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FakeEl } from '../../guide/__tests__/fakeDom';
 import type { Clock } from '../../guide/figures/player';
 import { click, installIntroDom, type FakeWorld } from './introDom';
@@ -34,6 +34,8 @@ class FakeClock implements Clock {
   }
 }
 
+// The first import loads the guide's and the table's code: slow on a busy machine.
+beforeAll(async () => { await import('../viewer'); }, 60000);
 beforeEach(() => { w = installIntroDom(); });
 afterEach(async () => {
   const v = await import('../viewer');

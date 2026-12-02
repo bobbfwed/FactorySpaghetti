@@ -385,14 +385,14 @@ export class IntroView {
     this.disposeBoard();
     const { example, timeline, holds } = this.intro.boards[n]!;
     const ex = { ...example, aspect: 16 / 9 };
-    // A board wider than high is turned on a picture taller than wide (a phone held upright).
-    const portrait = this.picHost.clientWidth > 0 && this.picHost.clientWidth < this.picHost.clientHeight * 0.9;
-    const turn = this.intro.boards[n]!.portraitTurn;
-    if (portrait && turn !== undefined) ex.turn = turn;
     const pic = h('div', { class: 'g-pic g-scene g-playpic in-pic' });
     const side = h('div', { class: 'g-pside in-side', attrs: { 'aria-hidden': 'true' } });
     const wrap = h('div', { class: `in-board${ex.side ? ' has-side' : ''}` }, pic, side);
     this.picHost.replaceChildren(wrap);
+    // A board wider than high is turned on a picture taller than wide (a phone held upright).
+    const portrait = pic.clientWidth > 0 && pic.clientWidth < pic.clientHeight * 0.9;
+    const turn = this.intro.boards[n]!.portraitTurn;
+    if (portrait && turn !== undefined) ex.turn = turn;
     const stage = new DomStage(ex, timeline, pic, ex.side ? side : null, this.cache ?? NO_3D);
     const tray = !!ex.side?.tray;
     const runner = new PartRunner({

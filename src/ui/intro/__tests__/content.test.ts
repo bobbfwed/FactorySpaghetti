@@ -98,7 +98,8 @@ describe('what the captions say is what the engine does', () => {
     expect(s0.players[0]!.powerTokens - s.players[0]!.powerTokens).toBe(FACTORY_POWER_COST.plate);
     expect(intro.steps.filter(s1 => s1.sceneId === 'run')[1]!.caption).toContain(`${FACTORY_POWER_COST.plate} Power Token`);
     // The roll was another player's: "on anyone's turn".
-    const roll = intro.boards[1]!.timeline.steps[0]!.moves[0]!;
+    const runStep = intro.steps.find(x => x.sceneId === 'run')!.picture as { board: number; first: number };
+    const roll = intro.boards[runStep.board]!.timeline.steps[runStep.first]!.moves[0]!;
     expect(roll.action.type).toBe('ROLL_DICE');
     expect(roll.seat).toBe(1);
   });
