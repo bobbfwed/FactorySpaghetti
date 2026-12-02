@@ -45,6 +45,22 @@ const nodes = (...xs: (Node | null)[]): Node[] => xs.filter((x): x is Node => x 
 const totalValueOf = (inv: Readonly<Record<Material, number>>): number => MATS.reduce((t, m) => t + inv[m] * MATERIAL_VALUES[m], 0);
 
 const coordinator = new Coordinator();
+/** A stack standing this far off is not in the picture (play.ts puts unshown stacks at 1e6). */
+const FAR_AWAY = 1e5;
+/** The guide's examples are held still (the introduction covers the guide and uses the shared view). */
+let suspended = false;
+
+/**
+ * Hold every animated example of the guide still (on) or let them play again (off). The
+ * introduction, opened over the guide, draws with the same view; while it is open no example may
+ * start by itself, and one that is playing stops at the rest of its step.
+ */
+export function suspendPlays(on: boolean): void {
+  if (on === suspended) return;
+  suspended = on;
+  if (on) coordinator.playing?.yieldTo();
+  else coordinator.resume();
+}
 /** Which example the shared view shows now (another example must switch it back before drawing). */
 let owner: { stage: DomStage; view: PlayView } | null = null;
 
@@ -208,7 +224,7 @@ export class DomStage implements PlayStage {
       cur.key = key;
       const base = seg.at + seg.lead;
       v.show(move.before, {}, 0);
-      v.animate(move.after, move.plan.steps, cur.k, base);
+      v.animate(move.after, this.dropIn(move.plan.steps), cur.k, base);
       this.startAnim(v, move, base, cur.k);
     }
     // The side panel shows the state before the move until it has played, then after.
@@ -235,6 +251,16 @@ export class DomStage implements PlayStage {
   // ── Pieces of a step ──
 
   private colorOf(seat: number): string { return this.colors[seat] ?? '#e8b730'; }
+
+  /**
+   * A piece placed from a stack the picture does not show (no `pile` for it) drops onto its space
+   * from above, as a piece with no stack does, instead of flying in from far off the picture.
+   * Every guide example that places a piece shows its pile, so this changes none of them.
+   */
+  private dropIn(steps: readonly AnimStep[]): readonly AnimStep[] {
+    const far = (i: number): boolean => (this.layout.side.stacks[i]?.x ?? 0) >= FAR_AWAY;
+    return steps.map(s => (s.kind === 'place' && s.stack !== null && far(s.stack) ? { ...s, stack: null } : s));
+  }
 
   /** A piece about to be placed: see-through on its space, turning to the rotation chosen. */
   private leadGhost(m: MoveRun, p: number): Ghost | null {
@@ -657,6 +683,7 @@ export function mountPlays(root: HTMLElement, scroller: HTMLElement | null, c: F
       count: tl.steps.length,
       duration: (i: number, k: number): number => stepTiming(tl.steps[i]!, k, !!ex.side?.tray).total,
       stage, clock: opts.clock ?? realClock, motion, coordinator, onUi, restMs: REST_MS, firstMs: FIRST_MS,
+      mayAuto: (): boolean => !suspended,
     });
     players.push(player);
     onUi(player.state);

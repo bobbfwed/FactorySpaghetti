@@ -40,6 +40,7 @@ import type { Feel, Haptic } from './feel';
 import { canVibrate, deviceStorage, loadFeel, prefersReducedMotion, saveFeel, vibrate } from './feel';
 import { movingPortals, onPortalMotionChange } from '../portalPref';
 import { isGuideOpen, onGuideOpen } from '../guide/open';
+import { isIntroOpen, onIntroOpen } from '../intro/open';
 import { FxLayer } from './fx';
 import { pageSound } from './sound';
 import { Stage, type Shown, type StageHost } from './stage';
@@ -1310,8 +1311,11 @@ export function tableGameView(ctrl: AppController): View {
       t.setPortalMotion(movingPortals());
       offs.push(onPortalMotionChange(() => t.setPortalMotion(movingPortals())));
       // The guide covers the whole table while it is open: the portals rest meanwhile.
-      t.setCovered(isGuideOpen());
-      offs.push(onGuideOpen(on => t.setCovered(on)));
+      // So does the introduction for new players.
+      const covered = (): boolean => isGuideOpen() || isIntroOpen();
+      t.setCovered(covered());
+      offs.push(onGuideOpen(() => t.setCovered(covered())));
+      offs.push(onIntroOpen(() => t.setCovered(covered())));
       offs.push(t.onPick((hit) => onPick(hit)));
       // Mouse or pen over a lit target: only a look (a belt's route to a hovered end point).
       offs.push(t.onHover((hit) => { lastHover = hit; applyHover(); }));

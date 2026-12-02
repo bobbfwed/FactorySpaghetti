@@ -1,0 +1,410 @@
+// The introduction overlay: a full-screen dialog in its own host (mount.ts), above the screens and
+// the guide, so no redraw of the app touches it. The picture takes most of the screen; under it the
+// caption; at the bottom Back, the position and a large Next; top right Close (Skip introduction at
+// the start of a game). Each step plays its animation once when it appears; Next is always
+// available and, during an animation, goes straight on to the next step; Back shows the previous
+// step's finished picture; Play again repeats the step. Nothing advances by itself.
+//
+// Board pictures are the guide's animated examples (figures/playMount.ts DomStage: the game's own
+// TableScene, Animator, tray, Power Tokens and dice, drawn by the guide's one offscreen renderer),
+// flat pictures are the game's own HTML pieces (flat.ts). Part of the introduction's chunk, loaded
+// with import() by open.ts.
+
+import '../guide/guide.css';
+import './intro.css';
+import { h } from '../dom';
+import { icon } from '../icons';
+import { isGuideOpen } from '../guide/open';
+import { figureCache, releaseFigures } from '../guide/figures/mount';
+import { DomStage, playMotion, suspendPlays } from '../guide/figures/playMount';
+import { MOTION_SCALE, type Clock, type Motion } from '../guide/figures/player';
+import { stepTiming } from '../guide/figures/play';
+import type { FigureCache } from '../guide/figures/jobs';
+import type { PlayExample } from '../guide/figures/types';
+import { buildIntro, type BuiltIntro, type BuiltStep } from './build';
+import { INTRO } from './content';
+import { MaterialPictures, flatDuration, flatPicture } from './flat';
+import { clampStep, navKey, navLabels } from './nav';
+import { PartRunner } from './runner';
+import { markIntroSeen } from './introPref';
+import { setIntroOpen, type IntroCloseHow, type IntroOptions } from './open';
+
+const HISTORY_KEY = 'fsIntro';
+
+const realClock: Clock = {
+  now: () => performance.now(),
+  frame: fn => requestAnimationFrame(fn),
+  cancelFrame: x => cancelAnimationFrame(x as number),
+  later: (fn, ms) => setTimeout(fn, ms),
+  cancel: x => clearTimeout(x as ReturnType<typeof setTimeout>),
+};
+
+/** The 3D board of the scene on screen: its picture box, side panel, the guide's stage and the runner. */
+interface BoardMount {
+  readonly board: number;
+  readonly wrap: HTMLElement;
+  readonly pic: HTMLElement;
+  /** A copy of the example whose aspect follows the picture box (the stage reads it when it draws). */
+  readonly ex: { -readonly [K in keyof PlayExample]: PlayExample[K] };
+  readonly stage: DomStage;
+  readonly runner: PartRunner;
+  /** Whether 3D can be drawn (null while the renderer and the models load). */
+  ok: boolean | null;
+}
+
+export interface IntroDeps {
+  readonly clock?: Clock;
+  readonly motion?: Motion;
+  readonly cache?: FigureCache | null;
+  readonly intro?: BuiltIntro;
+}
+
+let built: BuiltIntro | null = null;
+let current: IntroView | null = null;
+
+/** Open the overlay in `host`, or bring the open one to these options. */
+export function showIntro(host: HTMLElement, opts: IntroOptions = {}, deps: IntroDeps = {}): IntroView {
+  if (current) { current.reopen(opts); return current; }
+  current = new IntroView(host, opts, deps);
+  return current;
+}
+
+/** Close it without counting it as finished or skipped. */
+export function hideIntro(): void {
+  current?.close(null);
+}
+
+/** For scripted checks and tests: the open overlay. */
+export function openIntroView(): IntroView | null {
+  return current;
+}
+
+export class IntroView {
+  readonly root: HTMLElement;
+  private readonly intro: BuiltIntro;
+  private readonly clock: Clock;
+  private readonly motion: Motion;
+  private readonly cache: FigureCache | null;
+  private readonly mats: MaterialPictures;
+  private opts: IntroOptions;
+  private index = 0;
+  private board: BoardMount | null = null;
+  private flatTimer: unknown = null;
+  /** The step shown is still animating (Next skips it). */
+  private moving = false;
+  private readonly picHost: HTMLElement;
+  private readonly loading: HTMLElement;
+  private readonly nopic: HTMLElement;
+  private readonly titleEl: HTMLElement;
+  private readonly captionEl: HTMLElement;
+  private readonly liveEl: HTMLElement;
+  private readonly posEl: HTMLElement;
+  private readonly barEl: HTMLElement;
+  private readonly nextBtn: HTMLButtonElement;
+  private readonly backBtn: HTMLButtonElement;
+  private readonly closeBtn: HTMLButtonElement;
+  private readonly againBtn: HTMLButtonElement;
+  private readonly opener: HTMLElement | null;
+  private pushed = false;
+  private closing: IntroCloseHow | null | undefined = undefined;
+  private closed = false;
+  private resizeObs: ResizeObserver | null = null;
+  private readonly onKeyBound = (e: KeyboardEvent): void => this.onKey(e);
+  private readonly onPopBound = (): void => this.onPop();
+  private readonly onResizeBound = (): void => this.onResize();
+
+  constructor(private readonly host: HTMLElement, opts: IntroOptions, deps: IntroDeps) {
+    this.opts = opts;
+    this.intro = deps.intro ?? (built ??= buildIntro(INTRO));
+    this.clock = deps.clock ?? realClock;
+    this.motion = deps.motion ?? playMotion();
+    this.cache = deps.cache === undefined ? figureCache() : deps.cache;
+    this.mats = new MaterialPictures(this.cache);
+    this.opener = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    this.titleEl = h('div', { class: 'in-title' });
+    this.closeBtn = h('button', { class: 'btn btn-quiet in-close', attrs: { 'data-intro': 'close' }, onclick: () => this.close('skipped') });
+    this.picHost = h('div', { class: 'in-pichost' });
+    this.loading = h('div', { class: 'tg-loading in-loading', hidden: true }, h('span', { class: 'spinner' }), 'Loading the pieces…');
+    this.nopic = h('div', { class: 'in-nopic', hidden: true, text: 'The 3D pictures cannot be drawn on this device. The words still tell the whole story.' });
+    this.againBtn = h('button', { class: 'btn btn-dark in-again', attrs: { 'data-intro': 'again', 'aria-label': 'Play this step again' }, onclick: () => this.again() }, icon('replay'), 'Play again');
+    this.captionEl = h('p', { class: 'in-caption', attrs: { id: 'in-caption' } });
+    this.liveEl = h('div', { class: 'g-sr', attrs: { 'aria-live': 'polite' } });
+    this.backBtn = h('button', { class: 'btn btn-dark in-back', attrs: { 'data-intro': 'back', 'aria-label': 'Previous step' }, onclick: () => this.back() }, 'Back');
+    this.nextBtn = h('button', { class: 'btn btn-gold in-next', attrs: { 'data-intro': 'next' }, onclick: () => this.next() });
+    this.posEl = h('span', { class: 'in-pos' });
+    this.barEl = h('span', { class: 'in-barfill' });
+
+    this.root = h('div', { class: 'intro', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Introduction', 'aria-describedby': 'in-caption' } },
+      h('header', { class: 'in-head' }, h('span', { class: 'in-mark' }, icon('play')), this.titleEl, this.closeBtn),
+      h('div', { class: 'in-stage' }, this.picHost, this.loading, this.nopic, this.againBtn),
+      this.captionEl,
+      this.liveEl,
+      h('footer', { class: 'in-foot' },
+        this.backBtn,
+        h('div', { class: 'in-where' }, this.posEl, h('span', { class: 'in-bar', attrs: { 'aria-hidden': 'true' } }, this.barEl)),
+        this.nextBtn));
+    host.append(this.root);
+    if (typeof document !== 'undefined') document.documentElement?.classList?.add('intro-open');
+    setIntroOpen(true);
+    suspendPlays(true);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', this.onKeyBound, true);
+      window.addEventListener('popstate', this.onPopBound);
+      if (typeof ResizeObserver === 'function') {
+        this.resizeObs = new ResizeObserver(this.onResizeBound);
+        this.resizeObs.observe(this.picHost);
+      } else window.addEventListener('resize', this.onResizeBound);
+      this.pushHistory();
+    }
+    this.show(clampStep(opts.step, this.intro.steps.length), true);
+    this.nextBtn.focus?.({ preventScroll: true });
+  }
+
+  // ── What the controls do ──
+
+  get step(): number { return this.index; }
+  get count(): number { return this.intro.steps.length; }
+  /** The step shown is still animating. */
+  get animating(): boolean { return this.moving; }
+
+  next(): void {
+    if (this.closed) return;
+    if (this.index >= this.count - 1) {
+      // Pressed during the last step's animation it finishes the introduction all the same.
+      this.close('finished');
+      return;
+    }
+    this.show(this.index + 1, true);
+  }
+
+  back(): void {
+    if (this.closed || this.index <= 0) return;
+    this.show(this.index - 1, false);
+  }
+
+  again(): void {
+    if (this.closed) return;
+    this.show(this.index, true);
+  }
+
+  /** Opened again while open (another button): keep the place, take the new options. */
+  reopen(opts: IntroOptions): void {
+    this.opts = { ...this.opts, ...opts };
+    if (opts.step !== undefined) this.show(clampStep(opts.step, this.count), true);
+    else this.label();
+  }
+
+  /**
+   * Close. 'finished' / 'skipped' count as seen and are reported to whoever opened it; null closes
+   * it quietly (the screen it belongs to went away).
+   */
+  close(how: IntroCloseHow | null): void {
+    if (this.closed || this.closing !== undefined) return;
+    this.closing = how;
+    // Our history entry goes first, so the phone's Back button stays in step; the popstate finishes.
+    if (this.pushed) {
+      this.pushed = false;
+      try {
+        window.history.back();
+        this.clock.later(() => this.finishClose(), 400);
+        return;
+      } catch { /* fall through */ }
+    }
+    this.finishClose();
+  }
+
+  private finishClose(): void {
+    if (this.closed) return;
+    this.closed = true;
+    const how = this.closing ?? null;
+    this.stopPicture();
+    this.disposeBoard();
+    this.root.remove();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('keydown', this.onKeyBound, true);
+      window.removeEventListener('popstate', this.onPopBound);
+      window.removeEventListener('resize', this.onResizeBound);
+    }
+    this.resizeObs?.disconnect();
+    if (typeof document !== 'undefined') document.documentElement?.classList?.remove('intro-open');
+    if (current === this) current = null;
+    suspendPlays(false);
+    // The guide shares the renderer: give the WebGL context back only when nothing else uses it.
+    if (!isGuideOpen()) releaseFigures();
+    setIntroOpen(false);
+    if (how) {
+      markIntroSeen();
+      try { this.opts.onClose?.(how); } catch { /* the caller's problem, not the overlay's */ }
+    }
+    if (this.opener?.isConnected) this.opener.focus({ preventScroll: true });
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (this.closed) return;
+    // The game, the guide and the menu underneath must not react while the introduction covers them.
+    e.stopPropagation();
+    const what = navKey(e.key);
+    if (!what) return;
+    // Space and Enter on a focused button press that button (Back, Play again, Close).
+    const onButton = (e.key === ' ' || e.key === 'Enter') && e.target instanceof Element && e.target.closest('button');
+    if (onButton) return;
+    e.preventDefault();
+    if (what === 'next') this.next();
+    else if (what === 'back') this.back();
+    else this.close('skipped');
+  }
+
+  private onPop(): void {
+    if (this.closed) return;
+    if (this.closing !== undefined) { this.finishClose(); return; }
+    // The phone's Back button: our entry is gone already.
+    this.pushed = false;
+    this.closing = 'skipped';
+    this.finishClose();
+  }
+
+  private pushHistory(): void {
+    try {
+      if (typeof window.history?.pushState !== 'function') return;
+      const prev = (window.history.state as Record<string, unknown> | null) ?? {};
+      window.history.pushState({ ...prev, [HISTORY_KEY]: 1 }, '');
+      this.pushed = true;
+    } catch { /* sandboxed frame: no history entry */ }
+  }
+
+  private onResize(): void {
+    const b = this.board;
+    if (!b || this.closed) return;
+    if (!this.fit(b)) return;
+    // A new shape: the step's picture is drawn again at rest (its animation would jump).
+    if (b.ok) {
+      const pic = this.intro.steps[this.index]!.picture;
+      if (pic.kind === 'board' && pic.board === b.board) { this.moving = false; this.syncAgain(); b.runner.rest(pic.last); }
+    }
+  }
+
+  // ── Showing a step ──
+
+  private label(): void {
+    const step = this.intro.steps[this.index]!;
+    const l = navLabels(this.index, this.count, !!this.opts.atGameStart);
+    this.titleEl.textContent = step.sceneTitle;
+    this.captionEl.textContent = step.caption;
+    this.liveEl.textContent = `Step ${l.position}. ${step.caption}`;
+    this.nextBtn.textContent = l.next;
+    this.nextBtn.setAttribute('aria-label', l.nextAria);
+    this.backBtn.disabled = l.backDisabled;
+    this.closeBtn.textContent = l.close;
+    this.closeBtn.setAttribute('aria-label', this.opts.atGameStart ? 'Skip the introduction' : 'Close the introduction');
+    this.posEl.textContent = l.position;
+    this.barEl.style.width = `${(l.progress * 100).toFixed(1)}%`;
+    this.picHost.setAttribute('role', 'img');
+    this.picHost.setAttribute('aria-label', step.alt);
+  }
+
+  private show(i: number, play: boolean): void {
+    this.stopPicture();
+    this.index = i;
+    this.label();
+    const step = this.intro.steps[i]!;
+    if (step.picture.kind === 'flat') this.showFlat(step, play);
+    else this.showBoard(step, play);
+  }
+
+  private stopPicture(): void {
+    this.board?.runner.stop();
+    if (this.flatTimer !== null) { this.clock.cancel(this.flatTimer); this.flatTimer = null; }
+    this.moving = false;
+  }
+
+  private syncAgain(): void {
+    const canMove = this.motion !== 'stills' && !(this.board && this.board.ok === false && this.intro.steps[this.index]!.picture.kind === 'board');
+    this.againBtn.hidden = !canMove || this.moving;
+    this.root.classList.toggle('is-moving', this.moving);
+  }
+
+  private showFlat(step: BuiltStep, play: boolean): void {
+    if (step.picture.kind !== 'flat') return;
+    this.disposeBoard();
+    this.loading.hidden = true;
+    this.nopic.hidden = true;
+    const still = !play || this.motion === 'stills';
+    const k = this.motion === 'stills' ? 1 : MOTION_SCALE[this.motion];
+    const el = flatPicture(step.picture.flat, this.mats, still, k);
+    this.picHost.replaceChildren(el);
+    if (!still) {
+      this.moving = true;
+      this.flatTimer = this.clock.later(() => { this.flatTimer = null; this.moving = false; el.classList.add('is-still'); this.syncAgain(); }, flatDuration(el, k));
+    }
+    this.syncAgain();
+  }
+
+  private showBoard(step: BuiltStep, play: boolean): void {
+    const pic = step.picture;
+    if (pic.kind !== 'board') return;
+    const b = this.mountBoard(pic.board);
+    const run = (): void => {
+      if (this.closed || this.board !== b || this.index !== step.index) return;
+      this.loading.hidden = true;
+      this.nopic.hidden = b.ok !== false;
+      this.root.classList.toggle('is-nopic', b.ok === false);
+      if (play && b.ok && this.motion !== 'stills') {
+        this.moving = true;
+        b.runner.play(pic.first, pic.last, () => { this.moving = false; this.syncAgain(); });
+      } else {
+        // Without 3D the stage still updates the side panel (tray, Power Tokens, dice).
+        b.runner.rest(pic.last);
+      }
+      this.syncAgain();
+    };
+    if (b.ok === null) {
+      this.loading.hidden = false;
+      this.nopic.hidden = true;
+      this.syncAgain();
+      void b.stage.prepare().then(ok => { b.ok = ok; this.fit(b); run(); }, () => { b.ok = false; run(); });
+    } else run();
+  }
+
+  private mountBoard(n: number): BoardMount {
+    if (this.board?.board === n) return this.board;
+    this.disposeBoard();
+    const { example, timeline, holds } = this.intro.boards[n]!;
+    const ex = { ...example, aspect: 16 / 9 };
+    const pic = h('div', { class: 'g-pic g-scene g-playpic in-pic' });
+    const side = h('div', { class: 'g-pside in-side', attrs: { 'aria-hidden': 'true' } });
+    const wrap = h('div', { class: `in-board${ex.side ? ' has-side' : ''}` }, pic, side);
+    this.picHost.replaceChildren(wrap);
+    const stage = new DomStage(ex, timeline, pic, ex.side ? side : null, this.cache ?? figureCache());
+    const tray = !!ex.side?.tray;
+    const runner = new PartRunner({
+      stage, clock: this.clock, motion: this.motion,
+      duration: (i, k): number => stepTiming(timeline.steps[i]!, k, tray).total,
+      moves: (i): boolean => (timeline.steps[i]?.moves.length ?? 0) > 0,
+      hold: (i): number | null => holds[i] ?? null,
+    });
+    const mount: BoardMount = { board: n, wrap, pic, ex, stage, runner, ok: this.cache ? null : false };
+    this.board = mount;
+    this.fit(mount);
+    return mount;
+  }
+
+  /** Match the example's shape to the picture box. True when it changed. */
+  private fit(b: BoardMount): boolean {
+    const w = b.pic.clientWidth, hgt = b.pic.clientHeight;
+    if (!(w > 0 && hgt > 0)) return false;
+    const aspect = Math.max(0.5, Math.min(3, w / hgt));
+    if (Math.abs(aspect - (b.ex.aspect ?? 0)) < 0.005) return false;
+    b.ex.aspect = aspect;
+    return true;
+  }
+
+  private disposeBoard(): void {
+    const b = this.board;
+    if (!b) return;
+    b.runner.stop();
+    b.stage.dispose();
+    b.wrap.remove();
+    this.board = null;
+  }
+}

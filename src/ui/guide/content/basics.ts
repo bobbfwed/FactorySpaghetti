@@ -4,7 +4,7 @@ import {
   BELT_COUNT, CONTROL_MODULE_MAX, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
   POWER_TOKEN_CAP, RULES_VERSION, STACK_COMPOSITION, STARTING_POWER_TOKENS, TELEPORTER_COUNT, TESSERACTS_TO_WIN,
 } from '../../../engine/config';
-import type { Topic } from '../types';
+import type { Block, Topic } from '../types';
 import { recipesInOrder } from '../../../play/recipes';
 import {
   BUILDING_NAME, MATERIALS, MATERIAL_NAME, MINE_RESOURCE_REWARD, PLAYER_COUNTS, STACK_PIECE_TYPES, amount, count, listWords, recipeWords,
@@ -15,6 +15,13 @@ import {
   PLAYER_PIECES_FIGURE,
 } from './figures';
 import { FIRST_CLAIMS_FIGURE } from './plays';
+
+/** The introduction for new players: a short tour in moving pictures, opened over the guide. */
+const INTRO_BLOCK: Block = {
+  k: 'intro',
+  t: 'New to the game? The **introduction for new players** shows the basics in short animated scenes.',
+  button: 'Watch the introduction',
+};
 
 const makes = (type: 'plateFact' | 'sphereFact' | 'tesseractFact'): string => {
   const r = FACTORY_RECIPES[type]!;
@@ -27,6 +34,7 @@ export const goal: Topic = {
   title: 'The goal of the game',
   summary: `Make ${TESSERACTS_TO_WIN} Tesseracts before anyone else does.`,
   blocks: [
+    INTRO_BLOCK,
     { k: 'p', t: `This guide describes **rules v${RULES_VERSION}**, the rules this game plays. (The printed rulebook is older: see [[changes|What changed]].)` },
     { k: 'p', t: 'Welcome, glorious pioneers, to asteroid A535b88R. Your homeland, in its infinite wisdom, has sent you — its most expendable asset — to manufacture the legendary Tesseract. The buildings were dropped near the main Mine by a pilot with one working eye, so they lie scattered about, and the other pioneers want them too.' },
     { k: 'p', t: `You win by holding **${TESSERACTS_TO_WIN} Tesseracts** during your own turn. Bonus cards for special achievements each count as one Tesseract toward that total.` },
@@ -167,7 +175,8 @@ export const starting: Topic = {
         '**Play solo vs bots**: a game on this device only, against bots. It needs no network; once the app is installed it also works offline.',
       ],
     },
-    { k: 'p', t: 'The start menu also lists your saved games (**Resume**), and has **Game guide**, **Load a save (link or file)** and **Watch a replay**.' },
+    { k: 'p', t: 'The start menu also lists your saved games (**Resume**), and has **Introduction for new players**, **Game guide**, **Load a save (link or file)** and **Watch a replay**. The lobby has **Watch the introduction**: it plays on your device only, and you stay in the room.' },
+    INTRO_BLOCK,
     { k: 'h', t: 'The lobby' },
     {
       k: 'list', items: [

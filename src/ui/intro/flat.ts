@@ -1,0 +1,196 @@
+// The introduction's flat pictures, built from the game's own HTML pieces: the materials (the
+// rendered 3D pieces through the guide's picture cache, the game's material icons until they are
+// drawn or where 3D cannot be drawn), the dice, the Tesseract marks and the Leverage card faces.
+// The numbers come from the engine's config and the dice odds are computed, never typed in.
+//
+// Motion is CSS: new parts carry `in-new` and a delay (--d, in ms at Normal speed, scaled by --k on
+// the picture). With motion off the picture carries `is-still` and shows its finished state.
+
+import { MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, TESSERACTS_TO_WIN, cardCost, type Material } from '../../engine/config';
+import { h, type Child } from '../dom';
+import { icon } from '../icons';
+import { cardFace, die, pips, MATERIAL_ICON } from '../game/pieces';
+import { tutorBulb } from '../game/tutor';
+import { diceOdds, exchangeDown, likeliest } from '../guide/content/facts';
+import { MATERIAL_NAME } from '../guide/content/facts';
+import type { FigureCache } from '../guide/figures/jobs';
+import { picJob } from '../guide/figures/render';
+import type { FlatPicture } from './types';
+
+const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
+
+/** The rendered picture of each material, shared by every flat picture (drawn once). */
+export class MaterialPictures {
+  private readonly urls = new Map<Material, string | null>();
+  private readonly waiting = new Set<HTMLElement>();
+  constructor(private readonly cache: FigureCache | null) {}
+
+  /** A material picture: the game's icon now, the rendered piece once it is drawn. */
+  pic(m: Material, cls = ''): HTMLElement {
+    const el = h('span', { class: `in-mat in-${m}${cls ? ` ${cls}` : ''}`, attrs: { 'data-mat': m } });
+    const url = this.urls.get(m);
+    if (url) el.append(img(url));
+    else el.append(icon(MATERIAL_ICON[m]));
+    if (url === undefined && this.cache) {
+      this.waiting.add(el);
+      this.load(m);
+    }
+    return el;
+  }
+
+  private load(m: Material): void {
+    const job = picJob({ model: m });
+    if (!job || !this.cache) return;
+    void this.cache.get(job).then(res => {
+      this.urls.set(m, res?.url ?? null);
+      for (const el of [...this.waiting]) {
+        if (el.dataset.mat !== m) continue;
+        this.waiting.delete(el);
+        if (res?.url && el.isConnected !== false) el.replaceChildren(img(res.url));
+      }
+    }, () => { this.urls.set(m, null); });
+  }
+}
+
+function img(url: string): HTMLElement {
+  const i = document.createElement('img');
+  i.alt = '';
+  i.decoding = 'async';
+  i.src = url;
+  return i;
+}
+
+/** Mark the parts that appear in this step: they animate in, one after another from `from` ms. */
+function fresh<T extends HTMLElement>(el: T, delayMs: number): T {
+  el.classList.add('in-new');
+  el.style.setProperty('--d', String(Math.round(delayMs)));
+  return el;
+}
+
+const sign = (s: string, delay: number | null = null): HTMLElement => {
+  const el = h('span', { class: 'in-sign', attrs: { 'aria-hidden': 'true' }, text: s });
+  return delay === null ? el : fresh(el, delay);
+};
+
+/** One side of an equation: pictures and the value under them. */
+function group(pics: Child[], label: string, cls = '', delay: number | null = null): HTMLElement {
+  const g = h('div', { class: `in-group${cls ? ` ${cls}` : ''}` },
+    h('div', { class: 'in-pics' }, pics),
+    h('div', { class: 'in-val', text: label }));
+  return delay === null ? g : fresh(g, delay);
+}
+
+// ── The goal ──
+
+function goal(mp: MaterialPictures): HTMLElement {
+  const row = h('div', { class: 'in-goalrow' });
+  MATS.forEach((m, i) => {
+    if (i > 0) row.append(sign('→', i * 420 - 200));
+    row.append(fresh(h('div', { class: 'in-goalitem' }, mp.pic(m, 'big'), h('span', { class: 'in-name', text: MATERIAL_NAME[m] })), i * 420));
+  });
+  const win = fresh(h('div', { class: 'in-win' }, pips(TESSERACTS_TO_WIN), h('span', { text: `${TESSERACTS_TO_WIN} Tesseracts win` })), MATS.length * 420 + 200);
+  return h('div', { class: 'in-flat in-goal' }, row, win);
+}
+
+// ── What the materials are worth ──
+
+/** n Ore pictures, the ones from `oldN` on new (dropping in one after another from `from` ms). */
+function ores(mp: MaterialPictures, n: number, oldN: number, from: number, step = 90): HTMLElement[] {
+  return Array.from({ length: n }, (_, i) => {
+    const p = mp.pic('ore', 'small');
+    return i >= oldN ? fresh(p, from + (i - oldN) * step) : p;
+  });
+}
+
+/** The materials a material is exchanged for at the bank (largest first), e.g. Sphere: Plate, Plate, Ore. */
+function breakDown(m: Material): Material[] {
+  const parts = exchangeDown(m) ?? {};
+  return [...MATS].reverse().flatMap(x => Array.from({ length: parts[x] ?? 0 }, () => x));
+}
+
+function values(mp: MaterialPictures, stage: 1 | 2 | 3 | 4): HTMLElement {
+  const V = MATERIAL_VALUES;
+  const eq = h('div', { class: 'in-eq' });
+  if (stage === 1) {
+    eq.append(group([fresh(mp.pic('ore', 'mid'), 0)], String(V.ore), 'in-one', 300));
+  } else if (stage === 2) {
+    const n = V.plate / V.ore;
+    eq.append(
+      group(ores(mp, n, 1, 400, 260), `${n} × ${V.ore}`, 'in-ores'),
+      sign('=', 0),
+      group([fresh(mp.pic('plate', 'mid'), 1200)], String(V.plate), '', 1100));
+  } else {
+    const product: Material = stage === 3 ? 'sphere' : 'tesseract';
+    const n = V[product] / V.ore;
+    const before = stage === 3 ? V.plate / V.ore : V.sphere / V.ore;
+    const mid = breakDown(product);
+    const midOld = stage === 3 ? 1 : 0;
+    eq.append(
+      group(ores(mp, n, before, 200, stage === 3 ? 150 : 45), `${n} × ${V.ore}`, 'in-ores'),
+      sign('=', stage === 3 ? null : 0),
+      group(mid.map((m, i) => (i >= midOld ? fresh(mp.pic(m, 'mid'), 900 + i * 260) : mp.pic(m, 'mid'))), mid.map(m => V[m]).join(' + '), 'in-mid'),
+      sign('=', 1500 + mid.length * 200),
+      group([fresh(mp.pic(product, 'mid'), 1800 + mid.length * 200)], String(V[product]), '', 1700 + mid.length * 200));
+  }
+  return h('div', { class: `in-flat in-values stage-${stage}` }, eq);
+}
+
+// ── More Mines, more dice ──
+
+function dice(mines: 1 | 2 | 3): HTMLElement {
+  const odds = diceOdds(mines);
+  const max = Math.max(...odds);
+  const top = new Set(likeliest(mines));
+  const faces = [3, 4, 4].slice(0, mines);
+  const bars = h('div', { class: 'in-bars', attrs: { role: 'img', 'aria-label': `How often each total comes up with ${mines} ${mines === 1 ? 'die' : 'dice'}` } });
+  for (let t = 1; t <= 6 * mines; t++) {
+    const p = odds[t] ?? 0;
+    const bar = h('div', { class: `in-bar${top.has(t) ? ' top' : ''}${p === 0 ? ' never' : ''}`, attrs: { 'data-total': String(t) } },
+      h('span', { class: 'fill', style: `--h:${(p / max).toFixed(4)}` }),
+      h('span', { class: 'n', text: String(t) }));
+    bars.append(fresh(bar, 300 + t * 40));
+  }
+  return h('div', { class: 'in-flat in-dice' },
+    h('div', { class: 'in-dicerow' },
+      h('div', { class: 'in-mines' }, Array.from({ length: mines }, (_, i) => fresh(h('span', { class: 'in-mineic' }, icon('mine')), i * 150))),
+      sign('→'),
+      h('div', { class: 'in-faces' }, faces.map((n, i) => fresh(die(n), 150 + i * 150)))),
+    bars);
+}
+
+// ── Leverage cards ──
+
+function cards(list: readonly import('../../engine/config').CardType[]): HTMLElement {
+  return h('div', { class: 'in-flat in-cards' },
+    h('div', { class: 'in-cardrow' }, list.map((c, i) => fresh(h('div', { class: 'in-card' }, cardFace(c)), i * 220))),
+    fresh(h('div', { class: 'in-price' },
+      h('span', { class: 'in-chip' }, 'Price with 1 Mine ', h('b', { text: String(cardCost(1)) })),
+      h('span', { class: 'in-chip' }, 'Played per turn ', h('b', { text: `up to ${MAX_CARDS_PLAYED_PER_TURN}` }))), list.length * 220));
+}
+
+// ── The end ──
+
+function close(): HTMLElement {
+  return h('div', { class: 'in-flat in-end' },
+    fresh(h('div', { class: 'in-tile' }, h('span', { class: 'in-round' }, icon('book')), h('span', { text: 'Game guide' })), 0),
+    fresh(h('div', { class: 'in-tile' }, h('span', { class: 'in-round' }, tutorBulb()), h('span', { text: 'Tutorial mode' })), 300));
+}
+
+/** The flat picture of a step. `still`: no motion (the finished picture). `k`: speed factor (1 Normal, 0.5 Fast). */
+export function flatPicture(f: FlatPicture, mp: MaterialPictures, still: boolean, k: number): HTMLElement {
+  const el = f.k === 'goal' ? goal(mp)
+    : f.k === 'values' ? values(mp, f.stage)
+      : f.k === 'dice' ? dice(f.mines)
+        : f.k === 'cards' ? cards(f.cards)
+          : close();
+  el.classList.toggle('is-still', still);
+  el.style.setProperty('--k', String(k));
+  return el;
+}
+
+/** How long a flat picture's motion lasts (ms at speed factor k), so the step knows when it has settled. */
+export function flatDuration(el: HTMLElement, k: number): number {
+  let end = 0;
+  for (const n of el.querySelectorAll<HTMLElement>('.in-new')) end = Math.max(end, Number(n.style.getPropertyValue('--d') || 0));
+  return (end + 600) * k;
+}

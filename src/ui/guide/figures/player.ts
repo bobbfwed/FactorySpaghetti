@@ -68,6 +68,8 @@ export interface PlayerOptions {
   /** Pause between two steps while playing through, and before the first step (ms at Normal speed). */
   readonly restMs?: { readonly normal: number; readonly fast: number };
   readonly firstMs?: number;
+  /** False while nothing may start by itself (the introduction covers the guide). Default: always may. */
+  readonly mayAuto?: () => boolean;
 }
 
 /** Lets one example play at a time. */
@@ -86,6 +88,11 @@ export class Coordinator {
   claim(p: Player): void {
     if (this.current && this.current !== p) this.current.yieldTo();
     this.current = p;
+  }
+
+  /** Nothing holds the examples back any more: one in view that never finished may start by itself. */
+  resume(): void {
+    if (!this.current) this.kick();
   }
 
   /** `p`'s run ended: another example in view that never finished may now start by itself. */
@@ -221,7 +228,7 @@ export class Player {
   /** Would start by itself now: in view, motion allowed, never finished, nobody took over. */
   wantsAuto(): boolean {
     return !this.disposed && this.visible && this.o.motion !== 'stills' && !this.noPicture && !this.finished &&
-      !this.taken && !this.playing && !this.moving;
+      !this.taken && !this.playing && !this.moving && (this.o.mayAuto?.() ?? true);
   }
 
   autoStart(): void {

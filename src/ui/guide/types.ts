@@ -29,6 +29,8 @@ export type Block =
   | { readonly k: 'icons'; readonly items: readonly { readonly icon: GuideIcon; readonly label: string }[] }
   /** "How exactly does this work?": collapsed until the reader opens it. */
   | { readonly k: 'details'; readonly title?: string; readonly blocks: readonly Block[] }
+  /** A line with a button that opens the introduction for new players (intro/), over the guide. */
+  | { readonly k: 'intro'; readonly t: string; readonly button: string }
   /** One rule as it was and as it is now. */
   | { readonly k: 'change'; readonly title: string; readonly before: string; readonly now: string; readonly beforeLabel?: string; readonly nowLabel?: string }
   /** A picture drawn from the game's own pieces (figures/types.ts). */

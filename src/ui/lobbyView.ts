@@ -23,6 +23,7 @@ import { askConfirm } from './confirmDialog';
 import { removePlayerButton } from './removePlayer';
 import type { View } from './menuView';
 import { tutorSwitch } from './tutorSwitch';
+import { openIntro } from './intro/open';
 
 export function lobbyView(ctrl: AppController): View {
   const el = h('main', { class: 'screen lobby' });
@@ -72,10 +73,21 @@ function render(ctrl: AppController, room: Room): Child[] {
         info.isHost && room.seats.some(s => s.kind === 'bot') ? levelLegend() : null,
         resuming ? waitingList(ctrl, room, info.isHost) : settingsBlock(ctrl, room.settings, info.isHost),
         tutorSwitch('lobby'),
+        introButton('lobby'),
         // A saved game keeps its own timers; the host may change them before it continues.
         resuming ? resumeTimers(ctrl, room.settings, info.isHost && room.hold, info.isHost) : null,
         footer(ctrl, room, info))),
   ];
+}
+
+/**
+ * "Watch the introduction": opens the introduction for new players on this device only. The player
+ * stays in the room and nothing is sent to anyone.
+ */
+function introButton(place: 'lobby' | 'solo'): HTMLElement {
+  return h('div', { class: 'intro-row' },
+    h('button', { class: 'btn btn-dark intro-btn intro-watch', attrs: { 'data-intro-open': place }, onclick: () => openIntro() }, icon('play'), 'Watch the introduction'),
+    h('p', { class: 'hint', text: 'A short tour of the game, on this device only. You stay in the room.' }));
 }
 
 function roomPanel(ctrl: AppController, room: Room, resuming: boolean, solo: boolean): HTMLElement {
@@ -282,6 +294,7 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
       h('h1', { text: 'Game set-up' }),
       messageStrip(ctrl),
       tutorSwitch('lobby'),
+      introButton('solo'),
       h('div', { class: 'settings' },
         h('div', { class: 'set' },
           h('div', { class: 'k' }, 'Players', h('small', { text: 'You and the bots' })),

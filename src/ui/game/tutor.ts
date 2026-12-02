@@ -74,6 +74,9 @@ function bulb(on = true): HTMLElement {
   return el;
 }
 
+/** The tutorial mode bulb, as the button at the top right of the game shows it (the introduction's last picture). */
+export const tutorBulb = (): HTMLElement => bulb(true);
+
 /** The tip card: the suggestion with its reasons, or a quiet line while others play. */
 export function tutorCard(ctx: Ctx, t: TutorNow): HTMLElement | null {
   if (!t.on) return null;
