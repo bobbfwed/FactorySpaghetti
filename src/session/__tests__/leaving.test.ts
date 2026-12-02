@@ -131,6 +131,27 @@ describe('host take-over', () => {
     newHost.dispose();
   }, 30_000);
 
+  it('a new host continues the wait for the introduction (the old host no longer counts)', async () => {
+    const { host, sched, players } = await startGame({ awayPolicy: 'bot', awayGraceMs: 30_000, intro: true }, ['Bea', 'Cy']);
+    const [bea, cy] = players as [Joined, Joined];
+    expect(host.room.introWait).toEqual([0, 1, 2]);
+    host.dispose();
+    await settle();
+    const newHost = promoteToHost(bea.client.room!, 1, { hostToken: 'tok-bea-0123456789', scheduler: sched });
+    expect(newHost.room.introWait).toEqual([1, 2]);
+    bea.client.reattach(newHost.connectLocal());
+    const [hostEnd, clientEnd] = memoryPair();
+    newHost.accept(hostEnd);
+    cy.client.reattach(clientEnd);
+    await settle();
+    expect(sched.pending).toBe(0); // no bot, no timer, not even Ann's away countdown
+    expect((await bea.client.introDone()).ok).toBe(true);
+    expect((await cy.client.introDone()).ok).toBe(true);
+    expect(newHost.room.introWait).toBeUndefined();
+    expect(newHost.room.log.at(-1)!.text).toBe('Everyone is ready. The game begins.');
+    newHost.dispose();
+  });
+
   it('a resumed game waits for its players and lets the host assign or replace seats', async () => {
     const { host, me: ann, players } = await startGame({ awayPolicy: 'bot', awayGraceMs: 0 }, ['Bea', 'Cy']);
     await driveHumans(host, { 0: ann, 1: players[0]!.client, 2: players[1]!.client }, r => r.seq >= 10);

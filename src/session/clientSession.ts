@@ -5,6 +5,7 @@
 import type { Conn } from '../net/conn';
 import type { Action } from '../engine/actions';
 import type { Room, RoomSettings, SeatColor } from './room';
+import { introPending } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, MovesBlock, WireError } from './protocol';
 import { PROTOCOL, parseHostMsg } from './protocol';
 import type { Scheduler } from './scheduler';
@@ -340,7 +341,7 @@ export class ClientSession {
   private mayPreviewNow(p: Preview | null): boolean {
     const room = this.room;
     if (this.status !== 'joined' || !this.conn.open || this.seat === null || this.peeksRefusedOn === this.conn) return false;
-    if (!room?.game || room.phase !== 'playing' || room.hold || this.pending || this.recovery) return false;
+    if (!room?.game || room.phase !== 'playing' || room.hold || introPending(room) || this.pending || this.recovery) return false;
     const s = room.seats[this.seat];
     return !!s && s.kind === 'human' && !s.autopilot && mayPreview(room.game, this.seat, p?.k ?? null);
   }

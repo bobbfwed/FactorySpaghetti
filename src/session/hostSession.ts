@@ -200,7 +200,8 @@ export class HostSession {
         hostSeat = match.index;
       }
       this.room = {
-        ...base, settings: normalizeSettings(base.settings), code: opts.code, seats, hostSeat, hold: true, waiting: [], recent: [],
+        // (The setting "Start with the introduction" is off: a resumed game has started long ago.)
+        ...base, settings: { ...normalizeSettings(base.settings), intro: false }, code: opts.code, seats, hostSeat, hold: true, waiting: [], recent: [],
         lastEvents: [], opDeadline: null, roundEndDeadline: null, chat: normalizeChat(base.chat, base.seats.length),
       };
       // A game resumed from a save never waits for the introduction (saves do not carry it either).
