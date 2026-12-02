@@ -37,7 +37,7 @@ applyAction(state: GameState, action: Action): { ok: true; state: GameState } | 
 ## Layout (target for `main`)
 ```
 factory-spaghetti/
-  CLAUDE.md  README.md  RULES.md  RULES_CHANGES.md
+  CLAUDE.md  README.md  CHANGELOG.md  RULES.md  RULES_CHANGES.md
   docs/
     PLAN.md            # the plan: architecture, look and feel, milestones, open decisions
     mockups/           # visual mock-ups of the table and interface
@@ -129,7 +129,8 @@ The printed game is the visual reference. The designer's files are outside the r
 
 The game's version is `version` in `package.json` (the start menu shows 0.1.4 as "0.1.04"). The same
 number must stand in `package-lock.json` (its two top `version` fields) and in the two places
-`README.md` names the current version; change all of them together. It goes up by one patch number
+`README.md` names the current version; change all of them together. The README's "Release history"
+and `CHANGELOG.md` must have an entry for that number (see "Release notes"). It goes up by one patch number
 at most once per push to `main`, and only when the product's code changed since the last push.
 "Product code" means what ships to players: `src/` (without the `__tests__` folders and without
 `src/sim/`), `public/`, `index.html`, `net-check.html` and `vite.config.ts`, plus a change to the
@@ -175,6 +176,21 @@ Each pushed release gets a git tag so any earlier version can be found later.
 - Tags reach the remote only when they are pushed (`git push --follow-tags`), by the owner or by
   Claude when the owner asked for a push.
 
+## Release notes
+
+Every release has an entry in `CHANGELOG.md` and one line in the "Release history" section of
+`README.md`, so a player can see what changed in each version.
+- Write or update both in the same commit that raises the version number. Before every push that
+  carries product code, bring them up to date, so that what goes live is described.
+- Everything between two pushes is one release and has one entry. A push with no product code adds
+  no entry.
+- Write for players, not developers: plain words, the game's own terms (Control Module, Mine, belt,
+  Teleporter, Leverage card), what a player notices. No file names, function names or technical terms.
+- The README line names only one or two key features. The changelog stays short: a few bullets under
+  New, Better and Fixed, newest release first, with no details.
+- A release that changed how the game is played says so in one line and points to
+  `RULES_CHANGES.md`; the rule details are not repeated.
+
 ## Pushing
 
 The owner decides when the game goes live (decided 2026-11-27; it is a preference, not a security
@@ -183,7 +199,8 @@ rule).
   done". The request covers the push it names, not later ones. Without a request, commit locally and
   say that nothing was pushed.
 - Before pushing: every change is committed; `npm run typecheck`, `npm run lint`, `npm test` and
-  `npm run build` pass on `main`; the version follows the section "Version number"; `git fetch origin`
+  `npm run build` pass on `main`; the version follows the section "Version number"; the release notes are up to date (see
+  "Release notes"); `git fetch origin`
   shows `origin/main` is an ancestor of `main` (if it is not, stop and tell the owner; never pull,
   merge or rebase to make a push fit).
 - Push with `git push --follow-tags origin main`. Never force-push and never push any other branch.
