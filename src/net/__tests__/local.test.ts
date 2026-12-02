@@ -2,8 +2,10 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import type { Conn, HostHandle } from '../conn';
 import { JoinError } from '../conn';
-import { localTransport } from '../local';
+import type { HostLocks } from '../local';
+import { HOST_LOCK_PREFIX, localTransport } from '../local';
 import { makeRoomCode } from '../roomCode';
+import { MemoryLocks } from './locksStub';
 
 const wait = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
 async function until(cond: () => boolean, ms = 3000): Promise<void> {
@@ -103,5 +105,75 @@ describe('same-browser transport (BroadcastChannel)', () => {
     let closed = false;
     j.onclose = (): void => { closed = true; };
     await until(() => closed, 2000);
+  });
+
+  it('gives a silent link 20 seconds by default (a closed tab still says bye at once)', async () => {
+    const code = makeRoomCode();
+    const ch = new BroadcastChannel(`factory-spaghetti-${code}`);
+    cleanup.push(() => ch.close());
+    ch.onmessage = (ev: MessageEvent): void => {
+      const w = ev.data as { k: string; from: string };
+      if (w.k === 'join') ch.postMessage({ k: 'accept', to: w.from, from: 'tab-ghost' });
+    };
+    const j = await localTransport({ heartbeatMs: 50, joinTimeoutMs: 400 }).join(code);
+    cleanup.push(() => j.close());
+    let closed = false;
+    j.onclose = (): void => { closed = true; };
+    await wait(6000); // past the old 5 s limit
+    expect(closed).toBe(false);
+  }, 10_000);
+});
+
+describe('one hosting tab per code (Web Locks)', () => {
+  const NAME = (code: string): string => `${HOST_LOCK_PREFIX}${code}`;
+
+  it('holds the code\'s lock while hosting and releases it on close, so the code can be hosted again (a reload)', async () => {
+    const locks = new MemoryLocks();
+    const code = makeRoomCode();
+    const handle = await localTransport({ ...fast, locks }).host(code, () => undefined);
+    expect(locks.held.has(NAME(code))).toBe(true);
+    handle.close();
+    await until(() => !locks.held.has(NAME(code)));
+    const again = await localTransport({ ...fast, locks }).host(code, () => undefined);
+    expect(locks.held.has(NAME(code))).toBe(true);
+    again.close();
+    await until(() => locks.held.size === 0);
+  });
+
+  it('refuses a code whose lock another tab holds with code-taken, even when that tab cannot answer', async () => {
+    const locks = new MemoryLocks();
+    const code = makeRoomCode();
+    const releaseOther = locks.holdElsewhere(NAME(code)); // a host tab that is busy: it answers nothing
+    await until(() => locks.held.has(NAME(code)));
+    const err = await localTransport({ ...fast, locks }).host(code, () => undefined).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(JoinError);
+    expect((err as JoinError).kind).toBe('code-taken');
+    // Another code in the same browser is not affected.
+    const other = makeRoomCode();
+    const handle = await localTransport({ ...fast, locks }).host(other, () => undefined);
+    handle.close();
+    // Once the other tab lets go (it closed, reloaded or crashed), the code can be hosted.
+    releaseOther();
+    await until(() => !locks.held.has(NAME(code)));
+    const now = await localTransport({ ...fast, locks }).host(code, () => undefined);
+    now.close();
+  });
+
+  it('lets go of the lock when the channel says another tab hosts the code (a tab without the lock)', async () => {
+    const locks = new MemoryLocks();
+    const code = makeRoomCode();
+    await hostRoom(code); // hosted under another lock manager (Node's own): to `locks`, a tab without the lock
+    const err = await localTransport({ ...fast, locks: null }).host(code, () => undefined).catch((e: unknown) => e);
+    expect((err as JoinError).kind).toBe('code-taken'); // no Web Locks: the question to the channel
+    const withLock = await localTransport({ ...fast, locks }).host(code, () => undefined).catch((e: unknown) => e);
+    expect((withLock as JoinError).kind).toBe('code-taken');
+    await until(() => locks.held.size === 0); // not left held by the refused host
+  });
+
+  it('hosts without the lock when the API fails', async () => {
+    const broken: HostLocks = { request: () => Promise.reject(new Error('SecurityError')) };
+    const code = makeRoomCode();
+    const handle = await localTransport({ ...fast, locks: broken }).host(code, () => undefined);
+    handle.close();
   });
 });

@@ -8,7 +8,10 @@
 // again; the others wait a little and then rejoin it. If the successor never appears, the
 // waiting clients pass over it, one seat at a time, so the next in line takes over. The
 // transport lets only one browser register a code, so two hosts can never both be reachable:
-// a would-be host that finds the code taken checks whether someone is hosting it and joins.
+// a would-be host that finds the code taken checks whether someone is hosting it and joins. (The
+// internet transport has the broker for that; the same-browser one a Web Locks lock per code, held
+// by the hosting tab even while it is busy. In a browser without Web Locks it only asks the channel,
+// and a host tab stalled for several seconds cannot answer: there the room can still split in two.)
 
 import type { Conn, HostHandle, JoinErrorKind, Transport } from '../net/conn';
 import { JoinError } from '../net/conn';
