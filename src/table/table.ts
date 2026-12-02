@@ -17,7 +17,7 @@ import { PreviewLayer, placedBetween } from './preview';
 import { woodTexture } from './textures';
 import { ACROSS_FLATS, HEX_RADIUS, TILE_TOP, asideCandidates, boardBounds, stackHeight, tableBounds, type Bounds, type XZ } from './layout';
 import type { AnimStep } from './transition';
-import { frameAll, frameArea, freshView, keepInView as keepAreaInView, shownGame, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
+import { frameAll, frameArea, framingTableOf, freshView, keepInView as keepAreaInView, shownGame, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
 import { seatAzimuth } from './seat';
 import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, rayBox, resolvePick, sideBoxes, targetAnchor, targetKey, type SideHeights } from './pick';
 import { PORTAL_STILL_TIME, portalsRun } from './portal';
@@ -232,11 +232,6 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     return game ? tableBounds(game, table.portrait, table.anchor ?? undefined) : boardBounds([]);
   }
 
-  /** Height framing includes: the tallest stack plus a mine lying on it, so it is not cut off. */
-  function stackTop(): number {
-    return Math.max(20, ...[0, 1, 2].map(i => table.stackTopY(i) + TILE_TOP));
-  }
-
   function fitShadow(): void {
     const b = neededArea();
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
@@ -438,7 +433,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   }
 
   function framingTable(): FramingTable {
-    return { board: boardBounds(game?.board ?? []), needed: neededArea(), stackTop: stackTop() };
+    return framingTableOf(game, table.portrait, table.anchor);
   }
 
   function recenter(animate = true): void {

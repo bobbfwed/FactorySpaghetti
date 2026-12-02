@@ -835,6 +835,19 @@ export function revealedStack(state: RevealInput): 0 | 1 | 2 | null {
   return open.length === 1 && open[0]! <= 2 ? open[0] as 0 | 1 | 2 : null;
 }
 
+/**
+ * Height of the top of pile i: including the drawn piece floating above it, or a Mine lying on it
+ * (for picking, the glow and framing; TableScene.stackTopY).
+ */
+export function pileTopY(game: RevealInput & Pick<GameState, 'stacks' | 'unplacedMines' | 'pendingMineIds'>, i: number): number {
+  const n = game.stacks[i]?.pieces.length ?? 0;
+  const rev = revealedStack(game);
+  const top = rev === null ? undefined : game.stacks[rev]?.pieces[0];
+  if (rev === i && top && top.type !== 'mine') return stackHeight(n - 1) + REVEAL_LIFT + TILE_TOP;
+  const lockedBy = [...game.unplacedMines.map(m => m.id), ...game.pendingMineIds].some(id => id.endsWith(String(i + 1)));
+  return stackHeight(n) + (lockedBy && i > 0 ? TILE_TOP : 0);
+}
+
 /** A mine that has dropped but is not placed yet hovers this far above its pile. */
 export const PENDING_MINE_LIFT = 8;
 
