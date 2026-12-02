@@ -26,8 +26,18 @@ export type StepBody =
   | { kind: 'dice'; values: readonly number[] }
   /** A ring pulses on a piece the roll activated, in the owner's colour (null: no owner, e.g. a mine). */
   | { kind: 'pulse'; pieceId: string; owner: number | null }
-  /** A new piece travels from its stack (null: from above the board) to its cell, turning into its rotation. */
-  | { kind: 'place'; pieceId: string; stack: number | null }
+  /**
+   * A new piece travels from its stack (null: from above the board) to its cell, turning into its
+   * rotation. `aside`: it starts from the set-aside pile of the setup instead (setup.ts), where it
+   * lies face up at height `aside` (0 = the bottom tile).
+   */
+  | { kind: 'place'; pieceId: string; stack: number | null; aside?: number }
+  /**
+   * The setup (setup.ts): a starting piece lifts face down off the top of `stack`, turns face up and
+   * lands on the set-aside pile at height `slot` (0 = the bottom tile). It is drawn in the stack
+   * until its step starts and on the pile until its place step starts.
+   */
+  | { kind: 'setAside'; pieceId: string; stack: number; slot: number }
   /** A belt is laid (drops onto its tile). */
   | { kind: 'belt'; beltId: string }
   /**
@@ -101,6 +111,8 @@ export const DUR = {
   dice: 760,
   pulse: 560,
   place: 520,
+  /** A starting piece lifted off stack 1 onto the set-aside pile (the setup, setup.ts). */
+  setAside: 460,
   belt: 260,
   beltGap: 150,
   module: 420,
@@ -552,6 +564,7 @@ function durationOf(s: StepBody): number {
     case 'dice': return DUR.dice;
     case 'pulse': return DUR.pulse;
     case 'place': return DUR.place;
+    case 'setAside': return DUR.setAside;
     case 'belt': return DUR.belt;
     case 'module': return DUR.module;
     case 'teleporter': return DUR.teleporter;

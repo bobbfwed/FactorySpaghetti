@@ -7,5 +7,6 @@ export { PLAYER_COLOR_HEX } from './types';
 export { createTable } from './table';
 export type { AnimStep, StepBody, TransitionPlan, Carried, SoundName } from './transition';
 export { planTransition, isTableStep, soundOf } from './transition';
+export { beforeSetup, planSetup, isSetupPhase } from './setup';
 export type { AnimSpeed, PlayCommand, PlayItem, Stamp } from './playback';
 export { Playback, snapReason, SPEED_FACTOR, LAG_CAP_MS, URGENT_CAP_MS } from './playback';

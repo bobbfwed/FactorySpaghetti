@@ -614,7 +614,8 @@ export function tableGameView(ctrl: AppController): View {
     shown: onShown,
     drained: () => { onPlayChange(); schedule(); },
   };
-  const stage = new Stage(stageHost);
+  // The setup of the board is shown when this screen opens on a new game (stage.ts).
+  const stage = new Stage(stageHost, { setup: true });
 
   /**
    * Moves can be made now: the picture shows the newest state, or (a round end taken together) it
@@ -701,6 +702,8 @@ export function tableGameView(ctrl: AppController): View {
       }
       view = busyView(displayPlay.view);
     }
+    // The table shows the setup of the board: say so (nothing else can be done meanwhile).
+    if (stage.settingUp) view = { ...view, instruction: W.settingUp, notes: [] };
     const game = ahead ? newest.game! : shown.game;
     return {
       ctrl, room: r, game, me, view, play: lock ? lockedInput : busy ? busyInput : liveInput, ui, phone, landscape: phone && isLandscapePhone(),

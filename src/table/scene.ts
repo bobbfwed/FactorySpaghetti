@@ -38,6 +38,15 @@ function mat4(x: number, y: number, z: number, yaw: number, s = 1): THREE.Matrix
   return _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s));
 }
 
+const _qr = new THREE.Quaternion();
+const _pivot = new THREE.Matrix4();
+/** A tile turned by `yaw`, then by `roll` about its own X axis through its middle (Math.PI: face down, still lying on y). */
+function rolled(x: number, y: number, z: number, yaw: number, roll: number): THREE.Matrix4 {
+  _q.setFromAxisAngle(Y_AXIS, yaw).multiply(_qr.setFromAxisAngle(X_AXIS, roll));
+  _m.compose(_p.set(x, y + TILE_TOP / 2, z), _q, _s.set(1, 1, 1));
+  return _m.multiply(_pivot.makeTranslation(0, -TILE_TOP / 2, 0));
+}
+
 /** One InstancedMesh that grows as needed; fill it with begin() / push() / end(). */
 export class InstancedPart {
   mesh: THREE.InstancedMesh;
@@ -346,7 +355,7 @@ export class TableScene {
   }
 
   /** True while pieces are still settling. */
-  get animating(): boolean { return this.appear.size > 0 || !!this.fx?.active || this.revealAt !== null; }
+  get animating(): boolean { return this.appear.size > 0 || (!!this.fx?.active && !this.fx.still) || this.revealAt !== null; }
 
   /** Pieces an animated transition places itself: no plain drop-in for them. */
   clearAppear(ids: Iterable<string>): void {
@@ -405,7 +414,7 @@ export class TableScene {
         const g = this.mineGroups.get(mineModel(piece.id));
         if (g) { g.visible = true; g.position.set(pose.x, pose.y, pose.z); g.rotation.set(0, pose.yaw, 0); }
       } else {
-        const m = mat4(pose.x, pose.y, pose.z, pose.yaw);
+        const m = pose.roll ? rolled(pose.x, pose.y, pose.z, pose.yaw, pose.roll) : mat4(pose.x, pose.y, pose.z, pose.yaw);
         for (const part of this.tileParts.get(TILE_MODEL[piece.type])!) part.push(m);
       }
       return;
@@ -593,8 +602,9 @@ export class TableScene {
       const rev = this.revealed();
       game.stacks.forEach((stack, i) => {
         const at = this.side.stacks[i]!;
-        // The drawn piece is not part of the face-down pile any more.
-        const n = stack.pieces.length - (rev?.index === i ? 1 : 0);
+        // The drawn piece is not part of the face-down pile any more; tiles a transition has still
+        // to lift off (the setup) are.
+        const n = stack.pieces.length - (rev?.index === i ? 1 : 0) + (this.fx?.stackExtra?.(i) ?? 0);
         for (let k = 0; k < n - 1; k++) this.stackLayers.push(mat4(at.x, k * TILE_TOP, at.z, 0), shade[k % 2]);
         if (n > 0) {
           // Flipped about X: occupies (n-1)*3 .. n*3 with its back face up.

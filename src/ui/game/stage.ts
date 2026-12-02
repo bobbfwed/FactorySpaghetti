@@ -3,10 +3,19 @@
 // the stage carries that out on the 3D table (animateTo / setGame), on the HTML effects layer
 // (flights to and from the players) and in sound. The game screen draws the *displayed* room
 // (`stage.room`) and offers input only when `stage.drained`.
+//
+// The setup of the board (src/table/setup.ts): when the first room the stage gets shows a new game
+// at its setup claims, the table first shows the starting pieces going from stack 1 to a set-aside
+// pile and round the first Mine. Until the 3D table is ready it waits; while the introduction holds
+// the game (introPending) the table shows the picture before the setup and stays still. Rooms that
+// arrive meanwhile wait outside the playback queue and are received once the setup has played, so
+// the lag cap neither drops nor squeezes the setup and their own budget starts after it.
 
-import type { Room } from '../../session/room';
+import type { GameState } from '../../engine/state';
+import { introPending, type Room } from '../../session/room';
 import type { Table, Target } from '../../table/types';
-import { Playback, snapReason, type AnimSpeed, type PlayCommand } from '../../table/playback';
+import { Playback, SPEED_FACTOR, snapReason, type AnimSpeed, type PlayCommand } from '../../table/playback';
+import { beforeSetup, planSetup } from '../../table/setup';
 import { DUR, isTableStep, planTransition, soundOf, type AnimStep, type TransitionPlan } from '../../table/transition';
 import type { Feel } from './feel';
 import type { FxLayer, Point } from './fx';
@@ -43,6 +52,31 @@ export interface StageHost {
 /** When in its step a sound plays (0 = at the start, 1 = at the end). */
 const SOUND_AT: Partial<Record<AnimStep['kind'], number>> = { dice: 0, belt: 0.7, flow: 0.95, toPlayer: 0.85, fromPlayer: 0.85, appear: 0.2 };
 
+export interface StageOptions {
+  /** Show the setup of the board when the first room is a new game at its setup claims (the game screen). */
+  setup?: boolean;
+}
+
+/** Games whose setup has been shown in this visit (seed and player count): reopening the game screen does not show it again. */
+const setupsShown = new Set<string>();
+/** Forget which setups were shown (for tests). */
+export function forgetShownSetups(): void { setupsShown.clear(); }
+
+/** The setup being shown (see the top of this file). */
+interface SetupRun {
+  /** The room the setup leads to: the first room, kept up to date while its game stays the same. */
+  first: Room;
+  firstJson: string;
+  /** The table before the setup (setup.ts beforeSetup) and the plan of the setup. */
+  before: GameState;
+  plan: TransitionPlan;
+  /** Rooms with later states, received once the setup has played. */
+  queued: Room[];
+  /** Waiting for the 3D table, held for the introduction, or playing (until `end`). */
+  state: 'wait' | 'held' | 'playing';
+  end: number;
+}
+
 export class Stage {
   private readonly q = new Playback<Entry>();
   private resync = false;
@@ -50,22 +84,37 @@ export class Stage {
   private readonly soundTimers = new Set<ReturnType<typeof setTimeout>>();
   private disposed = false;
   private wasDrained = true;
+  /** The first room has come (the setup is shown, if at all, only for it). */
+  private firstSeen = false;
+  private setupRun: SetupRun | null = null;
+  private setupTimer: ReturnType<typeof setTimeout> | null = null;
   /** Counters for checks: transitions played, snaps, skips. */
   readonly stats = { played: 0, snaps: 0, skips: 0 };
   /** The transition started last (for checks and screenshots): its steps, start time and scale. */
   lastPlay: { seq: number; steps: readonly AnimStep[]; start: number; scale: number } | null = null;
 
-  constructor(private readonly host: StageHost) {
+  constructor(private readonly host: StageHost, private readonly opts: StageOptions = {}) {
     this.q.setSpeed(host.feel().speed);
   }
 
   /** The room on screen (may lag the newest while transitions play). */
-  get room(): Room | null { return this.q.shown?.data.room ?? null; }
+  get room(): Room | null { return this.setupRun ? this.setupRun.first : this.q.shown?.data.room ?? null; }
   /** The newest room received. */
-  get newest(): Room | null { return this.q.newest?.data.room ?? null; }
+  get newest(): Room | null {
+    const s = this.setupRun;
+    return s ? s.queued[s.queued.length - 1] ?? s.first : this.q.newest?.data.room ?? null;
+  }
   /** Nothing playing or waiting: the screen shows the newest state. */
-  get drained(): boolean { return this.q.drained; }
-  lagMs(): number { return this.q.lagMs(performance.now()); }
+  get drained(): boolean { return !this.setupRun && this.q.drained; }
+  /** The setup of the board is being shown (or waits for the table or the introduction). */
+  get settingUp(): boolean { return this.setupRun !== null; }
+  /** Where the setup is: waiting for the table, held for the introduction, playing; null when none is shown. */
+  get setupState(): SetupRun['state'] | null { return this.setupRun?.state ?? null; }
+  lagMs(): number {
+    const s = this.setupRun;
+    if (s) return s.state === 'playing' ? Math.max(0, s.end - performance.now()) : 0;
+    return this.q.lagMs(performance.now());
+  }
   /** Transitions played, and skipped by the lag cap (for checks). */
   get queueCounts(): { played: number; skipped: number } { return { ...this.q.counts }; }
 
@@ -75,6 +124,11 @@ export class Stage {
   receive(room: Room): void {
     const g = room.game;
     if (!g || this.disposed) return;
+    if (this.setupRun) { this.duringSetup(room); return; }
+    if (!this.firstSeen) {
+      this.firstSeen = true;
+      if (this.beginSetup(room, g)) return;
+    }
     const last = this.q.newest;
     const json = JSON.stringify(g);
     if (last && last.seq === room.seq && last.data.json === json) {
@@ -103,20 +157,116 @@ export class Stage {
     this.run(this.q.push({ seq: room.seq, data: { room, json, plan }, baseMs: plan?.baseMs ?? 0 }, performance.now(), { snap: !plan, urgent }));
   }
 
-  /** Jump to the newest state (a tap on the table, the Skip button, the page hidden). */
+  /**
+   * Jump to the newest state (a tap on the table, the Skip button, the page hidden). The setup
+   * held for the introduction stays held: the introduction decides when the game opens.
+   */
   skip(): void {
+    if (this.setupRun) {
+      if (this.setupRun.state === 'held') return;
+      this.stats.skips++;
+      this.endSetup(true);
+      return;
+    }
     if (this.q.drained) return;
     this.stats.skips++;
     this.run(this.q.skip());
   }
 
-  setSpeed(speed: AnimSpeed): void { this.run(this.q.setSpeed(speed)); }
+  setSpeed(speed: AnimSpeed): void {
+    this.run(this.q.setSpeed(speed));
+    if (speed === 'off' && this.setupRun && this.setupRun.state !== 'held') this.endSetup(true);
+  }
 
-  /** The 3D table finished loading: show the displayed state on it. */
+  /** The 3D table finished loading: show the displayed state on it (or start the setup). */
   tableReady(): void {
+    if (this.setupRun) { this.advanceSetup(); return; }
     this.skip();
     const r = this.room;
     if (r?.game) this.host.table()?.setGame(r.game);
+  }
+
+  // ── The setup of the board ─────────────────────────────────────────────────────────────────
+
+  /**
+   * The first room: show the setup if it is a new game at its setup claims (not a resumed one, on
+   * hold), not shown before in this visit, with animation on and the page in view.
+   */
+  private beginSetup(room: Room, g: GameState): boolean {
+    if (!this.opts.setup || room.hold || this.q.speed === 'off' || pageHidden()) return false;
+    const key = `${g.seed}/${g.playerCount}`;
+    if (setupsShown.has(key)) return false;
+    const before = beforeSetup(g);
+    const plan = planSetup(g);
+    if (!before || !plan) return false;
+    setupsShown.add(key);
+    this.setupRun = { first: room, firstJson: JSON.stringify(g), before, plan, queued: [], state: 'wait', end: 0 };
+    this.wasDrained = false;
+    this.host.shown({ room, plan: null, scale: 0 });
+    this.advanceSetup();
+    return true;
+  }
+
+  /** A room during the setup: the same game keeps its place (newest seats), a later one waits. */
+  private duringSetup(room: Room): void {
+    const s = this.setupRun!;
+    const json = JSON.stringify(room.game);
+    const last = s.queued[s.queued.length - 1];
+    if (last && last.seq === room.seq && JSON.stringify(last.game) === json) {
+      s.queued[s.queued.length - 1] = room;
+    } else if (!last && s.first.seq === room.seq && s.firstJson === json) {
+      s.first = room;
+      this.host.shown({ room, plan: null, scale: 0 });
+    } else {
+      s.queued.push(room);
+    }
+    if (s.state !== 'playing') this.advanceSetup();
+  }
+
+  /** Move the setup on: hold it for the introduction, start it, or give it up (animation off, page hidden). */
+  private advanceSetup(): void {
+    const s = this.setupRun;
+    const table = this.host.table();
+    if (!s || !table || s.state === 'playing') return;
+    const latest = s.queued[s.queued.length - 1] ?? s.first;
+    if (introPending(latest)) {
+      // The table shows the picture before the setup, laid out and framed for the starting position.
+      if (s.state !== 'held') table.animateTo(s.first.game!, s.plan.steps, 1, { from: s.before, hold: true });
+      s.state = 'held';
+      return;
+    }
+    if (this.q.speed === 'off' || pageHidden()) { this.endSetup(true); return; }
+    s.state = 'playing';
+    const scale = SPEED_FACTOR[this.q.speed];
+    const now = performance.now();
+    s.end = now + s.plan.baseMs * scale;
+    this.stats.played++;
+    this.lastPlay = { seq: s.first.seq, steps: s.plan.steps, start: now, scale };
+    this.clearSounds();
+    this.host.fx.clear();
+    table.animateTo(s.first.game!, s.plan.steps, scale, { from: s.before });
+    for (const st of s.plan.steps) {
+      const name = soundOf(st);
+      if (name) this.soundAt((st.at + st.dur * (SOUND_AT[st.kind] ?? 0.85)) * scale, name);
+    }
+    this.host.shown({ room: s.first, plan: s.plan, scale });
+    this.setupTimer = setTimeout(() => { this.setupTimer = null; this.endSetup(false); }, Math.max(0, s.end - now));
+  }
+
+  /**
+   * The setup has played (or is skipped, or given up): the playback queue starts at the starting
+   * position, and the rooms that came meanwhile are received now, in order. `skipAll`: show the
+   * newest of them at once too.
+   */
+  private endSetup(skipAll: boolean): void {
+    const s = this.setupRun;
+    if (!s) return;
+    this.setupRun = null;
+    if (this.setupTimer) { clearTimeout(this.setupTimer); this.setupTimer = null; }
+    if (this.disposed) return;
+    this.run(this.q.reset({ seq: s.first.seq, data: { room: s.first, json: s.firstJson, plan: null }, baseMs: 0 }));
+    for (const r of s.queued) this.receive(r);
+    if (skipAll) this.run(this.q.skip());
   }
 
   private run(cmds: readonly PlayCommand<Entry>[]): void {
@@ -185,6 +335,11 @@ export class Stage {
   dispose(): void {
     this.disposed = true;
     if (this.timer) clearTimeout(this.timer);
+    if (this.setupTimer) clearTimeout(this.setupTimer);
     this.clearSounds();
   }
+}
+
+function pageHidden(): boolean {
+  return typeof document !== 'undefined' && document.hidden;
 }
