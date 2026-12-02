@@ -594,5 +594,6 @@ html:has(body[data-screen="lobby"]), html:has(body[data-screen="game"]), html:ha
 }
 .intro-wait .tx { flex: 1 1 180px; }
 .intro-wait .intro-startnow { min-height: 44px; padding: 0 16px; }
-.intro-wait.on-table { position: absolute; left: 50%; transform: translateX(-50%); top: calc(64px + env(safe-area-inset-top, 0px)); width: min(560px, calc(100% - 24px)); z-index: 30; }
+.intro-wait.on-table { position: absolute; left: 50%; transform: translateX(-50%); top: calc(92px + env(safe-area-inset-top, 0px)); width: min(560px, calc(100% - 24px)); z-index: 30; }
+.tg-hud.phone .intro-wait.on-table { top: calc(64px + env(safe-area-inset-top, 0px)); left: 12px; transform: none; width: calc(100% - 78px); padding: 8px 12px; font-size: 14px; }
 .intro-wait.in-text { margin: 0 0 12px; }

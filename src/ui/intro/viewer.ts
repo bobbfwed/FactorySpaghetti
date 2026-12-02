@@ -224,7 +224,7 @@ export class IntroView {
       if (st?.started) this.gameNote.replaceChildren(h('span', { class: 'tx', text: INTRO_STARTED_TEXT }));
       else if (st?.canStartNow) {
         this.gameNote.replaceChildren(
-          h('span', { class: 'tx', text: `Still watching: ${nameList(st.waitingFor)}.` }),
+          h('span', { class: 'tx', text: st.waitingFor.length ? `Still watching: ${nameList(st.waitingFor)}.` : 'Everyone else is ready.' }),
           h('button', { class: 'btn btn-dark in-startnow', attrs: { 'data-intro-startnow': 'overlay' }, onclick: () => this.opts.onStartNow?.() }, 'Start without waiting'));
       } else this.gameNote.replaceChildren();
     }

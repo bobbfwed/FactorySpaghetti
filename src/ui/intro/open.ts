@@ -11,7 +11,7 @@ export interface IntroGameStatus {
   readonly started: boolean;
   /** The others still watching. */
   readonly waitingFor: readonly string[];
-  /** This player is the host and others are still watching: offer "Start without waiting". */
+  /** This player is the host and the game still waits: offer "Start without waiting". */
   readonly canStartNow: boolean;
 }
 

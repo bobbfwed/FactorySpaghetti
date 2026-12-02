@@ -29,8 +29,13 @@ export function introWaitText(names: readonly string[]): string {
 
 /** The host's question before starting without waiting. */
 export function startNowQuestion(names: readonly string[]): string {
-  return `Start the game now? ${nameList(names)} ${names.length === 1 ? 'is' : 'are'} still watching the introduction.`;
+  return names.length
+    ? `Start the game now? ${nameList(names)} ${names.length === 1 ? 'is' : 'are'} still watching the introduction.`
+    : START_ALONE_QUESTION;
 }
+
+/** The question when only the host is still watching: the others wait for the host. */
+export const START_ALONE_QUESTION = 'Start the game now? Everyone else has finished the introduction; you can keep watching it.';
 
 /** The line in the overlay once the game has started without this player. */
 export const INTRO_STARTED_TEXT = 'The game has started. Close the introduction when you are ready.';
@@ -49,7 +54,7 @@ function others(ctrl: AppController): string[] {
 export function askStartWithoutWaiting(ctrl: AppController): void {
   const names = others(ctrl);
   askConfirm({
-    question: startNowQuestion(names.length ? names : ctrl.introWaitingNames),
+    question: startNowQuestion(names),
     confirmLabel: 'Start now',
     danger: false,
     stillValid: () => ctrl.introPending && isHost(ctrl),
@@ -75,7 +80,7 @@ export function introWaitNotice(ctrl: AppController, cls = ''): HTMLElement | nu
 export function introStatus(ctrl: AppController): IntroGameStatus {
   const started = !ctrl.introPending;
   const waiting = others(ctrl);
-  return { started, waitingFor: waiting, canStartNow: !started && isHost(ctrl) && waiting.length > 0 };
+  return { started, waitingFor: waiting, canStartNow: !started && isHost(ctrl) };
 }
 
 /** The game start the overlay was last opened for (room code and the game's seed). */

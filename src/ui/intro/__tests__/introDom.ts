@@ -75,8 +75,10 @@ export function installIntroDom(): FakeWorld {
   doc.documentElement = html;
   Object.defineProperty(doc, 'activeElement', { configurable: true, get: () => world.focused });
   doc.body = world.body;
+  doc.addEventListener = (): void => undefined;
+  doc.removeEventListener = (): void => undefined;
 
-  const before = { window: g.window, localStorage: g.localStorage, Node: g.Node, Element: g.Element, HTMLButtonElement: g.HTMLButtonElement };
+  const before = { window: g.window, localStorage: g.localStorage, Node: g.Node, Element: g.Element, HTMLElement: g.HTMLElement, HTMLButtonElement: g.HTMLButtonElement };
   const win = {
     addEventListener: (t: string, fn: Listener): void => { world.listeners.set(t, [...(world.listeners.get(t) ?? []), fn]); },
     removeEventListener: (t: string, fn: Listener): void => { world.listeners.set(t, (world.listeners.get(t) ?? []).filter(x => x !== fn)); },
@@ -95,6 +97,7 @@ export function installIntroDom(): FakeWorld {
   };
   g.Node = class { static readonly TEXT_NODE = 3; };
   g.Element = FakeEl;
+  g.HTMLElement = FakeEl;
   g.HTMLButtonElement = class {};
   world.restore = (): void => {
     for (const n of added) delete proto[n];
