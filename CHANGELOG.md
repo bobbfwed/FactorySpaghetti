@@ -1,0 +1,148 @@
+# Changelog
+
+This is the list of changes to **Factory Spaghetti Online**, the digital game, one entry per release, newest first. Each entry says what a player will notice.
+
+The version number is shown on the start menu. It reads like "0.1.12": the last two digits count the releases.
+
+Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
+
+## 0.1.13 · 1 December 2026
+
+**New**
+- An introduction for new players: about 30 short animated steps with the real 3D pieces. It explains the Mine, how Ore enters a building, how a building runs when its number is rolled, belts, what the materials are worth, upgrades at the end of a round, the two meeple points of a Mine, Teleporters, why more Mines mean more dice, and Leverage cards.
+- You can open the introduction from the start menu, from the lobby and from the game guide.
+- The host can switch on "Start with the introduction" in the lobby. Then every player watches it before the first move, and the game waits until all have finished or skipped it. The host can start without waiting.
+- When a game starts, the setup of the board is shown: the starting pieces lift off the first stack onto a small pile and are placed around the first Mine one by one, in the order the rules give. A tap skips it.
+
+## 0.1.12 · 1 December 2026
+
+**Fixed**
+- The bottom of the game screen no longer jumps a little with every move.
+- A menu entry, a choice or a Control Module that has just appeared now reacts to a firm tap straight away instead of ignoring it.
+- The instruction text in the turn bar always fits its box: short text is centred, long text scrolls.
+- On a phone, the panels over the table no longer cover the buttons at the top.
+- When all players take their round-end steps at the same time, every tap now acts at once on the newest state of the game, even while an earlier move is still animating.
+
+## 0.1.11 · 29 November 2026
+
+**New**
+- Tap any part of the board that offers no move (a building, a Mine, a blank tile, a belt, a Teleporter, a stack, the deck) to open a short card. It says what the part is doing now, how it works, and links into the game guide. It can be turned off.
+- At the end of a round, each building you can act on shows symbols for what can be done there (run, collect, claim, upgrade).
+- A "Run and collect" choice at the end of a round does both in one go.
+- Tap the discard pile to see the Leverage cards that were played, by whom and how.
+- A game setting lets all players take their round-end steps at the same time, each with their own countdown. See `RULES_CHANGES.md`.
+- Chat messages appear on the main screen for 30 seconds, and the game keeps the last 100.
+- Belt plans of other players are shown live while they lay belts.
+- When a claim or an upgrade needs a Control Module, the tray opens in the middle of the screen with the choices glowing.
+- Buttons to turn the table in either direction, 30 degrees per press.
+
+**Better**
+- In the meeple step only the Mine points you may take glow, and one tap chooses a point.
+- The lobby shows the game settings as a plain list to players who cannot change them.
+- Many small layout fixes for phones held upright or sideways.
+
+## 0.1.10 · 29 November 2026
+
+**New**
+- Chat: everyone at the table can send short text messages in the lobby, during the game and at game over. A button shows how many messages you have not read, and you can mute chat.
+
+**Better**
+- If a message is refused (for example because you are sending too many), you are told, and your text stays in the box.
+
+## 0.1.09 · 29 November 2026
+
+**Better**
+- Players on the same wifi, or behind strict home or office networks, can now join online games much more often.
+
+## 0.1.08 · 28 November 2026
+
+**Fixed**
+- The start menu no longer takes a whole screen of height for the Tutorial mode row, so your saved games and the buttons to load a save or watch a replay sit right under it again.
+
+## 0.1.07 · 28 November 2026
+
+**Better**
+- The Belt Weaver bonus now counts the longest chain of belts the way material really travels, and a Teleporter breaks a chain. The game guide and the Tutorial mode explain it. This changed the rules: see `RULES_CHANGES.md`.
+- On phone chips, each Bonus Tesseract is shown once, as a small letter tag.
+- Bots no longer put their meeple on a lower Mine's upgrade point while a higher one is free.
+
+## 0.1.06 · 28 November 2026
+
+**New**
+- Tutorial mode: on each of your decisions the game suggests a move and gives its reasons. It can be switched on from the start menu, the lobby or the game screen.
+- Hard, Medium and Easy bots in the lobby. The host can change a bot's level during the game.
+- Back to actions: after "Done with actions" you can go back one step from the meeple step. This changed the rules: see `RULES_CHANGES.md`.
+- The piece you are about to place and the dice that were rolled stay on the screen.
+- Bonus Tesseract cards, green Tesseract markers, and a fanfare for Tesseracts and for the last round.
+
+**Better**
+- Longer time limits: 16 seconds for operating, and for the round-end turn 40 seconds before the first move and 35 seconds after each.
+- Save links are much shorter, and saved games and save files take less space. Older files still open.
+- On desktop, no panel covers another any more.
+
+**Fixed**
+- A save file that holds a save link opens again, and damaged save files give a clear message.
+
+## 0.1.05 · 28 November 2026
+
+**Better**
+- The Hard Bot is much stronger, and it judges Leverage card purchases using only what any player could know.
+- A big round of fixes for phones: thirteen problems found in the final checks, and 25 small fixes across the whole game.
+- More animated examples in the game guide.
+- Each running Power Plant shows its own Power Tokens, not the player's whole total.
+
+**Fixed**
+- A planned belt route is dropped when the seat on your device changes.
+- Escape or the cross no longer stop a belt being laid or taken back half way.
+- A Sink Hole no longer moves the camera or the piles.
+- A Control Module staying on a building moves with its new spot.
+
+## 0.1.04 · 27 November 2026
+
+**New**
+- Animated examples in the game guide, showing how the rules work step by step.
+
+**Better**
+- The materials are shown in one set of greens, from light to dark by value: Ore, Plate, Sphere, Tesseract.
+- The guide's "What changed" topic now lists the rule changes by rules version.
+
+## 0.1.03 · 27 November 2026
+
+**New**
+- The host can remove a player during a game.
+- Teleporters use the designer's model, with a glowing swirl, and stand on their input beside the building. Material slides aside when one lands. A switch in the game menu turns the moving swirl off.
+- The log says what paid for each claim and upgrade, and marks the end and start of each round.
+- The game guide has pictures drawn from the game's own pieces.
+- A Control Module that can never be rolled (its number is below the number of Mines) is greyed out.
+- The rules version (0.70) is shown on the start menu, in the game menu and in the guide.
+
+**Better**
+- Several rule answers from the designer are built in: one owner per building, a Teleporter sits on one input, a removed belt goes back to the bank, and more. See `RULES_CHANGES.md`.
+
+**Fixed**
+- Saved games from 0.1.00 or older can no longer be opened.
+
+## 0.1.02 · 24 November 2026
+
+**New**
+- A game guide inside the app, from the start menu and during the game.
+- Six bot play styles and a tournament between bots.
+- A choice of which way to run a building when you have an input Teleporter.
+- Leverage cards can be played in every step of your own turn.
+
+**Better**
+- The game says what a purchase leaves you, for example "Paid 3. You keep 1 Plate and 2 Ore." You can pay with change.
+- The last round, the reason a game ended and a reshuffle of the Leverage deck are now shown clearly.
+- The table's camera is calmer, starts on your side, and belts point along the flow.
+- The designer's second set of rule answers is built in: see `RULES_CHANGES.md`.
+
+## 0.1.01 · 21 November 2026
+
+**New**
+- The first online version of Factory Spaghetti, replacing the earlier flat 2D prototype.
+- A 3D table with isometric view, hex tiles, belts, Control Modules and materials modelled on the printed game.
+- Play online with a 5-letter room code or an invite link, with no game server.
+- Play against bots on your own.
+- Save a game as a link or a file, send it to another device, and continue another day.
+- Installs on an Android phone from the browser, and plays solo offline.
+- Only legal moves can be chosen, and the four steps of a turn are always on screen.

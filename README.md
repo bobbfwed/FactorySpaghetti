@@ -38,6 +38,24 @@ New in 0.1.11: at the end of a round each building you can act on shows symbols 
 
 More screens of the built game are in [docs/screens](docs/screens); the converted piece models are shown in [docs/models/gallery.png](docs/models/gallery.png).
 
+## Release history
+
+- **0.1.13** (1 December 2026): an introduction for new players; the setup of the board is shown at the start of a game.
+- **0.1.12** (1 December 2026): fixes only: the screen no longer jumps with every move, and quick taps on menus work.
+- **0.1.11** (29 November 2026): tap any part of the board to read about it; symbols show what you can do at the end of a round.
+- **0.1.10** (29 November 2026): chat with the other players at the table.
+- **0.1.09** (29 November 2026): players on the same wifi or behind strict networks can connect more often.
+- **0.1.08** (28 November 2026): a small fix to the start menu.
+- **0.1.07** (28 November 2026): the Belt Weaver bonus counts belts the way material really travels; fixes on phone.
+- **0.1.06** (28 November 2026): Tutorial mode with suggested moves; Hard, Medium and Easy bots; a way to go back one step.
+- **0.1.05** (28 November 2026): a much stronger Hard Bot; a big round of phone fixes.
+- **0.1.04** (27 November 2026): animated examples in the game guide; materials shown in one set of greens.
+- **0.1.03** (27 November 2026): Teleporters look and work like the printed ones; the host can remove a player.
+- **0.1.02** (24 November 2026): a built-in game guide; six bot play styles; new rule answers from the designer.
+- **0.1.01** (21 November 2026): the first online version: a 3D table, play with a room code, saving and resuming games.
+
+The full list of changes is in [CHANGELOG.md](CHANGELOG.md).
+
 ## What it does
 
 - **Play online with a room code.** One player hosts in their browser; the others join with a 5-letter code or an invite link. There is no game server: browsers connect to each other directly.
