@@ -743,6 +743,62 @@ function portraitSide(bounds: Bounds, diceCount: number, playerCount: number): S
   return { stacks: wide.stacks, deck, discard, dice };
 }
 
+/** Space kept between the set-aside pile of the setup and the board's edge (mm). */
+export const ASIDE_GAP = 14;
+
+/**
+ * Where the set-aside pile of the setup stands (setup.ts): the starting pieces lifted off stack 1
+ * lie there face up for a moment before they go round the first Mine. It is not part of the game
+ * state. Between the stacks and the board, in front of the gap between stacks 1 and 2 (towards the
+ * Mine), close to the board's edge so it stays in view when a phone held upright frames little more
+ * than the board. `board`: the bounds of the board in its starting position.
+ */
+export function asidePileAt(side: SideLayout, board: Bounds): XZ {
+  const [s0, s1] = side.stacks;
+  // The stacks' edge towards the board, and the nearest the pile's centre may come to each.
+  const stacksFront = Math.max(s0.z, s1.z) + HEX_RADIUS;
+  const nearBoard = board.minZ - ASIDE_GAP - HEX_RADIUS;
+  const nearStacks = stacksFront + ASIDE_GAP + HEX_RADIUS;
+  // Too little room for both gaps (never at the start of a game): halfway between.
+  const z = nearBoard >= nearStacks ? nearBoard : (stacksFront + board.minZ) / 2;
+  return { x: (s0.x + s1.x) / 2, z };
+}
+
+const AXIAL_DIRS: readonly HexCoord[] = [{ q: 1, r: 0 }, { q: 1, r: -1 }, { q: 0, r: -1 }, { q: -1, r: 0 }, { q: -1, r: 1 }, { q: 0, r: 1 }];
+
+/** A pile (a hex lying at `p`) keeps clear of the stacks (with a Mine lying across one), the card piles and the dice. */
+export function asideClear(side: SideLayout, p: XZ): boolean {
+  const hexClear = (c: XZ): boolean => Math.hypot(p.x - c.x, p.z - c.z) >= 2 * APOTHEM - 0.01;
+  const boxClear = (c: XZ, hw: number, hd: number): boolean => Math.abs(p.x - c.x) >= HEX_RADIUS + hw || Math.abs(p.z - c.z) >= HEX_RADIUS + hd;
+  for (const s of side.stacks) {
+    if (!hexClear(s) || !hexClear({ x: s.x - APOTHEM, z: s.z }) || !hexClear({ x: s.x + APOTHEM, z: s.z })) return false;
+  }
+  if (!boxClear(side.deck, CARD.w / 2, CARD.d / 2) || !boxClear(side.discard, CARD.w / 2, CARD.d / 2)) return false;
+  return side.dice.every(d => boxClear(d, DIE_SIZE, DIE_SIZE));
+}
+
+/**
+ * Spots for the set-aside pile of the setup, best first: asidePileAt, then the free spaces right
+ * next to the board, nearest stack 1 first, each clear of the stacks, the card piles and the dice.
+ * The table takes the first one in view (a phone held upright may frame little more than the board).
+ */
+export function asideCandidates(side: SideLayout, board: ReadonlyArray<Pick<BoardPiece, 'type' | 'coord' | 'rotation'>>): XZ[] {
+  const first = asidePileAt(side, boardBounds(board));
+  const taken = new Set(board.flatMap(p => pieceCells(p)).map(c => `${c.q},${c.r}`));
+  const free = new Map<string, XZ>();
+  for (const k of taken) {
+    const [q, r] = k.split(',').map(Number) as [number, number];
+    for (const d of AXIAL_DIRS) {
+      const key = `${q + d.q},${r + d.r}`;
+      if (!taken.has(key)) free.set(key, axialToWorld({ q: q + d.q, r: r + d.r }));
+    }
+  }
+  const s0 = side.stacks[0];
+  const next = [...free.values()].filter(p => asideClear(side, p))
+    .sort((a, b) => Math.hypot(a.x - s0.x, a.z - s0.z) - Math.hypot(b.x - s0.x, b.z - s0.z) || a.x - b.x || a.z - b.z);
+  return [first, ...next];
+}
+
 /** Height of a face-down stack of n tiles. */
 export function stackHeight(n: number): number {
   return n * TILE_TOP;

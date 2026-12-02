@@ -19,7 +19,11 @@ import { CHAT_RAW_MAX } from './chat';
 // 3: chat (the `chat` message, the room's `chat` list). An older host would refuse every chat
 // message with BAD_MESSAGE, so the versions are kept apart at `hello` (the player is told to
 // reload the page to update). Not stored in saves.
-export const PROTOCOL = 3;
+// 4: the introduction before the first move (the `introDone` and `introSkipAll` messages, the
+// room's `introWait` and the setting `intro`). An older client would never say it finished the
+// introduction, and an older host would refuse both messages, so the versions are kept apart at
+// `hello`, as for chat. Not stored in saves.
+export const PROTOCOL = 4;
 
 /** Error codes the host uses for refusals it makes itself (the engine adds its own codes). */
 export type SessionErrorCode =
@@ -29,6 +33,7 @@ export type SessionErrorCode =
   | 'NOT_IN_LOBBY'    // a lobby command after the game started
   | 'NOT_PLAYING'     // a move or play command outside a game in progress
   | 'ON_HOLD'         // a resumed game waits for the host to continue
+  | 'INTRO_PENDING'   // the game waits until everyone has finished the introduction (Room.introWait)
   | 'NO_SEAT'         // the sender has no seat (a waiting visitor)
   | 'NOT_YOUR_TURN'   // a move from a seat that may not act now
   | 'BAD_SETTINGS'
@@ -74,7 +79,12 @@ export type ClientMsg =
   // A chat message to everyone in the room (chat.ts). The host cleans the text and adds who sent
   // it from the connection; an empty text after cleaning is ignored without an answer.
   | { t: 'chat'; text: string; id?: string }
+  // This player has finished (or skipped) the introduction before the first move: their seat
+  // leaves room.introWait. Not a move. Ignored when the room is not held or the seat is not waiting.
+  | { t: 'introDone'; id?: string }
   // host only
+  // Start the game now for everyone still watching the introduction (room.introWait is cleared).
+  | { t: 'introSkipAll'; id?: string }
   | { t: 'cfg'; settings: Partial<RoomSettings>; id?: string }
   | { t: 'setSeat'; index: number; kind: 'bot' | 'open'; botId?: string; id?: string }
   | { t: 'start'; id?: string }
@@ -130,7 +140,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       return typeof raw.ready === 'boolean' ? (raw as ClientMsg) : null;
     case 'color':
       return SEAT_COLORS.includes(raw.color as SeatColor) ? (raw as ClientMsg) : null;
-    case 'sync': case 'start': case 'resume':
+    case 'sync': case 'start': case 'resume': case 'introDone': case 'introSkipAll':
       return raw as ClientMsg;
     case 'journal':
       return isInt(raw.seed) && (raw.have === null || isInt(raw.have)) ? (raw as ClientMsg) : null;

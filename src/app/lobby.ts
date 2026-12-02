@@ -184,5 +184,10 @@ export function lobbySettingLines(st: RoomSettings): SettingLine[] {
     { name: 'Bot speed', value: BOT_SPEED_LABEL[botSpeedOf(st)] },
     ...timerSettingLines(st),
     { name: 'If a player drops', value: away },
+    // Shown only when the host switched it on.
+    ...(st.intro === true ? [{ name: 'Introduction', value: INTRO_SETTING_TEXT }] : []),
   ];
 }
+
+/** The guests' line for the host's "Start with the introduction" setting, when it is on. */
+export const INTRO_SETTING_TEXT = 'The game starts with the introduction';

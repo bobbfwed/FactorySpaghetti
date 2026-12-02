@@ -8,15 +8,18 @@
 import * as THREE from 'three';
 import type { BoardPiece, GameState, Material } from '../engine/state';
 import {
-  BUFFER_MATERIAL_SCALE, DIE_SIZE, HEX_RADIUS, PENDING_MINE_LIFT, TILE_TOP, axialToWorld, bufferSlotWorld,
-  buildingMeepleWorld, minePileAt, mineSlotWorld, piecePlacement, portalWorld, revealedPose, revealedStack,
-  stackHeight, type SideLayout, type XZ,
+  BUFFER_MATERIAL_SCALE, DIE_SIZE, HEX_RADIUS, PENDING_MINE_LIFT, TILE_TOP, asidePileAt, axialToWorld, boardBounds,
+  bufferSlotWorld, buildingMeepleWorld, minePileAt, mineSlotWorld, piecePlacement, portalWorld, revealedPose,
+  revealedStack, stackHeight, type SideLayout, type XZ,
 } from './layout';
 import { pointAlong } from './flowPath';
 import { isTableStep, type AnimStep, type Buf } from './transition';
 
-/** Where to draw a piece while it travels. */
-export interface PiecePose { x: number; y: number; z: number; yaw: number }
+/**
+ * Where to draw a piece while it travels. `roll`: turned this far about its own length (radians,
+ * about its middle; Math.PI = face down), for a tile lifted face down off a stack.
+ */
+export interface PiecePose { x: number; y: number; z: number; yaw: number; roll?: number }
 export interface ExtraMaterial { material: Material; x: number; y: number; z: number; yaw: number; s: number }
 export interface DiePose { x: number; y: number; z: number; rx: number; ry: number; rz: number; s: number }
 
@@ -35,6 +38,10 @@ export interface SceneFx {
   extras(): readonly ExtraMaterial[];
   /** Things no longer in the new state that are still leaving the table (drawn from the state before). */
   leaving?(): Leaving;
+  /** Face-down tiles still on stack `index` that the new state no longer has there (the setup: not lifted off yet). */
+  stackExtra?(index: number): number;
+  /** Nothing moves (a transition held at its first moment): no need to draw frame after frame. */
+  readonly still?: boolean;
 }
 
 /** A piece, belt, Teleporter or Control Module on its way off the table: lifted by `y` mm, scaled by `s`. */
@@ -84,6 +91,10 @@ export class Animator implements SceneFx {
   private next: GameState | null = null;
   private side: SideLayout | null = null;
   private fromPose: ReadonlyMap<string, PiecePose> = new Map();
+  /** Where the set-aside pile of the setup stands (setup.ts), while a transition uses it. */
+  private aside: XZ | null = null;
+  /** Held at its first moment until the next start() or finish() (start's `hold`). */
+  private held = false;
   private endAt = 0;
   private now = 0;
   private extraList: ExtraMaterial[] = [];
@@ -97,25 +108,35 @@ export class Animator implements SceneFx {
   }
 
   get active(): boolean { return this.steps.length > 0; }
+  get still(): boolean { return this.held && this.steps.length > 0; }
 
   /**
    * Start a transition from `prev` to `next` (the scene already shows `next`). `from`: pieces
-   * that were on show somewhere else (a preview) start their place step from there.
+   * that were on show somewhere else (a preview) start their place step from there. `hold`: draw
+   * the transition's first moment and stay there (nothing moves) until the next start() or finish().
+   * `aside`: where the set-aside pile of the setup stands (default: asidePileAt).
    */
-  start(prev: GameState | null, next: GameState, steps: readonly AnimStep[], scale: number, now: number, side: SideLayout, from?: ReadonlyMap<string, PiecePose>): void {
+  start(
+    prev: GameState | null, next: GameState, steps: readonly AnimStep[], scale: number, now: number, side: SideLayout,
+    from?: ReadonlyMap<string, PiecePose>, opts?: { hold?: boolean; aside?: XZ },
+  ): void {
     this.prev = prev;
     this.next = next;
     this.side = side;
     this.fromPose = from ?? new Map();
-    const k = Math.max(0, scale);
+    this.held = !!opts?.hold;
+    const k = this.held ? 1 : Math.max(0, scale);
     this.steps = steps.filter(isTableStep).map(s => ({ ...s, t0: now + s.at * k, t1: now + (s.at + Math.max(1, s.dur)) * k }));
     this.endAt = this.steps.reduce((m, s) => Math.max(m, s.t1), now);
     if (k === 0) this.steps = [];
+    this.aside = this.steps.some(s => s.kind === 'setAside' || (s.kind === 'place' && s.aside !== undefined))
+      ? opts?.aside ?? asidePileAt(side, boardBounds(next.board)) : null;
     this.update(now);
   }
 
   /** Stop at once: everything is drawn as the state says. */
   finish(): void {
+    this.held = false;
     this.steps = [];
     this.extraList = [];
     for (const r of this.rings) r.visible = false;
@@ -125,6 +146,12 @@ export class Animator implements SceneFx {
   update(now: number): boolean {
     this.now = now;
     if (this.steps.length === 0) return false;
+    if (this.held) {
+      // Held at the first moment: nothing in between to draw.
+      this.extraList = [];
+      for (const r of this.rings) r.visible = false;
+      return true;
+    }
     if (now >= this.endAt) { this.finish(); return false; }
     this.extraList = [];
     let ring = 0;
@@ -203,7 +230,7 @@ export class Animator implements SceneFx {
   }
 
   private progress(s: Timed): number {
-    if (this.now <= s.t0) return 0;
+    if (this.held || this.now <= s.t0) return 0;
     if (this.now >= s.t1) return 1;
     return (this.now - s.t0) / (s.t1 - s.t0);
   }
@@ -249,6 +276,14 @@ export class Animator implements SceneFx {
 
   // ── Queries from the scene ─────────────────────────────────────────────────────────────────
   piece(id: string): PiecePose | 'hide' | null {
+    // The setup: lifted off its stack onto the set-aside pile first (until then it is one of the
+    // stack's face-down tiles, see stackExtra).
+    const lift = this.steps.find((s): s is Timed & { kind: 'setAside' } => s.kind === 'setAside' && s.pieceId === id);
+    if (lift) {
+      const p = this.progress(lift);
+      if (p <= 0) return 'hide';
+      if (p < 1) return this.liftPose(lift, p);
+    }
     for (const s of this.steps) {
       if (s.kind !== 'place' || s.pieceId !== id) continue;
       const p = this.progress(s);
@@ -256,7 +291,7 @@ export class Animator implements SceneFx {
       const piece = this.next?.board.find(b => b.id === id);
       if (!piece) return null;
       const to = piecePlacement(piece);
-      const from = this.placeFrom(s.stack, piece);
+      const from = s.aside !== undefined ? this.asidePose(s.aside) : this.placeFrom(s.stack, piece);
       if (p <= 0) return from ? { ...from } : 'hide';
       const e = easeInOut(p);
       if (!from) {
@@ -296,6 +331,38 @@ export class Animator implements SceneFx {
       return { x: p.x, y: p.y, z: p.z, yaw: 0 };
     }
     return { x: at.x, y: stackHeight(Math.max(0, n - 1)), z: at.z, yaw: 0 };
+  }
+
+  /** A tile lying face up on the set-aside pile at height `slot`, a little askew as if put down by hand. */
+  private asidePose(slot: number): PiecePose | null {
+    const at = this.aside;
+    if (!at) return null;
+    return { x: at.x + (hash(slot + 0.5) - 0.5) * 3, y: stackHeight(slot), z: at.z + (hash(slot + 7.5) - 0.5) * 3, yaw: (hash(slot + 13.5) - 0.5) * 0.5 };
+  }
+
+  /** A tile on its way from the top of its stack (face down) to the set-aside pile (face up). */
+  private liftPose(s: Timed & { kind: 'setAside' }, p: number): PiecePose | null {
+    const at = this.side?.stacks[s.stack];
+    const to = this.asidePose(s.slot);
+    if (!at || !to) return null;
+    // Under it in the stack: what the new state keeps there, and the tiles lifted after it.
+    const under = (this.next?.stacks[s.stack]?.pieces.length ?? 0)
+      + this.steps.filter(x => x.kind === 'setAside' && x.stack === s.stack && x.slot > s.slot).length;
+    const y0 = stackHeight(under);
+    const e = easeInOut(p);
+    return {
+      x: at.x + (to.x - at.x) * e,
+      y: y0 + (to.y - y0) * e + 30 * Math.sin(Math.PI * e),
+      z: at.z + (to.z - at.z) * e,
+      yaw: to.yaw * e,
+      roll: Math.PI * (1 - easeInOut(clamp01((p - 0.1) / 0.7))),
+    };
+  }
+
+  stackExtra(index: number): number {
+    let n = 0;
+    for (const s of this.steps) if (s.kind === 'setAside' && s.stack === index && this.progress(s) <= 0) n++;
+    return n;
   }
 
   private placing(pieceId: string): boolean {

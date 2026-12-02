@@ -72,8 +72,12 @@ export interface Table {
    * does not draw (toPlayer / fromPlayer, drawn by the interface) are ignored. The canvas renders
    * every frame until the transition ends, then stops again (rendering stays on demand).
    * A later setGame, animateTo or finishAnimation ends the transition at once.
+   * `opts.from`: the state the steps start from, instead of the one shown now (the setup of the
+   * board starts from the table before the setup, setup.ts). `opts.hold`: draw the transition's
+   * first moment and keep it there, still, until the next setGame, animateTo or finishAnimation
+   * (the setup waiting for the introduction); the camera and the piles are placed for `game`.
    */
-  animateTo(game: GameState, steps: readonly AnimStep[], scale?: number): void;
+  animateTo(game: GameState, steps: readonly AnimStep[], scale?: number, opts?: { from?: GameState; hold?: boolean }): void;
   /** Jump the transition playing (if any) to its end. */
   finishAnimation(): void;
   /** True while an animated transition is playing. */

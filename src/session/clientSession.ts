@@ -5,6 +5,7 @@
 import type { Conn } from '../net/conn';
 import type { Action } from '../engine/actions';
 import type { Room, RoomSettings, SeatColor } from './room';
+import { introPending } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, MovesBlock, WireError } from './protocol';
 import { PROTOCOL, parseHostMsg } from './protocol';
 import type { Scheduler } from './scheduler';
@@ -340,7 +341,7 @@ export class ClientSession {
   private mayPreviewNow(p: Preview | null): boolean {
     const room = this.room;
     if (this.status !== 'joined' || !this.conn.open || this.seat === null || this.peeksRefusedOn === this.conn) return false;
-    if (!room?.game || room.phase !== 'playing' || room.hold || this.pending || this.recovery) return false;
+    if (!room?.game || room.phase !== 'playing' || room.hold || introPending(room) || this.pending || this.recovery) return false;
     const s = room.seats[this.seat];
     return !!s && s.kind === 'human' && !s.autopilot && mayPreview(room.game, this.seat, p?.k ?? null);
   }
@@ -431,6 +432,10 @@ export class ClientSession {
   kick(seat: number): Promise<ActResult> { return this.command({ t: 'kick', seat }); }
   /** Host only: the level (a BOT_TYPES id) of the bot playing, or about to play, a seat. */
   setBotLevel(seat: number, botId: string): Promise<ActResult> { return this.command({ t: 'botLevel', seat, botId }); }
+  /** This player has finished (or skipped) the introduction before the first move (see Room.introWait). */
+  introDone(): Promise<ActResult> { return this.command({ t: 'introDone' }); }
+  /** Host only: start the game now for everyone still watching the introduction. */
+  introSkipAll(): Promise<ActResult> { return this.command({ t: 'introSkipAll' }); }
 
   private command(msg: DistributiveOmit<CommandMsg, 'id'>): Promise<ActResult> {
     if (this.status === 'closed' || !this.conn.open) return Promise.resolve(closedError('Not connected to the host.'));

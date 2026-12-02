@@ -11,8 +11,8 @@ import { withoutGoBack } from '../engine/rules/goBack';
 import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, articled, botById } from '../bots/registry';
 import type { ChatEntry, LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
 import {
-  NAME_MAX, STAND_IN_BOT, activeSeat, appendLog, cleanName, clipName, isBotControlled,
-  botRoleOf, isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndFollowUpMs, sameName, seatBotId,
+  NAME_MAX, STAND_IN_BOT, activeSeat, appendLog, cleanName, clipName, introPending, isBotControlled,
+  botRoleOf, isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndFollowUpMs, sameName, seatBotId, withoutIntroWait,
 } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, WireError } from './protocol';
 import { PROTOCOL, parseClientMsg } from './protocol';
@@ -111,6 +111,11 @@ const HELD_SETTINGS: readonly string[] = ['botSpeed', 'factoryOpTimeoutMs', 'rou
 
 const err = (code: string, message: string): WireError => ({ code, message });
 
+/** The refusal of a move while the game waits for the introduction (Room.introWait). */
+export const INTRO_PENDING_TEXT = 'The game starts when everyone has finished the introduction.';
+/** The table-wide log line when the last person has finished the introduction. */
+export const INTRO_DONE_TEXT = 'Everyone is ready. The game begins.';
+
 export class HostSession {
   room: Room;
 
@@ -139,6 +144,13 @@ export class HostSession {
   private readonly seatMovedRound = new Map<number, number>();
   private botTimer: unknown = null;
   private readonly awayTimers = new Map<number, unknown>();
+  /**
+   * After a host hand-over during the wait for the introduction: per listed seat whose player has
+   * not reconnected yet, the timer that takes the seat out of the list when the away grace time
+   * ends (armIntroReturn). Cleared when the player comes back, the seat leaves the list, the wait
+   * ends, or the host is disposed.
+   */
+  private readonly introReturnTimers = new Map<number, unknown>();
   /** Previews being passed on, by the connection they came from (see preview.ts). */
   private readonly peeks = new Map<Conn, PeekRelay>();
   /** Each connection's chat rate limit (chat.ts); kept out of the room, like tokens. */
@@ -195,10 +207,12 @@ export class HostSession {
         hostSeat = match.index;
       }
       this.room = {
-        ...base, settings: normalizeSettings(base.settings), code: opts.code, seats, hostSeat, hold: true, waiting: [], recent: [],
+        // (The setting "Start with the introduction" is off: a resumed game has started long ago.)
+        ...base, settings: { ...normalizeSettings(base.settings), intro: false }, code: opts.code, seats, hostSeat, hold: true, waiting: [], recent: [],
         lastEvents: [], opDeadline: null, roundEndDeadline: null, chat: normalizeChat(base.chat, base.seats.length),
       };
-      this.room = withoutSeatDeadlines(this.room);
+      // A game resumed from a save never waits for the introduction (saves do not carry it either).
+      this.room = withoutIntroWait(withoutSeatDeadlines(this.room));
       this.tokens.set(opts.hostToken, hostSeat);
       this.note(null, 'The game was loaded from a save. It continues when the host says so.');
     } else {
@@ -218,7 +232,15 @@ export class HostSession {
       this.room = withoutSeatDeadlines(this.room);
       this.tokens.set(opts.hostToken, hostSeat);
       this.note(null, `${seats[hostSeat]?.name ?? 'A player'} took over as host.`);
-      for (const s of seats) if (s.kind === 'human' && !s.connected) this.armAway(s.index);
+      // The wait for the introduction carries on with the new host. The players are expected back
+      // (they reconnect to this host), except the old host, whose leaving is why this host took
+      // over; and a seat nobody plays in person any more does not wait.
+      const oldHost = base.hostSeat !== hostSeat ? base.hostSeat : null;
+      this.leaveIntro((this.room.introWait ?? []).filter(i => i === oldHost || !isHumanControlled(this.room.seats[i])));
+      // A listed player who does not reconnect to this host within the away grace time stops
+      // waiting, so the wait cannot be held open by someone who is gone (no away takeover meanwhile).
+      for (const i of this.room.introWait ?? []) if (!this.room.seats[i]?.connected) this.armIntroReturn(i);
+      for (const s of this.room.seats) if (s.kind === 'human' && !s.connected) this.armAway(s.index);
     }
     this.moveJournal = this.initialJournal(opts.journal ?? null);
     if (mode === 'takeover') this.goBackFromJournal();
@@ -288,6 +310,7 @@ export class HostSession {
     this.clearTimer('bot');
     for (const h of this.awayTimers.values()) this.sched.clearTimeout(h);
     this.awayTimers.clear();
+    this.clearIntroReturn('all');
     for (const conn of [...this.peeks.keys()]) this.dropPeeks(conn);
     for (const conn of [...this.conns.keys()]) {
       if (opts.notify) this.send(conn, { t: 'closed', why: 'ended' });
@@ -353,6 +376,7 @@ export class HostSession {
     if (msg.t === 'act') { this.onAct(conn, info, msg); return; }
     if (msg.t === 'chat') { this.onChat(conn, info, msg.text, id); return; }
     if (msg.t === 'sync') { this.sendRoom(conn, id); return; }
+    if (msg.t === 'introDone') { this.onIntroDone(conn, info, id); return; }
     if (msg.t === 'journal') {
       // Only players may ask, and not too often: a whole journal can be large.
       if (info.seat === null) { this.nope(conn, id, err('NO_SEAT', 'You do not have a seat in this game.')); return; }
@@ -435,7 +459,7 @@ export class HostSession {
     const r = this.room;
     const seat = info.seat;
     if (info.token === null || seat === null || this.seatConn.get(seat) !== conn) return false;
-    if (r.phase !== 'playing' || r.hold || !r.game || seq !== r.seq) return false;
+    if (r.phase !== 'playing' || r.hold || introPending(r) || !r.game || seq !== r.seq) return false;
     const s = r.seats[seat];
     if (!s || s.kind !== 'human' || s.autopilot) return false;
     return mayPreview(r.game, seat, p?.k ?? null);
@@ -536,6 +560,72 @@ export class HostSession {
     this.afterChange({ conn, id });
   }
 
+  // --- The introduction before the first move (Room.introWait): never a move -------------
+
+  /**
+   * A player finished (or skipped) the introduction: their seat stops waiting. Anything else (the
+   * room is not held, the sender has no seat or it is not waiting) is answered with the room as it
+   * is, so the sender's request ends, and changes nothing.
+   */
+  private onIntroDone(conn: Conn, info: ConnInfo, id: string | null): void {
+    const seat = info.seat;
+    const mine = seat !== null && this.seatConn.get(seat) === conn;
+    if (!mine || !this.leaveIntro([seat])) { this.sendRoom(conn, id); return; }
+    this.afterChange({ conn, id });
+  }
+
+  /**
+   * Take seats out of the wait for the introduction ('all': every seat). When none is left, the
+   * field goes, a table-wide line says the game begins, and whatever the wait held back starts on
+   * the next afterChange (bots, timers); the away countdown of a player who left meanwhile starts
+   * now, as when a held game continues. Returns true when the room changed. seq, the game, the
+   * journal and the dice are never touched.
+   */
+  private leaveIntro(seats: readonly number[] | 'all'): boolean {
+    const wait = this.room.introWait;
+    if (!wait) return false;
+    const rest = seats === 'all' ? [] : wait.filter(s => !seats.includes(s));
+    if (rest.length === wait.length && rest.length > 0) return false;
+    for (const s of wait) if (!rest.includes(s)) this.clearIntroReturn(s);
+    if (rest.length > 0) {
+      this.room = { ...this.room, introWait: rest };
+      return true;
+    }
+    this.clearIntroReturn('all');
+    this.room = withoutIntroWait(this.room);
+    this.note(null, INTRO_DONE_TEXT);
+    const now = this.sched.now();
+    this.room = {
+      ...this.room,
+      seats: this.room.seats.map(s => (s.kind === 'human' && !s.connected && !s.autopilot ? { ...s, awaySince: now } : s)),
+    };
+    for (const s of this.room.seats) if (s.kind === 'human' && !s.connected) this.armAway(s.index);
+    return true;
+  }
+
+  /**
+   * After a hand-over during the wait: take `seat` out of the list if its player has not reconnected
+   * within the away grace time (settings.awayGraceMs, under either away rule; 0: at once, on the next
+   * tick). The normal end of the wait follows when the list empties.
+   */
+  private armIntroReturn(seat: number): void {
+    if (this.introReturnTimers.has(seat)) return;
+    this.introReturnTimers.set(seat, this.timer(() => {
+      this.introReturnTimers.delete(seat);
+      if (!introPending(this.room) || this.room.seats[seat]?.connected) return;
+      if (this.leaveIntro([seat])) this.afterChange();
+    }, Math.max(0, this.room.settings.awayGraceMs)));
+  }
+
+  private clearIntroReturn(seat: number | 'all'): void {
+    for (const s of seat === 'all' ? [...this.introReturnTimers.keys()] : [seat]) {
+      const h = this.introReturnTimers.get(s);
+      if (h === undefined) continue;
+      this.sched.clearTimeout(h);
+      this.introReturnTimers.delete(s);
+    }
+  }
+
   // --- Moves -----------------------------------------------------------------------
 
   private onAct(conn: Conn, info: ConnInfo, msg: Extract<ClientMsg, { t: 'act' }>): void {
@@ -555,6 +645,7 @@ export class HostSession {
     }
     if (r.phase !== 'playing' || !r.game) { this.nope(conn, msg.id, err('NOT_PLAYING', 'No game is in progress.')); return; }
     if (r.hold) { this.nope(conn, msg.id, err('ON_HOLD', 'The game is paused until the host continues it.')); return; }
+    if (introPending(r)) { this.nope(conn, msg.id, err('INTRO_PENDING', INTRO_PENDING_TEXT)); return; }
 
     const game = r.game;
     if (!read) { this.nope(conn, msg.id, err('BAD_ACTION', 'That move could not be read.')); return; }
@@ -618,6 +709,8 @@ export class HostSession {
     const r = this.room;
     const game = r.game;
     if (!game) return { ok: false, error: err('NOT_PLAYING', 'No game is in progress.') };
+    // Nothing moves while the game waits for the introduction (bots and timers are held back too).
+    if (introPending(r)) return { ok: false, error: err('INTRO_PENDING', INTRO_PENDING_TEXT) };
     // Bots and timers too: only a well-formed move is applied and kept in the journal.
     const clean = normalizeAction(action);
     if (!clean) return { ok: false, error: err('BAD_ACTION', 'That move could not be read.') };
@@ -704,7 +797,7 @@ export class HostSession {
   // --- Commands --------------------------------------------------------------------
 
   /** Handle a non-move command. Returns a refusal, or null after applying it. */
-  private command(conn: Conn, info: ConnInfo, msg: Exclude<ClientMsg, { t: 'hello' | 'act' | 'sync' | 'journal' | 'chat' }>): WireError | null {
+  private command(conn: Conn, info: ConnInfo, msg: Exclude<ClientMsg, { t: 'hello' | 'act' | 'sync' | 'journal' | 'chat' | 'introDone' }>): WireError | null {
     const r = this.room;
     const done = (): null => {
       this.afterChange({ conn, id: msg.id ?? null });
@@ -793,6 +886,7 @@ export class HostSession {
         const name = rename ? dedupeName(bot.label, namesInUse(r, seat.index)) : seat.name;
         this.patchSeat(seat.index, { kind: 'bot', botId: bot.id, name, autopilot: false, awaySince: null, connected: false, ready: false });
         this.note(seat.index, rename ? `${seat.name} is replaced by ${name}.` : `${bot.label} now plays ${seat.name}'s seat.`);
+        this.leaveIntro([seat.index]); // a bot seat does not watch the introduction
         return done();
       }
 
@@ -807,12 +901,18 @@ export class HostSession {
         const seed = this.randomSeed() >>> 0;
         const game = createGame(seed, r.settings.playerCount);
         const names = r.seats.map(s => s.name).join(', ');
+        // "Start with the introduction": the people at the table (not bots, not a seat on autopilot)
+        // watch it first; nothing moves until every one of them has finished (leaveIntro).
+        const watching = r.settings.intro === true
+          ? r.seats.filter(s => s.kind === 'human' && s.connected && !s.autopilot).map(s => s.index).sort((a, b) => a - b)
+          : [];
         this.room = {
           ...r, phase: 'playing', game, seq: 0, diceRng: diceRngFromSeed(seed), cardPlays: [],
           recent: [], lastEvents: [], log: [
             { seq: 0, seat: null, text: `The game begins: ${names}.` },
             { seq: 0, seat: null, text: firstPlayerText(game, r.seats) },
           ],
+          ...(watching.length > 0 ? { introWait: watching } : {}),
         };
         this.moveJournal = fullJournal(seed, r.settings.playerCount);
         this.roundEndMovedKey = null;
@@ -852,8 +952,15 @@ export class HostSession {
         if (r.phase !== 'lobby') {
           this.note(seat.index, msg.on ? `A bot now plays for ${seat.name}.` : `${seat.name} plays their own seat again.`);
         }
+        if (msg.on) this.leaveIntro([seat.index]); // a seat on autopilot does not watch the introduction
         return done();
       }
+
+      case 'introSkipAll':
+        // The host starts the game now for everyone still watching the introduction (nothing to do
+        // when the game is not waiting).
+        this.leaveIntro('all');
+        return done();
 
       case 'botLevel': {
         // Only the levels the lobby offers; never a bot from outside BOT_TYPES.
@@ -911,6 +1018,7 @@ export class HostSession {
             connected: false, ready: false, awaySince: seat.awaySince ?? this.sched.now(), autopilot: true, botId: seatBotId(seat),
           });
           this.note(seat.index, `${seat.name} was removed by the host; a bot plays their seat.`);
+          this.leaveIntro([seat.index]);
         }
         return done();
       }
@@ -932,6 +1040,7 @@ export class HostSession {
     info.seat = seat;
     if (info.token !== null) this.tokens.set(info.token, seat);
     this.clearAway(seat);
+    this.clearIntroReturn(seat); // back in time: still watching the introduction
     this.welcomes.add(conn);
 
     const r = this.room;
@@ -1006,6 +1115,8 @@ export class HostSession {
     if (s.kind !== 'human') return;
     this.patchSeat(seat, { connected: false, ready: false, awaySince: s.awaySince ?? this.sched.now() });
     this.note(seat, `${s.name} left the table.`);
+    // A player who leaves stops waiting for the introduction; coming back does not restart it.
+    this.leaveIntro([seat]);
     // Someone already waiting under this seat's name (a second device) takes it at once.
     const visitor = seat === r.hostSeat ? null : this.waitingConn(n => sameName(n, s.name));
     if (visitor) { this.seatVisitor(visitor[0], visitor[1], seat, true); return; }
@@ -1024,13 +1135,15 @@ export class HostSession {
   /** Under the 'bot' away policy, a bot takes an away seat once the grace period ends. */
   private armAway(seat: number): void {
     const r = this.room;
-    if (r.phase !== 'playing' || r.hold || r.settings.awayPolicy !== 'bot') return;
+    // Not while a resumed game is on hold, nor while the game waits for the introduction (the
+    // countdown starts when that wait ends: leaveIntro).
+    if (r.phase !== 'playing' || r.hold || introPending(r) || r.settings.awayPolicy !== 'bot') return;
     const s = r.seats[seat];
     if (!s || s.kind !== 'human' || s.connected || s.autopilot || this.awayTimers.has(seat)) return;
     const takeOver = (): void => {
       const cur = this.room.seats[seat];
       if (!cur || cur.kind !== 'human' || cur.connected || cur.autopilot) return;
-      if (this.room.phase !== 'playing' || this.room.hold) return;
+      if (this.room.phase !== 'playing' || this.room.hold || introPending(this.room)) return;
       this.patchSeat(seat, { autopilot: true, botId: seatBotId(cur) });
       this.note(seat, `A bot plays for ${cur.name} until they return.`);
     };
@@ -1089,7 +1202,7 @@ export class HostSession {
   private nextBotTurn(): BotTurn | null {
     const r = this.room;
     const g = r.game;
-    if (r.phase !== 'playing' || r.hold || !g || g.gameOver) return null;
+    if (r.phase !== 'playing' || r.hold || introPending(r) || !g || g.gameOver) return null;
     for (const e of g.pendingFactoryOps) {
       if (isBotControlled(r.seats[e.ownerId])) return { seat: e.ownerId, pendingPieceId: e.pieceId };
     }
@@ -1182,7 +1295,8 @@ export class HostSession {
   private updateTimers(): void {
     const r = this.room;
     const g = r.game;
-    const live = r.phase === 'playing' && !r.hold && !!g && !g.gameOver;
+    // No timer runs while a resumed game is on hold or the game waits for the introduction.
+    const live = r.phase === 'playing' && !r.hold && !introPending(r) && !!g && !g.gameOver;
     const now = this.sched.now();
     const active = activeSeat(g);
     let { opDeadline, roundEndDeadline } = r;
@@ -1459,6 +1573,10 @@ function mergeSettings(cur: RoomSettings, patch: Partial<RoomSettings>): RoomSet
   } else if (patch.botDelayMs !== undefined) {
     // A fixed pause asked for directly (tests, the network bench): 0 is instant, more is fast.
     next.botSpeed = next.botDelayMs > 0 ? 'fast' : 'instant';
+  }
+  if (patch.intro !== undefined) {
+    if (typeof patch.intro !== 'boolean') return null;
+    next.intro = patch.intro;
   }
   return next;
 }

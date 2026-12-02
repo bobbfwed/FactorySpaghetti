@@ -151,7 +151,7 @@ describe('the chat message', () => {
     expect(parseClientMsg({ t: 'chat', text: 'x'.repeat(1001) })).toBeNull();
     expect(parseClientMsg({ t: 'chat', text: 5 })).toBeNull();
     expect(parseClientMsg({ t: 'chat' })).toBeNull();
-    expect(PROTOCOL).toBe(3);
+    expect(PROTOCOL).toBeGreaterThanOrEqual(3); // 3 brought chat (4: the introduction)
   });
 });
 

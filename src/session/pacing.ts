@@ -53,7 +53,10 @@ export function botPauseMs(settings: Pick<RoomSettings, 'botDelayMs'> & { botSpe
   }
 }
 
-/** Settings from a save or another host, with the bot speed filled in. */
+/**
+ * Settings from a save or another host, with the bot speed filled in and "Start with the
+ * introduction" a boolean (missing or not a boolean, as in every save: false).
+ */
 export function normalizeSettings<T extends RoomSettings>(s: T): T {
-  return { ...s, botSpeed: botSpeedOf(s) };
+  return { ...s, botSpeed: botSpeedOf(s), intro: (s as { intro?: unknown }).intro === true };
 }

@@ -109,7 +109,9 @@ export const W = {
   waitingRoundEnd: (name: string): string => `End of the round: ${name} may use free upgrades and the building their meeple stands on.`,
 
   // Setup
-  setupPF: 'Choose your starting Plate Factory: tap a glowing one, then confirm.',
+  /** While the table shows the setup of the board (src/table/setup.ts). */
+  settingUp: 'Setting up: the starting pieces go around the first Mine.',
+  setupPF:'Choose your starting Plate Factory: tap a glowing one, then confirm.',
   setupPP: 'Choose your starting Power Plant: tap a glowing one, then confirm.',
   setupConfirm: (building: string, module: number): string => `Claim this ${building} with your Control Module ${module}?`,
 
