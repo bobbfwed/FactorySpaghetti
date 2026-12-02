@@ -14,7 +14,7 @@ import type { GameState } from '../../../engine/state';
 import { startState } from '../../guide/figures/play';
 import { diceOdds, likeliest } from '../../guide/content/facts';
 import { buildIntro, introExamples, type BuiltIntro } from '../build';
-import { CARD_EXAMPLES, INTRO, RIVAL_REFUSED, mineExitOrder } from '../content';
+import { CARD_EXAMPLES, INTRO, OWN_BUILDING_CAPTION, RIVAL_TRIAL, RIVAL_UNCLAIMED, TIGHT, mineExitOrder } from '../content';
 
 const intro: BuiltIntro = buildIntro(INTRO);
 
@@ -41,9 +41,9 @@ describe('the introduction builds', () => {
     }
   });
 
-  it('has about 25 to 31 steps, each with a picture, a caption of at most two sentences and a description', () => {
+  it('has about 25 to 32 steps, each with a picture, a caption of at most two sentences and a description', () => {
     expect(intro.steps.length).toBeGreaterThanOrEqual(25);
-    expect(intro.steps.length).toBeLessThanOrEqual(31);
+    expect(intro.steps.length).toBeLessThanOrEqual(32);
     for (const s of intro.steps) {
       expect(s.caption.length).toBeGreaterThan(10);
       expect(s.alt.length).toBeGreaterThan(10);
@@ -134,26 +134,47 @@ describe('what the captions say is what the engine does', () => {
     expect(adjAt(pf.coord, pf.rotation ?? 0, 0, s.board)).toBeNull();
   });
 
-  it('scene 6: a tight turn and the points next to another player\'s building and belt are refused by the engine', () => {
-    const belts = intro.steps.filter(s => s.sceneId === 'belts');
+  it('scenes 14 and 15: the belt being tried visits exactly the ends the engine accepts; each crossed-out point is refused with its reason', () => {
+    const belts = intro.steps.filter(s => s.sceneId === 'belt-rules');
     const board = intro.boards[(belts[0]!.picture as { board: number }).board]!;
-    const tight = board.timeline.steps[(belts[2]!.picture as { last: number }).last]!.after;
-    for (const to of [5, 6, 8, 9]) {
-      const r = applyAction(tight, { type: 'PLACE_BELT', pieceId: 'b1', fromPoint: 7, toPoint: to });
-      expect(r.ok ? 'ok' : r.error.code).toBe('POINTS_TOO_CLOSE');
-    }
-    expect(applyAction(tight, { type: 'PLACE_BELT', pieceId: 'b1', fromPoint: 7, toPoint: 10 }).ok).toBe(true);
-    const rival = board.timeline.steps[(belts[3]!.picture as { last: number }).last]!.after;
-    for (const r of RIVAL_REFUSED) {
-      const from = r.piece === 'b1' ? 4 : (r.point + 6) % 12;
-      const res = applyAction(rival, { type: 'PLACE_BELT', pieceId: r.piece, fromPoint: from, toPoint: r.point });
-      expect(res.ok ? 'ok' : res.error.code, `${r.piece} ${r.point}`).toBe(r.code);
-    }
-    // What glows from point 4 of b1 is exactly the engine's legal ends, and the refused ones are not among them.
-    const glow = board.timeline.steps[(belts[3]!.picture as { last: number }).last]!.glow;
-    const lit = glow.filter(t => t.kind === 'point').map(t => (t as { point: number }).point);
-    expect(lit.length).toBeGreaterThan(0);
-    for (const r of RIVAL_REFUSED.filter(x => x.piece === 'b1')) expect(lit).not.toContain(r.point);
+    const check = (step: (typeof belts)[number], from: number, refusedCodes: Record<number, string>): void => {
+      const pic = step.picture as { first: number; last: number };
+      const runs = board.timeline.steps.slice(pic.first, pic.last + 1);
+      const state = runs[runs.length - 1]!.after;
+      // The belt's other end, part by part: every end the engine accepts from that start, in order round the piece.
+      const visited = runs.map(r => { expect(r.route).toHaveLength(1); expect(r.route[0]!.from).toBe(from); return r.route[0]!.to; });
+      const accepted: number[] = [];
+      for (let k = 1; k < 12; k++) {
+        const to = (from + k) % 12;
+        if (applyAction(state, { type: 'PLACE_BELT', pieceId: 'b1', fromPoint: from, toPoint: to }).ok) accepted.push(to);
+      }
+      expect(visited).toEqual(accepted);
+      // The lit points are the same ends (the game's own glow from the start point).
+      const lit = runs[0]!.glow.filter(t => t.kind === 'point').map(t => (t as { point: number }).point);
+      expect([...lit].sort((a, b) => a - b)).toEqual([...accepted].sort((a, b) => a - b));
+      // Every crossed-out (or locked) point is refused by the engine for the reason it shows, and is never visited.
+      // The start has its own plain mark; the others are the refused points.
+      const startMarks = runs[0]!.marks.filter(m => m.mark === '●');
+      expect(startMarks.map(m => (m.at as { point: number }).point)).toEqual([from]);
+      const marks = runs[0]!.marks.filter(m => m.mark !== '●');
+      for (const m of marks) {
+        const at = m.at as { piece: string; point: number };
+        const r = applyAction(state, { type: 'PLACE_BELT', pieceId: 'b1', fromPoint: from, toPoint: at.point });
+        expect(r.ok ? 'ok' : r.error.code, `point ${at.point}`).toBe(refusedCodes[at.point]);
+        expect(m.mark).toBe(refusedCodes[at.point] === 'POINT_RESERVED' ? '🔒' : '✗');
+        expect(visited).not.toContain(at.point);
+      }
+      expect(marks.map(m => (m.at as { point: number }).point).sort((a, b) => a - b)).toEqual(Object.keys(refusedCodes).map(Number).sort((a, b) => a - b));
+      // The start is neither lit nor crossed out.
+      expect(lit).not.toContain(from);
+      expect(marks.some(m => (m.at as { point: number }).point === from)).toBe(false);
+    };
+    check(belts[0]!, TIGHT.from, { 5: 'POINTS_TOO_CLOSE', 6: 'POINTS_TOO_CLOSE', 8: 'POINTS_TOO_CLOSE', 9: 'POINTS_TOO_CLOSE' });
+    check(belts[1]!, RIVAL_TRIAL.from, { 1: 'POINT_RESERVED', 2: 'POINTS_TOO_CLOSE', 3: 'POINTS_TOO_CLOSE', 5: 'POINTS_TOO_CLOSE', 6: 'POINTS_TOO_CLOSE' });
+    // The point facing Red's input is refused only because the factory is Red's: unclaimed, it is accepted.
+    const unclaimed = startState(RIVAL_UNCLAIMED);
+    expect(applyAction(unclaimed, { type: 'PLACE_BELT', pieceId: 'b1', fromPoint: RIVAL_TRIAL.from, toPoint: 1 }).ok).toBe(true);
+    expect(belts[1]!.caption).toBe('A belt end may not face the input or output of another player\'s building. Here the point next to Red\'s input is refused.');
   });
 
   it('scene 7: the values come from the config, and the bank\'s exchange keeps the value', () => {
@@ -209,7 +230,7 @@ describe('what the captions say is what the engine does', () => {
 
   it('scene 9: the resource point gives the first Mine\'s material, the upgrade point its Mine credits', () => {
     // Step 1 lights the two meeple points; step 2 puts the meeple on the resource point.
-    expect(intro.steps.filter(x => x.sceneId === 'meeple')[0]!.caption).toBe('Your turn ends by placing your meeple on a meeple point. Every Mine has two of them.');
+    expect(intro.steps.filter(x => x.sceneId === 'meeple')[0]!.caption).toBe('Your turn ends by placing your meeple. Every Mine has two meeple points.');
     const s0 = before('meeple', 1);
     const a = after('meeple', 1);
     const r = MINE_RESOURCE_REWARDS[0]!;
@@ -221,6 +242,30 @@ describe('what the captions say is what the engine does', () => {
     expect(caps[1]).toBe('The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third.');
     expect(MINE_UPGRADE_REWARDS).toEqual([2, 3, 4]);
     expect(caps[2]).toBe('The upgrade point gives Mine credits: upgrades for the end of the round, 2 on the first Mine, 3 on the second and 4 on the third. Apart from Leverage cards, they are the only way to claim another building.');
+  });
+
+  it('the meeple on your own building: placed there, then at the round end the output is collected and the building run without a roll', () => {
+    const steps = intro.steps.filter(s => s.sceneId === 'meeple');
+    const own = steps[steps.length - 1]!;
+    expect(own.caption).toBe(OWN_BUILDING_CAPTION);
+    const pic = own.picture as { board: number; first: number; last: number };
+    const runs = intro.boards[pic.board]!.timeline.steps.slice(pic.first, pic.last + 1);
+    expect(runs.map(r => r.moves.map(m => m.action.type))).toEqual([['PLACE_MEEPLE', 'END_TURN'], ['COLLECT_OUTPUT'], ['OPERATE_BUILDING']]);
+    const s0 = runs[0]!.from;
+    const placed = runs[0]!.after;
+    expect(piece(s0, 'pf').output!.slots).toEqual(['plate']);
+    expect(placed.players[0]!.meepleOnPieceId).toBe('pf');
+    expect(placed.phase).toBe('roundEnd');
+    expect(placed.lastRoll).toBeNull(); // no roll: the meeple lets the owner run it
+    const collected = runs[1]!.after;
+    expect(collected.players[0]!.inventory.plate - placed.players[0]!.inventory.plate).toBe(1);
+    expect(piece(collected, 'pf').output!.slots).toEqual([null]);
+    const ran = runs[2]!.after;
+    expect(piece(ran, 'pf').output!.slots).toEqual(['plate']);
+    expect(collected.players[0]!.powerTokens - ran.players[0]!.powerTokens).toBe(FACTORY_POWER_COST.plate);
+    // Without the meeple there, the round end allows neither.
+    const away = { ...collected, players: collected.players.map((p, i) => (i === 0 ? { ...p, meepleOnPieceId: null } : p)) };
+    expect(applyAction(away, { type: 'OPERATE_BUILDING', pieceId: 'pf' }).ok).toBe(false);
   });
 
   it('scenes 10 and 11: the output Teleporter sends the Plate to the materials; the input Teleporter takes Ore from them', () => {

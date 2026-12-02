@@ -104,7 +104,7 @@ function legendOf(callouts: readonly Callout[] | undefined, i: number): readonly
 }
 
 /** ✓ and ✗ markers are drawn green and red. */
-export const markTone = (mark: string): string => (mark === '✓' ? ' ok' : mark === '✗' ? ' no' : '');
+export const markTone = (mark: string): string => (mark === '✓' ? ' ok' : mark === '✗' ? ' no' : mark === '🔒' ? ' lock' : '');
 
 export function renderFigure(b: FigureBlock, inline: Inline): VNode {
   const caption = b.caption ? v('figcaption', { class: 'g-figcap' }, inline(b.caption)) : null;

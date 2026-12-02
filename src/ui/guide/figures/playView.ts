@@ -5,7 +5,8 @@
 // guide's Three.js chunk, loaded with import().
 
 import * as THREE from 'three';
-import type { ModelLib } from '../../../table/models';
+import { partsOf, type ModelLib } from '../../../table/models';
+import { PreviewLayer } from '../../../table/preview';
 import { TableScene } from '../../../table/scene';
 import { Overlay } from '../../../table/overlay';
 import { Animator } from '../../../table/animator';
@@ -83,6 +84,9 @@ export function createPlayView(host: PlayViewHost, lib: ModelLib): PlayView & { 
   const overlay = new Overlay(lib);
   scene.add(table.root, overlay.root);
   const animator = new Animator(table.root, id => table.colorOf(id));
+  // A belt being tried (PlayStep.belt), drawn as the game draws a route before it is confirmed.
+  const previews = new PreviewLayer(lib, partsOf(lib, 'belt')[0]!.geometry);
+  scene.add(previews.root);
   table.setPortalTime(PORTAL_STILL_TIME);
   const heights: SideHeights = { stackTop: i => table.stackTopY(i), pile: w => table.deckHeight(w) };
 
@@ -125,6 +129,7 @@ export function createPlayView(host: PlayViewHost, lib: ModelLib): PlayView & { 
       animator.finish();
       table.fx = null;
       table.setGame(null, performance.now());
+      previews.setRoute(null, '#2f6fd6');
       dirty = true;
     },
     show(game, o: PlayOverlay, now, settle = false) {
@@ -136,12 +141,14 @@ export function createPlayView(host: PlayViewHost, lib: ModelLib): PlayView & { 
       placeSide();
       overlay.setTargets(game, table.side, heights, o.glow ?? [], o.glowColor ?? '#e8b730');
       overlay.setGhost(o.ghost ?? null, game);
+      previews.setRoute(o.route?.length ? o.route.map(r => ({ ...r, tier: 'own' as const })) : null, o.glowColor ?? '#2f6fd6');
       dirty = true;
     },
     animate(next, steps: readonly AnimStep[], scale, now) {
       const prev = table.game;
       overlay.setTargets(next, table.side, heights, [], '#e8b730');
       overlay.setGhost(null, next);
+      previews.setRoute(null, '#2f6fd6');
       const placed = steps.filter(s => s.kind === 'place').map(s => (s as { pieceId: string }).pieceId);
       table.setGame(next, now);
       placeSide();
@@ -157,6 +164,7 @@ export function createPlayView(host: PlayViewHost, lib: ModelLib): PlayView & { 
       table.fx = animator.active ? animator : null;
       const moving = table.animating || wasAnimating;
       if (moving || dirty) { table.rebuild(now, az); dirty = false; }
+      previews.update(now, az, table);
       // Resizing clears the canvas: only when another picture (a still) left it another size.
       if (canvas.width !== Math.floor(look.w * ratio) || canvas.height !== Math.floor(look.h * ratio)) renderer.setSize(look.w, look.h, false);
       renderer.render(scene, rig.camera);
@@ -182,6 +190,7 @@ export function createPlayView(host: PlayViewHost, lib: ModelLib): PlayView & { 
       alive = false;
       try {
         animator.dispose();
+        previews.dispose();
         table.dispose();
         overlay.dispose();
         wood.dispose();

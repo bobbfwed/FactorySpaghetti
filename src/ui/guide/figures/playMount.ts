@@ -170,7 +170,7 @@ export class DomStage implements PlayStage {
     if (!v || !this.ctx) return;
     const step = i >= 0 ? this.tl.steps[i] : undefined;
     const glow = i < 0 ? this.tl.startGlow : step!.glow;
-    v.show(state, { glow, glowColor: this.colorOf(activeSeat(state)) }, 0);
+    v.show(state, { glow, glowColor: this.colorOf(activeSeat(state)), route: step?.route ?? [] }, 0);
     v.draw(0, this.ctx);
     this.placeMarks(v, state, step?.marks ?? []);
   }

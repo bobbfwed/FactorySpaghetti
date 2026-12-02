@@ -33,6 +33,8 @@ export interface PlayOverlay {
   readonly glow?: readonly Target[];
   readonly glowColor?: string;
   readonly ghost?: Ghost | null;
+  /** A belt route being tried (table/preview.ts), in glowColor. */
+  readonly route?: readonly { readonly pieceId: string; readonly from: number; readonly to: number }[];
 }
 
 /**

@@ -160,6 +160,8 @@ html.guide-open, html.guide-open body { overflow: hidden; }
 }
 .g-mark.ok { background: #3fbf4c; color: #0c1a0e; }
 .g-mark.no { background: #e0454f; color: #fff; }
+/* A point reserved for another player's building: a lock on white, ringed in Red's colour (not the too-near cross). */
+.g-mark.lock { background: #fff; color: #e0454f; box-shadow: inset 0 0 0 2.5px #e0454f, 0 0 0 2px rgba(18, 18, 20, 0.75), 0 2px 6px rgba(0, 0, 0, 0.6); font-size: 12px; }
 .g-onpic { position: absolute; transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 0 0 2px rgba(18, 18, 20, 0.75), 0 2px 6px rgba(0, 0, 0, 0.6); }
 @media (max-width: 400px) {
   .g-onpic { width: 20px; height: 20px; font-size: 11.5px; }

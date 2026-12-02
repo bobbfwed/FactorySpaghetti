@@ -190,7 +190,7 @@ describe('the introduction overlay', () => {
   });
 
   it('the dice bars are computed: one bar per total, the likeliest marked', async () => {
-    const { root } = await open({ step: 27 });
+    const { root } = await open({ step: 28 });
     const bars = root.querySelectorAll('.in-bar');
     expect(bars).toHaveLength(12);
     expect(root.querySelectorAll('.in-bar.top').map(b => b.dataset.total)).toEqual(['7']);
