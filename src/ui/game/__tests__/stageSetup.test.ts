@@ -258,6 +258,150 @@ describe('Stage: the setup of the board', () => {
     expect(stage.room?.seq).toBe(2);
   });
 
+  it('waiting for the introduction while the table loads: a skip (tap, Escape, hidden page) and speed Off release nothing', () => {
+    const [r0] = rooms(0);
+    const host = fakeHost(false);
+    const stage = new Stage(host, { setup: true });
+    stage.receive(held(r0!));
+    expect(stage.setupState).toBe('wait');
+    stage.skip();
+    stage.skip();
+    expect(stage.setupState).toBe('wait');
+    expect(stage.drained).toBe(false);
+    expect(host.calls).toHaveLength(0);
+    expect(stage.stats.skips).toBe(0);
+    // The table comes: the picture before the setup, still.
+    host.ready = true;
+    stage.tableReady();
+    expect(host.calls.map(c => [c.kind, c.hold])).toEqual([['animateTo', true]]);
+    expect(stage.setupState).toBe('held');
+    // The introduction ends: the setup plays.
+    stage.receive(r0!);
+    expect(stage.setupState).toBe('playing');
+    expect(host.calls[1]).toMatchObject({ kind: 'animateTo', game: r0!.game });
+    expect(host.calls[1]!.hold).toBeUndefined();
+    vi.advanceTimersByTime(setupMs(r0!) + 5);
+    expect(stage.drained).toBe(true);
+  });
+
+  it('speed Off while the introduction holds the game (table loading): the picture before the setup, then the starting position at once', () => {
+    const [r0] = rooms(0);
+    const host = fakeHost(false);
+    const stage = new Stage(host, { setup: true });
+    stage.receive(held(r0!));
+    stage.setSpeed('off');
+    expect(stage.setupState).toBe('wait');
+    expect(stage.drained).toBe(false);
+    host.ready = true;
+    stage.tableReady();
+    expect(stage.setupState).toBe('held');
+    expect(host.calls.map(c => c.kind)).toEqual(['animateTo']);
+    stage.receive(r0!);
+    expect(stage.settingUp).toBe(false);
+    expect(stage.drained).toBe(true);
+    expect(host.calls.slice(1).map(c => c.kind)).toEqual(['setGame']);
+    expect(host.calls.at(-1)!.game).toBe(r0!.game);
+  });
+
+  it('speed Off before the first room, with the introduction pending: still held first', () => {
+    const [r0] = rooms(0);
+    const host = fakeHost();
+    host.feelNow = { ...host.feelNow, speed: 'off' };
+    const stage = new Stage(host, { setup: true });
+    stage.receive(held(r0!));
+    expect(stage.setupState).toBe('held');
+    stage.receive(r0!);
+    expect(stage.drained).toBe(true);
+    expect(host.calls.map(c => c.kind)).toEqual(['animateTo', 'setGame']);
+  });
+
+  it('a page hidden at the moment the introduction ends: the starting position at once', () => {
+    const [r0] = rooms(0);
+    const host = fakeHost();
+    const stage = new Stage(host, { setup: true });
+    stage.receive(held(r0!));
+    expect(stage.setupState).toBe('held');
+    vi.stubGlobal('document', { hidden: true });
+    try {
+      stage.skip(); // the page hidden: nothing while held
+      expect(stage.setupState).toBe('held');
+      stage.receive(r0!);
+      expect(stage.settingUp).toBe(false);
+      expect(stage.drained).toBe(true);
+      expect(host.calls.at(-1)).toMatchObject({ kind: 'setGame', game: r0!.game });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('disposed during the setup: nothing more happens', () => {
+    const [r0, r1] = rooms(1);
+    const host = fakeHost();
+    const stage = new Stage(host, { setup: true });
+    stage.receive(r0!);
+    stage.dispose();
+    const n = host.calls.length;
+    stage.receive(r1!);
+    vi.advanceTimersByTime(20_000);
+    expect(host.calls).toHaveLength(n);
+    expect(host.drainedCount).toBe(0);
+  });
+
+  it('another game arriving during the setup ends it at once and is shown at once', () => {
+    const [r0] = rooms(0);
+    const [other] = rooms(0, 99);
+    const host = fakeHost();
+    const stage = new Stage(host, { setup: true });
+    stage.receive(r0!);
+    expect(stage.setupState).toBe('playing');
+    stage.receive(other!);
+    expect(stage.settingUp).toBe(false);
+    expect(stage.drained).toBe(true);
+    expect(host.calls.at(-1)).toMatchObject({ kind: 'setGame', game: other!.game });
+  });
+
+  it('another game arriving while the introduction holds also ends the hold', () => {
+    const [r0] = rooms(0);
+    const [other] = rooms(0, 99);
+    const host = fakeHost();
+    const stage = new Stage(host, { setup: true });
+    stage.receive(held(r0!));
+    stage.receive(other!);
+    expect(stage.settingUp).toBe(false);
+    expect(host.calls.at(-1)).toMatchObject({ kind: 'setGame', game: other!.game });
+  });
+
+  it('a reconnect during the setup ends it; the room after it snaps', () => {
+    const rs = rooms(2);
+    const host = fakeHost();
+    const stage = new Stage(host, { setup: true });
+    stage.receive(rs[0]!);
+    stage.markResync();
+    stage.receive(rs[2]!);
+    expect(stage.settingUp).toBe(false);
+    expect(stage.drained).toBe(true);
+    expect(host.calls.at(-1)).toMatchObject({ kind: 'setGame', game: rs[2]!.game });
+  });
+
+  it('a new stage (the game screen opened again) during the hold, or while the table loaded, still plays the setup later', () => {
+    const [r0] = rooms(0);
+    const a = new Stage(fakeHost(), { setup: true });
+    a.receive(held(r0!));
+    expect(a.setupState).toBe('held');
+    a.dispose();
+    const c = new Stage(fakeHost(false), { setup: true });
+    c.receive(r0!);
+    expect(c.setupState).toBe('wait');
+    c.dispose();
+    const host = fakeHost();
+    const b = new Stage(host, { setup: true });
+    b.receive(held(r0!));
+    expect(b.setupState).toBe('held');
+    b.receive(r0!);
+    expect(b.setupState).toBe('playing');
+    expect(host.calls.map(x => [x.kind, x.hold])).toEqual([['animateTo', true], ['animateTo', undefined]]);
+  });
+
   it('shown once per visit: the game screen opened again on the same game does not play it again', () => {
     const [r0] = rooms(0);
     const a = new Stage(fakeHost(), { setup: true });

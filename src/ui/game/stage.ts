@@ -158,12 +158,13 @@ export class Stage {
   }
 
   /**
-   * Jump to the newest state (a tap on the table, the Skip button, the page hidden). The setup
-   * held for the introduction stays held: the introduction decides when the game opens.
+   * Jump to the newest state (a tap on the table, the Skip button, the page hidden). A setup whose
+   * game waits for the introduction (even while the table is still loading) stays as it is: the
+   * introduction decides when the game opens.
    */
   skip(): void {
     if (this.setupRun) {
-      if (this.setupRun.state === 'held') return;
+      if (this.setupWaitsForIntro()) return;
       this.stats.skips++;
       this.endSetup(true);
       return;
@@ -173,9 +174,10 @@ export class Stage {
     this.run(this.q.skip());
   }
 
+  /** Animation Off during a setup ends it, unless the game waits for the introduction: then it ends when the wait does (advanceSetup). */
   setSpeed(speed: AnimSpeed): void {
     this.run(this.q.setSpeed(speed));
-    if (speed === 'off' && this.setupRun && this.setupRun.state !== 'held') this.endSetup(true);
+    if (speed === 'off' && this.setupRun && !this.setupWaitsForIntro()) this.endSetup(true);
   }
 
   /** The 3D table finished loading: show the displayed state on it (or start the setup). */
@@ -188,18 +190,25 @@ export class Stage {
 
   // ── The setup of the board ─────────────────────────────────────────────────────────────────
 
+  /** The room the setup leads to (the newest one received during it) still waits for the introduction. */
+  private setupWaitsForIntro(): boolean {
+    const s = this.setupRun;
+    return !!s && introPending(s.queued[s.queued.length - 1] ?? s.first);
+  }
+
   /**
    * The first room: show the setup if it is a new game at its setup claims (not a resumed one, on
-   * hold), not shown before in this visit, with animation on and the page in view.
+   * hold), not shown before in this visit, with animation on and the page in view. While the game
+   * waits for the introduction, animation Off and a hidden page are looked at only when the wait
+   * ends: until then the table keeps the picture before the setup.
    */
   private beginSetup(room: Room, g: GameState): boolean {
-    if (!this.opts.setup || room.hold || this.q.speed === 'off' || pageHidden()) return false;
-    const key = `${g.seed}/${g.playerCount}`;
-    if (setupsShown.has(key)) return false;
+    if (!this.opts.setup || room.hold) return false;
+    if (!introPending(room) && (this.q.speed === 'off' || pageHidden())) return false;
+    if (setupsShown.has(setupKey(g))) return false;
     const before = beforeSetup(g);
     const plan = planSetup(g);
     if (!before || !plan) return false;
-    setupsShown.add(key);
     this.setupRun = { first: room, firstJson: JSON.stringify(g), before, plan, queued: [], state: 'wait', end: 0 };
     this.wasDrained = false;
     this.host.shown({ room, plan: null, scale: 0 });
@@ -207,9 +216,19 @@ export class Stage {
     return true;
   }
 
-  /** A room during the setup: the same game keeps its place (newest seats), a later one waits. */
+  /**
+   * A room during the setup: the same game keeps its place (newest seats), a later one waits.
+   * Another game, or the first room after a reconnect (unless the game still waits for the
+   * introduction), ends the setup at once and follows the usual rules for snapping.
+   */
   private duringSetup(room: Room): void {
     const s = this.setupRun!;
+    const g = room.game!, first = s.first.game!;
+    if (g.seed !== first.seed || g.playerCount !== first.playerCount || (this.resync && !introPending(room))) {
+      s.queued.push(room);
+      this.endSetup(true);
+      return;
+    }
     const json = JSON.stringify(room.game);
     const last = s.queued[s.queued.length - 1];
     if (last && last.seq === room.seq && JSON.stringify(last.game) === json) {
@@ -236,6 +255,8 @@ export class Stage {
       return;
     }
     if (this.q.speed === 'off' || pageHidden()) { this.endSetup(true); return; }
+    // Shown from now on: a game screen opened again on this game does not play it again.
+    setupsShown.add(setupKey(setupGame(s)));
     s.state = 'playing';
     const scale = SPEED_FACTOR[this.q.speed];
     const now = performance.now();
@@ -264,6 +285,8 @@ export class Stage {
     this.setupRun = null;
     if (this.setupTimer) { clearTimeout(this.setupTimer); this.setupTimer = null; }
     if (this.disposed) return;
+    // Played, skipped or given up after the introduction: the game has opened in this visit.
+    setupsShown.add(setupKey(setupGame(s)));
     this.run(this.q.reset({ seq: s.first.seq, data: { room: s.first, json: s.firstJson, plan: null }, baseMs: 0 }));
     for (const r of s.queued) this.receive(r);
     if (skipAll) this.run(this.q.skip());
@@ -338,6 +361,15 @@ export class Stage {
     if (this.setupTimer) clearTimeout(this.setupTimer);
     this.clearSounds();
   }
+}
+
+/** Which game a setup belongs to (setupsShown). */
+function setupKey(g: Pick<GameState, 'seed' | 'playerCount'>): string {
+  return `${g.seed}/${g.playerCount}`;
+}
+
+function setupGame(s: SetupRun): GameState {
+  return s.first.game!;
 }
 
 function pageHidden(): boolean {
