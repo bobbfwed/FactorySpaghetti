@@ -20,6 +20,9 @@ import type { GameState, PieceType, PlayerId } from '../../engine/state';
 import { PlayController, reshuffledBy, targetKey } from '../../play';
 import type { PlayView } from '../../play';
 import type { Room } from '../../session/room';
+import { introPending, withoutIntroWait } from '../../session/room';
+import { INTRO_PENDING_TEXT } from '../../session/hostSession';
+import { introWaitNotice } from '../intro/gameStart';
 import type { PlayerColor, Table, Target, ViewInsets } from '../../table/types';
 import { connectionBanner } from '../common';
 import type { Child } from '../dom';
@@ -40,6 +43,7 @@ import type { Feel, Haptic } from './feel';
 import { canVibrate, deviceStorage, loadFeel, prefersReducedMotion, saveFeel, vibrate } from './feel';
 import { movingPortals, onPortalMotionChange } from '../portalPref';
 import { isGuideOpen, onGuideOpen } from '../guide/open';
+import { isIntroOpen, onIntroOpen } from '../intro/open';
 import { FxLayer } from './fx';
 import { pageSound } from './sound';
 import { Stage, type Shown, type StageHost } from './stage';
@@ -645,11 +649,17 @@ export function tableGameView(ctrl: AppController): View {
   const ignore = (): void => { blocked++; };
   const lockedInput: PlayInput = { tap: ignore, choose: ignore, primary: ignore, confirm: ignore, cancel: ignore, rotate: ignore };
 
-  /** Why input is locked now: the host closed the connection, a move in flight, or a bot (autoplay or the host's stand-in) plays my seat. */
-  function lockReason(): 'closed' | 'sending' | 'bot' | null {
+  /**
+   * Why input is locked now: the host closed the connection, the game waits for the introduction,
+   * a move in flight, or a bot (autoplay or the host's stand-in) plays my seat.
+   */
+  function lockReason(): 'closed' | 'intro' | 'sending' | 'bot' | null {
     // The host closed this device's connection (removed this player, ended the room, ...): the
     // game shown is no longer live, and nothing can be sent.
     if (ctrl.state.connection === 'closed') return 'closed';
+    // The game waits until everyone has finished the introduction: no claim target is lit or
+    // confirmable, also when the setup animation is not shown (speed Off, a guest who joins later).
+    if (introPending(ctrl.room)) return 'intro';
     const me = ctrl.mySeat;
     if (me === null) return null;
     if (ctrl.state.autoplay || ctrl.room?.seats[me]?.autopilot) return 'bot';
@@ -685,15 +695,17 @@ export function tableGameView(ctrl: AppController): View {
     // The displayed room, with the newest seats, settings and deadlines (the per-seat round-end
     // deadlines too, when the host sends them).
     const perSeat = (newest as Room & { roundEndDeadlines?: ReadonlyArray<number | null> }).roundEndDeadlines;
-    const r: Room = shown === newest || ahead ? newest : {
+    const r0: Room = shown === newest || ahead ? newest : {
       ...shown, seats: newest.seats, hostSeat: newest.hostSeat, waiting: newest.waiting, settings: newest.settings,
       opDeadline: newest.opDeadline, roundEndDeadline: newest.roundEndDeadline, hold: newest.hold,
       ...(perSeat ? { roundEndDeadlines: perSeat } : {}),
     };
+    // Whether the game waits for the introduction is always the newest room's word.
+    const r: Room = newest.introWait ? { ...r0, introWait: newest.introWait } : withoutIntroWait(r0);
     const lock = lockReason();
-    // A bot plays this seat: nothing to press. A move in flight: nothing lit, and the controls stay
-    // where they are (inert) so the pressed one can say it is sending.
-    let view = lock === 'bot' || lock === 'closed' ? busyView(play.view) : lock === 'sending' ? { ...play.view, targets: [], quietTargets: [] } : play.view;
+    // A bot plays this seat, or the game waits for the introduction: nothing to press. A move in
+    // flight: nothing lit, and the controls stay where they are (inert) so the pressed one can say it is sending.
+    let view = lock === 'bot' || lock === 'closed' || lock === 'intro' ? busyView(play.view) : lock === 'sending' ? { ...play.view, targets: [], quietTargets: [] } : play.view;
     if (busy) {
       if (displayGame !== shown.game || displaySeat !== me) {
         displayGame = shown.game;
@@ -704,6 +716,8 @@ export function tableGameView(ctrl: AppController): View {
     }
     // The table shows the setup of the board: say so (nothing else can be done meanwhile).
     if (stage.settingUp) view = { ...view, instruction: W.settingUp, notes: [] };
+    // The game waits for the introduction (Room.introWait): say so instead.
+    if (lock === 'intro') view = { ...busyView(view), instruction: INTRO_PENDING_TEXT, notes: [] };
     const game = ahead ? newest.game! : shown.game;
     return {
       ctrl, room: r, game, me, view, play: lock ? lockedInput : busy ? busyInput : liveInput, ui, phone, landscape: phone && isLandscapePhone(),
@@ -764,7 +778,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('banner', connectionBanner(ctrl)), slot('err', notes(ctx)),
         slot('top', h('div', { class: 'tg-toprow' }, menuButton(ctx), seatChips(ctx), ctrl.chatAvailable ? chatSlot('row') : null)), slot('queue', queueView(ctx)),
         slot('menu', gameMenu(ctx)), slot('seatpop', seatDetails(ctx)), slot('bonuspop', bonusPopover(ctx)),
-        slot('cam', cameraButtons(ctx)), slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)),
+        slot('cam', cameraButtons(ctx)), slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)), slot('introwait', ended ? null : introWaitNotice(ctrl, 'on-table')),
         slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('syms', symbolPills(ctx)), slot('prompts', ctx.ui.sheetOpen && !ctx.landscape ? null : promptCards(ctx)),
         slot('bmenu', buildingMenu(ctx)), slot('confirm', confirmBar(ctx, confirmAnchor(ctx))),
         slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)), slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)), slot('sheet', phoneSheet(ctx)),
@@ -777,7 +791,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('seats', seatPlates(ctx)), slot('bstrip', bonusStrip(ctx)), slot('seatpop', seatDetails(ctx)), slot('bonuspop', bonusPopover(ctx)),
         slot('cam', cameraButtons(ctx)), slot('bank', bankPanel(ctx)),
         slot('tabs', edgeTabs(ctx)), slot('side', sidePanel(ctx)),
-        slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)), slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('syms', symbolPills(ctx)),
+        slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)), slot('introwait', ended ? null : introWaitNotice(ctrl, 'on-table')), slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('syms', symbolPills(ctx)),
         slot('prompts', promptCards(ctx)), slot('bmenu', buildingMenu(ctx)),
         slot('confirm', confirmBar(ctx, confirmAnchor(ctx))), slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)),
         slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)),
@@ -1313,8 +1327,11 @@ export function tableGameView(ctrl: AppController): View {
       t.setPortalMotion(movingPortals());
       offs.push(onPortalMotionChange(() => t.setPortalMotion(movingPortals())));
       // The guide covers the whole table while it is open: the portals rest meanwhile.
-      t.setCovered(isGuideOpen());
-      offs.push(onGuideOpen(on => t.setCovered(on)));
+      // So does the introduction for new players.
+      const covered = (): boolean => isGuideOpen() || isIntroOpen();
+      t.setCovered(covered());
+      offs.push(onGuideOpen(() => t.setCovered(covered())));
+      offs.push(onIntroOpen(() => t.setCovered(covered())));
       offs.push(t.onPick((hit) => onPick(hit)));
       // Mouse or pen over a lit target: only a look (a belt's route to a hovered end point).
       offs.push(t.onHover((hit) => { lastHover = hit; applyHover(); }));

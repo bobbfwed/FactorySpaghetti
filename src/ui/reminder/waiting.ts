@@ -6,7 +6,7 @@ import type { PlayerId } from '../../engine/state';
 import type { OnlineStatus } from '../../online/onlineRoom';
 import { legalFor } from '../../play/info';
 import type { Room } from '../../session/room';
-import { isHumanControlled } from '../../session/room';
+import { introPending, isHumanControlled } from '../../session/room';
 
 export interface WaitingFacts {
   screen: Screen;
@@ -42,7 +42,7 @@ export function waitingForMe(f: WaitingFacts): boolean {
   if (f.connection === 'closed') return false;
   const room = f.room;
   const game = room?.game;
-  if (!room || !game || room.phase !== 'playing' || room.hold || game.gameOver) return false;
+  if (!room || !game || room.phase !== 'playing' || room.hold || introPending(room) || game.gameOver) return false;
   if (f.mySeat === null || !isHumanControlled(room.seats[f.mySeat])) return false;
   return legalFor(game, f.mySeat as PlayerId).length > 0;
 }

@@ -16,6 +16,8 @@ import { reportDialogView } from './reportDialog';
 import { closeConfirm, refreshConfirm } from './confirmDialog';
 import { onViewChange, preferredView } from './viewPref';
 import { setGuideHost } from './guide/open';
+import { setIntroHost } from './intro/open';
+import { syncIntroAtStart } from './intro/gameStart';
 import { createChatDock } from './chat/chatDock';
 import { createTurnReminder, reminderSource } from './reminder/turnReminder';
 
@@ -28,10 +30,13 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
   // The game guide gets its own host, which no redraw touches, so it stays open across screens.
   const guide = h('div', { class: 'guide-host' });
   setGuideHost(guide);
+  // The introduction for new players likewise, above the guide (it can be opened from the guide).
+  const intro = h('div', { class: 'intro-host' });
+  setIntroHost(intro);
   // The chat's panel and feed of recent lines are never rebuilt with the views (a redraw would lose the draft,
   // the focus and the phone keyboard); the dock updates them in place.
   const chatRoot = h('div', { class: 'chat-root', id: 'chat-root' });
-  root.replaceChildren(screenHost, toast, chatRoot, overlay, guide);
+  root.replaceChildren(screenHost, toast, chatRoot, overlay, guide, intro);
   const chat = createChatDock(chatRoot, ctrl);
   // The turn reminder's flash layer (reminder/turnReminder.ts), also made once; it follows the controller by itself.
   const reminderRoot = h('div', { class: 'turn-reminder-root' });
@@ -70,6 +75,8 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
       view.update();
     }
     refreshConfirm();
+    // The introduction at a game start opens over the game screen (never a screen of its own).
+    syncIntroAtStart(ctrl);
     chat.update();
     const notice = ctrl.state.notice;
     toast.hidden = !notice;

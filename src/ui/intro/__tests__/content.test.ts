@@ -1,0 +1,221 @@
+// The introduction's content against the engine: every move of every board step is accepted by
+// applyAction (buildIntro replays them through the guide's buildTimeline), what is shown as not
+// allowed is refused by the engine with the expected reason, and the facts the captions state come
+// from the engine's config and rules.
+
+import { describe, expect, it } from 'vitest';
+import {
+  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, TESSERACTS_TO_WIN, cardCost, pieceTemplate,
+} from '../../../engine/config';
+import { applyAction } from '../../../engine/reducer';
+import { MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS } from '../../../engine/rules/mineRewards';
+import type { GameState } from '../../../engine/state';
+import { startState } from '../../guide/figures/play';
+import { diceOdds, likeliest } from '../../guide/content/facts';
+import { buildIntro, introExamples, type BuiltIntro } from '../build';
+import { CARD_EXAMPLES, INTRO, RIVAL_REFUSED, mineExitOrder } from '../content';
+
+const intro: BuiltIntro = buildIntro(INTRO);
+
+/** The state a step rests on (board steps only). */
+function after(sceneId: string, n = -1): GameState {
+  const steps = intro.steps.filter(s => s.sceneId === sceneId);
+  const step = steps[n < 0 ? steps.length + n : n]!;
+  if (step.picture.kind !== 'board') throw new Error(`${sceneId}: not a board step`);
+  return intro.boards[step.picture.board]!.timeline.steps[step.picture.last]!.after;
+}
+/** The state a step starts from. */
+function before(sceneId: string, n = 0): GameState {
+  const step = intro.steps.filter(s => s.sceneId === sceneId)[n]!;
+  if (step.picture.kind !== 'board') throw new Error(`${sceneId}: not a board step`);
+  return intro.boards[step.picture.board]!.timeline.steps[step.picture.first]!.from;
+}
+const piece = (s: GameState, id: string): GameState['board'][number] => s.board.find(p => p.id === id)!;
+
+describe('the introduction builds', () => {
+  it('every scene builds and every move is accepted by the engine', () => {
+    expect(() => buildIntro(INTRO)).not.toThrow();
+    for (const b of intro.boards) {
+      for (const step of b.timeline.steps) for (const m of step.moves) expect(applyAction(m.before, m.action).ok).toBe(true);
+    }
+  });
+
+  it('has about 25 to 30 steps, each with a picture, a caption of at most two sentences and a description', () => {
+    expect(intro.steps.length).toBeGreaterThanOrEqual(25);
+    expect(intro.steps.length).toBeLessThanOrEqual(30);
+    for (const s of intro.steps) {
+      expect(s.caption.length).toBeGreaterThan(10);
+      expect(s.alt.length).toBeGreaterThan(10);
+      const sentences = s.caption.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean);
+      expect(sentences.length, s.caption).toBeLessThanOrEqual(2);
+    }
+    const ids = INTRO.map(s => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('uses the rulebook\'s words, never internal names', () => {
+    const bad = /placePiece|plateFact|sphereFact|PLACE_|OPERATE|meeple point slot|inventory|controlModule|number tile/i;
+    for (const s of intro.steps) {
+      expect(s.caption).not.toMatch(bad);
+      expect(s.sceneTitle).not.toMatch(bad);
+    }
+  });
+
+  it('a step that changes nothing on the board still changes the picture (moves, a glow, markers or a jump)', () => {
+    const { examples } = introExamples(INTRO);
+    for (const ex of examples) for (const st of ex.steps) expect(!!(st.moves?.length || st.glow || st.callouts?.length || st.jump), `${ex.id}: ${st.caption}`).toBe(true);
+  });
+
+  it('the learner is always Blue, player 0', () => {
+    for (const b of intro.boards) expect(b.example.colors ?? ['blue']).toContain('blue');
+    for (const b of intro.boards) expect((b.example.colors ?? ['blue'])[0]).toBe('blue');
+  });
+});
+
+describe('what the captions say is what the engine does', () => {
+  it('the first Mine has 13 ore exits, and all of them light up', () => {
+    const mine = pieceTemplate({ type: 'mine', id: 'mine-1' });
+    const exits = mine.points.filter(p => p.role === 'ore_output' && p.enabled).length;
+    expect(exits).toBe(13);
+    expect(mineExitOrder()).toHaveLength(exits);
+    expect(intro.steps.find(s => s.sceneId === 'mine')!.caption).toContain(`${exits} exits`);
+  });
+
+  it('scene 2: the Plate Factory is placed with its input facing an exit, and once claimed its input holds Ore', () => {
+    const placed = after('input', 0);
+    expect(piece(placed, 'st-plateFact-a').input!.slots).toEqual([null]);
+    const s = after('input');
+    const pf = piece(s, 'st-plateFact-a');
+    expect(pf.claims).toEqual([{ ownerId: 0, controlModule: 3 }]);
+    expect(pf.input!.slots).toEqual(['ore']);
+  });
+
+  it('scene 3: the output holds a Plate and the learner has paid the Plate Factory\'s Power Tokens', () => {
+    const s0 = before('run');
+    const s = after('run');
+    expect(piece(s, 'pf').output!.slots).toEqual(['plate']);
+    expect(piece(s, 'pf').input!.slots).toEqual(['ore']);
+    expect(s0.players[0]!.powerTokens - s.players[0]!.powerTokens).toBe(FACTORY_POWER_COST.plate);
+    expect(intro.steps.filter(s1 => s1.sceneId === 'run')[1]!.caption).toContain(`${FACTORY_POWER_COST.plate} Power Token`);
+    // The roll was another player's: "on anyone's turn".
+    const runStep = intro.steps.find(x => x.sceneId === 'run')!.picture as { board: number; first: number };
+    const roll = intro.boards[runStep.board]!.timeline.steps[runStep.first]!.moves[0]!;
+    expect(roll.action.type).toBe('ROLL_DICE');
+    expect(roll.seat).toBe(1);
+  });
+
+  it('scene 4: the Plate passes in directly, Ore arrives by the belt, and the Sphere costs the Sphere Factory\'s Power Tokens', () => {
+    const a = after('sphere', 0);
+    expect(piece(a, 'st-sphereFact-a').input!.slots).toEqual([null, 'plate']);
+    const b = after('sphere', 1);
+    expect(piece(b, 'st-sphereFact-a').input!.slots).toEqual(['ore', 'plate']);
+    expect(b.belts).toHaveLength(1);
+    const c0 = before('sphere', 2);
+    const c = after('sphere', 2);
+    expect(piece(c, 'st-sphereFact-a').output!.slots).toEqual(['sphere']);
+    expect(c0.players[0]!.powerTokens - c.players[0]!.powerTokens).toBe(FACTORY_POWER_COST.sphere);
+    expect(intro.steps.filter(s => s.sceneId === 'sphere')[2]!.caption).toContain(`${FACTORY_POWER_COST.sphere} Power Tokens`);
+  });
+
+  it('scene 5: a Mine exit against a side without an input puts nothing into the building', () => {
+    const s = after('one-way-side');
+    expect(piece(s, 'pf').claims.length).toBe(1);
+    expect(piece(s, 'pf').input!.slots).toEqual([null]);
+  });
+
+  it('scene 6: a tight turn and the points next to another player\'s building and belt are refused by the engine', () => {
+    const belts = intro.steps.filter(s => s.sceneId === 'belts');
+    const board = intro.boards[(belts[0]!.picture as { board: number }).board]!;
+    const tight = board.timeline.steps[(belts[2]!.picture as { last: number }).last]!.after;
+    for (const to of [5, 6, 8, 9]) {
+      const r = applyAction(tight, { type: 'PLACE_BELT', pieceId: 'b1', fromPoint: 7, toPoint: to });
+      expect(r.ok ? 'ok' : r.error.code).toBe('POINTS_TOO_CLOSE');
+    }
+    expect(applyAction(tight, { type: 'PLACE_BELT', pieceId: 'b1', fromPoint: 7, toPoint: 10 }).ok).toBe(true);
+    const rival = board.timeline.steps[(belts[3]!.picture as { last: number }).last]!.after;
+    for (const r of RIVAL_REFUSED) {
+      const from = r.piece === 'b1' ? 4 : (r.point + 6) % 12;
+      const res = applyAction(rival, { type: 'PLACE_BELT', pieceId: r.piece, fromPoint: from, toPoint: r.point });
+      expect(res.ok ? 'ok' : res.error.code, `${r.piece} ${r.point}`).toBe(r.code);
+    }
+    // What glows from point 4 of b1 is exactly the engine's legal ends, and the refused ones are not among them.
+    const glow = board.timeline.steps[(belts[3]!.picture as { last: number }).last]!.glow;
+    const lit = glow.filter(t => t.kind === 'point').map(t => (t as { point: number }).point);
+    expect(lit.length).toBeGreaterThan(0);
+    for (const r of RIVAL_REFUSED.filter(x => x.piece === 'b1')) expect(lit).not.toContain(r.point);
+  });
+
+  it('scene 7: the values come from the config, and the bank\'s exchange keeps the value', () => {
+    expect(MATERIAL_VALUES).toEqual({ ore: 1, plate: 3, sphere: 7, tesseract: 23 });
+    const caps = intro.steps.filter(s => s.sceneId === 'values').map(s => s.caption);
+    expect(caps[0]).toContain(`worth ${MATERIAL_VALUES.ore}`);
+    expect(caps[1]).toContain(`worth ${MATERIAL_VALUES.plate}`);
+    expect(caps[2]).toContain(`worth ${MATERIAL_VALUES.sphere}`);
+    expect(caps[3]).toContain(`worth ${MATERIAL_VALUES.tesseract}`);
+    // "the bank changes any material into smaller ones worth the same"
+    for (const give of ['plate', 'sphere', 'tesseract'] as const) {
+      const s0 = startState({ scene: { pieces: [{ id: 'mine-1', type: 'mine', q: 0, r: 0 }] }, players: [{ materials: { ore: 0, [give]: 1 } }] });
+      const r = applyAction(s0, { type: 'EXCHANGE_MATERIALS', give });
+      expect(r.ok).toBe(true);
+      if (!r.ok) continue;
+      const inv = r.state.players[0]!.inventory;
+      const worth = (Object.keys(inv) as (keyof typeof inv)[]).reduce((t, m) => t + inv[m] * MATERIAL_VALUES[m], 0);
+      expect(worth).toBe(MATERIAL_VALUES[give]);
+    }
+  });
+
+  it('scene 8: the round end gives one free upgrade per Mine; the upgrade swaps the module for a higher one from the tray', () => {
+    const a = after('round-end', 0);
+    expect(a.phase).toBe('roundEnd');
+    expect(a.players[0]!.freeUpgradesRemaining).toBe(a.mineCount);
+    const b = after('round-end', 1);
+    expect(piece(b, 'pf').claims).toEqual([{ ownerId: 0, controlModule: 4 }]);
+    expect(b.players[0]!.controlModules).toContain(3);
+    expect(b.players[0]!.controlModules).not.toContain(4);
+  });
+
+  it('scene 9: the resource point gives the first Mine\'s material, the upgrade point its Mine credits', () => {
+    const s0 = before('meeple', 0);
+    const a = after('meeple', 0);
+    const r = MINE_RESOURCE_REWARDS[0]!;
+    expect(a.players[0]!.inventory[r.material] - s0.players[0]!.inventory[r.material]).toBe(r.amount);
+    const b = after('meeple', 1);
+    expect(b.players[0]!.freeActionCredits).toBe(MINE_UPGRADE_REWARDS[0]);
+    const caps = intro.steps.filter(s => s.sceneId === 'meeple').map(s => s.caption);
+    expect(MINE_RESOURCE_REWARDS.map(x => x.amount)).toEqual([2, 1, 1]);
+    expect(caps[0]).toContain('2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third');
+    expect(caps[1]).toContain(`${MINE_UPGRADE_REWARDS[0]} on the first, ${MINE_UPGRADE_REWARDS[1]} on the second and ${MINE_UPGRADE_REWARDS[2]} on the third`);
+  });
+
+  it('scenes 10 and 11: the output Teleporter sends the Plate to the materials; the input Teleporter takes Ore from them', () => {
+    const s0 = before('teleporters', 0);
+    const a = after('teleporters', 0);
+    expect(a.players[0]!.inventory.plate - s0.players[0]!.inventory.plate).toBe(1);
+    expect(piece(a, 'tout').output!.slots).toEqual([null]);
+    const b = after('teleporters', 1);
+    expect(b.players[0]!.inventory.ore).toBe(a.players[0]!.inventory.ore - 1);
+    expect(piece(b, 'tin').output!.slots).toEqual(['plate']);
+  });
+
+  it('scene 12: the dice odds are computed, and the captions name the likeliest totals', () => {
+    expect(new Set(diceOdds(1).slice(1, 7).map(p => p.toFixed(6))).size).toBe(1);
+    expect(likeliest(2)).toEqual([7]);
+    expect(diceOdds(2)[1] ?? 0).toBe(0);
+    expect(likeliest(3)).toEqual([10, 11]);
+    const caps = intro.steps.filter(s => s.sceneId === 'dice').map(s => s.caption);
+    expect(caps[1]).toContain('7 comes up most often and 1 never');
+    expect(caps[2]).toContain('10 and 11');
+  });
+
+  it('scene 13: the card price and the play limit come from the config', () => {
+    const cap = intro.steps.find(s => s.sceneId === 'cards')!.caption;
+    expect(cardCost(1)).toBe(2);
+    expect(cap).toContain('number of Mines + 1');
+    expect(cap).toContain(`up to ${MAX_CARDS_PLAYED_PER_TURN} a turn`);
+    expect(CARD_EXAMPLES.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('the goal names the Tesseracts needed to win', () => {
+    expect(intro.steps[0]!.caption).toContain(`${TESSERACTS_TO_WIN} Tesseracts`);
+  });
+});

@@ -18,7 +18,7 @@ import { modulesInTrayWords, modulesOnBoardWords } from '../../app/gameText';
 import { removePlayerButton } from '../removePlayer';
 import { botDescription, botLevelPicker, seatLevel } from '../botLevel';
 import { articled } from '../../bots/registry';
-import { botRoleOf } from '../../session/room';
+import { botRoleOf, introPending } from '../../session/room';
 import { marqueeText } from './marquee';
 import { claimWaitingFor, roundEndFacts, seatDeadline } from '../../play/roundEnd';
 
@@ -65,7 +65,7 @@ export function status(ctx: Ctx, s: Seat, short = false): { text: Child[]; warn:
   else if (s.autopilot) { out.push('bot is playing'); warn = true; online = s.connected; }
   else if (!s.connected) {
     warn = true; online = false;
-    if (room.settings.awayPolicy === 'bot' && s.awaySince !== null && !room.hold) {
+    if (room.settings.awayPolicy === 'bot' && s.awaySince !== null && !room.hold && !introPending(room)) {
       out.push(countdownText(ctx.ctrl, s.awaySince + room.settings.awayGraceMs, 'away · bot in ', 'tg-cd-inline'));
     } else out.push('away');
   } else online = true;

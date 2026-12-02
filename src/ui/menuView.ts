@@ -11,6 +11,8 @@ import { askConfirm } from './confirmDialog';
 import { versionTag } from './version';
 import { openGuide } from './guide/open';
 import { tutorSwitch } from './tutorSwitch';
+import { openIntro } from './intro/open';
+import { introSeen, onIntroSeenChange } from './intro/introPref';
 
 export interface View {
   el: HTMLElement;
@@ -73,6 +75,18 @@ export function menuView(ctrl: AppController, version: string): View {
     icon('bot'), 'Play solo vs bots', h('span', { class: 'sub', text: 'no network' }));
   const guideBtn = h('button', { class: 'btn btn-dark big guide-btn', attrs: { 'data-guide': '1' }, onclick: () => openGuide() },
     icon('book'), 'Game guide', h('span', { class: 'sub', text: 'how to play' }));
+  // The introduction for new players: the more prominent of the two until this device has finished
+  // or skipped it once (intro/introPref.ts).
+  const introSub = h('span', { class: 'sub' });
+  const introBtn = h('button', { class: 'btn btn-dark big intro-btn', attrs: { 'data-intro-open': 'menu' }, onclick: () => openIntro() },
+    icon('play'), 'Introduction for new players', introSub);
+  const paintIntro = (): void => {
+    const first = !introSeen();
+    introBtn.classList.toggle('first', first);
+    introSub.textContent = first ? 'start here' : 'the basics';
+  };
+  paintIntro();
+  const offIntro = onIntroSeenChange(paintIntro);
 
   // ── Saved games ──
   const savesBox = h('div', { class: 'saves' });
@@ -150,6 +164,7 @@ export function menuView(ctrl: AppController, version: string): View {
       hostBtn,
       h('div', { class: 'join' }, codeWrap, joinBtn),
       soloBtn,
+      introBtn,
       guideBtn,
       tutorSwitch('menu'),
       savesBox,
@@ -249,6 +264,7 @@ export function menuView(ctrl: AppController, version: string): View {
   return {
     el,
     update,
+    unmounted(): void { offIntro(); },
     mounted(): void {
       const f = ctrl.state.focus;
       if (f === 'name') nameInput.focus();

@@ -176,6 +176,13 @@ h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.12em; text-transform: 
 .btn.big { width: 100%; min-height: 54px; font-size: 16.5px; border-radius: 14px; justify-content: flex-start; padding: 0 18px; gap: 12px; }
 .btn.big .ic { width: 22px; height: 22px; }
 .btn.big .sub { margin-left: auto; font-size: 12.5px; font-weight: 600; opacity: 0.72; }
+/* The introduction for new players (intro/): a gold ring and a gold symbol until this device has seen it once. */
+.intro-btn .ic { color: var(--gold); }
+.intro-btn.first { box-shadow: inset 0 0 0 2px var(--gold), 0 6px 18px rgba(0, 0, 0, 0.35); }
+.intro-btn.first .sub { color: var(--gold); opacity: 1; }
+.intro-row { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 10px 0 4px; }
+.intro-row .btn { min-height: 44px; gap: 8px; }
+.intro-row .hint { margin: 0; font-size: 13px; }
 .join { display: flex; gap: 8px; }
 .code {
   position: relative; flex: 1; min-width: 0; display: flex; gap: 5px; height: 54px; padding: 5px; border-radius: 14px; background: #0d0d0f; cursor: text;
@@ -578,3 +585,15 @@ html:has(body[data-screen="lobby"]), html:has(body[data-screen="game"]), html:ha
 
 /* Text view: the last round (the pieces have run out). */
 .gb-phase .final-round { margin-top: 2px; font-size: 12.5px; font-weight: 750; color: var(--gold-hi); }
+
+/* The game waits for the introduction (intro/gameStart.ts): whom it waits for, and the host's button. */
+.intro-wait {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-radius: 14px;
+  background: rgba(20, 20, 22, 0.94); box-shadow: inset 0 0 0 1px rgba(232, 183, 48, 0.45), 0 8px 24px rgba(0, 0, 0, 0.5);
+  color: var(--text); font-size: 14.5px; font-weight: 700; line-height: 1.35; pointer-events: auto;
+}
+.intro-wait .tx { flex: 1 1 180px; }
+.intro-wait .intro-startnow { min-height: 44px; padding: 0 16px; }
+.intro-wait.on-table { position: absolute; left: 50%; transform: translateX(-50%); top: calc(92px + env(safe-area-inset-top, 0px)); width: min(560px, calc(100% - 24px)); z-index: 30; }
+.tg-hud.phone .intro-wait.on-table { top: calc(64px + env(safe-area-inset-top, 0px)); left: 12px; transform: none; width: calc(100% - 78px); padding: 8px 12px; font-size: 14px; }
+.intro-wait.in-text { margin: 0 0 12px; }

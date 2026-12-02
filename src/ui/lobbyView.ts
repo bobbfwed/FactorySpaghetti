@@ -23,12 +23,15 @@ import { askConfirm } from './confirmDialog';
 import { removePlayerButton } from './removePlayer';
 import type { View } from './menuView';
 import { tutorSwitch } from './tutorSwitch';
+import { openIntro } from './intro/open';
+import { introSeen } from './intro/introPref';
 
 export function lobbyView(ctrl: AppController): View {
   const el = h('main', { class: 'screen lobby' });
   const update = (): void => {
     const room = ctrl.room;
     if (!room) { el.replaceChildren(); return; }
+    soloIntroDefault(ctrl, room);
     const fresh = h('main', { class: 'screen lobby' });
     append(fresh, render(ctrl, room));
     morph(el, fresh);
@@ -72,10 +75,52 @@ function render(ctrl: AppController, room: Room): Child[] {
         info.isHost && room.seats.some(s => s.kind === 'bot') ? levelLegend() : null,
         resuming ? waitingList(ctrl, room, info.isHost) : settingsBlock(ctrl, room.settings, info.isHost),
         tutorSwitch('lobby'),
+        introButton('lobby'),
         // A saved game keeps its own timers; the host may change them before it continues.
         resuming ? resumeTimers(ctrl, room.settings, info.isHost && room.hold, info.isHost) : null,
         footer(ctrl, room, info))),
   ];
+}
+
+/**
+ * "Watch the introduction": opens the introduction for new players on this device only. The player
+ * stays in the room and nothing is sent to anyone.
+ */
+function introButton(place: 'lobby' | 'solo'): HTMLElement {
+  return h('div', { class: 'intro-row' },
+    h('button', { class: 'btn btn-dark intro-btn intro-watch', attrs: { 'data-intro-open': place }, onclick: () => openIntro() }, icon('play'), 'Watch the introduction'),
+    h('p', { class: 'hint', text: 'A short tour of the game, on this device only. You stay in the room.' }));
+}
+
+/** The note under the host's switch. */
+export const INTRO_SWITCH_NOTE = 'Every player watches a short introduction before the first move. The game waits until all have finished or skipped it.';
+
+/** The host's switch "Start with the introduction" (online lobby settings and the solo set-up). */
+function introSwitch(ctrl: AppController, st: RoomSettings): HTMLElement {
+  const on = st.intro === true;
+  return h('div', { class: 'set wide intro-set' },
+    h('div', { class: 'k' },
+      h('button', {
+        class: `switch${on ? ' on' : ''}`,
+        attrs: { role: 'switch', 'aria-checked': String(on), 'aria-describedby': 'intro-switch-note', 'data-intro-switch': '1' },
+        onclick: () => ctrl.setIntroAtStart(!on),
+      }, h('span', { class: 'knob' }), 'Start with the introduction'),
+      h('small', { attrs: { id: 'intro-switch-note' }, text: INTRO_SWITCH_NOTE })));
+}
+
+/** Solo games whose set-up has had its default for the switch. */
+const soloDefaulted = new Set<string>();
+
+/**
+ * A solo set-up starts with the introduction switched on when this device has never finished or
+ * skipped it (intro/introPref.ts); an online lobby starts with it off (the room's default).
+ */
+function soloIntroDefault(ctrl: AppController, room: Room): void {
+  // One solo room: its code and its dice seed (a solo code may come back for a later game).
+  const key = `${room.code}:${JSON.stringify(room.diceRng)}`;
+  if (!ctrl.state.solo || room.phase !== 'lobby' || soloDefaulted.has(key)) return;
+  soloDefaulted.add(key);
+  if (!introSeen() && room.settings.intro !== true) ctrl.setIntroAtStart(true);
 }
 
 function roomPanel(ctrl: AppController, room: Room, resuming: boolean, solo: boolean): HTMLElement {
@@ -246,6 +291,7 @@ function settingsBlock(ctrl: AppController, st: RoomSettings, isHost: boolean): 
       h('div', { class: 'k' }, 'Bot speed', h('small', { text: BOT_SPEED_HINT[botSpeedOf(st)] })),
       h('div', { class: 'v' }, seg(BOT_SPEEDS.map(v => ({ v, label: BOT_SPEED_LABEL[v] })), botSpeedOf(st), v => ctrl.setBotSpeed(v), 'Bot speed'))),
     timerSteppers(ctrl, st),
+    introSwitch(ctrl, st),
     h('div', { class: 'set wide' },
       h('div', { class: 'k' }, 'If a player drops', h('small', {
         text: st.awayPolicy === 'bot'
@@ -282,6 +328,7 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
       h('h1', { text: 'Game set-up' }),
       messageStrip(ctrl),
       tutorSwitch('lobby'),
+      introButton('solo'),
       h('div', { class: 'settings' },
         h('div', { class: 'set' },
           h('div', { class: 'k' }, 'Players', h('small', { text: 'You and the bots' })),
@@ -299,7 +346,8 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
           h('div', { class: 'k' }, h('span', { class: 'sw', style: `--seat:${COLORS[b.color]}` }), ' ', h('b', { text: b.name, style: `color:${COLORS[b.color]}` }),
             h('small', { text: `${COLOR_NAME[b.color]} · ${botDescription(b)}` })),
           h('div', { class: 'v' }, botLevelPicker(ctrl, b)))),
-        bots.length > 0 ? h('div', { class: 'set wide' }, levelLegend()) : null),
+        bots.length > 0 ? h('div', { class: 'set wide' }, levelLegend()) : null,
+        introSwitch(ctrl, st)),
       h('div', { class: 'row end' },
         h('button', { class: 'btn btn-quiet btn-lg', onclick: () => ctrl.leave() }, 'Back'),
         actionButton([icon('play'), 'Start'], 'btn btn-gold btn-xl', () => ctrl.start(), { disabled: !info.canStart }))),

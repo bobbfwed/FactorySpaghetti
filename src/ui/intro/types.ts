@@ -1,0 +1,62 @@
+// The introduction for new players, as plain data (content.ts), in the style of the guide's
+// content: scenes of one or two short steps, each a caption under a picture. A picture is either
+// the 3D board (an animated example of the guide, figures/types.ts PlayExample: real engine moves,
+// drawn and animated by the game's own code) or a flat picture built from the game's own HTML
+// pieces (material pictures, dice, Leverage cards).
+
+import type { CardType } from '../../engine/config';
+import type { PlayExample, PlayStep } from '../guide/figures/types';
+
+/** A flat picture, drawn by flat.ts. */
+export type FlatPicture =
+  /** The four materials in a row, ending with Tesseracts, and the Tesseracts needed to win. */
+  | { readonly k: 'goal' }
+  /**
+   * What the materials are worth, built up over four steps (the owner's script): 1 = one Ore and
+   * its value; 2 = three Ore make a Plate; 3 = seven Ore, two Plates and an Ore, a Sphere;
+   * 4 = the Tesseract.
+   */
+  | { readonly k: 'values'; readonly stage: 1 | 2 | 3 | 4 }
+  /** One die per Mine, and how often each total comes up (computed from the dice). */
+  | { readonly k: 'dice'; readonly mines: 1 | 2 | 3 }
+  /** Leverage card faces, with the card price for one Mine. */
+  | { readonly k: 'cards'; readonly cards: readonly CardType[] }
+  /** The end: the game guide button and the tutorial mode bulb. */
+  | { readonly k: 'close' };
+
+/**
+ * One part of a board step: an example step without its caption (the intro step has the caption).
+ * `holdMs`: a step without moves (a picture that only lights something) rests this long when the
+ * intro step plays, instead of the usual still-step time.
+ */
+export type BoardPart = Omit<PlayStep, 'caption'> & { readonly holdMs?: number };
+
+export interface IntroStep {
+  /** At most two short sentences, in the rulebook's words. */
+  readonly caption: string;
+  /** What a screen reader says for the picture at the end of the step. */
+  readonly alt: string;
+  /**
+   * On a board scene: the example steps this step plays, one after another (none: the board as the
+   * previous step left it). Each move goes through the engine (applyAction).
+   */
+  readonly parts?: readonly BoardPart[];
+  /** On a flat scene: its picture. */
+  readonly flat?: FlatPicture;
+}
+
+/** How the 3D board of a scene looks for its whole length (an animated example without its steps). */
+export type IntroBoard = Omit<PlayExample, 'id' | 'steps' | 'aspect' | 'keepMarks'> & {
+  /** On a picture taller than wide (a phone held upright), turn the view this many 60-degree steps (1.5: a quarter turn). */
+  readonly portraitTurn?: number;
+};
+
+export interface IntroScene {
+  /** Unique; names the scene in tests and in the page. */
+  readonly id: string;
+  /** A few words shown above the picture. */
+  readonly title: string;
+  /** The board this scene starts (its steps are board steps), or 'continues' the previous scene's board. */
+  readonly board?: IntroBoard | 'continues';
+  readonly steps: readonly IntroStep[];
+}

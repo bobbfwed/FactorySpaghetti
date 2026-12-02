@@ -52,6 +52,11 @@ export function renderBlock(b: Block): VNode {
         v('div', { class: 'g-changetitle' }, renderInline(b.title)),
         v('div', { class: 'g-before' }, v('span', { class: 'g-lab' }, b.beforeLabel ?? 'Before'), v('span', null, renderInline(b.before))),
         v('div', { class: 'g-now' }, v('span', { class: 'g-lab' }, b.nowLabel ?? 'Now'), v('span', null, renderInline(b.now))));
+    case 'intro':
+      // The viewer opens the introduction on a press of data-nav="intro" (viewer.ts onClick).
+      return v('div', { class: 'g-intro' },
+        v('p', null, renderInline(b.t)),
+        v('button', { class: 'btn btn-dark g-introbtn', type: 'button', 'data-nav': 'intro' }, vIcon('play'), b.button));
     case 'figure':
       return renderFigure(b, renderInline);
   }

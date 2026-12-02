@@ -1,0 +1,101 @@
+// Turns the introduction's scenes (content.ts) into what the player shows: one guide example per
+// board (a board may run over several scenes), replayed through the engine with the guide's own
+// buildTimeline (every move goes through applyAction; a refused move throws PlayError), and the
+// flat list of steps, each pointing at its picture. Pure: no DOM, no Three.js.
+
+import { buildTimeline, type Timeline } from '../guide/figures/play';
+import type { PlayExample, PlayStep } from '../guide/figures/types';
+import type { BoardPart, FlatPicture, IntroBoard, IntroScene } from './types';
+
+/** One board: the example the guide's stage plays, and its replay. */
+export interface BuiltBoard {
+  readonly example: PlayExample;
+  readonly timeline: Timeline;
+  /** How long each example step rests when it is a still part (null: the usual time). */
+  readonly holds: readonly (number | null)[];
+  /** The view's turn on a picture taller than wide (IntroBoard.portraitTurn). */
+  readonly portraitTurn?: number;
+}
+
+export type StepPicture =
+  /** Example steps first..last of board `board` (inclusive), played one after another. */
+  | { readonly kind: 'board'; readonly board: number; readonly first: number; readonly last: number }
+  | { readonly kind: 'flat'; readonly flat: FlatPicture };
+
+export interface BuiltStep {
+  /** 0-based position in the whole introduction. */
+  readonly index: number;
+  readonly sceneId: string;
+  readonly sceneTitle: string;
+  readonly caption: string;
+  readonly alt: string;
+  readonly picture: StepPicture;
+}
+
+export interface BuiltIntro {
+  readonly boards: readonly BuiltBoard[];
+  readonly steps: readonly BuiltStep[];
+}
+
+/** The examples of the scenes (without replaying them), with which intro step each example step belongs to. */
+export function introExamples(scenes: readonly IntroScene[]): { examples: PlayExample[]; holds: (number | null)[][]; pictures: StepPicture[]; turns: (number | undefined)[] } {
+  const examples: PlayExample[] = [];
+  const holds: (number | null)[][] = [];
+  const pictures: StepPicture[] = [];
+  const turns: (number | undefined)[] = [];
+  let board: { look: IntroBoard; steps: PlayStep[]; holds: (number | null)[]; index: number; id: string } | null = null;
+  const finish = (): void => {
+    if (!board) return;
+    const { portraitTurn, ...look } = board.look;
+    examples[board.index] = { ...look, id: `intro-${board.id}`, steps: board.steps };
+    turns[board.index] = portraitTurn;
+    holds[board.index] = board.holds;
+    board = null;
+  };
+  for (const scene of scenes) {
+    if (scene.board === 'continues') {
+      if (!board) throw new Error(`intro scene ${scene.id}: continues a board, but none came before`);
+    } else {
+      finish();
+      if (scene.board) {
+        board = { look: scene.board, steps: [], holds: [], index: examples.length, id: scene.id };
+        examples.push(undefined as unknown as PlayExample);
+        holds.push([]);
+      }
+    }
+    for (const step of scene.steps) {
+      if (board) {
+        if (step.flat) throw new Error(`intro scene ${scene.id}: a flat picture on a board scene`);
+        const parts: readonly BoardPart[] = step.parts?.length ? step.parts : [{}];
+        const first = board.steps.length;
+        for (const { holdMs, ...part } of parts) {
+          board.steps.push({ ...part, caption: step.caption });
+          board.holds.push(holdMs ?? null);
+        }
+        pictures.push({ kind: 'board', board: board.index, first, last: board.steps.length - 1 });
+      } else {
+        if (!step.flat) throw new Error(`intro scene ${scene.id}: a step without a picture`);
+        pictures.push({ kind: 'flat', flat: step.flat });
+      }
+    }
+  }
+  finish();
+  return { examples, holds, pictures, turns };
+}
+
+/** The whole introduction, every board replayed through the engine. Throws PlayError on a refused move. */
+export function buildIntro(scenes: readonly IntroScene[]): BuiltIntro {
+  const { examples, holds, pictures, turns } = introExamples(scenes);
+  const boards: BuiltBoard[] = examples.map((example, i) => ({
+    example, timeline: buildTimeline(example), holds: holds[i]!, ...(turns[i] !== undefined ? { portraitTurn: turns[i] } : {}),
+  }));
+  const steps: BuiltStep[] = [];
+  let k = 0;
+  for (const scene of scenes) {
+    for (const step of scene.steps) {
+      steps.push({ index: k, sceneId: scene.id, sceneTitle: scene.title, caption: step.caption, alt: step.alt, picture: pictures[k]! });
+      k++;
+    }
+  }
+  return { boards, steps };
+}

@@ -19,6 +19,7 @@ import { toDom } from './vdom';
 import { mountFigures, releaseFigures } from './figures/mount';
 import { mountPlays } from './figures/playMount';
 import { setGuideOpen } from './open';
+import { isIntroOpen, openIntro } from '../intro/open';
 
 const HISTORY_KEY = 'fsGuide';
 
@@ -78,13 +79,15 @@ function close(): void {
 
 function onPopState(): void {
   if (unwinding) { unwinding = false; return; }
+  // The introduction, open over the guide, owns this Back press (it closes itself).
+  if (isIntroOpen()) return;
   if (!state.open || pushed === 0) return;
   pushed--;
   dispatch({ type: 'back' }, true);
 }
 
 function onKey(e: KeyboardEvent): void {
-  if (!state.open) return;
+  if (!state.open || isIntroOpen()) return;
   // The game underneath must not react to keys while the guide covers it.
   e.stopPropagation();
   // Opened at a topic from outside (a link on an information card): Escape on that page goes back to
@@ -106,6 +109,7 @@ function onClick(e: MouseEvent): void {
   if (nav === 'back') back();
   else if (nav === 'close') close();
   else if (nav === 'contents') dispatch({ type: 'go', topic: null });
+  else if (nav === 'intro') openIntro();
 }
 
 function onScroll(): void {

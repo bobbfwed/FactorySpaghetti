@@ -9,7 +9,7 @@ import { setPreferredView, tableFailure } from './viewPref';
 import type { PlayerId } from '../engine/state';
 import { tesseractCount } from '../engine/rules/scoring';
 import type { Room, Seat } from '../session/room';
-import { activeSeat } from '../session/room';
+import { activeSeat, introPending } from '../session/room';
 import { shownRound } from '../session/rounds';
 import { CARD_NAME, CARD_TEXT, W } from '../play/words';
 import { piecesExhausted } from '../engine';
@@ -25,6 +25,8 @@ import { openGuide } from './guide/open';
 import { canRemovePlayer } from '../app/lobby';
 import { removePlayerButton } from './removePlayer';
 import { tutorTextBlock } from './tutorText';
+import { introWaitNotice } from './intro/gameStart';
+import { INTRO_PENDING_TEXT } from '../session/hostSession';
 import { chatSlot } from './chat/chatDock';
 import { textFeelItems } from './reminder/textMenu';
 import { cardPlaysBlock } from './game/cardPlaysPanel';
@@ -114,6 +116,9 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
     h('div', { class: 'game-grid' },
       h('div', { class: 'col-main' },
         g.gameOver ? gameOverPanel(ctrl, room) : null,
+        // The game waits for the introduction: whom it waits for (and the host's Start without waiting).
+        live && room.introWait ? h('p', { class: 'hint', attrs: { 'data-intro-pending': '1' }, text: INTRO_PENDING_TEXT }) : null,
+        live ? introWaitNotice(ctrl, 'in-text') : null,
         live ? promptsBlock(ctrl, room) : null,
         live ? tutorTextBlock(ctrl, room, redraw) : null,
         live ? optionsBlock(ctrl, room, ui, redraw) : null),
@@ -178,7 +183,7 @@ function seatState(ctrl: AppController, room: Room, s: Seat): Child[] {
   else if (s.autopilot) out.push(h('span', { class: 'tag' }, icon('bot'), 'bot is playing'));
   else if (!s.connected) {
     let away = 'away';
-    if (room.settings.awayPolicy === 'bot' && s.awaySince !== null && !room.hold) {
+    if (room.settings.awayPolicy === 'bot' && s.awaySince !== null && !room.hold && !introPending(room)) {
       const left = ctrl.msLeft(s.awaySince + room.settings.awayGraceMs);
       if (left !== null && left > 0) away = `away · bot in ${seconds(left)}`;
     }

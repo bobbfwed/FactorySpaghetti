@@ -17,6 +17,7 @@ function texts(blocks: readonly Block[]): string[] {
   for (const b of blocks) {
     switch (b.k) {
       case 'p': case 'h': case 'note': out.push(b.t); break;
+      case 'intro': out.push(b.t, b.button); break;
       case 'steps': case 'list': out.push(...b.items); break;
       case 'table': out.push(...b.head, ...b.rows.flat(), ...(b.caption ? [b.caption] : [])); break;
       case 'icons': out.push(...b.items.map(i => i.label)); break;
