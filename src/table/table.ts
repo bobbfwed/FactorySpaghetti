@@ -505,9 +505,9 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       previews.handOver(placedBetween(game, next), performance.now(), table);
       showGame(next);
     },
-    animateTo(next, steps, scale = 1) {
+    animateTo(next, steps, scale = 1, opts) {
       stopAnimation();
-      const prev = game;
+      const prev = opts?.from ?? game;
       const now = performance.now();
       const placed = steps.filter(s => s.kind === 'place').map(s => (s as { pieceId: string }).pieceId);
       // A placed piece that a player was previewing replaces that preview (wherever it was drawn, even
@@ -520,7 +520,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       previews.consumeBelts(next.belts.filter(b => laid.has(b.id)));
       showGame(next);
       table.clearAppear(placed);
-      animator.start(prev, next, steps, scale, now, table.side, from);
+      animator.start(prev, next, steps, scale, now, table.side, from, { hold: !!opts?.hold });
       table.fx = animator.active ? animator : null;
       if (animator.active) table.rebuild(now, rig.azimuth);
       invalidate();
