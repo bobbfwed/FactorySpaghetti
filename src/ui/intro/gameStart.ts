@@ -66,7 +66,8 @@ export function askStartWithoutWaiting(ctrl: AppController): void {
 export function introStatus(ctrl: AppController): IntroGameStatus {
   const started = !ctrl.introPending;
   const waiting = others(ctrl);
-  return { started, waitingFor: waiting, canStartNow: !started && isHost(ctrl) };
+  // Only while someone else is still watching: a host alone (a solo game) just finishes or skips.
+  return { started, waitingFor: waiting, canStartNow: !started && isHost(ctrl) && waiting.length > 0 };
 }
 
 

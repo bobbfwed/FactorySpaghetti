@@ -21,7 +21,6 @@ import { PlayController, reshuffledBy, targetKey } from '../../play';
 import type { Room } from '../../session/room';
 import { withoutIntroWait } from '../../session/room';
 import { busyView, introWaitView, lockReasonOf, type LockReason } from './lockedView';
-import { introWaitNotice } from '../intro/gameStart';
 import type { PlayerColor, Table, Target, ViewInsets } from '../../table/types';
 import { connectionBanner } from '../common';
 import type { Child } from '../dom';
@@ -754,7 +753,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('banner', connectionBanner(ctrl)), slot('err', notes(ctx)),
         slot('top', h('div', { class: 'tg-toprow' }, menuButton(ctx), seatChips(ctx), ctrl.chatAvailable ? chatSlot('row') : null)), slot('queue', queueView(ctx)),
         slot('menu', gameMenu(ctx)), slot('seatpop', seatDetails(ctx)), slot('bonuspop', bonusPopover(ctx)),
-        slot('cam', cameraButtons(ctx)), slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)), slot('introwait', ended ? null : introWaitNotice(ctrl, 'on-table')),
+        slot('cam', cameraButtons(ctx)), slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)),
         slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('syms', symbolPills(ctx)), slot('prompts', ctx.ui.sheetOpen && !ctx.landscape ? null : promptCards(ctx)),
         slot('bmenu', buildingMenu(ctx)), slot('confirm', confirmBar(ctx, confirmAnchor(ctx))),
         slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)), slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)), slot('sheet', phoneSheet(ctx)),
@@ -767,7 +766,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('seats', seatPlates(ctx)), slot('bstrip', bonusStrip(ctx)), slot('seatpop', seatDetails(ctx)), slot('bonuspop', bonusPopover(ctx)),
         slot('cam', cameraButtons(ctx)), slot('bank', bankPanel(ctx)),
         slot('tabs', edgeTabs(ctx)), slot('side', sidePanel(ctx)),
-        slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)), slot('introwait', ended ? null : introWaitNotice(ctrl, 'on-table')), slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('syms', symbolPills(ctx)),
+        slot('roll', rollChip(ctx)), slot('skip', skipButton(ctx)), slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('syms', symbolPills(ctx)),
         slot('prompts', promptCards(ctx)), slot('bmenu', buildingMenu(ctx)),
         slot('confirm', confirmBar(ctx, confirmAnchor(ctx))), slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)),
         slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)),

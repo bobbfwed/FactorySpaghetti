@@ -36,10 +36,9 @@ html.intro-open, html.intro-open body { overflow: hidden; }
   padding: 12px 16px; border-radius: 12px; background: rgba(20, 20, 22, 0.92); color: var(--text-2); font-size: 14.5px; text-align: center;
 }
 .intro.is-nopic .in-pic { background: #1a1512; }
-.in-again {
-  position: absolute; top: 8px; left: 8px; z-index: 5; min-height: 44px; padding: 0 12px; gap: 6px;
-  font-size: 14px; font-weight: 750; background: rgba(20, 20, 22, 0.82);
-}
+.in-again { flex: none; min-height: 44px; min-width: 44px; padding: 0 12px; gap: 6px; font-size: 14px; font-weight: 750; }
+/* Narrow phones: the symbol alone (its name is in its label and tooltip). */
+@media (max-width: 420px) { .in-againtext { display: none; } .in-again { padding: 0; } }
 .in-again .ic { width: 18px; height: 18px; }
 
 /* The side panel (tray, Power Tokens, dice) is the guide's; here it stays compact. */
@@ -131,7 +130,7 @@ html.intro-open, html.intro-open body { overflow: hidden; }
 .in-eq { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px 6px; max-width: 100%; }
 .in-group { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 10px 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
 .in-pics { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; }
-.in-ores .in-pics { display: grid; grid-template-columns: repeat(var(--cols, 3), var(--s, 24px)); gap: 2px; }
+.in-ores .in-pics { display: grid; grid-template-columns: repeat(var(--cols, 3), auto); gap: 2px; }
 .stage-1 .in-ores .in-pics, .stage-2 .in-ores .in-pics { --cols: 3; }
 .stage-3 .in-ores .in-pics { --cols: 4; }
 .stage-4 .in-ores .in-pics { --cols: 6; }
@@ -211,3 +210,46 @@ html.intro-open, html.intro-open body { overflow: hidden; }
 }
 /* Narrow phones: 16 px keeps the longer captions to three lines. */
 @media (max-width: 400px) { .in-caption { font-size: 16px; } }
+
+/* Leverage cards: three, large enough to read at every size (--cw: the card's width; the card's
+   own type scales with it). */
+.in-cardrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.in-card .tg-card { --cw: 142px; width: var(--cw); height: auto; min-height: calc(var(--cw) * 1.36); }
+.in-card .tg-card .top { font-size: calc(var(--cw) * 0.06); padding: calc(var(--cw) * 0.06) calc(var(--cw) * 0.07) calc(var(--cw) * 0.025); }
+.in-card .tg-card .band { font-size: calc(var(--cw) * 0.098); padding: calc(var(--cw) * 0.035) calc(var(--cw) * 0.07) calc(var(--cw) * 0.04); }
+.in-card .tg-card .txt { font-size: calc(var(--cw) * 0.086); padding: calc(var(--cw) * 0.05) calc(var(--cw) * 0.07) calc(var(--cw) * 0.04); overflow: visible; }
+.in-card .tg-card .foot { font-size: calc(var(--cw) * 0.06); padding: calc(var(--cw) * 0.04) calc(var(--cw) * 0.07) calc(var(--cw) * 0.05); white-space: normal; }
+@media (min-width: 600px) { .in-card .tg-card { --cw: 190px; } }
+@media (max-height: 520px) { .in-card .tg-card { --cw: 134px; } .in-cardrow { flex-wrap: nowrap; gap: 8px; } }
+
+/* A large screen: the flat pictures grow into the room they have. */
+@media (min-width: 1100px) and (min-height: 760px) {
+  .in-card .tg-card { --cw: 250px; }
+  .in-mat.big { --s: 150px; }
+  .in-mat.mid { --s: 92px; }
+  .in-mat.small { --s: 44px; }
+  .in-sign { font-size: 40px; }
+  .in-goalrow .in-sign { font-size: 32px; }
+  .in-val { font-size: 28px; }
+  .in-one .in-val { font-size: 48px; }
+  .in-name { font-size: 18px; }
+  .in-win { font-size: 20px; }
+  .in-win .tg-pip { width: 42px; height: 42px; }
+  .in-mid .in-pics { max-width: 300px; }
+  .in-bars { height: 46vh; width: min(100%, 860px); }
+  .in-bar .n { font-size: 15px; }
+  .in-mineic .ic { width: 64px; height: 64px; }
+  .in-faces .tg-die { width: 60px; height: 60px; border-radius: 12px; }
+  .in-faces .tg-die i { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; }
+  .in-chip { font-size: 17px; padding: 8px 16px; }
+  .in-chip b { font-size: 22px; }
+  .in-round { width: 130px; height: 130px; }
+  .in-round .ic { width: 62px; height: 62px; }
+  .in-tile { font-size: 21px; }
+}
+/* A phone held upright: two cards and one under them; the price and the limit are in the caption. */
+@media (max-width: 599px) and (min-height: 521px) {
+  .in-card .tg-card { --cw: 138px; }
+  .in-cards { gap: 10px; }
+  .in-cards .in-price { display: none; }
+}

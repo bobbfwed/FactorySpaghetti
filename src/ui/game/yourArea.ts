@@ -283,10 +283,10 @@ function handTitle(ctx: Ctx): string {
  * The middle takes the room left over and scrolls when its text is longer.
  */
 function restingRows(ctx: Ctx): Child[] {
-  const [line, final, instr] = stepLine(ctx);
+  const [line, final, instr, wait] = stepLine(ctx);
   return [
     line ?? null,
-    h('div', { class: 'tg-sheetmid' }, storageStrip(ctx), promptList(ctx), final ?? null, instr ?? null),
+    h('div', { class: 'tg-sheetmid' }, storageStrip(ctx), promptList(ctx), final ?? null, instr ?? null, wait ?? null),
     ctx.me !== null ? strip(ctx) : null,
     quickRow(ctx),
   ];

@@ -34,7 +34,10 @@ describe('the 3D table while the game waits', () => {
     const v = introWaitView(play.view);
     expect(v.targets).toEqual([]);
     expect(v.prompts).toEqual([]);
-    expect(v.primary === null || v.primary.enabled === false).toBe(true);
+    // No big button: the bottom reads "Waiting for the introduction" (turnBar.ts).
+    expect(v.primary).toBeNull();
+    const { INTRO_WAIT_LABEL } = await import('../../game/lockedView');
+    expect(INTRO_WAIT_LABEL).toBe('Waiting for the introduction');
     expect(v.tray.some(t => t.state === 'lit')).toBe(false);
     expect(v.instruction).toBe(INTRO_PENDING_TEXT);
   });

@@ -99,7 +99,13 @@ describe('the host\'s switch', () => {
     const wd = world();
     const a = device(wd, 'Ann');
     await settled(wd, a.solo());
-    lobbyView(a).update();
+    const first = lobbyView(a);
+    first.update();
+    // The chosen value shows at once, before the setting comes back from the host; the solo note.
+    const fsw = (first.el as unknown as FakeEl).querySelector('[data-intro-switch]')!;
+    expect(fsw.getAttribute('aria-checked')).toBe('true');
+    expect((first.el as unknown as FakeEl).textContent).toContain('A short introduction plays before the first move.');
+    expect((first.el as unknown as FakeEl).textContent).not.toContain('Every player watches');
     await pump(wd.hub, wd.clock, () => a.room!.settings.intro === true);
     expect(a.room!.settings.intro).toBe(true);
     const v = lobbyView(a);
@@ -166,6 +172,11 @@ describe('at the game start', () => {
     (await import('../gameStart')).resetIntroAtStart();
     syncIntroAtStart(asCtrl(g));
     expect(opened[1]!.status!().canStartNow).toBe(false);
+    // A host alone on the list (a solo game, or everyone else done) gets no Start without waiting.
+    const alone = fakeCtrl({ wait: [0] });
+    (await import('../gameStart')).resetIntroAtStart();
+    syncIntroAtStart(asCtrl(alone));
+    expect(opened[2]!.status!()).toEqual({ started: false, waitingFor: [], canStartNow: false });
     delete (g.room as { introWait?: number[] }).introWait;
     expect(opened[1]!.status!()).toMatchObject({ started: true, canStartNow: false });
   });

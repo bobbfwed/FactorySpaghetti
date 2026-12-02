@@ -594,8 +594,13 @@ html:has(body[data-screen="lobby"]), html:has(body[data-screen="game"]), html:ha
 }
 .intro-wait .tx { flex: 1 1 180px; }
 .intro-wait .intro-startnow { min-height: 44px; padding: 0 16px; }
-.intro-wait.on-table { position: absolute; left: 50%; transform: translateX(-50%); top: calc(92px + env(safe-area-inset-top, 0px)); width: min(560px, calc(100% - 24px)); z-index: 30; }
-.tg-hud.phone .intro-wait.on-table { top: calc(64px + env(safe-area-inset-top, 0px)); left: 12px; transform: none; width: calc(100% - 78px); padding: 8px 12px; font-size: 14px; }
 .intro-wait.in-text { margin: 0 0 12px; }
+/* In the turn bar (desktop) and the bottom sheet (phone), under the instruction line: it covers nothing on the table. */
+.intro-wait.inline { margin-top: 6px; padding: 6px 10px; border-radius: 12px; background: rgba(232, 183, 48, 0.08); box-shadow: inset 0 0 0 1px rgba(232, 183, 48, 0.4); font-size: 14px; }
+.intro-wait.inline .spinner { display: none; }
+.tg-turnbar .intro-wait.inline { display: inline-flex; margin: 4px 0 0; padding: 4px 6px 4px 10px; }
+.tg-turnbar .intro-wait.inline .tx { flex: 0 1 auto; }
 .intro-wait .btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .intro-wait .btns .btn { min-height: 44px; padding: 0 14px; }
+/* A narrow phone: the button's long name takes the room; the gold ring still marks it. */
+@media (max-width: 420px) { .intro-btn .sub { display: none; } }

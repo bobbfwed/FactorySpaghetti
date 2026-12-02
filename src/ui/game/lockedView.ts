@@ -48,7 +48,13 @@ export function busyView(v: PlayView): PlayView {
   };
 }
 
-/** While the game waits for the introduction: nothing offered, and the instruction line says why. */
+/** The big button and the turn bar while the game waits for the introduction (instead of "Your turn"). */
+export const INTRO_WAIT_LABEL = 'Waiting for the introduction';
+
+/**
+ * While the game waits for the introduction: nothing offered, the instruction line says why, and
+ * no primary button (the bottom shows INTRO_WAIT_LABEL, turnBar.ts).
+ */
 export function introWaitView(v: PlayView): PlayView {
-  return { ...busyView(v), instruction: INTRO_PENDING_TEXT, notes: [] };
+  return { ...busyView(v), primary: null, instruction: INTRO_PENDING_TEXT, notes: [] };
 }

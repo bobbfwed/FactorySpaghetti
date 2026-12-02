@@ -83,10 +83,10 @@ const MEEPLE_START: PlayStart = {
 };
 const amountWords = (r: { readonly material: Material; readonly amount: number }): string => amount(r.amount, r.material);
 const RESOURCE_WORDS = listWords(MINE_RESOURCE_REWARDS.map((r, i) => `${amountWords(r)} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
-const UPGRADE_WORDS = listWords(MINE_UPGRADE_REWARDS.map((n, i) => `${n} on the ${ORDINAL[i]}`));
+const UPGRADE_WORDS = listWords(MINE_UPGRADE_REWARDS.map((n, i) => `${n} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
 
 /** Leverage cards shown: extra pieces, a free claim, material, Power Tokens. */
-export const CARD_EXAMPLES: readonly CardType[] = ['overstockSupplies', 'shortSale', 'embezzlement', 'solarFlare'];
+export const CARD_EXAMPLES: readonly CardType[] = ['overstockSupplies', 'shortSale', 'solarFlare'];
 
 const PLATE_COST = FACTORY_POWER_COST.plate;
 const SPHERE_COST = FACTORY_POWER_COST.sphere;
@@ -243,6 +243,8 @@ export const INTRO: readonly IntroScene[] = [
     board: {
       start: { scene: { pieces: CHAIN }, turn: { seat: 0, phase: 'actions' } },
       portraitTurn: 1.5,
+      // Every piece the scene shows, with room all round (the top tile was clipped on a phone).
+      frame: { pieces: ['mine-1', 'b1', 'b2', 'pf', 'rpf', 'b4', 'b5'], pad: 12 },
       side: { player: 0, supply: true, holdings: [0] },
     },
     steps: [
@@ -344,15 +346,17 @@ export const INTRO: readonly IntroScene[] = [
     },
     steps: [
       {
-        caption: `Every Mine has two meeple points. The resource point gives material at the end of the round: ${RESOURCE_WORDS}.`,
-        alt: `The Mine's two meeple points light up; Blue's meeple goes on the resource point, the round ends and ${amountWords(MINE_RESOURCE_REWARDS[0]!)} fly to Blue.`,
-        parts: [
-          { glow: [{ piece: 'mine-1', slot: 0 }, { piece: 'mine-1', slot: 1 }], holdMs: 1100 },
-          { moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 0 } }, { act: { type: 'END_TURN' } }] },
-        ],
+        caption: 'Your turn ends by placing your meeple on a meeple point. Every Mine has two of them.',
+        alt: 'The two meeple points of the Mine light up.',
+        parts: [{ glow: [{ piece: 'mine-1', slot: 0 }, { piece: 'mine-1', slot: 1 }], callouts: [{ mark: '1', at: { piece: 'mine-1', slot: 0 }, text: 'Resource point' }, { mark: '2', at: { piece: 'mine-1', slot: 1 }, text: 'Upgrade point' }] }],
       },
       {
-        caption: `The upgrade point gives upgrades for the end of the round (Mine credits): ${UPGRADE_WORDS}. Apart from Leverage cards, they are the only way to claim another building.`,
+        caption: `The resource point gives material at the end of the round: ${RESOURCE_WORDS}.`,
+        alt: `Blue's meeple goes on the resource point, the round ends and ${amountWords(MINE_RESOURCE_REWARDS[0]!)} fly to Blue.`,
+        parts: [{ moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 0 } }, { act: { type: 'END_TURN' } }] }],
+      },
+      {
+        caption: `The upgrade point gives Mine credits: upgrades for the end of the round, ${UPGRADE_WORDS}. Apart from Leverage cards, they are the only way to claim another building.`,
         alt: `Another round: Blue's meeple goes on the upgrade point, the round ends and Blue has ${MINE_UPGRADE_REWARDS[0]} Mine credits.`,
         parts: [{ jump: MEEPLE_START, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 1 } }, { act: { type: 'END_TURN' } }] }],
       },
@@ -374,6 +378,8 @@ export const INTRO: readonly IntroScene[] = [
         players: [{ materials: { ore: 1 } }],
       },
       portraitTurn: 1.5,
+      // Close on the two buildings with their Teleporters (the Mine runs off the edge).
+      frame: { pieces: ['tout', 'tin'], pad: 4 },
       side: { player: 0, holdings: [0], roll: true },
     },
     steps: [
@@ -421,7 +427,7 @@ export const INTRO: readonly IntroScene[] = [
     title: 'Leverage cards',
     steps: [{
       caption: `Leverage cards bend the rules in your favour: extra pieces, free claims, material, Power Tokens. You buy them in your actions step for the number of Mines + 1, and may play up to ${MAX_CARDS_PLAYED_PER_TURN} a turn.`,
-      alt: `Four Leverage cards: ${CARD_EXAMPLES.map(c => CARD_NAME[c]).join(', ')}. With one Mine a card costs ${cardCost(1)}.`,
+      alt: `Leverage cards: ${listWords(CARD_EXAMPLES.map(c => CARD_NAME[c]))}. With one Mine a card costs ${cardCost(1)}.`,
       flat: { k: 'cards', cards: CARD_EXAMPLES },
     }],
   },

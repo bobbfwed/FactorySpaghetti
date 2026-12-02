@@ -41,9 +41,9 @@ describe('the introduction builds', () => {
     }
   });
 
-  it('has about 25 to 30 steps, each with a picture, a caption of at most two sentences and a description', () => {
+  it('has about 25 to 31 steps, each with a picture, a caption of at most two sentences and a description', () => {
     expect(intro.steps.length).toBeGreaterThanOrEqual(25);
-    expect(intro.steps.length).toBeLessThanOrEqual(30);
+    expect(intro.steps.length).toBeLessThanOrEqual(31);
     for (const s of intro.steps) {
       expect(s.caption.length).toBeGreaterThan(10);
       expect(s.alt.length).toBeGreaterThan(10);
@@ -208,16 +208,19 @@ describe('what the captions say is what the engine does', () => {
   });
 
   it('scene 9: the resource point gives the first Mine\'s material, the upgrade point its Mine credits', () => {
-    const s0 = before('meeple', 0);
-    const a = after('meeple', 0);
+    // Step 1 lights the two meeple points; step 2 puts the meeple on the resource point.
+    expect(intro.steps.filter(x => x.sceneId === 'meeple')[0]!.caption).toBe('Your turn ends by placing your meeple on a meeple point. Every Mine has two of them.');
+    const s0 = before('meeple', 1);
+    const a = after('meeple', 1);
     const r = MINE_RESOURCE_REWARDS[0]!;
     expect(a.players[0]!.inventory[r.material] - s0.players[0]!.inventory[r.material]).toBe(r.amount);
-    const b = after('meeple', 1);
+    const b = after('meeple', 2);
     expect(b.players[0]!.freeActionCredits).toBe(MINE_UPGRADE_REWARDS[0]);
     const caps = intro.steps.filter(s => s.sceneId === 'meeple').map(s => s.caption);
     expect(MINE_RESOURCE_REWARDS.map(x => x.amount)).toEqual([2, 1, 1]);
-    expect(caps[0]).toContain('2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third');
-    expect(caps[1]).toContain(`${MINE_UPGRADE_REWARDS[0]} on the first, ${MINE_UPGRADE_REWARDS[1]} on the second and ${MINE_UPGRADE_REWARDS[2]} on the third`);
+    expect(caps[1]).toBe('The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third.');
+    expect(MINE_UPGRADE_REWARDS).toEqual([2, 3, 4]);
+    expect(caps[2]).toBe('The upgrade point gives Mine credits: upgrades for the end of the round, 2 on the first Mine, 3 on the second and 4 on the third. Apart from Leverage cards, they are the only way to claim another building.');
   });
 
   it('scenes 10 and 11: the output Teleporter sends the Plate to the materials; the input Teleporter takes Ore from them', () => {

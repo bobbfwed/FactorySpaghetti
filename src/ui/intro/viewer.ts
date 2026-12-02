@@ -144,7 +144,8 @@ export class IntroView {
     this.picHost = h('div', { class: 'in-pichost' });
     this.loading = h('div', { class: 'tg-loading in-loading', hidden: true }, h('span', { class: 'spinner' }), 'Loading the pieces…');
     this.nopic = h('div', { class: 'in-nopic', hidden: true, text: 'The 3D pictures cannot be drawn on this device. The words still tell the whole story.' });
-    this.againBtn = h('button', { class: 'btn btn-dark in-again', attrs: { 'data-intro': 'again', 'aria-label': 'Play this step again' }, onclick: () => this.again() }, icon('replay'), 'Play again');
+    // In the header, beside Close: it never covers the picture.
+    this.againBtn = h('button', { class: 'btn btn-quiet in-again', title: 'Play again', attrs: { 'data-intro': 'again', 'aria-label': 'Play this step again' }, onclick: () => this.again() }, icon('replay'), h('span', { class: 'in-againtext', text: 'Play again' }));
     this.captionEl = h('p', { class: 'in-caption', attrs: { id: 'in-caption' } });
     this.gameNote = h('div', { class: 'in-gamenote', hidden: true, attrs: { role: 'status', 'data-intro-note': '1' } });
     this.liveEl = h('div', { class: 'g-sr', attrs: { 'aria-live': 'polite' } });
@@ -154,8 +155,8 @@ export class IntroView {
     this.barEl = h('span', { class: 'in-barfill' });
 
     this.root = h('div', { class: 'intro', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Introduction', 'aria-describedby': 'in-caption' } },
-      h('header', { class: 'in-head' }, h('span', { class: 'in-mark' }, icon('play')), this.titleEl, this.closeBtn),
-      h('div', { class: 'in-stage' }, this.picHost, this.loading, this.nopic, this.againBtn),
+      h('header', { class: 'in-head' }, h('span', { class: 'in-mark' }, icon('play')), this.titleEl, this.againBtn, this.closeBtn),
+      h('div', { class: 'in-stage' }, this.picHost, this.loading, this.nopic),
       this.captionEl,
       this.gameNote,
       this.liveEl,

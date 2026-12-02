@@ -13,6 +13,9 @@ import { piecesExhausted } from '../../engine';
 import { W } from '../../play/words';
 import { busyAtRoundEnd, namesOf, roundEndFacts, seatDeadline } from '../../play/roundEnd';
 import { shownRound } from '../../session/rounds';
+import { introPending } from '../../session/room';
+import { INTRO_WAIT_LABEL } from './lockedView';
+import { introWaitNotice } from '../intro/gameStart';
 import type { GameState } from '../../engine/state';
 
 /**
@@ -45,6 +48,8 @@ function stateChip(ctx: Ctx): string | null {
 function whose(ctx: Ctx): HTMLElement | null {
   const g = ctx.game;
   if (g.gameOver) return null;
+  // The game waits for the introduction: nobody's turn yet.
+  if (introPending(ctx.room)) return h('span', { class: 'tg-whose', attrs: { 'data-intro-whose': '1' } }, INTRO_WAIT_LABEL);
   // A round end taken together: no one player's turn. My own steps, or nothing (the instruction
   // names who is still busy).
   const f = roundEndFacts(g, ctx.me);
@@ -117,7 +122,9 @@ export function turnBar(ctx: Ctx): HTMLElement {
     finalRoundNote(ctx),
     h('span', { class: 'tg-instrcol' },
       h('span', { class: 'tg-instr', text: ctx.view.instruction, title: ctx.view.instruction }),
-      notesEl(ctx)),
+      notesEl(ctx),
+      // While the game waits for the introduction: whom it waits for (or my own way back to it).
+      introWaitNotice(ctx.ctrl, 'inline')),
     roundEndClock(ctx),
     h('span', { class: 'tg-round' }, roundBadge(ctx.game).prefix, h('span', { class: 'num', text: roundBadge(ctx.game).num })));
 }
@@ -133,6 +140,7 @@ export function stepLine(ctx: Ctx): Child[] {
     finalRoundNote(ctx, 'tg-final phone'),
     h('div', { class: 'tg-instr2', attrs: { role: 'status', 'aria-live': 'polite' } },
       whose(ctx), h('span', { text: ctx.view.instruction }), roundEndClock(ctx), notesEl(ctx)),
+    introWaitNotice(ctx.ctrl, 'inline'),
   ];
 }
 
@@ -178,7 +186,8 @@ export function primaryButton(ctx: Ctx, cls = ''): HTMLElement | null {
   // A round end taken together: waiting for everyone still busy (not the engine's pointer alone).
   const f = roundEndFacts(ctx.game, ctx.me);
   const others = f ? f.busy.filter(p => p !== ctx.me) : [];
-  const text = ctx.me === null ? 'Watching'
+  const text = introPending(ctx.room) ? INTRO_WAIT_LABEL
+    : ctx.me === null ? 'Watching'
     : f ? (busyAtRoundEnd(ctx.game, ctx.me) ? (v.selection ? v.selection.label : 'Your round-end steps')
       : others.length ? `Waiting for ${namesOf(others, p => seatName(ctx.room, p))}` : W.roundEndFinished)
       : a !== ctx.me ? `Waiting for ${seatName(ctx.room, a)}` : v.selection ? v.selection.label : 'Your turn';
