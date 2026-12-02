@@ -185,6 +185,7 @@ export const starting: Topic = {
         'Everyone picks a colour.',
         'Players press **Ready**; the host presses **Start** once everyone is ready.',
         'The host also sets the bot speed and the timers. See [[online#timers|Timers]].',
+        '**Start with the introduction** (the host\'s switch): every player watches the introduction for new players before the first move, and the game waits until all have finished or skipped it; the host can press **Start without waiting**. In a solo game it is on to begin with until you have seen the introduction once.',
       ],
     },
     { k: 'p', t: 'A solo game opens on its **Game set-up** screen instead: the number of players, the bot speed, your colour, and the level of each opponent (Easy, Medium or Hard; Medium to begin with), then **Start**.' },
@@ -199,6 +200,7 @@ export const starting: Topic = {
         'A starting player is chosen at random.',
       ],
     },
+    { k: 'p', t: 'When a new game starts, the 3D table shows this setup: the starting pieces come off stack 1 one by one and go round the first Mine. Tap the table, or press **Skip**, to see the finished board at once.' },
     { k: 'h', t: 'Your first claims', id: 'first-claims' },
     { k: 'p', t: 'Before the first turn, every player claims two of the starting buildings, for free:' },
     {

@@ -9,6 +9,7 @@ import type { PlayGesture } from '../../play';
 import { advise, deciding, hasMarks, marksFor, type Advice, type Marks } from '../../advice';
 import type { GameState, PlayerId } from '../../engine/state';
 import type { Target } from '../../table/types';
+import { introPending } from '../../session/room';
 import { h } from '../dom';
 import { icon } from '../icons';
 import { setTutorCardFolded, setTutorMode, tutorCardFolded, tutorMode } from '../tutorPref';
@@ -42,8 +43,9 @@ export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>): TutorNow {
   const seat = ctx.room.seats[me];
   // A bot plays this seat (autoplay, or the host's stand-in): nothing to suggest to anyone.
   if (ctx.ctrl.state.autoplay || seat?.autopilot) return OFF;
-  // While the picture catches up with the newest state, the tip waits for it.
-  if (ctx.busy) return { on: true, advice: null, marks: null, waitingFor: null };
+  // While the picture catches up with the newest state, or the game waits for the introduction
+  // (nobody may move yet), the tip waits.
+  if (ctx.busy || introPending(ctx.room)) return { on: true, advice: null, marks: null, waitingFor: null };
   const names = ctx.room.seats.map((s, i) => seatName(ctx.room, i) || s.name);
   const key = names.join('\u0001');
   if (memo && memo.game === ctx.game && memo.me === me && memo.names === key && memo.view === ctx.view && memo.gesture === gesture) return memo.out;

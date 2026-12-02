@@ -3,6 +3,7 @@
 // while the table is still playing what happened.
 
 import type { ActivationOutcome } from '../../session/room';
+import { introPending } from '../../session/room';
 import { h } from '../dom';
 import { icon } from '../icons';
 import type { Ctx } from './context';
@@ -78,7 +79,8 @@ export function errorStrip(ctx: Ctx): HTMLElement | null {
 
 /** "Skip" while the table is still playing earlier moves: jumps to the newest state. */
 export function skipButton(ctx: Ctx): HTMLElement | null {
-  if (!ctx.busy) return null;
+  // While the game waits for the introduction the table holds still: there is nothing to skip.
+  if (!ctx.busy || introPending(ctx.room)) return null;
   return h('button', {
     class: 'btn btn-dark tg-skip', title: 'Show the newest state now',
     attrs: { 'aria-label': 'Skip the animation and show the newest state', 'data-skip': '1' },

@@ -106,6 +106,11 @@ function close(restoreFocus: boolean): void {
   if (restoreFocus && was.returnTo?.isConnected) was.returnTo.focus({ preventScroll: true });
 }
 
+/** Whether a question is open (an overlay below it, such as the introduction, leaves its keys alone). */
+export function confirmOpen(): boolean {
+  return open !== null;
+}
+
 /** Close the dialog without confirming (for example when the screen changes). */
 export function closeConfirm(): void {
   close(true);

@@ -5,6 +5,16 @@
 
 export type IntroCloseHow = 'finished' | 'skipped';
 
+/** What the overlay opened at a game start shows about the room's wait (gameStart.ts). */
+export interface IntroGameStatus {
+  /** The wait has ended (the host started without waiting): closing sends nothing. */
+  readonly started: boolean;
+  /** The others still watching. */
+  readonly waitingFor: readonly string[];
+  /** This player is the host and others are still watching: offer "Start without waiting". */
+  readonly canStartNow: boolean;
+}
+
 export interface IntroOptions {
   /** Opened by itself at the start of a game: the last button reads "Start playing". */
   readonly atGameStart?: boolean;
@@ -12,6 +22,10 @@ export interface IntroOptions {
   readonly onClose?: (how: IntroCloseHow) => void;
   /** Open at this step (0-based; for the development page and scripted checks). */
   readonly step?: number;
+  /** At a game start: the room's wait, read again on every refreshIntro(). */
+  readonly status?: () => IntroGameStatus;
+  /** At a game start, for the host: "Start without waiting" was pressed (ask, then start). */
+  readonly onStartNow?: () => void;
 }
 
 let host: HTMLElement | null = null;
@@ -54,6 +68,12 @@ export function openIntro(opts: IntroOptions = {}): void {
       // eslint-disable-next-line no-console
       console.warn('The introduction could not be loaded', err);
     });
+}
+
+/** Draw the open overlay's wait line again (the room changed). */
+export function refreshIntro(): void {
+  if (!introOpen) return;
+  void import('./viewer').then(m => m.refreshIntroView()).catch(() => undefined);
 }
 
 /** Close it without counting it as finished or skipped (the screen it belongs to went away). */

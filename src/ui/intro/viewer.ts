@@ -27,6 +27,8 @@ import { MaterialPictures, flatDuration, flatPicture } from './flat';
 import { clampStep, navKey, navLabels } from './nav';
 import { PartRunner } from './runner';
 import { markIntroSeen } from './introPref';
+import { INTRO_STARTED_TEXT, nameList } from './gameStart';
+import { confirmOpen } from '../confirmDialog';
 import { setIntroOpen, type IntroCloseHow, type IntroOptions } from './open';
 
 const HISTORY_KEY = 'fsIntro';
@@ -78,6 +80,11 @@ export function hideIntro(): void {
 }
 
 /** For scripted checks and tests: the open overlay. */
+/** The room changed: draw the open overlay's wait line again. */
+export function refreshIntroView(): void {
+  current?.refresh();
+}
+
 export function openIntroView(): IntroView | null {
   return current;
 }
@@ -100,6 +107,8 @@ export class IntroView {
   private readonly nopic: HTMLElement;
   private readonly titleEl: HTMLElement;
   private readonly captionEl: HTMLElement;
+  /** At a game start: whom the game waits for, the host's Start without waiting, or that the game has started. */
+  private readonly gameNote: HTMLElement;
   private readonly liveEl: HTMLElement;
   private readonly posEl: HTMLElement;
   private readonly barEl: HTMLElement;
@@ -135,6 +144,7 @@ export class IntroView {
     this.nopic = h('div', { class: 'in-nopic', hidden: true, text: 'The 3D pictures cannot be drawn on this device. The words still tell the whole story.' });
     this.againBtn = h('button', { class: 'btn btn-dark in-again', attrs: { 'data-intro': 'again', 'aria-label': 'Play this step again' }, onclick: () => this.again() }, icon('replay'), 'Play again');
     this.captionEl = h('p', { class: 'in-caption', attrs: { id: 'in-caption' } });
+    this.gameNote = h('div', { class: 'in-gamenote', hidden: true, attrs: { role: 'status', 'data-intro-note': '1' } });
     this.liveEl = h('div', { class: 'g-sr', attrs: { 'aria-live': 'polite' } });
     this.backBtn = h('button', { class: 'btn btn-dark in-back', attrs: { 'data-intro': 'back', 'aria-label': 'Previous step' }, onclick: () => this.back() }, 'Back');
     this.nextBtn = h('button', { class: 'btn btn-gold in-next', attrs: { 'data-intro': 'next' }, onclick: () => this.next() });
@@ -145,6 +155,7 @@ export class IntroView {
       h('header', { class: 'in-head' }, h('span', { class: 'in-mark' }, icon('play')), this.titleEl, this.closeBtn),
       h('div', { class: 'in-stage' }, this.picHost, this.loading, this.nopic, this.againBtn),
       this.captionEl,
+      this.gameNote,
       this.liveEl,
       h('footer', { class: 'in-foot' },
         this.backBtn,
@@ -164,6 +175,7 @@ export class IntroView {
       this.pushHistory();
     }
     this.show(clampStep(opts.step, this.intro.steps.length), true);
+    this.refresh();
     this.nextBtn.focus?.({ preventScroll: true });
   }
 
@@ -194,11 +206,37 @@ export class IntroView {
     this.show(this.index, true);
   }
 
+  /** At a game start, while the game still waits for this player: Skip introduction and Start playing. */
+  private waitingStart(): boolean {
+    return !!this.opts.atGameStart && !(this.opts.status?.().started ?? false);
+  }
+
+  /** Draw the game-start line from the room's wait (opened at a game start only). */
+  refresh(): void {
+    if (this.closed) return;
+    const st = this.opts.atGameStart ? this.opts.status?.() : undefined;
+    let key = '';
+    if (st?.started) key = 'started';
+    else if (st?.canStartNow) key = `host:${st.waitingFor.join('|')}`;
+    if (this.gameNote.dataset.key !== key) {
+      this.gameNote.dataset.key = key;
+      this.gameNote.hidden = key === '';
+      if (st?.started) this.gameNote.replaceChildren(h('span', { class: 'tx', text: INTRO_STARTED_TEXT }));
+      else if (st?.canStartNow) {
+        this.gameNote.replaceChildren(
+          h('span', { class: 'tx', text: `Still watching: ${nameList(st.waitingFor)}.` }),
+          h('button', { class: 'btn btn-dark in-startnow', attrs: { 'data-intro-startnow': 'overlay' }, onclick: () => this.opts.onStartNow?.() }, 'Start without waiting'));
+      } else this.gameNote.replaceChildren();
+    }
+    this.root.classList.toggle('has-note', key !== '');
+    this.label();
+  }
+
   /** Opened again while open (another button): keep the place, take the new options. */
   reopen(opts: IntroOptions): void {
     this.opts = { ...this.opts, ...opts };
     if (opts.step !== undefined) this.show(clampStep(opts.step, this.count), true);
-    else this.label();
+    this.refresh();
   }
 
   /**
@@ -247,7 +285,8 @@ export class IntroView {
   }
 
   private onKey(e: KeyboardEvent): void {
-    if (this.closed) return;
+    // A question over the overlay (Start without waiting?) takes its own keys.
+    if (this.closed || confirmOpen()) return;
     // The game, the guide and the menu underneath must not react while the introduction covers them.
     e.stopPropagation();
     const what = navKey(e.key);
@@ -296,7 +335,7 @@ export class IntroView {
 
   private label(): void {
     const step = this.intro.steps[this.index]!;
-    const l = navLabels(this.index, this.count, !!this.opts.atGameStart);
+    const l = navLabels(this.index, this.count, this.waitingStart());
     this.titleEl.textContent = step.sceneTitle;
     this.captionEl.textContent = step.caption;
     this.liveEl.textContent = `Step ${l.position}. ${step.caption}`;
@@ -304,7 +343,7 @@ export class IntroView {
     this.nextBtn.setAttribute('aria-label', l.nextAria);
     this.backBtn.disabled = l.backDisabled;
     this.closeBtn.textContent = l.close;
-    this.closeBtn.setAttribute('aria-label', this.opts.atGameStart ? 'Skip the introduction' : 'Close the introduction');
+    this.closeBtn.setAttribute('aria-label', this.waitingStart() ? 'Skip the introduction' : 'Close the introduction');
     this.posEl.textContent = l.position;
     this.barEl.style.width = `${(l.progress * 100).toFixed(1)}%`;
     this.picHost.setAttribute('role', 'img');

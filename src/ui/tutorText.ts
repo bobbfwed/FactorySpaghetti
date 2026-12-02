@@ -7,6 +7,7 @@ import { operatePrompts, optionGroups } from '../app/gameText';
 import { sameMove } from '../engine';
 import type { PlayerId } from '../engine/state';
 import type { Room } from '../session/room';
+import { introPending } from '../session/room';
 import { advise, deciding } from '../advice';
 import { h } from './dom';
 import { setTutorMode, tutorMode } from './tutorPref';
@@ -34,7 +35,8 @@ export function tutorTextBlock(ctrl: AppController, room: Room, redraw: () => vo
     class: `switch${on ? ' on' : ''}`, attrs: { role: 'switch', 'aria-checked': String(on), 'data-tutor': 'text' },
     onclick: () => { setTutorMode(!tutorMode()); redraw(); },
   }, h('span', { class: 'knob' }), 'Tutorial mode');
-  if (!on || ctrl.state.autoplay || room.seats[me]?.autopilot) return h('section', { class: 'tray panel tutor-text' }, sw);
+  // No tip while the game waits for the introduction (Room.introWait): nobody may move yet.
+  if (!on || ctrl.state.autoplay || room.seats[me]?.autopilot || introPending(room)) return h('section', { class: 'tray panel tutor-text' }, sw);
   const who = deciding(g, [me as PlayerId]);
   const names = room.seats.map(s => s.name);
   const a = who === null ? null : advise(g, who, { names });

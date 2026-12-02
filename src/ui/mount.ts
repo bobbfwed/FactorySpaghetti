@@ -17,6 +17,7 @@ import { closeConfirm, refreshConfirm } from './confirmDialog';
 import { onViewChange, preferredView } from './viewPref';
 import { setGuideHost } from './guide/open';
 import { setIntroHost } from './intro/open';
+import { syncIntroAtStart } from './intro/gameStart';
 import { createChatDock } from './chat/chatDock';
 import { createTurnReminder, reminderSource } from './reminder/turnReminder';
 
@@ -74,6 +75,8 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
       view.update();
     }
     refreshConfirm();
+    // The introduction at a game start opens over the game screen (never a screen of its own).
+    syncIntroAtStart(ctrl);
     chat.update();
     const notice = ctrl.state.notice;
     toast.hidden = !notice;
