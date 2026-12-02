@@ -19,7 +19,7 @@ import { toDom } from './vdom';
 import { mountFigures, releaseFigures } from './figures/mount';
 import { mountPlays } from './figures/playMount';
 import { setGuideOpen } from './open';
-import { isIntroOpen, openIntro } from '../intro/open';
+import { claimIntroPop, isIntroOpen, openIntro } from '../intro/open';
 
 const HISTORY_KEY = 'fsGuide';
 
@@ -77,10 +77,11 @@ function close(): void {
   dispatch({ type: 'close' }, true);
 }
 
-function onPopState(): void {
+function onPopState(e?: Event): void {
   if (unwinding) { unwinding = false; return; }
   // The introduction, open over the guide, owns this Back press (it closes itself).
-  if (isIntroOpen()) return;
+  // So is its late answer to its own history.back() after it closed (see claimIntroPop in intro/open.ts).
+  if (claimIntroPop(e) || isIntroOpen()) return;
   if (!state.open || pushed === 0) return;
   pushed--;
   dispatch({ type: 'back' }, true);

@@ -29,7 +29,7 @@ import { PartRunner } from './runner';
 import { markIntroSeen } from './introPref';
 import { INTRO_STARTED_TEXT, nameList } from './gameStart';
 import { confirmOpen } from '../confirmDialog';
-import { setIntroOpen, type IntroCloseHow, type IntroOptions } from './open';
+import { claimIntroPop, owePop, setIntroOpen, type IntroCloseHow, type IntroOptions } from './open';
 
 const HISTORY_KEY = 'fsIntro';
 
@@ -69,6 +69,8 @@ let current: IntroView | null = null;
 
 /** Open the overlay in `host`, or bring the open one to these options. */
 export function showIntro(host: HTMLElement, opts: IntroOptions = {}, deps: IntroDeps = {}): IntroView {
+  // A view still giving back its history entry (closed a moment ago) finishes first; a new one opens.
+  if (current?.closingNow) current.finishNow();
   if (current) { current.reopen(opts); return current; }
   current = new IntroView(host, opts, deps);
   return current;
@@ -124,7 +126,7 @@ export class IntroView {
   /** The picture box changed size while a step played. */
   private refit = false;
   private readonly onKeyBound = (e: KeyboardEvent): void => this.onKey(e);
-  private readonly onPopBound = (): void => this.onPop();
+  private readonly onPopBound = (e: Event): void => this.onPop(e);
   private readonly onResizeBound = (): void => this.onResize();
 
   constructor(private readonly host: HTMLElement, opts: IntroOptions, deps: IntroDeps) {
@@ -250,11 +252,22 @@ export class IntroView {
     if (this.pushed) {
       this.pushed = false;
       try {
+        owePop();
         window.history.back();
         this.clock.later(() => this.finishClose(), 400);
         return;
       } catch { /* fall through */ }
     }
+    this.finishClose();
+  }
+
+  /** Closed, and waiting for its history entry to be given back. */
+  get closingNow(): boolean {
+    return this.closing !== undefined && !this.closed;
+  }
+
+  /** Finish closing now (the popstate it waits for is claimed later, whenever it comes). */
+  finishNow(): void {
     this.finishClose();
   }
 
@@ -300,8 +313,10 @@ export class IntroView {
     else this.close('skipped');
   }
 
-  private onPop(): void {
+  private onPop(e: Event): void {
     if (this.closed) return;
+    // The answer to our own history.back() (or an earlier overlay's, arriving late): not a Back press.
+    if (claimIntroPop(e)) { if (this.closing !== undefined) this.finishClose(); return; }
     if (this.closing !== undefined) { this.finishClose(); return; }
     // The phone's Back button: our entry is gone already.
     this.pushed = false;

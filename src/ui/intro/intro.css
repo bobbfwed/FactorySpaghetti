@@ -209,3 +209,5 @@ html.intro-open, html.intro-open body { overflow: hidden; }
   .intro { grid-template-rows: auto 1fr auto auto; grid-template-areas: "stage head" "stage caption" "stage note" "stage foot"; }
   .in-gamenote { grid-area: note; margin: 4px 10px 0 8px; padding: 6px 10px; font-size: 13.5px; }
 }
+/* Narrow phones: 16 px keeps the longer captions to three lines. */
+@media (max-width: 400px) { .in-caption { font-size: 16px; } }

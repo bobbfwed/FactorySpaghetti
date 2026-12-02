@@ -18,10 +18,9 @@ import type { AppController, AppState } from '../../app/controller';
 import type { Action } from '../../engine/actions';
 import type { GameState, PieceType, PlayerId } from '../../engine/state';
 import { PlayController, reshuffledBy, targetKey } from '../../play';
-import type { PlayView } from '../../play';
 import type { Room } from '../../session/room';
-import { introPending, withoutIntroWait } from '../../session/room';
-import { INTRO_PENDING_TEXT } from '../../session/hostSession';
+import { withoutIntroWait } from '../../session/room';
+import { busyView, introWaitView, lockReasonOf, type LockReason } from './lockedView';
 import { introWaitNotice } from '../intro/gameStart';
 import type { PlayerColor, Table, Target, ViewInsets } from '../../table/types';
 import { connectionBanner } from '../common';
@@ -629,19 +628,6 @@ export function tableGameView(ctrl: AppController): View {
     return stage.drained || liveDuringLag(stage.room, stage.newest, ctrl.mySeat);
   }
 
-  /** While the picture lags: nothing lit, nothing to press (the view describes the displayed state). */
-  function busyView(v: PlayView): PlayView {
-    return {
-      ...v,
-      primary: v.primary ? { label: v.primary.label, enabled: false } : null,
-      targets: [], ghost: null, confirmBar: null, selection: null, menu: null, choices: null, prompts: [], hint: null, route: null, beltStart: null, hoverRoute: null, meeplePick: null,
-      tray: v.tray.map(t => (t.state === 'lit' ? { module: t.module, state: 'inTray' as const } : t)),
-      bank: v.bank.map(({ reason: _r, ...b }) => ({ ...b, enabled: false })),
-      inventory: v.inventory.map(({ reason: _r, ...b }) => ({ ...b, enabled: false })),
-      hand: v.hand.map(({ reason: _r, ...c }) => ({ ...c, enabled: false })),
-    };
-  }
-
   /** Any input while the picture lags only catches the picture up. */
   const catchUp = (): void => { blocked++; stage.skip(); };
   const busyInput: PlayInput = { tap: catchUp, choose: catchUp, primary: catchUp, confirm: catchUp, cancel: catchUp, rotate: catchUp };
@@ -649,22 +635,12 @@ export function tableGameView(ctrl: AppController): View {
   const ignore = (): void => { blocked++; };
   const lockedInput: PlayInput = { tap: ignore, choose: ignore, primary: ignore, confirm: ignore, cancel: ignore, rotate: ignore };
 
-  /**
-   * Why input is locked now: the host closed the connection, the game waits for the introduction,
-   * a move in flight, or a bot (autoplay or the host's stand-in) plays my seat.
-   */
-  function lockReason(): 'closed' | 'intro' | 'sending' | 'bot' | null {
-    // The host closed this device's connection (removed this player, ended the room, ...): the
-    // game shown is no longer live, and nothing can be sent.
-    if (ctrl.state.connection === 'closed') return 'closed';
-    // The game waits until everyone has finished the introduction: no claim target is lit or
-    // confirmable, also when the setup animation is not shown (speed Off, a guest who joins later).
-    if (introPending(ctrl.room)) return 'intro';
-    const me = ctrl.mySeat;
-    if (me === null) return null;
-    if (ctrl.state.autoplay || ctrl.room?.seats[me]?.autopilot) return 'bot';
-    if (ctrl.state.online?.client.pending) return 'sending';
-    return null;
+  /** Why input is locked now (lockedView.ts): closed, the introduction wait, a bot, a move in flight. */
+  function lockReason(): LockReason {
+    return lockReasonOf({
+      closed: ctrl.state.connection === 'closed', room: ctrl.room, mySeat: ctrl.mySeat,
+      autoplay: ctrl.state.autoplay, sending: !!ctrl.state.online?.client.pending,
+    });
   }
   const liveInput: PlayInput = {
     tap: (t) => play.tap(t),
@@ -717,7 +693,7 @@ export function tableGameView(ctrl: AppController): View {
     // The table shows the setup of the board: say so (nothing else can be done meanwhile).
     if (stage.settingUp) view = { ...view, instruction: W.settingUp, notes: [] };
     // The game waits for the introduction (Room.introWait): say so instead.
-    if (lock === 'intro') view = { ...busyView(view), instruction: INTRO_PENDING_TEXT, notes: [] };
+    if (lock === 'intro') view = introWaitView(view);
     const game = ahead ? newest.game! : shown.game;
     return {
       ctrl, room: r, game, me, view, play: lock ? lockedInput : busy ? busyInput : liveInput, ui, phone, landscape: phone && isLandscapePhone(),

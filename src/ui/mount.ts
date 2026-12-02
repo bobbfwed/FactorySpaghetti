@@ -16,7 +16,7 @@ import { reportDialogView } from './reportDialog';
 import { closeConfirm, refreshConfirm } from './confirmDialog';
 import { onViewChange, preferredView } from './viewPref';
 import { setGuideHost } from './guide/open';
-import { setIntroHost } from './intro/open';
+import { onIntroOpen, setIntroHost } from './intro/open';
 import { syncIntroAtStart } from './intro/gameStart';
 import { createChatDock } from './chat/chatDock';
 import { createTurnReminder, reminderSource } from './reminder/turnReminder';
@@ -53,6 +53,9 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
 
   const draw = (): void => {
     frame = 0;
+    // The introduction at a game start opens over the game screen (never a screen of its own); first,
+    // so the views below already know whether it is open or loading.
+    syncIntroAtStart(ctrl);
     const screen = ctrl.screen;
     const next = keyFor(screen);
     if (next !== key || !view) {
@@ -75,8 +78,6 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
       view.update();
     }
     refreshConfirm();
-    // The introduction at a game start opens over the game screen (never a screen of its own).
-    syncIntroAtStart(ctrl);
     chat.update();
     const notice = ctrl.state.notice;
     toast.hidden = !notice;
@@ -110,6 +111,8 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
 
   ctrl.subscribe(schedule);
   onViewChange(schedule);
+  // The introduction opened, closed or failed to load: the notices over the game change.
+  onIntroOpen(schedule);
   draw();
   // Countdowns (operate prompts, round-end turns, away grace) are drawn from the clock.
   setInterval(() => {

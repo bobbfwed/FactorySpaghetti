@@ -11,7 +11,8 @@ export interface FakeWorld {
   readonly body: FakeEl;
   readonly listeners: Map<string, Listener[]>;
   readonly storage: Map<string, string>;
-  readonly history: { length: number; backs: number };
+  /** `late`: history.back() does not answer at once; the test sends the popstate with pop(). */
+  readonly history: { length: number; backs: number; late: boolean };
   focused: FakeEl | null;
   /** Send a key to the window's keydown listeners; returns whether preventDefault was called. */
   key(k: string, target?: unknown): boolean;
@@ -41,7 +42,7 @@ export function installIntroDom(): FakeWorld {
     body: new FakeEl('body'),
     listeners: new Map(),
     storage: new Map(),
-    history: { length: 1, backs: 0 },
+    history: { length: 1, backs: 0, late: false },
     focused: null,
     key(k, target = null) {
       let prevented = false;
@@ -49,7 +50,7 @@ export function installIntroDom(): FakeWorld {
       for (const fn of [...(world.listeners.get('keydown') ?? [])]) fn(e);
       return prevented;
     },
-    pop() { for (const fn of [...(world.listeners.get('popstate') ?? [])]) fn({}); },
+    pop() { const e = {}; for (const fn of [...(world.listeners.get('popstate') ?? [])]) fn(e); },
     restore: () => undefined,
   };
   add('focus', { value(this: FakeEl) { world.focused = this; } });
@@ -85,7 +86,7 @@ export function installIntroDom(): FakeWorld {
     history: {
       state: null,
       pushState: (): void => { world.history.length++; },
-      back: (): void => { world.history.length--; world.history.backs++; world.pop(); },
+      back: (): void => { world.history.length--; world.history.backs++; if (!world.history.late) world.pop(); },
     },
     scrollTo: (): void => undefined,
   };

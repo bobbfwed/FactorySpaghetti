@@ -12,6 +12,7 @@ import { AppController, type AppDeps } from '../../../app/controller';
 import type { Room } from '../../../session/room';
 import type { IntroOptions } from '../open';
 import { click, installIntroDom, type FakeWorld } from './introDom';
+import { asCtrl, fakeCtrl } from './fakeCtrl';
 
 const opened: IntroOptions[] = [];
 vi.mock('../open', async (orig) => {
@@ -117,30 +118,6 @@ describe('the host\'s switch', () => {
 
 // ── The game start, with a stand-in controller ──
 
-interface FakeCtrl {
-  screen: string; room: Room; mySeat: number | null; introPending: boolean; introWaitingForMe: boolean; introWaitingNames: string[];
-  introDone: () => void; introSkipAll: () => void; done: number; skipped: number;
-}
-function fakeCtrl(over: { wait?: number[]; me?: number; host?: number } = {}): FakeCtrl {
-  const wait = over.wait ?? [0, 1, 2];
-  const me = over.me ?? 0;
-  const room = {
-    code: 'ABCDE', hostSeat: over.host ?? 0, introWait: wait,
-    seats: [{ name: 'Ann' }, { name: 'Bea' }, { name: 'Cal' }],
-    game: { seed: 7 },
-  } as unknown as Room;
-  const c: FakeCtrl = {
-    screen: 'game', room, mySeat: me, done: 0, skipped: 0,
-    get introPending() { return (c.room as Room).introWait !== undefined; },
-    get introWaitingForMe() { return !!c.room.introWait?.includes(c.mySeat ?? -1); },
-    get introWaitingNames() { return (c.room.introWait ?? []).map(i => c.room.seats[i]!.name); },
-    introDone: () => { c.done++; },
-    introSkipAll: () => { c.skipped++; },
-  } as FakeCtrl;
-  return c;
-}
-const asCtrl = (c: FakeCtrl): AppController => c as unknown as AppController;
-
 describe('at the game start', () => {
   it('opens the introduction once (not again on a redraw), as at a game start; skipping or finishing reports introDone', async () => {
     const { syncIntroAtStart } = await import('../gameStart');
@@ -153,6 +130,19 @@ describe('at the game start', () => {
     opened[0]!.onClose?.('skipped');
     opened[0]!.onClose?.('finished');
     expect(c.done).toBe(2);
+  });
+
+  it('when it cannot be opened: introDone is sent, a notice says so, and it is not opened again by itself', async () => {
+    const { syncIntroAtStart, introOpenedFor, INTRO_FAILED_TEXT } = await import('../gameStart');
+    const c = fakeCtrl();
+    syncIntroAtStart(asCtrl(c));
+    expect(introOpenedFor()).toBe('ABCDE:7');
+    opened[0]!.onFailed?.(new Error('chunk gone'));
+    expect(c.done).toBe(1);
+    expect(c.notices).toEqual([INTRO_FAILED_TEXT]);
+    expect(introOpenedFor()).toBeNull();
+    syncIntroAtStart(asCtrl(c));
+    expect(opened).toHaveLength(1);
   });
 
   it('opens nothing for a player not on the list (finished already, a reload, a visitor) or outside the game screen', async () => {
@@ -206,7 +196,8 @@ describe('at the game start', () => {
 
   it('the waiting notice names who is still watching; the host gets Start without waiting, which asks first', async () => {
     const { introWaitNotice } = await import('../gameStart');
-    expect(introWaitNotice(asCtrl(fakeCtrl()))).toBeNull(); // still watching myself
+    // Still on the list myself, with nothing open or loading: the safety net (gameStartLive.test.ts).
+    expect((introWaitNotice(asCtrl(fakeCtrl())) as unknown as FakeEl).dataset.introWait).toBe('me');
     const c = fakeCtrl({ wait: [1, 2] });
     const el = introWaitNotice(asCtrl(c)) as unknown as FakeEl;
     expect(el.textContent).toContain('Waiting for Bea and Cal to finish the introduction');

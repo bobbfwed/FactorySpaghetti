@@ -97,7 +97,7 @@ export const INTRO: readonly IntroScene[] = [
     id: 'goal',
     title: 'The goal',
     steps: [{
-      caption: `You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to hold ${TESSERACTS_TO_WIN} Tesseracts in their own turn wins.`,
+      caption: `You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show ${TESSERACTS_TO_WIN} Tesseracts on their own turn wins.`,
       alt: `Ore, a Plate, a Sphere and a Tesseract in a row, and ${TESSERACTS_TO_WIN} Tesseract marks.`,
       flat: { k: 'goal' },
     }],
@@ -304,7 +304,7 @@ export const INTRO: readonly IntroScene[] = [
         flat: { k: 'values', stage: 3 },
       },
       {
-        caption: `A Tesseract is worth ${MATERIAL_VALUES.tesseract}. Prices are paid in these values, and the bank changes any material into smaller ones worth the same.`,
+        caption: `A Tesseract is worth ${MATERIAL_VALUES.tesseract}. Prices are paid in these values, and the bank breaks a Plate, Sphere or Tesseract down into smaller materials of the same value.`,
         alt: `${MATERIAL_VALUES.tesseract} Ore equal 3 Spheres and 2 Ore, which equal one Tesseract.`,
         flat: { k: 'values', stage: 4 },
       },
@@ -323,7 +323,7 @@ export const INTRO: readonly IntroScene[] = [
     },
     steps: [
       {
-        caption: 'At the end of every round each player gets free Control Module upgrades: one for each Mine on the board.',
+        caption: 'At the end of every round each player gets free Control Module upgrades: one for each Mine on the board, all on one building.',
         alt: 'Blue, last in the round, places the meeple and ends the turn; the round ends and Blue has 1 free upgrade.',
         parts: [{ moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'pf' } }, { act: { type: 'END_TURN' } }] }],
       },
