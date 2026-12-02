@@ -10,10 +10,12 @@ import {
 } from '../../engine/config';
 import { MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS } from '../../engine/rules/mineRewards';
 import { scenePieces } from '../guide/figures/scene';
-import type { GlowAt, PlayStart, ScenePiece } from '../guide/figures/types';
+import { startState } from '../guide/figures/play';
+import { applyAction } from '../../engine/reducer';
+import type { Callout, GlowAt, PlayStart, ScenePiece } from '../guide/figures/types';
 import { CARD_NAME, ORDINAL, amount, likeliest, listWords } from '../guide/content/facts';
 import { pointWorld, hexCentreOf } from '../../table/layout';
-import type { IntroScene } from './types';
+import type { BoardPart, IntroScene } from './types';
 
 const MINE: ScenePiece = { id: 'mine-1', type: 'mine', q: 0, r: 0 };
 
@@ -56,31 +58,87 @@ const CHAIN: ScenePiece[] = [
 ];
 /** b1: from the point facing an ore exit across the tile; b2: on to the point facing the Plate Factory's input. */
 const CHAIN_BELTS = [{ from: 7, to: 10 }, { from: 5, to: 1 }] as const;
-/** From point 7 of b1, the points 1 and 2 away on each side are too near. */
-const TIGHT = { from: 7, tooNear: [5, 6, 8, 9] } as const;
-/** Red's Plate Factory between two blank tiles (its input faces b1, its output b5), and Red's belt on b4 meeting b1. */
+/**
+ * A belt tried from one point of a piece, every way round: the ends the engine accepts (in order round
+ * the piece from the start) and the ends it refuses, with its reason. Worked out from the engine
+ * (applyAction on the staged position), never typed in.
+ */
+export interface BeltTrial {
+  readonly start: PlayStart;
+  readonly piece: string;
+  readonly from: number;
+  readonly allowed: readonly number[];
+  readonly refused: readonly { readonly point: number; readonly code: string }[];
+}
+
+export function tryBelts(start: PlayStart, piece: string, from: number): BeltTrial {
+  const state = startState(start);
+  const allowed: number[] = [];
+  const refused: { point: number; code: string }[] = [];
+  for (let k = 1; k < 12; k++) {
+    const to = (from + k) % 12;
+    const r = applyAction(state, { type: 'PLACE_BELT', pieceId: piece, fromPoint: from, toPoint: to });
+    if (r.ok) allowed.push(to);
+    else refused.push({ point: to, code: r.error.code });
+  }
+  return { start, piece, from, allowed, refused };
+}
+
+/** The marks for refused ends: too near (✗), reserved for another player's building (🔒). */
+const REFUSED_MARK: Readonly<Record<string, { mark: string; text: string }>> = {
+  POINTS_TOO_CLOSE: { mark: '✗', text: 'Too near the start.' },
+  POINT_RESERVED: { mark: '🔒', text: 'Faces the input of Red\'s Plate Factory.' },
+};
+
+/**
+ * The parts of a step that shows a belt being tried: its start fixed, its other end resting on each
+ * allowed point in turn (the game's preview of a belt before it is confirmed), the allowed points lit
+ * and the refused ones marked. Without motion the picture shows the belt on the last allowed point.
+ */
+function beltTrialParts(t: BeltTrial): BoardPart[] {
+  const callouts: Callout[] = t.refused.flatMap(r => {
+    const m = REFUSED_MARK[r.code];
+    return m ? [{ mark: m.mark, at: { piece: t.piece, point: r.point }, text: m.text }] : [];
+  });
+  // The fixed start of the belt: a plain gold mark (neither lit nor crossed out).
+  callouts.unshift({ mark: '●', at: { piece: t.piece, point: t.from }, text: 'Where the belt starts.' });
+  return t.allowed.map((to, i) => ({
+    ...(i === 0 ? { jump: t.start } : {}),
+    glow: { beltsFrom: { piece: t.piece, point: t.from } },
+    callouts,
+    belt: { piece: t.piece, a: t.from, b: to },
+    holdMs: i === 0 ? 1000 : i === t.allowed.length - 1 ? 900 : 650,
+  }));
+}
+
+/** Step 14: from point 7 of b1 (it faces an ore exit), the points 1 and 2 away on each side are too near. */
+export const TIGHT = tryBelts({ scene: { pieces: CHAIN }, turn: { seat: 0, phase: 'actions' } }, 'b1', 7);
+
+/** Step 15: one blank tile beside Red's Plate Factory, whose input faces point 1 of the tile. */
 const RIVAL: ScenePiece[] = [
   MINE,
   { id: 'b1', type: 'blank', q: -1, r: 0 },
   { id: 'rpf', type: 'plateFact', q: -2, r: 0, rot: 3, claims: [[1, 3]] },
-  { id: 'b4', type: 'blank', q: -1, r: 1 },
-  { id: 'b5', type: 'blank', q: -3, r: 0 },
 ];
-const RIVAL_BELT = { piece: 'b4', a: 3, b: 9, owner: 1 } as const;
-/** The belt start whose glowing ends show the refused points as gaps. */
-const RIVAL_FROM = 4;
-/** The points the engine refuses as belt ends, and why (the engine's error code is checked by the tests). */
-export const RIVAL_REFUSED = [
-  { piece: 'b1', point: 1, code: 'POINT_RESERVED', why: 'Faces the input of Red\'s Plate Factory.' },
-  { piece: 'b1', point: 8, code: 'BELT_BLOCKED', why: 'Meets Red\'s belt.' },
-  { piece: 'b5', point: 6, code: 'POINT_RESERVED', why: 'Faces the output of Red\'s Plate Factory.' },
-] as const;
+/** From point 4, point 1 is far enough away: only Red's claim refuses it. */
+export const RIVAL_TRIAL = tryBelts({ scene: { pieces: RIVAL }, turn: { seat: 0, phase: 'actions' } }, 'b1', 4);
+/** The same tile and factory, unclaimed: the point facing its input would be allowed (for the tests). */
+export const RIVAL_UNCLAIMED: PlayStart = {
+  scene: { pieces: RIVAL.map(p => (p.id === 'rpf' ? { ...p, claims: [] } : p)) }, turn: { seat: 0, phase: 'actions' },
+};
 
 // ── The meeple on a Mine (scene 9): Blue places the round's last meeple ─────────────────────────
 const MEEPLE_START: PlayStart = {
   scene: { pieces: [MINE, { id: 'pf', type: 'plateFact', q: -1, r: 0, rot: 3, claims: [[0, 3]], input: ['ore'] }] },
   turn: { seat: 0, phase: 'placeMeeple', order: [1, 0] },
 };
+/** Another round: Blue's Plate Factory holds a Plate in its output and Ore in its input. */
+const OWN_BUILDING_START: PlayStart = {
+  scene: { pieces: [MINE, { id: 'pf', type: 'plateFact', q: -1, r: 0, rot: 3, claims: [[0, 3]], input: ['ore'], output: ['plate'] }] },
+  turn: { seat: 0, phase: 'placeMeeple', order: [1, 0] },
+};
+/** The meeple on your own building (RULES.md: production stays in the output; round-end collect and run). */
+export const OWN_BUILDING_CAPTION = 'Your meeple can also go on a building you have claimed. At the end of the round you may then collect what is in its output and run it once yourself, without a roll, paying its Power Tokens as usual.';
 const amountWords = (r: { readonly material: Material; readonly amount: number }): string => amount(r.amount, r.material);
 const RESOURCE_WORDS = listWords(MINE_RESOURCE_REWARDS.map((r, i) => `${amountWords(r)} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
 const UPGRADE_WORDS = listWords(MINE_UPGRADE_REWARDS.map((n, i) => `${n} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
@@ -244,7 +302,7 @@ export const INTRO: readonly IntroScene[] = [
       start: { scene: { pieces: CHAIN }, turn: { seat: 0, phase: 'actions' } },
       portraitTurn: 1.5,
       // Every piece the scene shows, with room all round (the top tile was clipped on a phone).
-      frame: { pieces: ['mine-1', 'b1', 'b2', 'pf', 'rpf', 'b4', 'b5'], pad: 12 },
+      frame: { pieces: ['mine-1', 'b1', 'b2', 'pf'], pad: 12 },
       side: { player: 0, supply: true, holdings: [0] },
     },
     steps: [
@@ -266,23 +324,27 @@ export const INTRO: readonly IntroScene[] = [
           callouts: [{ mark: '✓', at: { piece: 'b2', point: CHAIN_BELTS[1].to }, text: 'The belt\'s end faces the input.' }],
         }],
       },
+    ],
+  },
+  {
+    id: 'belt-rules',
+    title: 'Belts',
+    board: {
+      start: TIGHT.start,
+      portraitTurn: 1.5,
+      // Close on the blank tile the belt is tried on (and Red's factory beside it in the next step).
+      frame: { pieces: ['b1', 'rpf'], pad: 6 },
+    },
+    steps: [
       {
         caption: 'No tight turns: the two ends of a belt must be more than two connection points apart.',
-        alt: 'From one point of a blank piece, the points a belt may end at light up; the two nearest on each side are crossed out.',
-        parts: [{
-          jump: { scene: { pieces: CHAIN }, turn: { seat: 0, phase: 'actions' } },
-          glow: { beltsFrom: { piece: 'b1', point: TIGHT.from } },
-          callouts: TIGHT.tooNear.map(point => ({ mark: '✗', at: { piece: 'b1', point }, text: 'Too near.' })),
-        }],
+        alt: 'A belt being tried starts at one point of a blank piece; its other end moves from one lit point to the next, never onto the crossed-out points next to the start.',
+        parts: beltTrialParts(TIGHT),
       },
       {
-        caption: 'A belt end may not face the input or output of another player\'s building, nor meet another player\'s belt.',
-        alt: 'Beside Red\'s Plate Factory and Red\'s belt, the points facing Red\'s input, Red\'s output and Red\'s belt are crossed out.',
-        parts: [{
-          jump: { scene: { pieces: RIVAL, belts: [RIVAL_BELT] }, turn: { seat: 0, phase: 'actions' } },
-          glow: { beltsFrom: { piece: 'b1', point: RIVAL_FROM } },
-          callouts: RIVAL_REFUSED.map(r => ({ mark: '✗', at: { piece: r.piece, point: r.point }, text: r.why })),
-        }],
+        caption: 'A belt end may not face the input or output of another player\'s building. Here the point next to Red\'s input is refused.',
+        alt: 'Beside Red\'s Plate Factory, a belt being tried moves its end between the lit points of a blank piece; the point facing Red\'s input is locked and the points next to the start are crossed out.',
+        parts: beltTrialParts(RIVAL_TRIAL),
       },
     ],
   },
@@ -338,7 +400,7 @@ export const INTRO: readonly IntroScene[] = [
   },
   {
     id: 'meeple',
-    title: 'The meeple on a Mine',
+    title: 'The meeple',
     board: {
       start: MEEPLE_START,
       portraitTurn: 1.5,
@@ -346,7 +408,7 @@ export const INTRO: readonly IntroScene[] = [
     },
     steps: [
       {
-        caption: 'Your turn ends by placing your meeple on a meeple point. Every Mine has two of them.',
+        caption: 'Your turn ends by placing your meeple. Every Mine has two meeple points.',
         alt: 'The two meeple points of the Mine light up.',
         parts: [{ glow: [{ piece: 'mine-1', slot: 0 }, { piece: 'mine-1', slot: 1 }], callouts: [{ mark: '1', at: { piece: 'mine-1', slot: 0 }, text: 'Resource point' }, { mark: '2', at: { piece: 'mine-1', slot: 1 }, text: 'Upgrade point' }] }],
       },
@@ -359,6 +421,15 @@ export const INTRO: readonly IntroScene[] = [
         caption: `The upgrade point gives Mine credits: upgrades for the end of the round, ${UPGRADE_WORDS}. Apart from Leverage cards, they are the only way to claim another building.`,
         alt: `Another round: Blue's meeple goes on the upgrade point, the round ends and Blue has ${MINE_UPGRADE_REWARDS[0]} Mine credits.`,
         parts: [{ jump: MEEPLE_START, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 1 } }, { act: { type: 'END_TURN' } }] }],
+      },
+      {
+        caption: OWN_BUILDING_CAPTION,
+        alt: 'Blue\'s meeple goes on Blue\'s Plate Factory, which holds a Plate in its output. At the end of the round Blue collects the Plate and runs the factory once: a new Plate comes out.',
+        parts: [
+          { jump: OWN_BUILDING_START, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'pf' } }, { act: { type: 'END_TURN' } }] },
+          { moves: [{ act: { type: 'COLLECT_OUTPUT', pieceId: 'pf' } }] },
+          { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pf' } }] },
+        ],
       },
     ],
   },

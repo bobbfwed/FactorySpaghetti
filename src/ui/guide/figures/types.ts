@@ -206,6 +206,12 @@ export interface PlayStep {
    * next (from the engine's legal moves: free spaces, buildings to claim, meeple spots), or a list.
    */
   readonly glow?: 'legal' | readonly GlowAt[] | { readonly beltsFrom: { readonly piece: string; readonly point: number } };
+  /**
+   * At rest: a belt being tried on piece `piece` between points a and b, drawn as the game draws the
+   * route of a belt before it is confirmed (table/preview.ts), in the colour of the player to move.
+   * Not a move: nothing is laid.
+   */
+  readonly belt?: { readonly piece: string; readonly a: number; readonly b: number };
 }
 
 /** HTML under the picture: the parts of a player's area the example uses. */

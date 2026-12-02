@@ -45,6 +45,8 @@ export interface StepRun {
   readonly glow: readonly Target[];
   /** Markers at rest: this step's, and with keepMarks every earlier step's. */
   readonly marks: readonly Callout[];
+  /** A belt being tried at rest (PlayStep.belt), as the game previews a route. */
+  readonly route: readonly { readonly pieceId: string; readonly from: number; readonly to: number }[];
 }
 
 export interface Timeline {
@@ -229,6 +231,7 @@ export function buildTimeline(ex: PlayExample): Timeline {
       events: moves.flatMap(m => m.events),
       glow: glowOf(step.glow, cur),
       marks,
+      route: step.belt ? [{ pieceId: step.belt.piece, from: step.belt.a, to: step.belt.b }] : [],
     });
     s = cur;
   });
