@@ -8,7 +8,7 @@ import { createGame } from '../../engine/rules/setup';
 import type { GameState, PlayerId } from '../../engine/state';
 import { Animator } from '../animator';
 import {
-  APOTHEM, CARD, DIE_SIZE, HEX_RADIUS, asidePileAt, axialToWorld, boardBounds, piecePlacement, pieceCells, sideLayout,
+  APOTHEM, CARD, DIE_SIZE, HEX_RADIUS, asideCandidates, asideClear, asidePileAt, axialToWorld, boardBounds, piecePlacement, pieceCells, sideLayout,
   tableBounds, type XZ,
 } from '../layout';
 import { sideAnchor } from '../framing';
@@ -172,6 +172,32 @@ describe('the set-aside pile', () => {
           // Between the stacks and the board.
           expect(pile.z).toBeLessThan(board.minZ);
           expect(pile.z).toBeGreaterThan(side.stacks[0].z);
+        }
+      });
+    }
+  }
+});
+
+describe('other spots for the set-aside pile (when the first is out of view)', () => {
+  for (const n of COUNTS) {
+    for (const portrait of [false, true]) {
+      it(`${n} players, ${portrait ? 'portrait' : 'landscape'}: the first is asidePileAt, the rest free spaces next to the board, all clear`, () => {
+        for (const seed of SEEDS) {
+          const g = createGame(seed, n);
+          const board = boardBounds(g.board);
+          const side = sideLayout(sideAnchor(null, board), g.mineCount, portrait, n);
+          const spots = asideCandidates(side, g.board);
+          expect(spots[0]).toEqual(asidePileAt(side, board));
+          expect(spots.length).toBeGreaterThan(4);
+          const cells = g.board.flatMap(p => pieceCells(p)).map(axialToWorld);
+          for (const p of spots) {
+            expect(asideClear(side, p)).toBe(true);
+            for (const c of cells) expect(hexClear(p, c)).toBe(true);
+          }
+          for (const p of spots.slice(1)) {
+            // Right next to the board: touching at least one of its spaces.
+            expect(cells.some(c => Math.abs(Math.hypot(p.x - c.x, p.z - c.z) - 2 * APOTHEM) < 0.01)).toBe(true);
+          }
         }
       });
     }

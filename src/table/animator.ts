@@ -114,10 +114,11 @@ export class Animator implements SceneFx {
    * Start a transition from `prev` to `next` (the scene already shows `next`). `from`: pieces
    * that were on show somewhere else (a preview) start their place step from there. `hold`: draw
    * the transition's first moment and stay there (nothing moves) until the next start() or finish().
+   * `aside`: where the set-aside pile of the setup stands (default: asidePileAt).
    */
   start(
     prev: GameState | null, next: GameState, steps: readonly AnimStep[], scale: number, now: number, side: SideLayout,
-    from?: ReadonlyMap<string, PiecePose>, opts?: { hold?: boolean },
+    from?: ReadonlyMap<string, PiecePose>, opts?: { hold?: boolean; aside?: XZ },
   ): void {
     this.prev = prev;
     this.next = next;
@@ -129,7 +130,7 @@ export class Animator implements SceneFx {
     this.endAt = this.steps.reduce((m, s) => Math.max(m, s.t1), now);
     if (k === 0) this.steps = [];
     this.aside = this.steps.some(s => s.kind === 'setAside' || (s.kind === 'place' && s.aside !== undefined))
-      ? asidePileAt(side, boardBounds(next.board)) : null;
+      ? opts?.aside ?? asidePileAt(side, boardBounds(next.board)) : null;
     this.update(now);
   }
 

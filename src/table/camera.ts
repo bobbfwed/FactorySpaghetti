@@ -155,18 +155,27 @@ export class CameraRig {
    * the insets, less `marginPx`) with the camera where it is going (the end of any animation).
    */
   boxVisible(b: Bounds, top = 0, marginPx = 4): boolean {
+    return this.boxOutside(b, top, marginPx) === 0;
+  }
+
+  /**
+   * How far (CSS px) area `b` (up to height `top`) reaches out of the free part of the screen (less
+   * `marginPx`) at its worst corner, with the camera where it is going; 0 when it lies inside.
+   */
+  boxOutside(b: Bounds, top = 0, marginPx = 4): number {
     const v = this.tween ? this.tween.to : this.view;
     const { right, up } = axes(v.az, v.el);
     const ins = this.insets;
     const l = ins.left + marginPx, r = this.width - ins.right - marginPx;
     const t = ins.top + marginPx, btm = this.height - ins.bottom - marginPx;
+    let out = 0;
     for (const x of [b.minX, b.maxX]) for (const z of [b.minZ, b.maxZ]) for (const y of [0, top]) {
       const dx = x - v.tx, dz = z - v.tz;
       const sx = this.width / 2 + (dx * right.x + y * right.y + dz * right.z) / v.scale;
       const sy = this.height / 2 - (dx * up.x + y * up.y + dz * up.z) / v.scale;
-      if (sx < l || sx > r || sy < t || sy > btm) return false;
+      out = Math.max(out, l - sx, sx - r, t - sy, sy - btm);
     }
-    return true;
+    return out;
   }
 
   /** Whether area `b` could be framed whole without zooming out past the framing limit. */

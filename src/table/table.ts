@@ -15,7 +15,8 @@ import { Animator, type PiecePose } from './animator';
 import { Overlay } from './overlay';
 import { PreviewLayer, placedBetween } from './preview';
 import { woodTexture } from './textures';
-import { ACROSS_FLATS, TILE_TOP, boardBounds, tableBounds, type Bounds } from './layout';
+import { ACROSS_FLATS, HEX_RADIUS, TILE_TOP, asideCandidates, boardBounds, stackHeight, tableBounds, type Bounds, type XZ } from './layout';
+import type { AnimStep } from './transition';
 import { frameAll, frameArea, freshView, keepInView as keepAreaInView, shownGame, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
 import { seatAzimuth } from './seat';
 import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, rayBox, resolvePick, sideBoxes, targetAnchor, targetKey, type SideHeights } from './pick';
@@ -490,6 +491,24 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     invalidate();
   }
 
+  /**
+   * The setup (setup.ts): the set-aside pile stands at the first of its spots that is in view
+   * (layout.ts asideCandidates; a phone held upright may frame little more than the board), or,
+   * when none is wholly in view, the one that reaches out of view least.
+   */
+  function asideSpot(next: GameState, steps: readonly AnimStep[]): { aside?: XZ } {
+    const n = steps.filter(s => s.kind === 'setAside').length;
+    if (n === 0) return {};
+    const top = stackHeight(n) + TILE_TOP;
+    let best: XZ | null = null, bestOut = Infinity;
+    for (const p of asideCandidates(table.side, next.board)) {
+      const out = rig.boxOutside({ minX: p.x - HEX_RADIUS, maxX: p.x + HEX_RADIUS, minZ: p.z - HEX_RADIUS, maxZ: p.z + HEX_RADIUS }, top);
+      if (out === 0) return { aside: p };
+      if (out < bestOut) { best = p; bestOut = out; }
+    }
+    return best ? { aside: best } : {};
+  }
+
   function stopAnimation(): void {
     if (!animator.active) return;
     animator.finish();
@@ -520,7 +539,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       previews.consumeBelts(next.belts.filter(b => laid.has(b.id)));
       showGame(next);
       table.clearAppear(placed);
-      animator.start(prev, next, steps, scale, now, table.side, from, { hold: !!opts?.hold });
+      animator.start(prev, next, steps, scale, now, table.side, from, { hold: !!opts?.hold, ...asideSpot(next, steps) });
       table.fx = animator.active ? animator : null;
       if (animator.active) table.rebuild(now, rig.azimuth);
       invalidate();
