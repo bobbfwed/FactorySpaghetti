@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame, legalActions } from '../../engine';
 import { HostSession, INTRO_DONE_TEXT, INTRO_PENDING_TEXT } from '../hostSession';
-import { promoteToHost } from '../clientSession';
+import { ClientSession, promoteToHost } from '../clientSession';
 import type { Room, RoomSettings } from '../room';
 import { activeSeat, introPending } from '../room';
 import { normalizeSettings } from '../pacing';
@@ -15,7 +15,7 @@ import { acceptHostRoom, packLink, parseSaveFile, readSaveFile, toSave, unpackLi
 import { memoryStore, saveKey } from '../store';
 import { memoryPair } from '../memoryConn';
 import type { Joined, Lobby } from './helpers';
-import { join, newLobby, rejoin, settle } from './helpers';
+import { ManualScheduler, findState, join, newLobby, playingRoom, rejoin, settle } from './helpers';
 
 /** The first seed (from `from`) whose 4-player game opens with a claim by one of `seats`. */
 function seedOpenedBy(seats: readonly number[], playerCount: 2 | 3 | 4 = 4, from = 1): number {
@@ -53,11 +53,12 @@ async function table(o: { intro: boolean; guests?: string[]; playerCount?: 2 | 3
   return { ...lobby, guests };
 }
 
-/** No bot move, no timer of any kind (operate, round end, away, bots) is waiting on the host's clock. */
+/**
+ * Nothing of any kind (a bot move, an operate or round-end limit, an away countdown) waits on the
+ * host's clock. (The deadlines in the room cannot show this at move 0, where none would run anyway:
+ * the tests with a game held in the actions step and the round end, below, check those.)
+ */
 function nothingArmed(l: Lobby): void {
-  expect(l.host.room.opDeadline).toBeNull();
-  expect(l.host.room.roundEndDeadline).toBeNull();
-  expect(l.host.room.roundEndDeadlines).toBeUndefined();
   expect(l.sched.pending).toBe(0);
 }
 
@@ -153,8 +154,12 @@ describe('two people and two bots, with the introduction', () => {
     nothingArmed(l);
 
     // Bea finishes: the field is gone, one table-wide line says so, and the bot whose turn it is moves.
+    // Its paced move is armed at once now (Normal speed), and was not one step before.
+    expect(sched.pending).toBe(0);
     expect(await bea.introDone()).toEqual({ ok: true });
     await settle();
+    expect(sched.pending).toBe(1);
+    expect(host.room.seq).toBe(0);
     expect('introWait' in host.room).toBe(false);
     expect(bea.room!.introWait).toBeUndefined();
     expect(logged(host.room, INTRO_DONE_TEXT)).toBe(1);
@@ -437,5 +442,185 @@ describe('a host hand-over during the wait', () => {
     await l.sched.advance(5000);
     expect(newHost.room.seq).toBeGreaterThan(0);
     newHost.dispose();
+  });
+});
+
+describe('a listed player who does not come back to the new host', () => {
+  /** Ann, Bea, Cy and a bot; Ann (the host) disappears during the wait and Bea takes over. Cy is not reconnected yet. */
+  async function handedOver(settings: Partial<RoomSettings> = {}, beaDone = false): Promise<{ l: Table; newHost: HostSession; cy: Joined }> {
+    const l = await table({ intro: true, guests: ['Bea', 'Cy'], settings: { awayGraceMs: 30_000, ...settings }, seed: seedOpenedBy([3]) });
+    const [bea, cy] = l.guests as [Joined, Joined];
+    if (beaDone) expect(await bea.client.introDone()).toEqual({ ok: true });
+    await settle();
+    l.host.dispose();
+    await settle();
+    const newHost = promoteToHost(bea.client.room!, 1, { hostToken: 'tok-bea-0123456789', scheduler: l.sched });
+    bea.client.reattach(newHost.connectLocal());
+    await settle();
+    return { l, newHost, cy };
+  }
+
+  it('leaves the list when the away grace time ends; the wait goes on for the others', async () => {
+    const { l, newHost } = await handedOver();
+    expect(newHost.room.introWait).toEqual([1, 2]);
+    expect(l.sched.pending).toBe(1); // only Cy's grace time; no away takeover, no bot, no other timer
+    await l.sched.advance(29_999);
+    expect(newHost.room.introWait).toEqual([1, 2]);
+    await l.sched.advance(1);
+    expect(newHost.room.introWait).toEqual([1]);
+    expect(newHost.room.seats[2]).toMatchObject({ connected: false, autopilot: false });
+    expect(l.sched.pending).toBe(0);
+    expect(logged(newHost.room, INTRO_DONE_TEXT)).toBe(0);
+    expect(newHost.room.seq).toBe(0);
+    newHost.dispose();
+  });
+
+  it('ends the wait when it was the last one listed, and the game begins', async () => {
+    const { l, newHost } = await handedOver({}, true);
+    expect(newHost.room.introWait).toEqual([2]);
+    await l.sched.advance(30_000);
+    expect('introWait' in newHost.room).toBe(false);
+    expect(logged(newHost.room, INTRO_DONE_TEXT)).toBe(1);
+    // From now on Cy is an ordinary away player: her countdown starts at the end of the wait.
+    expect(newHost.room.seats[2]!.awaySince).toBe(l.sched.now());
+    await l.sched.advance(5000);
+    expect(newHost.room.seq).toBeGreaterThan(0); // the bot in seat 3 opens the game
+    newHost.dispose();
+  });
+
+  it('under the away rule "wait" too, after the same grace time', async () => {
+    const { l, newHost } = await handedOver({ awayPolicy: 'wait', awayGraceMs: 10_000 }, true);
+    await l.sched.advance(9_999);
+    expect(newHost.room.introWait).toEqual([2]);
+    await l.sched.advance(1);
+    expect(newHost.room.introWait).toBeUndefined();
+    newHost.dispose();
+  });
+
+  it('a player who comes back in time stays listed until they finish', async () => {
+    const { l, newHost, cy } = await handedOver();
+    await l.sched.advance(29_000);
+    const [hostEnd, clientEnd] = memoryPair();
+    newHost.accept(hostEnd);
+    cy.client.reattach(clientEnd);
+    await settle();
+    expect(cy.client.seat).toBe(2);
+    expect(l.sched.pending).toBe(0); // her grace time was cleared
+    await l.sched.advance(10 * 60_000);
+    expect(newHost.room.introWait).toEqual([1, 2]);
+    expect(await cy.client.introDone()).toEqual({ ok: true });
+    expect(newHost.room.introWait).toEqual([1]);
+    newHost.dispose();
+  });
+
+  it('the grace time ends with the wait, and with the host', async () => {
+    const first = await handedOver();
+    expect(first.l.sched.pending).toBe(1);
+    // Bea, the new host, starts the game for everyone.
+    expect(await first.l.guests[0]!.client.introSkipAll()).toEqual({ ok: true });
+    expect(first.newHost.room.introWait).toBeUndefined();
+    // Cy and Ann are ordinary away players now (a bot after the grace time); the wait's own timer is
+    // gone, so nothing takes Cy "out of the list" again or ends the wait a second time.
+    await first.l.sched.advance(30_000);
+    expect(logged(first.newHost.room, INTRO_DONE_TEXT)).toBe(1);
+    expect(first.newHost.room.seats[2]).toMatchObject({ connected: false, autopilot: true });
+    expect(first.newHost.room.seats[0]).toMatchObject({ connected: false, autopilot: true });
+    first.newHost.dispose();
+
+    const second = await handedOver();
+    expect(second.l.sched.pending).toBe(1);
+    second.newHost.dispose();
+    expect(second.l.sched.pending).toBe(0);
+  });
+});
+
+describe('seats and connections during the wait', () => {
+  it('a waiting visitor seated by name, or one the host seats, is not added to the list', async () => {
+    const l = await table({ intro: true, guests: ['Bea', 'Cy'] });
+    const [bea, cy] = l.guests as [Joined, Joined];
+    // Cy leaves: her seat is away, so newcomers may wait for a seat.
+    cy.clientEnd.close();
+    await settle();
+    expect(l.host.room.introWait).toEqual([0, 1]);
+    // A second device of Bea's while Bea is still here waits; so does Zed.
+    const phone = join(l.host, 'Bea', 'tok-bea-phone-0123456789');
+    const zed = join(l.host, 'Zed', 'tok-zed-0123456789');
+    await settle();
+    expect(l.host.room.waiting.map(w => w.name)).toEqual(['Bea 2', 'Zed']);
+    // Bea's first device drops: she leaves the list, and her phone takes the seat at once by name.
+    bea.clientEnd.close();
+    await settle();
+    expect(phone.client.seat).toBe(1);
+    expect(l.host.room.introWait).toEqual([0]);
+    // The host seats Zed in Cy's seat: not listed either.
+    expect(await l.me.assign(l.host.room.waiting.find(w => w.name === 'Zed')!.id, 2)).toEqual({ ok: true });
+    await settle();
+    expect(zed.client.seat).toBe(2);
+    expect(l.host.room.introWait).toEqual([0]);
+  });
+
+  it('the host\'s own connection closing takes the host\'s seat out of the list', async () => {
+    const l = await table({ intro: true, guests: ['Bea'] });
+    const bea = l.guests[0]!.client;
+    l.me.dispose(); // the host's local client goes away (the host session stays)
+    await settle();
+    expect(l.host.room.seats[0]!.connected).toBe(false);
+    expect(l.host.room.introWait).toEqual([1]);
+    expect(l.host.room.log.map(e => e.text)).toContain('Ann left the table.');
+    nothingArmed(l); // Ann's away countdown waits for the end of the wait
+    expect(await bea.introDone()).toEqual({ ok: true });
+    expect('introWait' in l.host.room).toBe(false);
+    expect(l.sched.pending).toBeGreaterThan(0); // now Ann's countdown (and the bot) run
+    // Ann comes back on a new local connection: her seat, no new wait.
+    const again = new ClientSession(l.host.connectLocal(), { name: 'Ann', token: ANN });
+    await settle();
+    expect(again.seat).toBe(0);
+    expect(l.host.room.introWait).toBeUndefined();
+  });
+});
+
+describe('deadlines held back by the wait, and armed the moment it ends', () => {
+  /**
+   * A game of Ann and Bea held for the introduction at a given position (as a new host receives it
+   * from a client's copy of the room); Ann hosts, Bea reconnects by name.
+   */
+  async function heldAt(game: ReturnType<typeof findState>): Promise<{ host: HostSession; sched: ManualScheduler; ann: ClientSession; bea: Joined }> {
+    const room: Room = { ...playingRoom(game, [{ kind: 'human', name: 'Ann' }, { kind: 'human', name: 'Bea' }], 0), introWait: [0, 1] };
+    const sched = new ManualScheduler();
+    const host = promoteToHost(room, 0, { hostToken: ANN, scheduler: sched });
+    const ann = new ClientSession(host.connectLocal(), { name: 'Ann', token: ANN });
+    const bea = join(host, 'Bea', 'tok-bea-0123456789');
+    await settle();
+    expect(bea.client.seat).toBe(1);
+    expect(host.room.introWait).toEqual([0, 1]);
+    return { host, sched, ann, bea };
+  }
+
+  it('the operate-or-skip limit of a choice owed on someone else\'s turn', async () => {
+    const g = findState(2, s => s.phase === 'actions' && s.pendingFactoryOps.some(e => e.ownerId !== activeSeat(s)));
+    const { host, sched, ann, bea } = await heldAt(g);
+    const ms = host.room.settings.factoryOpTimeoutMs;
+    expect(ms).toBeGreaterThan(0);
+    expect(await ann.introDone()).toEqual({ ok: true });
+    await sched.advance(10 * 60_000);
+    expect(host.room.opDeadline).toBeNull(); // one step before the end of the wait
+    expect(sched.pending).toBe(0);
+    expect(await bea.client.introDone()).toEqual({ ok: true });
+    expect(host.room.opDeadline).toBe(sched.now() + ms);
+    expect(sched.pending).toBe(1);
+    host.dispose();
+  });
+
+  it('the time limit of a round-end turn', async () => {
+    const g = findState(2, s => s.phase === 'roundEnd');
+    const { host, sched, ann, bea } = await heldAt(g);
+    expect(await ann.introDone()).toEqual({ ok: true });
+    await sched.advance(10 * 60_000);
+    expect(host.room.roundEndDeadline).toBeNull();
+    expect(sched.pending).toBe(0);
+    expect(await bea.client.introDone()).toEqual({ ok: true });
+    expect(host.room.roundEndDeadline).toBe(sched.now() + host.room.settings.roundEndTimeoutMs);
+    expect(sched.pending).toBeGreaterThan(0);
+    host.dispose();
   });
 });

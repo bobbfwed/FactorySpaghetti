@@ -144,6 +144,13 @@ export class HostSession {
   private readonly seatMovedRound = new Map<number, number>();
   private botTimer: unknown = null;
   private readonly awayTimers = new Map<number, unknown>();
+  /**
+   * After a host hand-over during the wait for the introduction: per listed seat whose player has
+   * not reconnected yet, the timer that takes the seat out of the list when the away grace time
+   * ends (armIntroReturn). Cleared when the player comes back, the seat leaves the list, the wait
+   * ends, or the host is disposed.
+   */
+  private readonly introReturnTimers = new Map<number, unknown>();
   /** Previews being passed on, by the connection they came from (see preview.ts). */
   private readonly peeks = new Map<Conn, PeekRelay>();
   /** Each connection's chat rate limit (chat.ts); kept out of the room, like tokens. */
@@ -230,6 +237,9 @@ export class HostSession {
       // over; and a seat nobody plays in person any more does not wait.
       const oldHost = base.hostSeat !== hostSeat ? base.hostSeat : null;
       this.leaveIntro((this.room.introWait ?? []).filter(i => i === oldHost || !isHumanControlled(this.room.seats[i])));
+      // A listed player who does not reconnect to this host within the away grace time stops
+      // waiting, so the wait cannot be held open by someone who is gone (no away takeover meanwhile).
+      for (const i of this.room.introWait ?? []) if (!this.room.seats[i]?.connected) this.armIntroReturn(i);
       for (const s of this.room.seats) if (s.kind === 'human' && !s.connected) this.armAway(s.index);
     }
     this.moveJournal = this.initialJournal(opts.journal ?? null);
@@ -300,6 +310,7 @@ export class HostSession {
     this.clearTimer('bot');
     for (const h of this.awayTimers.values()) this.sched.clearTimeout(h);
     this.awayTimers.clear();
+    this.clearIntroReturn('all');
     for (const conn of [...this.peeks.keys()]) this.dropPeeks(conn);
     for (const conn of [...this.conns.keys()]) {
       if (opts.notify) this.send(conn, { t: 'closed', why: 'ended' });
@@ -575,10 +586,12 @@ export class HostSession {
     if (!wait) return false;
     const rest = seats === 'all' ? [] : wait.filter(s => !seats.includes(s));
     if (rest.length === wait.length && rest.length > 0) return false;
+    for (const s of wait) if (!rest.includes(s)) this.clearIntroReturn(s);
     if (rest.length > 0) {
       this.room = { ...this.room, introWait: rest };
       return true;
     }
+    this.clearIntroReturn('all');
     this.room = withoutIntroWait(this.room);
     this.note(null, INTRO_DONE_TEXT);
     const now = this.sched.now();
@@ -588,6 +601,29 @@ export class HostSession {
     };
     for (const s of this.room.seats) if (s.kind === 'human' && !s.connected) this.armAway(s.index);
     return true;
+  }
+
+  /**
+   * After a hand-over during the wait: take `seat` out of the list if its player has not reconnected
+   * within the away grace time (settings.awayGraceMs, under either away rule; 0: at once, on the next
+   * tick). The normal end of the wait follows when the list empties.
+   */
+  private armIntroReturn(seat: number): void {
+    if (this.introReturnTimers.has(seat)) return;
+    this.introReturnTimers.set(seat, this.timer(() => {
+      this.introReturnTimers.delete(seat);
+      if (!introPending(this.room) || this.room.seats[seat]?.connected) return;
+      if (this.leaveIntro([seat])) this.afterChange();
+    }, Math.max(0, this.room.settings.awayGraceMs)));
+  }
+
+  private clearIntroReturn(seat: number | 'all'): void {
+    for (const s of seat === 'all' ? [...this.introReturnTimers.keys()] : [seat]) {
+      const h = this.introReturnTimers.get(s);
+      if (h === undefined) continue;
+      this.sched.clearTimeout(h);
+      this.introReturnTimers.delete(s);
+    }
   }
 
   // --- Moves -----------------------------------------------------------------------
@@ -1004,6 +1040,7 @@ export class HostSession {
     info.seat = seat;
     if (info.token !== null) this.tokens.set(info.token, seat);
     this.clearAway(seat);
+    this.clearIntroReturn(seat); // back in time: still watching the introduction
     this.welcomes.add(conn);
 
     const r = this.room;
