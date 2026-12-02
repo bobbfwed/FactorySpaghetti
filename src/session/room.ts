@@ -96,6 +96,17 @@ export interface Room {
   // The last CARD_PLAYS_CAP Leverage cards played and how each was used (cardPlays.ts), built by the
   // host. Absent in a room from before app 0.1.11 or from a save link: an empty record.
   cardPlays?: CardPlay[];
+  // The introduction before the first move (the host's lobby setting "Start with the
+  // introduction"): the seat indexes of the people who are still watching it. Present from Start
+  // until every one of them has finished or skipped it (the host then removes the field); while it
+  // is present the host accepts no move, plays no bot and runs no timer, and every table keeps the
+  // opening of the game back. Absent in every other room. See introPending.
+  introWait?: number[];
+}
+
+/** True while the game is held back for the introduction (Room.introWait is present). */
+export function introPending(room: Pick<Room, 'introWait'> | null | undefined): boolean {
+  return room?.introWait !== undefined;
 }
 
 /**

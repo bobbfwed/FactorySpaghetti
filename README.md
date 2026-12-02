@@ -6,7 +6,7 @@ An online, isometric 3D version of the board game **Factory Spaghetti** (2–4 p
 
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
-The digital version is **0.1.12** and it plays **Factory Spaghetti rules v0.70**.
+The digital version is **0.1.13** and it plays **Factory Spaghetti rules v0.70**.
 
 **Status: playable, in development.** A full game can be played against bots or online with a room code on the 3D table, with animation and sound, saved as a link or a file, resumed on another device, and replayed move by move afterwards. It installs from the browser and plays solo offline. It has not yet been tested on real phones or between real networks: [docs/TESTING.md](docs/TESTING.md) is the checklist for that. The plan is in [docs/PLAN.md](docs/PLAN.md).
 

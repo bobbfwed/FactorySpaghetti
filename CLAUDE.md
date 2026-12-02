@@ -192,7 +192,7 @@ rule).
 - If a check fails or anything looks risky, do not push; report it and leave the push to the owner.
 
 ## To-do:
-- Provide a "first time player's" quick introduction before the game starts. Introduce the following ideas:
+- Provide a "first time player's" quick introduction before the game starts. As an option to view from the lobby. And an option to start the game with the introduction. Introduce the following ideas:
   - The mine provides unlimited ore from any of its 13 exit points.
   - Ore must enter a building on the input side. Show this with a plate factory attached directly to the mine.
   - When that control module's number is rolled, it runs (pulling power from the player's inventory) and it produces plate.
