@@ -6,6 +6,13 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
+## 0.1.14 · 12 December 2026
+
+**Better**
+- In the introduction the dice are thrown: a die bounces and rolls onto its number before a building runs, so it is clear that the roll is what starts it.
+- In the introduction your Power Tokens and materials are shown as small piles next to their count. Each piece travels between its pile and the board when it is paid or collected.
+- In the introduction a Control Module travels from its own place in your tray to the building, and back again in an upgrade, instead of appearing and disappearing.
+
 ## 0.1.13 · 1 December 2026
 
 **New**
