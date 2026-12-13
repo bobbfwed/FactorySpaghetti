@@ -1,0 +1,141 @@
+/* Mock-up (development only): the start menu over a live game on the 3D table (menuBackdrop.ts).
+   The menu itself uses the product's classes and CSS (style.css, app.css, tutorSwitch.css); this file
+   only adds the layers and the three looks. Dark colour of the page: #0e0b09 (14, 11, 9), app.css body. */
+
+/* ── Layers ── */
+#table { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 0; transition: opacity 0.6s ease; }
+#table.faded { opacity: 0; }
+#scrim { position: fixed; inset: 0; pointer-events: none; z-index: 1; transition: opacity 0.3s ease; }
+#app { position: relative; z-index: 2; transition: opacity 0.3s ease; }
+body.demo #app, body.demo #scrim { opacity: 0; pointer-events: none; }
+body.demo #app * { pointer-events: none; }
+
+#mb-chip { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); z-index: 30; display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: rgba(14, 11, 9, 0.78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+#mb-chip[hidden] { display: none; }
+.mb-chip-btn { width: 44px; height: 44px; border-radius: 10px; font: 900 15px var(--heavy); color: var(--text-2); }
+.mb-chip-btn.on { background: var(--gold); color: var(--ink); }
+#mb-back { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+#mb-back[hidden] { display: none; }
+
+/* Text straight on the board keeps a dark halo. */
+.look-a .title p, .look-a .label, .look-a .hint, .look-a .old-saves-note, .look-a .ver a,
+.look-b .b-top h1,
+.look-c .title p, .look-c .label { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.7); }
+
+/* A title block outside today's column (looks B and C): the menu's title styles without its page. */
+.mb-head.menu { min-height: 0; max-width: none; display: block; padding: 0; margin: 0; }
+.mb-head .title { margin: 0; }
+
+/* ══ Look A: glass column ══ */
+.look-a #scrim {
+  /* The board at about a third of its strength; darker still behind the title. */
+  background:
+    linear-gradient(180deg, rgba(14, 11, 9, 0.6) 0, rgba(14, 11, 9, 0) 34%),
+    radial-gradient(ellipse 70% 60% at 50% 50%, rgba(14, 11, 9, 0.64), rgba(14, 11, 9, 0.7) 70%, rgba(14, 11, 9, 0.86) 100%);
+}
+/* Phone: no slab; each button and panel keeps its fill at about 82 %, blurred. */
+@media (max-width: 899px) {
+  .look-a .btn-dark { background: rgba(38, 38, 42, 0.82); }
+  .look-a .btn-gold { background: linear-gradient(180deg, rgba(244, 202, 82, 0.9), rgba(232, 183, 48, 0.86) 60%, rgba(214, 165, 36, 0.86)); }
+  .look-a .btn-quiet { background: rgba(14, 11, 9, 0.5); }
+  .look-a .input, .look-a .code { background: rgba(13, 13, 15, 0.82); }
+  .look-a .code .box { background: rgba(27, 27, 30, 0.82); }
+  .look-a .tray { background: var(--print), rgba(20, 20, 22, 0.82); }
+  .look-a .title .version-tag { background: rgba(30, 24, 14, 0.7); }
+  .look-a .btn, .look-a .input, .look-a .code, .look-a .tray, .look-a .title .version-tag { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .look-a .tutor-row, .look-a .old-saves-note { border-radius: 12px; }
+}
+/* Desktop: one tall glass slab; a light scrim, the board vivid on both sides. */
+@media (min-width: 900px) {
+  .look-a #scrim {
+    background:
+      linear-gradient(90deg, rgba(14, 11, 9, 0.55) 0, rgba(14, 11, 9, 0) 16%, rgba(14, 11, 9, 0) 84%, rgba(14, 11, 9, 0.55) 100%),
+      linear-gradient(180deg, rgba(14, 11, 9, 0.35) 0, rgba(14, 11, 9, 0) 14%, rgba(14, 11, 9, 0) 86%, rgba(14, 11, 9, 0.4) 100%);
+  }
+  .look-a .menu {
+    max-width: 476px; min-height: 0; margin: 4vh auto; padding: 24px;
+    background: rgba(18, 14, 10, 0.62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 22px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* ══ Look B: the board on top, the menu below (phone) / a glass card on the left (desktop) ══ */
+.look-b { --win-h: max(40dvh, 260px); }
+.look-b .b-top { position: fixed; left: 0; right: 0; top: 0; z-index: 3; pointer-events: none; text-align: center; padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 0; }
+.look-b .b-top h1 { font-size: 20.5px; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9), 0 4px 18px rgba(0, 0, 0, 0.8); }
+.look-b .b-top .title .version-tag { margin-top: 6px; padding: 3px 11px 4px; background: rgba(20, 15, 8, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.look-b .b-top .version-tag .v-big { font-size: 22px; }
+.look-b .b-top .version-tag .v-small { font-size: 12px; }
+.look-b .b-top .version-tag .v-label, .look-b .b-top .version-tag .v-sep, .look-b .b-top .version-tag .v-rules { font-size: 11px; }
+.look-b .b-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; top: var(--win-h); z-index: 2; overflow-y: auto; overscroll-behavior: contain;
+  background-color: #0e0b09; background-image: linear-gradient(180deg, #17110d 0, #0e0b09 70vh); background-repeat: no-repeat;
+  border-radius: 24px 24px 0 0; border-top: 1px solid rgba(232, 183, 48, 0.25);
+  box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.55);
+}
+.look-b .b-sheet .menu { min-height: 0; padding-top: 18px; }
+/* The open window: only a little shade behind the title. */
+.look-b #scrim { background: linear-gradient(180deg, rgba(14, 11, 9, 0.6) 0, rgba(14, 11, 9, 0.25) 64px, rgba(14, 11, 9, 0) 120px); }
+@media (min-width: 900px) {
+  .look-b #scrim { background: radial-gradient(ellipse 85% 85% at 62% 50%, rgba(14, 11, 9, 0) 62%, rgba(14, 11, 9, 0.6) 100%); }
+  .look-b .b-card {
+    position: fixed; z-index: 2; left: 5vw; top: 4vh; bottom: 4vh; width: 420px; overflow-y: auto; overscroll-behavior: contain;
+    background: rgba(18, 14, 10, 0.78); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 22px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  }
+  .look-b .b-card .menu { min-height: 100%; max-width: none; padding: 26px 22px 18px; }
+}
+
+/* ══ Look C: the Mine in the middle ══ */
+:root { --band-top: 30vh; --band-bot: 60vh; }
+.look-c #scrim {
+  background: linear-gradient(180deg,
+    rgba(14, 11, 9, 0.88) 0,
+    rgba(14, 11, 9, 0.7) calc(var(--band-top) - 8px),
+    rgba(14, 11, 9, 0.06) calc(var(--band-top) + 34px),
+    rgba(14, 11, 9, 0.06) calc(var(--band-bot) - 16px),
+    rgba(14, 11, 9, 0.62) calc(var(--band-bot) + 40px),
+    rgba(14, 11, 9, 0.9) 100%);
+}
+.c-wrap { position: relative; height: 100vh; height: 100dvh; }
+.c-top { position: absolute; left: 0; right: 0; bottom: calc(100% - var(--band-top)); text-align: center; padding: 0 16px; }
+.c-top h1 { font-size: 27px; }
+.c-bottom { position: absolute; left: 50%; transform: translateX(-50%); top: var(--band-bot); width: min(400px, calc(100% - 32px)); }
+.c-bottom .field { margin-bottom: 10px; }
+.c-name .input { gap: 10px; }
+.c-name .input .label { flex: none; font-size: 11px; }
+.c-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.c-row .btn { min-height: 50px; padding: 0 6px; font-size: 14.5px; border-radius: 14px; }
+.look-c .btn-dark { background: rgba(38, 38, 42, 0.8); }
+.look-c .btn-gold { background: linear-gradient(180deg, rgba(244, 202, 82, 0.9), rgba(232, 183, 48, 0.85) 60%, rgba(214, 165, 36, 0.85)); }
+.look-c .c-bottom .btn-quiet { background: rgba(14, 11, 9, 0.55); color: var(--text); }
+.look-c .c-bottom .input, .look-c .c-bottom .code { background: rgba(13, 13, 15, 0.8); }
+.look-c .c-bottom .code .box { background: rgba(27, 27, 30, 0.8); }
+.look-c .c-bottom .btn, .look-c .c-bottom .input, .look-c .c-bottom .code, .look-c .c-top .version-tag { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.look-c .c-top .version-tag { background: rgba(30, 24, 14, 0.6); }
+@media (min-width: 900px) { .c-top h1 { font-size: 34px; } }
+/* A short screen (360 x 640): everything below the band a little lower, still 44 px or more. */
+.c-short .c-bottom .stack { gap: 8px; }
+.c-short .c-bottom .input { height: 46px; }
+.c-short .c-bottom .btn.big, .c-short .c-bottom .join-btn, .c-short .c-row .btn { min-height: 46px; }
+.c-short .c-bottom .code { height: 46px; padding: 4px; }
+.c-short .c-bottom .field { margin-bottom: 8px; }
+.c-short .c-top .title p { margin-top: 6px; font-size: 13px; }
+.c-short .c-top .title .version-tag { margin-top: 6px; }
+
+/* "More": a bottom sheet on a phone, a small panel in the middle on a desktop. */
+.c-veil { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.5); opacity: 0; pointer-events: none; transition: opacity 0.22s ease; display: flex; align-items: flex-end; justify-content: center; }
+.more-open .c-veil { opacity: 1; pointer-events: auto; }
+.c-more {
+  width: 100%; max-height: 82dvh; overflow-y: auto; padding: 8px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  background-color: #0e0b09; background-image: linear-gradient(180deg, #17110d 0, #0e0b09 60vh); background-repeat: no-repeat;
+  border-radius: 24px 24px 0 0; border-top: 1px solid rgba(232, 183, 48, 0.25); box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.55);
+  transform: translateY(100%); transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.more-open .c-more { transform: none; }
+.c-more-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 0 8px 2px; font-size: 16px; }
+@media (min-width: 900px) {
+  .c-veil { align-items: center; }
+  .c-more { width: 440px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.08); padding: 10px 18px 20px; transform: translateY(16px) scale(0.98); }
+}
