@@ -63,6 +63,8 @@ html.bd-on .lobby .topbar, html.bd-on .lobby .footer .status, html.bd-on .lobby 
    The column has the slab's box with or without the board (not only under html.bd-on), so nothing
    moves when the board appears: only the fill, the border's colour, the blur and the shade change. */
 @media (min-width: 900px) {
+  /* The column's top margin stays inside (no band of the page's end colour above the glow). */
+  .screen-host { display: flow-root; }
   html .screen.menu {
     max-width: 476px; min-height: 0; margin: 4vh auto; padding: 24px;
     border: 1px solid transparent; border-radius: 22px;
