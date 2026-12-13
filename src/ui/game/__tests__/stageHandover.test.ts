@@ -24,9 +24,10 @@ type Call =
   | { kind: 'animateTo'; game: GameState; steps: readonly AnimStep[]; scale?: number; from?: GameState; hold?: boolean; keepLayout?: boolean; piles?: { dir: 'out' | 'in'; ms: number } }
   | { kind: 'finish' }
   | { kind: 'autoFrame'; on: boolean; glideMs?: number }
-  | { kind: 'recenter' };
+  | { kind: 'recenter' }
+  | { kind: 'frameGame'; game: GameState; minMs: number; maxMs: number };
 
-type FakeHost = StageHost & { calls: Call[]; feelNow: Feel; clearedAt: number[]; ready: boolean };
+type FakeHost = StageHost & { calls: Call[]; feelNow: Feel; clearedAt: number[]; ready: boolean; far: number };
 
 function fakeHost(): FakeHost {
   const calls: Call[] = [];
@@ -41,9 +42,14 @@ function fakeHost(): FakeHost {
     finishAnimation: () => { calls.push({ kind: 'finish' }); },
     setAutoFrame: (on: boolean, o?: { glideMs?: number }) => { calls.push({ kind: 'autoFrame', on, ...(o?.glideMs !== undefined ? { glideMs: o.glideMs } : {}) }); },
     recenter: () => { calls.push({ kind: 'recenter' }); },
+    // The glide's time grows with how far the view travels (host.far: 0 near, 1 a screen's diagonal or more).
+    frameGame: (game: GameState, o: { minMs: number; maxMs: number }) => {
+      calls.push({ kind: 'frameGame', game, minMs: o.minMs, maxMs: o.maxMs });
+      return o.minMs + (o.maxMs - o.minMs) * host.far;
+    },
   } as unknown as Table;
   const host: FakeHost = {
-    calls, feelNow: defaultFeel(false), clearedAt: [], ready: false,
+    calls, feelNow: defaultFeel(false), clearedAt: [], ready: false, far: 0.5,
     // The game screen has the table only once it is borrowed, just before tableReady.
     table: () => (host.ready ? table : null),
     me: () => 0,
@@ -107,13 +113,11 @@ describe('Stage: the hand-over from the start menu', () => {
     host.ready = true;
     stage.tableReady();
     const T = HANDOVER_TIMES;
-    // At once: any running animation finished; nothing else yet (the menu's shade fades meanwhile).
-    expect(host.calls).toEqual([{ kind: 'finish' }]);
+    // At once, together: any running animation finished, the lift-away, and the glide to the game's view.
+    expect(host.calls.map(c => c.kind)).toEqual(['finish', 'animateTo', 'frameGame']);
     expect(stage.settingUp).toBe(true);
-    vi.advanceTimersByTime(T.scrim);
     const lift = host.calls[1]!;
-    expect(lift.kind).toBe('animateTo');
-    if (lift.kind !== 'animateTo') return;
+    if (lift.kind !== 'animateTo') throw new Error('lift');
     expect(lift.game.board.map(p => p.id)).toEqual(['mine-1']);
     expect(lift.steps.length).toBeGreaterThan(5);
     // The piles keep their places and go away with everything else.
@@ -123,23 +127,51 @@ describe('Stage: the hand-over from the start menu', () => {
     const liftEnd = Math.max(...lift.steps.map(s => s.at + s.dur)) * (lift.scale ?? 1);
     expect(liftEnd).toBeGreaterThan(T.lift * 0.6);
     expect(liftEnd).toBeLessThanOrEqual(T.lift + 1);
+    // The glide goes to the new game's own view, in 0.9 to 1.2 s depending on the way.
+    expect(host.calls[2]).toEqual({ kind: 'frameGame', game: room.game, minMs: T.glideMin, maxMs: T.glideMax });
+    const glideMs = T.glideMin + (T.glideMax - T.glideMin) * host.far;
     expect(host.clearedAt).toEqual([]);
-    vi.advanceTimersByTime(T.lift + T.rest);
-    // The picture before the setup, held still, the camera let go with a glide; the game's colours now.
-    const [hold, glide] = host.calls.slice(2);
-    // The new game's piles grow in at their own places during the glide (not moved from the old ones).
-    expect(hold).toMatchObject({ kind: 'animateTo', game: room.game, hold: true, piles: { dir: 'in', ms: T.glide } });
-    expect(hold && hold.kind === 'animateTo' && hold.keepLayout).toBeFalsy();
-    expect(glide).toEqual({ kind: 'autoFrame', on: true, glideMs: T.glide });
-    expect(host.clearedAt).toEqual([2]);
-    vi.advanceTimersByTime(T.glide);
-    const play = host.calls[4]!;
+    vi.advanceTimersByTime(T.lift);
+    // The board is clear: the game's colours, the picture before the setup held still while the camera
+    // (still held) glides on, the new game's piles growing in at their own places.
+    expect(host.clearedAt).toEqual([3]);
+    const hold = host.calls[3]!;
+    expect(hold).toMatchObject({ kind: 'animateTo', game: room.game, hold: true, piles: { dir: 'in', ms: glideMs - T.lift } });
+    expect(hold.kind === 'animateTo' && hold.keepLayout).toBeFalsy();
+    expect(host.calls.some(c => c.kind === 'autoFrame')).toBe(false);
+    vi.advanceTimersByTime(glideMs - T.lift - 1);
+    expect(host.calls).toHaveLength(4);
+    vi.advanceTimersByTime(1);
+    // The glide has ended: the camera is let go (framed at once on the same view) and the setup plays.
+    expect(host.calls[4]).toEqual({ kind: 'autoFrame', on: true });
+    const play = host.calls[5]!;
     expect(play).toMatchObject({ kind: 'animateTo', game: room.game, scale: 1 });
     expect(play.kind === 'animateTo' && play.hold).toBeFalsy();
     vi.advanceTimersByTime(planSetup(room.game!)!.baseMs + 10);
     expect(stage.settingUp).toBe(false);
     expect(stage.drained).toBe(true);
     expect(host.calls.at(-1)).toMatchObject({ kind: 'setGame', game: room.game });
+  });
+
+  it('from a far-away view the glide takes longer (up to 1.2 s); the setup waits for it', () => {
+    for (const far of [0, 1]) {
+      forgetShownSetups();
+      const host = fakeHost();
+      host.far = far;
+      const stage = new Stage(host, { setup: true });
+      const room = newGame();
+      stage.receive(room);
+      stage.clearFirst(menuBoard());
+      host.ready = true;
+      stage.tableReady();
+      const glideMs = far ? HANDOVER_TIMES.glideMax : HANDOVER_TIMES.glideMin;
+      vi.advanceTimersByTime(glideMs - 1);
+      expect(stage.setupState).toBe('gliding');
+      expect(host.calls.some(c => c.kind === 'autoFrame')).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(stage.setupState).toBe('playing');
+      expect(stage.lagMs()).toBeCloseTo(planSetup(room.game!)!.baseMs, -1);
+    }
   });
 
   it('follows the animation speed (Fast: half the time)', () => {
@@ -150,14 +182,17 @@ describe('Stage: the hand-over from the start menu', () => {
     stage.clearFirst(menuBoard());
     host.ready = true;
     stage.tableReady();
-    vi.advanceTimersByTime(HANDOVER_TIMES.scrim / 2);
-    expect(host.calls.map(c => c.kind)).toEqual(['finish', 'animateTo']);
-    vi.advanceTimersByTime((HANDOVER_TIMES.lift + HANDOVER_TIMES.rest) / 2);
-    expect(host.calls.at(-1)).toEqual({ kind: 'autoFrame', on: true, glideMs: HANDOVER_TIMES.glide / 2 });
+    const T = HANDOVER_TIMES;
+    expect(host.calls[1]).toMatchObject({ kind: 'animateTo', piles: { dir: 'out', ms: T.lift / 2 } });
+    expect(host.calls[2]).toMatchObject({ kind: 'frameGame', minMs: T.glideMin / 2, maxMs: T.glideMax / 2 });
+    const glideMs = (T.glideMin + (T.glideMax - T.glideMin) * host.far) / 2;
+    vi.advanceTimersByTime(glideMs);
+    expect(host.calls.at(-2)).toEqual({ kind: 'autoFrame', on: true });
+    expect(stage.setupState).toBe('playing');
   });
 
   it('a tap skips the whole sequence: the starting position at once, the camera framed at once', () => {
-    for (const at of [10, HANDOVER_TIMES.scrim + 100, HANDOVER_TIMES.scrim + HANDOVER_TIMES.lift + HANDOVER_TIMES.rest + 100]) {
+    for (const at of [0, 10, HANDOVER_TIMES.lift - 1, HANDOVER_TIMES.lift + 50, HANDOVER_TIMES.glideMin + 100]) {
       forgetShownSetups();
       const host = fakeHost();
       const stage = new Stage(host, { setup: true });
@@ -167,12 +202,12 @@ describe('Stage: the hand-over from the start menu', () => {
       host.ready = true;
       stage.tableReady();
       vi.advanceTimersByTime(at);
-      const gliding = host.calls.some(c => c.kind === 'autoFrame' && c.on);
       const n = host.calls.length;
+      expect(stage.settingUp).toBe(true);
       stage.skip();
       const after = host.calls.slice(n);
-      expect(after[0]).toEqual({ kind: 'setGame', game: room.game });
-      expect(after.slice(1)).toEqual([...(gliding ? [{ kind: 'autoFrame', on: false }] : []), { kind: 'recenter' }, { kind: 'autoFrame', on: true }]);
+      // Shown at once; the camera, held all through the hand-over, asked to frame and let go: framed at once.
+      expect(after).toEqual([{ kind: 'setGame', game: room.game }, { kind: 'recenter' }, { kind: 'autoFrame', on: true }]);
       expect(host.clearedAt).toHaveLength(1);
       expect(stage.settingUp).toBe(false);
       expect(stage.drained).toBe(true);

@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { GameState } from '../engine/state';
 import { farDetail, loadModels, partsOf } from './models';
-import { CameraRig } from './camera';
+import { CameraRig, glideTime } from './camera';
 import { TableScene } from './scene';
 import { Animator, type PiecePose } from './animator';
 import { Overlay } from './overlay';
@@ -17,7 +17,7 @@ import { PreviewLayer, placedBetween } from './preview';
 import { woodTexture } from './textures';
 import { ACROSS_FLATS, HEX_RADIUS, TILE_TOP, asideCandidates, boardBounds, stackHeight, tableBounds, type Bounds, type XZ } from './layout';
 import type { AnimStep } from './transition';
-import { FrameHold, frameAll, frameArea, framingTableOf, freshView, keepInView as keepAreaInView, shownGame, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
+import { FrameHold, frameAll, frameArea, framingTableOf, freshView, keepInView as keepAreaInView, shownGame, sideAnchor, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
 import { seatAzimuth } from './seat';
 import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, rayBox, resolvePick, sideBoxes, targetAnchor, targetKey, type SideHeights } from './pick';
 import { PORTAL_STILL_TIME, portalsRun } from './portal';
@@ -644,6 +644,33 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       invalidate();
       return true;
     },
+    followView(opts) {
+      if (!opts) { rig.follow(null); return true; }
+      const at = 'kind' in opts.at ? targetAnchor(game, table.side, heights, opts.at) : opts.at;
+      if (!at) return false;
+      rig.follow({ world: at, screen: opts.screen, smoothMs: opts.smoothMs, maxSpeedPx: opts.maxSpeedPx, deadPx: opts.deadPx });
+      invalidate();
+      return true;
+    },
+    frameGame(next, opts) {
+      // The view `next` gets when shown afresh: from the player's side, framed round it and its piles
+      // laid out afresh (as recenter frames it), whatever the table shows now.
+      const t = framingTableOf(next, table.portrait, sideAnchor(null, boardBounds(next.board)));
+      // How far the view travels on the screen decides the time: Mine 1's way from here to there,
+      // against the screen's diagonal.
+      const ms = glideTime(rig, (probe) => {
+        if (!touched) probe.turnTo(homeAz, false);
+        frameAll(probe, t, false);
+      }, opts.minMs, opts.maxMs);
+      const animate = ms > 0;
+      rig.follow(null);
+      if (!touched && Math.abs(rig.targetAzimuth - homeAz) > 1e-9) rig.turnTo(homeAz, animate, ms);
+      framedArea = frameAll(rig, t, animate, ms);
+      framedOnce = true;
+      userMoved = false;
+      invalidate();
+      return ms;
+    },
     setAutoFrame(on, opts) {
       if (!on) { frameHold.hold(); return; }
       const ms = Math.max(0, opts?.glideMs ?? 0);
@@ -655,6 +682,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     },
     reset(keepPicture) {
       stopAnimation();
+      rig.follow(null);
       setPileFade(undefined, performance.now());
       targets = [];
       targetKeys = new Set();

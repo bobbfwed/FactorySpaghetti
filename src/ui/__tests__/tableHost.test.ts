@@ -21,6 +21,7 @@ function fakeTable(): Table & { calls: Call[]; live: Set<unknown> } {
     setRoute: rec('setRoute'), setRoutePreview: rec('setRoutePreview'), setPreview: rec('setPreview'), onPick: sub, onHover: sub,
     screenPosition: () => ({ x: 1, y: 1 }), rotateBy: rec('rotateBy'), recenter: rec('recenter'), keepInView: rec('keepInView'),
     setHomeView: rec('setHomeView'), setTopDown: rec('setTopDown'), pinView: () => true, setAutoFrame: rec('setAutoFrame'),
+    followView: () => true, frameGame: () => 1000,
     reset: rec('reset'), resize: rec('resize'), dispose: rec('dispose'), setViewport: rec('setViewport'), onFrame: sub,
     setPortalMotion: rec('setPortalMotion'), setCovered: rec('setCovered'), setDebugPoints: rec('setDebugPoints'),
     stats: () => ({ calls: 0, triangles: 0, frameMs: 0, frames: 0 }), renderNow: rec('renderNow'),

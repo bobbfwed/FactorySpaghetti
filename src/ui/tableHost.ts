@@ -131,6 +131,8 @@ class Lease {
       setTopDown: (on) => { if (live()) t.setTopDown(on); },
       pinView: (o) => live() && t.pinView(o),
       setAutoFrame: (on, o) => { if (live()) t.setAutoFrame(on, o); },
+      followView: (o) => live() && t.followView(o),
+      frameGame: (g, o) => (live() ? t.frameGame(g, o) : 0),
       reset: (keep) => { if (live()) t.reset(keep); },
       azimuth: () => t.azimuth?.() ?? 0,
       resize: () => { if (live()) t.resize(); },

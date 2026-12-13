@@ -8,7 +8,7 @@ import type { GameState } from '../../../engine/state';
 import type { AnimStep } from '../../../table/transition';
 import type { AnimSpeed } from '../../../table/playback';
 import type { Show, ShowMove, ShowPrep, ShowSpec } from '../reel';
-import { BACKDROP, BackdropPlayer, MINE_1, gameEntry, type BackdropClock, type BackdropDeps, type BackdropTable, type ReelApi } from '../backdrop';
+import { BACKDROP, BackdropPlayer, MINE_1, gameEntry, stagePoint, type BackdropClock, type BackdropDeps, type BackdropTable, type ReelApi } from '../backdrop';
 
 // ── Fakes ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -50,7 +50,11 @@ class FakeTable implements BackdropTable {
   isAnimating(): boolean { return this.animating; }
   onAnimationEnd(fn: () => void): () => void { this.ends.add(fn); return () => this.ends.delete(fn); }
   onFrame(fn: () => void): () => void { this.frames.add(fn); return () => this.frames.delete(fn); }
-  pinView(o: { at: unknown; screen: { x: number; y: number }; pxPerSpace: number }): boolean { this.calls.push(['pin', o.screen.x, o.screen.y, o.pxPerSpace]); return true; }
+  pinView(o: { at: unknown; screen: { x: number; y: number }; pxPerSpace: number }): boolean { this.calls.push(['pin', o.screen.x, o.screen.y, o.pxPerSpace]); this.pinned = o; return true; }
+  pinned: { at: unknown; screen: { x: number; y: number }; pxPerSpace: number } | null = null;
+  /** The follow asked for now (null: none). */
+  follow: { at: unknown; screen: { x: number; y: number }; smoothMs: number; maxSpeedPx: number; deadPx: number } | null = null;
+  followView(o: FakeTable['follow']): boolean { this.follow = o; return true; }
   setAutoFrame(on: boolean): void { this.calls.push(['autoFrame', on]); }
   setCovered(on: boolean): void { this.calls.push(['covered', on]); }
   portals: boolean | null = null;
@@ -133,34 +137,39 @@ interface Rig {
   deps: BackdropDeps;
   speed: { now: AnimSpeed };
   portals: { on: boolean };
+  column: { now: { left: number; right: number } | null };
   /** Let the promises (borrow, reel loading) settle. */
   settle(): Promise<void>;
 }
 
-function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: boolean } = {}): Rig {
+function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: boolean; column?: { left: number; right: number } | null } = {}): Rig {
   const clock = new FakeClock();
   const table = new FakeTable();
   const reel = fakeReel(o);
   const view = { board: false, black: false, log: [] as string[] };
   const speed = { now: 'normal' as AnimSpeed };
   const portals = { on: true };
+  const column = { now: o.column ?? null };
   const deps: BackdropDeps = {
     clock,
     view: {
       showBoard: (on) => { view.board = on; view.log.push(on ? 'board' : 'noboard'); },
       black: (on) => { if (on !== view.black) view.log.push(on ? 'black' : 'unblack'); view.black = on; },
       size: () => o.size ?? { w: 412, h: 915 },
+      column: () => column.now,
     },
     borrow: () => (o.borrowFails ? Promise.reject(new Error('WebGL unavailable')) : Promise.resolve(table)),
     loadReel: () => Promise.resolve(reel),
     plan: (_p, next) => (name(next).endsWith(':a') ? [{ kind: 'place' } as unknown as AnimStep] : []),
     speed: () => speed.now,
     portals: () => portals.on,
+    // Move i of a clip happens at (10 i, -5 i) on the board; moves named "...:x" happen nowhere on it.
+    focus: (_p, next) => { const n = Number(name(next).split(':')[1]); return name(next).endsWith(':x') ? null : { x: 10 * n, z: -5 * n }; },
     seed: 7,
   };
   const player = new BackdropPlayer(deps);
   const settle = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
-  return { clock, table, reel, player, view, deps, speed, portals, settle };
+  return { clock, table, reel, player, view, deps, speed, portals, column, settle };
 }
 
 /** Start the player on the menu and bring the first board up. */
@@ -471,6 +480,84 @@ describe('BackdropPlayer', () => {
     expect(still.table.portals).toBe(false);
     still.player.portalsChanged();
     expect(still.table.portals).toBe(false);
+  });
+});
+
+describe('BackdropPlayer: the camera follows the play', () => {
+  it('a clip opens with Mine 1 at the stage point; then each move that shows something pulls the aim to the middle of the last three', async () => {
+    const r = rig({ anim: i => i !== 2 });
+    await boardUp(r);
+    expect(r.table.pinned).toMatchObject({ at: MINE_1, screen: { x: 206, y: 457.5 }, pxPerSpace: B.phoneSpacePx });
+    expect(r.table.follow).toBeNull();
+    const aims: unknown[] = [];
+    for (let k = 0; k < 5; k++) { play(r, B.restMs + 20); aims.push(r.table.follow?.at); }
+    // Moves 1, 3, 4, 5, 6 animate (move 2 shows nothing: no focus); focus i = (10 i, -5 i).
+    const mid = (...n: number[]): { x: number; y: number; z: number } => ({ x: 10 * n.reduce((a, b) => a + b, 0) / n.length, y: 0, z: -5 * n.reduce((a, b) => a + b, 0) / n.length });
+    expect(aims[0]).toEqual(mid(1));
+    expect(r.player.aimPoint()).not.toBeNull();
+    expect(r.table.follow).toMatchObject({ screen: { x: 206, y: 457.5 }, smoothMs: B.followSmoothMs, maxSpeedPx: B.followMaxPx, deadPx: B.followDeadPx });
+    const last = r.table.follow!.at as { x: number; z: number };
+    const n = r.player.stats.moves;
+    const moves = Array.from({ length: n }, (_, i) => i + 1).filter(i => i !== 2).slice(-B.followMoves);
+    expect(last).toEqual(mid(...moves));
+  });
+
+  it('no drift in still mode (Mine 1 rests at the stage point), while paused, or away from the menu', async () => {
+    const still = rig();
+    still.speed.now = 'off';
+    await boardUp(still);
+    play(still, 20_000);
+    expect(still.table.follow).toBeNull();
+    expect(still.table.pinned).toMatchObject({ at: MINE_1, screen: { x: 206, y: 457.5 } });
+
+    const r = rig();
+    await boardUp(r);
+    play(r, 3000);
+    expect(r.table.follow).not.toBeNull();
+    r.player.setHidden(true);
+    expect(r.table.follow).toBeNull();
+    play(r, 5000);
+    expect(r.table.follow).toBeNull();
+    r.player.setHidden(false);
+    expect(r.table.follow).not.toBeNull();
+    r.player.setCovered(true);
+    expect(r.table.follow).toBeNull();
+    r.player.setCovered(false);
+    expect(r.table.follow).not.toBeNull();
+    r.player.setActive(false);
+    expect(r.table.follow).toBeNull();
+  });
+
+  it('on a desktop the play stands beside the menu\'s column, on the other side with each clip', async () => {
+    const r = rig({ size: { w: 1440, h: 900 }, column: { left: 482, right: 958 }, turn: () => true });
+    await boardUp(r);
+    expect(r.table.pinned).toMatchObject({ at: MINE_1, screen: { x: 241, y: 450 }, pxPerSpace: B.wideSpacePx });
+    while (r.player.stats.clips.length < 2) play(r, 200);
+    expect(r.table.pinned).toMatchObject({ at: MINE_1, screen: { x: 1440 - 241, y: 450 } });
+    play(r, 3000);
+    expect(r.table.follow?.screen).toEqual({ x: 1440 - 241, y: 450 });
+    while (r.player.stats.clips.length < 3) play(r, 200);
+    expect(r.table.pinned?.screen).toEqual({ x: 241, y: 450 });
+    // The lobby (a wide column): the middle of the screen; the play drifts there.
+    r.column.now = { left: 114, right: 1326 };
+    play(r, 3000);
+    r.player.layoutChanged();
+    expect(r.table.follow?.screen).toEqual({ x: 720, y: 450 });
+  });
+});
+
+describe('stagePoint', () => {
+  const cfg = { sideMinPx: B.sideMinPx, widePx: B.widePx };
+  it('a phone, no column, or narrow sides: the middle of the screen', () => {
+    expect(stagePoint({ w: 412, h: 915 }, { left: 16, right: 396 }, 'left', cfg)).toEqual({ x: 206, y: 457.5 });
+    expect(stagePoint({ w: 1440, h: 900 }, null, 'left', cfg)).toEqual({ x: 720, y: 450 });
+    expect(stagePoint({ w: 1000, h: 800 }, { left: 262, right: 738 }, 'left', cfg)).toEqual({ x: 131, y: 400 });
+    expect(stagePoint({ w: 900, h: 800 }, { left: 212, right: 688 }, 'right', cfg)).toEqual({ x: 450, y: 400 });
+  });
+  it('a desktop: the middle of the preferred side, or of the other one when only that is wide enough', () => {
+    expect(stagePoint({ w: 1440, h: 900 }, { left: 482, right: 958 }, 'left', cfg)).toEqual({ x: 241, y: 450 });
+    expect(stagePoint({ w: 1440, h: 900 }, { left: 482, right: 958 }, 'right', cfg)).toEqual({ x: 1199, y: 450 });
+    expect(stagePoint({ w: 1440, h: 900 }, { left: 100, right: 576 }, 'left', cfg)).toEqual({ x: 1008, y: 450 });
   });
 });
 

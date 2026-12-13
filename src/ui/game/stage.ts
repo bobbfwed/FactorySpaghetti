@@ -56,10 +56,12 @@ export interface StageHost {
 
 /**
  * The hand-over from the start menu's board to the setup of a new game (clearFirst), at Normal
- * speed (ms): the menu's shade fades, every piece but Mine 1 lifts away, a short rest, then the
- * camera glides to the new game's view and the setup plays.
+ * speed (ms). All at once: the menu's shade fades (`scrim`), every piece but Mine 1 lifts away
+ * (`lift`), and the camera glides from the menu's view straight to the new game's (`glideMin` for a
+ * short way up to `glideMax` for a screen's diagonal or more). Once the board is clear the new
+ * game's piles grow in at their places (at least `pilesIn`); when the glide has ended the setup plays.
  */
-export const HANDOVER_TIMES = { scrim: 300, lift: 800, rest: 150, glide: 700 } as const;
+export const HANDOVER_TIMES = { scrim: 300, lift: 800, glideMin: 900, glideMax: 1200, pilesIn: 250 } as const;
 
 /** When in its step a sound plays (0 = at the start, 1 = at the end). */
 const SOUND_AT: Partial<Record<AnimStep['kind'], number>> = { dice: 0, belt: 0.7, flow: 0.95, toPlayer: 0.85, fromPlayer: 0.85, appear: 0.2 };
@@ -324,33 +326,39 @@ export class Stage {
     try { lift = bare ? planTransition(board, bare, []) : null; } catch { lift = null; }
     if (!bare || !lift) { this.letGo(table); this.playSetup(s, table, scale); return; }
     const liftScale = lift.baseMs > 0 ? (T.lift / lift.baseMs) * scale : scale;
-    const liftAt = T.scrim * scale;
-    const glideAt = liftAt + lift.baseMs * liftScale + T.rest * scale;
+    const liftMs = T.lift * scale;
     const now = performance.now();
     s.state = 'clearing';
-    s.end = now + glideAt + T.glide * scale + s.plan.baseMs * scale;
     this.clearSounds();
     this.host.fx.clear();
     table.finishAnimation();
-    const steps = lift.steps;
+    // All at once: the piles stay where they are and go too (nothing but Mine 1 stays), and the
+    // camera, still held, glides from the menu's view straight to the new game's.
+    table.animateTo(bare, lift.steps, liftScale, { keepLayout: true, piles: { dir: 'out', ms: liftMs } });
+    const glideMs = Math.max(liftMs, table.frameGame(s.first.game!, { minMs: T.glideMin * scale, maxMs: T.glideMax * scale }));
+    s.end = now + glideMs + s.plan.baseMs * scale;
     this.setupTimer = setTimeout(() => {
-      // The piles stay where they are and go too: nothing but Mine 1 moves or stays.
-      table.animateTo(bare, steps, liftScale, { keepLayout: true, piles: { dir: 'out', ms: T.lift * scale } });
-      this.setupTimer = setTimeout(() => { this.setupTimer = null; this.glide(s, table, scale); }, Math.max(0, glideAt - liftAt));
-    }, liftAt);
+      this.setupTimer = null;
+      this.boardCleared(s, table, scale, Math.max(T.pilesIn * scale, glideMs - liftMs));
+      this.setupTimer = setTimeout(() => { this.setupTimer = null; this.glided(s, table, scale); }, Math.max(0, glideMs - liftMs));
+    }, liftMs);
   }
 
-  /** The board is clear: the picture before the setup, the camera gliding to the game's view. */
-  private glide(s: SetupRun, table: Table, scale: number): void {
+  /** The board is clear: the picture before the setup, its piles growing in at their places while the camera glides on. */
+  private boardCleared(s: SetupRun, table: Table, scale: number, pilesMs: number): void {
     if (this.setupRun !== s || this.disposed) return;
     s.state = 'gliding';
     this.host.cleared?.();
-    const ms = HANDOVER_TIMES.glide * scale;
-    // The new game's piles grow in at their own places while the camera glides.
-    table.animateTo(s.first.game!, s.plan.steps, scale, { from: s.before, hold: true, piles: { dir: 'in', ms } });
+    table.animateTo(s.first.game!, s.plan.steps, scale, { from: s.before, hold: true, piles: { dir: 'in', ms: pilesMs } });
+  }
+
+  /** The glide has ended (the camera is at the game's view): the camera is let go, the setup plays. */
+  private glided(s: SetupRun, table: Table, scale: number): void {
+    if (this.setupRun !== s || this.disposed) return;
     if (this.handover) this.handover.viewHeld = false;
-    table.setAutoFrame(true, { glideMs: ms });
-    this.setupTimer = setTimeout(() => { this.setupTimer = null; this.playSetup(s, table, scale); }, ms);
+    // Framed at once for the game now shown: the same view the glide has reached.
+    table.setAutoFrame(true);
+    this.playSetup(s, table, scale);
   }
 
   /** No hand-over after all (or it is over): the camera moves by itself again, at once; the screen owns the table. */

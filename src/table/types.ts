@@ -144,6 +144,21 @@ export interface Table {
    */
   setAutoFrame(on: boolean, opts?: { glideMs?: number }): void;
   /**
+   * Drift the view slowly so that `at` (a target or a table point in mm) comes to canvas point
+   * `screen`: a gentle approach taking about `smoothMs`, never faster than `maxSpeedPx` CSS px a
+   * second, not starting while `at` is less than `deadPx` from its place. Scale and angle stay.
+   * Calling it again retargets smoothly; null stops where the view is. The table draws frames only
+   * while the view drifts. False when the target is not on the table.
+   */
+  followView(opts: { at: Target | { x: number; y: number; z: number }; screen: { x: number; y: number }; smoothMs: number; maxSpeedPx: number; deadPx: number } | null): boolean;
+  /**
+   * Glide to the view `game` gets when it is shown afresh (from the player's side, framed with its
+   * piles), whatever the table shows now and even while the camera is held (setAutoFrame off): the
+   * start menu's board making way for a new game. Takes `minMs` for a short way, up to `maxMs` when
+   * Mine 1 travels a screen's diagonal or more; returns the time it takes (ms).
+   */
+  frameGame(game: GameState, opts: { minMs: number; maxMs: number }): number;
+  /**
    * The table handed to another screen: no lit targets, ghost, routes or previews, no insets, the
    * portals following the device, nothing covered, debug points off, any transition finished, and
    * nothing remembered of the player's camera moves. `keepPicture`: the game shown and the camera
