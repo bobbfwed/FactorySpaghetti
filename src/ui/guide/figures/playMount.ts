@@ -16,7 +16,7 @@ import type { TrayEntry } from '../../../play';
 import type { TableEvent } from '../../../session/room';
 import { DUR, type AnimStep, type Carried } from '../../../table/transition';
 import { PLAYER_COLOR_HEX, type Ghost, type Target } from '../../../table/types';
-import { MODULE_SIZE } from '../../../table/layout';
+import { BUFFER_MATERIAL_SCALE, MODULE_SIZE } from '../../../table/layout';
 import { h } from '../../dom';
 import { COLORS } from '../../icons';
 import { cardFace, count, die, moduleTray, pips } from '../../game/pieces';
@@ -31,7 +31,7 @@ import {
 } from './play';
 import { Coordinator, Player, type Clock, type Motion, type PlayStage, type PlayerUi } from './player';
 import { markTone } from './render';
-import { PILE_CAP, held, pileKinds, pilePiece, placePoint, travelFrames, wellEl, type PileKind } from './piles';
+import { PILE_CAP, held, pileKinds, pilePiece, placePoint, travelFrames, usedUpFrames, wellEl, type PileKind } from './piles';
 import type { Callout, CalloutAt, FigColor, PlayExample } from './types';
 
 const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
@@ -340,6 +340,15 @@ export class DomStage implements PlayStage {
     this.flight(side.moduleToken(n, w), home, onBoard.at, at + lead - F, F, undefined, () => side.leave(n), 0, travelFrames(home, onBoard.at, 1, { x: onBoard.w / w, y: onBoard.h / w }));
   }
 
+  /**
+   * How wide a material piece in a buffer of this piece is drawn on the picture (layer pixels):
+   * printed about 14 mm across, drawn at BUFFER_MATERIAL_SCALE.
+   */
+  private materialPx(v: PlayView, pieceId: string, game: GameState): number {
+    const m = this.modulePoint(v, pieceId, game);
+    return m ? (m.w / MODULE_SIZE) * MATERIAL_MM * BUFFER_MATERIAL_SCALE : 0;
+  }
+
   /** Where a building's (single) Control Module sits on the picture and how wide it is drawn, in flight-layer pixels. */
   private modulePoint(v: PlayView, pieceId: string, game: GameState): { at: Point; w: number; h: number } | null {
     const p = (at: CalloutAt): Point | null => {
@@ -409,11 +418,24 @@ export class DomStage implements PlayStage {
       const index = s.kind === 'toPlayer' ? c.next++ : c.last--;
       const place = side.pilePoint(s.player, kind, index, this.fxEl);
       if (!place) continue;
-      const [from, to] = s.kind === 'toPlayer' ? [there, place] : [place, there];
+      const pt = { x: place.x, y: place.y };
+      const [from, to] = s.kind === 'toPlayer' ? [there, pt] : [pt, there];
       const t0 = base + (s.at + j * DUR.flightGap) * k;
       const tok = h('div', { class: 'tg-fly g-wfly' }, pilePiece(kind));
-      if (s.kind === 'toPlayer') this.flight(tok, from, to, t0, DUR.flight * k, () => side.adjust(s.player, kind, d, m.before), undefined, j, travelFrames(from, to));
-      else this.flight(tok, from, to, t0, DUR.flight * k, undefined, () => side.adjust(s.player, kind, -d, m.before), j, travelFrames(from, to));
+      tok.style.width = tok.style.height = `${place.size}px`;
+      const gained = s.kind === 'toPlayer';
+      // The board end: a Power Token is used up in (or made at) the building's Control Module; a
+      // material meets the 3D piece in the buffer at its size on screen.
+      const pieceId = boardPiece(gained ? s.from : s.to);
+      let frames: Keyframe[];
+      const mod = kind === 'power' && pieceId ? this.modulePoint(v, pieceId, m.after) : null;
+      if (mod && place.size > 0) frames = usedUpFrames(pt, mod.at, mod.w / place.size, gained);
+      else {
+        const scale = pieceId && place.size > 0 ? this.materialPx(v, pieceId, gained ? m.before : m.after) / place.size : 1;
+        frames = gained ? travelFrames(from, to, scale, 1) : travelFrames(from, to, 1, scale);
+      }
+      if (gained) this.flight(tok, from, to, t0, DUR.flight * k, () => side.adjust(s.player, kind, d, m.before), undefined, j, frames);
+      else this.flight(tok, from, to, t0, DUR.flight * k, undefined, () => side.adjust(s.player, kind, -d, m.before), j, frames);
     }
   }
 
@@ -512,6 +534,14 @@ export class DomStage implements PlayStage {
     for (const f of this.flights) { try { f.anim?.cancel(); } catch { /* ignore */ } f.el.remove(); }
     this.flights = [];
   }
+}
+
+/** A material piece as printed (mm across), for its size on the picture. */
+const MATERIAL_MM = 14;
+
+/** The piece a flight's board end is on (null: none). */
+function boardPiece(t: Target | null | undefined): string | null {
+  return t && 'pieceId' in t ? t.pieceId : null;
 }
 
 /** The board with one of a building's Control Modules taken off (drawing only: it is travelling home). */
@@ -735,7 +765,7 @@ class SidePanel {
     this.redraw();
   }
 
-  pilePoint(p: number, kind: PileKind, index: number, layer: HTMLElement): Point | null {
+  pilePoint(p: number, kind: PileKind, index: number, layer: HTMLElement): (Point & { size: number }) | null {
     return placePoint(this.holdEls.get(p), p, kind, index, layer);
   }
 

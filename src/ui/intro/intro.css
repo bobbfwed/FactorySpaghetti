@@ -51,17 +51,22 @@ html.intro-open, html.intro-open body { overflow: hidden; }
 .in-side .g-pups { flex-direction: row; flex-wrap: wrap; }
 .in-side .g-ptray[hidden] { display: none; }
 
-/* The holdings as small piles (figures/piles.ts): a well per kind, fixed places, the count beside. */
+/* The holdings as small piles (figures/piles.ts): a well per kind, fixed places, the count beside.
+   --wp: a piece's size; 20 px on a phone, 28 px on a wide screen. The piece in flight is the same size. */
+.intro { --wp: 20px; }
+@media (min-width: 900px) and (min-height: 600px) { .intro { --wp: 28px; } }
 .in-side .g-phold.g-piles { gap: 6px 12px; padding: 5px 10px; }
-.g-well { display: inline-flex; align-items: center; gap: 5px; }
-.g-wplaces { display: grid; grid-template-columns: repeat(var(--cols, 3), 15px); grid-auto-rows: 15px; gap: 2px; }
-.g-wplace { width: 15px; height: 15px; border-radius: 50%; background: rgba(255, 255, 255, 0.05); display: grid; place-items: center; }
-.g-well .num { min-width: 1.1em; font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; color: var(--text); }
+.g-well { display: inline-flex; align-items: center; gap: 6px; }
+.g-wplaces { display: grid; grid-template-columns: repeat(var(--cols, 3), var(--wp)); grid-auto-rows: var(--wp); gap: 2px; }
+.g-wplace { width: var(--wp); height: var(--wp); display: grid; place-items: center; }
+.g-well .num { min-width: 1.1em; font-size: calc(var(--wp) * 0.8); font-weight: 850; font-variant-numeric: tabular-nums; color: var(--text); }
 /* A piece of a pile, and the same piece in flight: the game's icon, one size everywhere. */
-.g-wpiece { width: 15px; height: 15px; display: grid; place-items: center; }
-.g-wpiece .ic { width: 15px; height: 15px; }
-.g-pfx .tg-fly.g-wfly { width: 15px; height: 15px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
-.g-pfx .tg-fly.g-wfly .ic { width: 15px; height: 15px; }
+.g-wpiece, .g-wghost { width: var(--wp); height: var(--wp); display: grid; place-items: center; }
+.g-wpiece .ic, .g-wghost .ic { width: var(--wp); height: var(--wp); }
+/* An empty place: a faint outline of its kind's piece. */
+.g-wghost { opacity: 0.2; filter: grayscale(0.6); }
+.g-pfx .tg-fly.g-wfly { width: var(--wp); height: var(--wp); filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
+.g-pfx .tg-fly.g-wfly .g-wpiece, .g-pfx .tg-fly.g-wfly .ic { width: 100%; height: 100%; }
 /* A Control Module travelling as one piece: the tray's own module, sized by the stage. */
 .g-pfx .tg-fly.g-travel { width: auto; height: auto; }
 .g-pfx .tg-fly.g-travel .tg-mod { margin: 0; }

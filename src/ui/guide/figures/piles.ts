@@ -35,13 +35,18 @@ export function pilePiece(kind: PileKind): HTMLElement {
   return h('span', { class: `g-wpiece k-${kind}` }, icon(ICON[kind]));
 }
 
-/** One well: its places (the first `n` filled) and the count. */
+/** An empty place: a faint outline of the kind's own piece, so an empty well still says what it holds. */
+export function pileGhost(kind: PileKind): HTMLElement {
+  return h('span', { class: `g-wghost k-${kind}` }, icon(ICON[kind]));
+}
+
+/** One well: its places (the first `n` filled, the rest faint outlines of the kind) and the count. */
 export function wellEl(player: number, kind: PileKind, n: number): HTMLElement {
   const cap = PILE_CAP[kind];
   const places = h('span', { class: 'g-wplaces', style: `--cols:${PILE_COLS[kind]}` });
   for (let i = 0; i < cap; i++) {
     const place = h('span', { class: 'g-wplace', attrs: { 'data-place': String(i) } });
-    if (i < Math.min(n, cap)) place.append(pilePiece(kind));
+    place.append(i < Math.min(n, cap) ? pilePiece(kind) : pileGhost(kind));
     places.append(place);
   }
   return h('span', { class: 'g-well', attrs: { 'data-well': `${player}-${kind}`, 'aria-label': `${PILE_WORD[kind]}: ${n}` } },
@@ -49,14 +54,35 @@ export function wellEl(player: number, kind: PileKind, n: number): HTMLElement {
 }
 
 /** The middle of place `index` of a well (the last place for anything beyond it), in `layer`'s pixels. */
-export function placePoint(row: HTMLElement | null | undefined, player: number, kind: PileKind, index: number, layer: HTMLElement): Point | null {
+export function placePoint(row: HTMLElement | null | undefined, player: number, kind: PileKind, index: number, layer: HTMLElement): (Point & { size: number }) | null {
   const well = row?.querySelector<HTMLElement>(`[data-well="${player}-${kind}"]`);
   if (!well) return null;
   const i = Math.max(0, Math.min(PILE_CAP[kind] - 1, index));
   const el = well.querySelector<HTMLElement>(`[data-place="${i}"]`);
   if (!el) return null;
   const a = el.getBoundingClientRect(), b = layer.getBoundingClientRect();
-  return { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2 };
+  return { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2, size: a.width };
+}
+
+/**
+ * A Power Token used up at a building (or the reverse, made there): it travels from its place in
+ * the pile to the building's Control Module and, over the last part of the way, shrinks into it
+ * (`s1`: its scale as wide as the module). `gained`: the other way, growing out of the module.
+ */
+export function usedUpFrames(place: Point, module: Point, s1: number, gained = false): Keyframe[] {
+  const dx = module.x - place.x, dy = module.y - place.y;
+  const dist = Math.hypot(dx, dy);
+  const mx = place.x + dx * 0.5, my = place.y + dy * 0.5 - Math.min(70, 20 + dist * 0.15);
+  const at = (x: number, y: number, sc: number): string => `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${sc})`;
+  const there = [
+    { transform: at(mx, my, (1 + s1) / 2), opacity: 1, offset: 0.4 },
+    { transform: at(module.x, module.y, s1), opacity: 1, offset: 0.75 },
+    { transform: at(module.x, module.y, s1 * 0.08), opacity: 0.6, offset: 1 },
+  ];
+  const out: Keyframe[] = [{ transform: at(place.x, place.y, 1), opacity: 1, offset: 0 }, ...there];
+  if (!gained) return out;
+  // Made at the building: the same way back, growing out of the module.
+  return out.slice().reverse().map(k => ({ ...k, offset: 1 - (k.offset as number) }));
 }
 
 /**
@@ -70,8 +96,8 @@ export function travelFrames(from: Point, to: Point, s0: Scale = 1, s1: Scale = 
   const xy = (s: Scale): [number, number] => (typeof s === 'number' ? [s, s] : [s.x, s.y]);
   const [ax, ay] = xy(s0), [bx, by] = xy(s1);
   const at = (x: number, y: number, sx: number, sy: number): string => `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${sx}, ${sy})`;
-  // Halfway it is as wide as it is tall (flat in the tray, seen at a slant on the table).
-  const mid = Math.max(ax, ay, bx, by) * 1.05;
+  // Its size changes evenly along the way (halfway: between the two, as wide as it is tall).
+  const mid = ((ax + ay + bx + by) / 4) * 1.04;
   return [
     { transform: at(from.x, from.y, ax, ay), opacity: 1 },
     { transform: at(mx, my, mid, mid), opacity: 1, offset: 0.5 },

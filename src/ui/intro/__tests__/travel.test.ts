@@ -13,7 +13,7 @@ import * as PLAYS from '../../guide/content/plays';
 import * as MORE from '../../guide/content/morePlays';
 import { FigureCache, type FigureRenderer, type PlayView } from '../../guide/figures/jobs';
 import { buildTimeline, stepTiming, type MoveRun } from '../../guide/figures/play';
-import { PILE_CAP, held, type PileKind } from '../../guide/figures/piles';
+import { PILE_CAP, PILE_WORD, held, type PileKind } from '../../guide/figures/piles';
 import type { PlayExample } from '../../guide/figures/types';
 import { FakeEl, installFakeDom } from '../../guide/__tests__/fakeDom';
 import { buildIntro, type BuiltBoard } from '../build';
@@ -86,10 +86,15 @@ async function stageOf(b: BuiltBoard): Promise<{ stage: Stage; side: FakeEl; fx:
 }
 
 /** What the wells show: count and filled places, by kind. */
-function wells(side: FakeEl): Map<string, { n: number; filled: number }> {
-  const out = new Map<string, { n: number; filled: number }>();
+function wells(side: FakeEl): Map<string, { n: number; filled: number; ghosts: number; label: string }> {
+  const out = new Map<string, { n: number; filled: number; ghosts: number; label: string }>();
   for (const w of side.querySelectorAll('[data-well]')) {
-    out.set(w.dataset.well!, { n: Number(w.querySelector('.num')!.textContent), filled: w.querySelectorAll('.g-wpiece').length });
+    const kind = w.dataset.well!.split('-')[1]!;
+    out.set(w.dataset.well!, {
+      n: Number(w.querySelector('.num')!.textContent), filled: w.querySelectorAll('.g-wpiece').length,
+      // Empty places are faint outlines of the well's own kind.
+      ghosts: w.querySelectorAll(`.g-wghost.k-${kind}`).length, label: w.getAttribute('aria-label') ?? '',
+    });
   }
   return out;
 }
@@ -102,6 +107,8 @@ function expectWells(side: FakeEl, b: BuiltBoard, g: GameState, what: string): v
     const n = held(g, Number(p), kind);
     expect(v.n, `${what}: ${key}`).toBe(n);
     expect(v.filled, `${what}: ${key} places`).toBe(Math.min(n, PILE_CAP[kind]));
+    expect(v.ghosts, `${what}: ${key} empty places`).toBe(PILE_CAP[kind] - Math.min(n, PILE_CAP[kind]));
+    expect(v.label).toBe(`${PILE_WORD[kind]}: ${n}`);
   }
 }
 /** The modules the tray shows in their places (null: no tray shown). */
@@ -196,9 +203,20 @@ describe('a piece paid or gained travels as itself', () => {
           if (first0.kind === 'fromPlayer') {
             paid++;
             expect(start, `step ${step.index + 1}: leaves the last occupied place`).toEqual(place(before - 1));
-            expect(end.x).toBeCloseTo(boardPt.x, 6);
-            expect(end.y).toBeCloseTo(boardPt.y, 6);
-            if (kind === 'power') expect(there).toMatchObject({ kind: 'piece' });
+            if (kind === 'power') {
+              // Used up at the building: it ends in the building's Control Module, shrunk into it.
+              expect(there).toMatchObject({ kind: 'piece' });
+              const mod = onPic(whereOf({ piece: (there as { pieceId: string }).pieceId, centre: true }));
+              expect(end.x).toBeCloseTo(mod.x, 6);
+              expect(end.y).toBeCloseTo(mod.y, 6);
+              const sc = (f: Keyframe): number => Number(/scale\(([\d.]+)\)/.exec(String(f.transform))![1]);
+              const n = tok.frames!.length;
+              expect(sc(tok.frames![n - 1]!)).toBeLessThanOrEqual(sc(tok.frames![n - 2]!) * 0.1);
+              expect(xy(tok.frames![n - 2]!)).toEqual(xy(tok.frames![n - 1]!));
+            } else {
+              expect(end.x).toBeCloseTo(boardPt.x, 6);
+              expect(end.y).toBeCloseTo(boardPt.y, 6);
+            }
           } else {
             gained++;
             expect(start.x).toBeCloseTo(boardPt.x, 6);
