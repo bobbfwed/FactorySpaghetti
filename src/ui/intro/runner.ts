@@ -36,7 +36,7 @@ export interface RunnerOptions {
 export function boardParts(b: BuiltBoard): Pick<RunnerOptions, 'duration' | 'moves' | 'hold'> {
   const tray = !!b.example.side?.tray;
   return {
-    duration: (i, k): number => stepTiming(b.timeline.steps[i]!, k, tray).total,
+    duration: (i, k): number => stepTiming(b.timeline.steps[i]!, k, tray, !!b.example.side?.travel).total,
     moves: (i): boolean => (b.timeline.steps[i]?.moves.length ?? 0) > 0,
     hold: (i): number | null => b.holds[i] ?? null,
   };

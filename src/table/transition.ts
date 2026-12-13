@@ -23,9 +23,20 @@ export type Carried = Material | 'power' | 'card' | 'module' | 'teleporter';
 
 export type StepBody =
   /** Dice tumble onto the table and land on these values (one die per mine). */
-  | { kind: 'dice'; values: readonly number[] }
-  /** A ring pulses on a piece the roll activated, in the owner's colour (null: no owner, e.g. a mine). */
-  | { kind: 'pulse'; pieceId: string; owner: number | null }
+  | {
+    kind: 'dice'; values: readonly number[];
+    /**
+     * A full throw instead of the game's short tumble (the introduction's pictures only, never the
+     * game): the die comes in over `from` (world mm), bounces three times while turning over, rolls
+     * a short way and settles on its value. The game never sets it.
+     */
+    throw?: { readonly from: { readonly x: number; readonly z: number } };
+  }
+  /**
+   * A ring pulses on a piece the roll activated, in the owner's colour (null: no owner, e.g. a mine).
+   * `withDie`: the same ring pulses round the first die at the same time (the introduction only).
+   */
+  | { kind: 'pulse'; pieceId: string; owner: number | null; withDie?: boolean }
   /**
    * A new piece travels from its stack (null: from above the board) to its cell, turning into its
    * rotation. `aside`: it starts from the set-aside pile of the setup instead (setup.ts), where it

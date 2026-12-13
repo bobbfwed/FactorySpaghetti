@@ -12,9 +12,9 @@ import type { Action } from '../../../engine/actions';
 import type { GameState, Material, PieceType, PlayerId, UnplacedPiece } from '../../../engine/state';
 import { moveEvents } from '../../../session/events';
 import type { TableEvent } from '../../../session/room';
-import { DUR, planTransition, type TransitionPlan } from '../../../table/transition';
+import { DUR, planTransition, type AnimStep, type TransitionPlan } from '../../../table/transition';
 import type { Target } from '../../../table/types';
-import { HEX_RADIUS, boardBounds, unionBounds, type Bounds, type SideLayout, type XZ } from '../../../table/layout';
+import { DIE_SIZE, HEX_RADIUS, axialToWorld, boardBounds, unionBounds, type Bounds, type SideLayout, type XZ } from '../../../table/layout';
 import { DEFAULT_COLORS, sceneBelts, scenePieces, scenePlayers, setupState } from './scene';
 import type { Callout, FigColor, GlowAt, PlayExample, PlayStart, PlayStep } from './types';
 
@@ -47,6 +47,8 @@ export interface StepRun {
   readonly marks: readonly Callout[];
   /** A belt being tried at rest (PlayStep.belt), as the game previews a route. */
   readonly route: readonly { readonly pieceId: string; readonly from: number; readonly to: number }[];
+  /** The Control Module tray is shown (PlayStep.tray, with PlaySide.trayUsedOnly). */
+  readonly tray: boolean;
 }
 
 export interface Timeline {
@@ -221,7 +223,10 @@ export function buildTimeline(ex: PlayExample): Timeline {
       const r = applyAction(cur, m.act);
       if (!r.ok) throw new PlayError(`${ex.id} step ${i + 1} move ${j + 1} (${m.act.type}): ${r.error.code} ${r.error.message}`);
       const events = moveEvents(cur, r.state, m.act, seat);
-      moves.push({ seat, action: m.act, before: cur, after: r.state, events, plan: planTransition(cur, r.state, events) });
+      const plan = planTransition(cur, r.state, events);
+      const thrown = ex.throwDice ? throwPlan(plan, ex.throwDice) : plan;
+      const run = { seat, action: m.act, before: cur, after: r.state, events, plan: thrown };
+      moves.push(ex.side?.travel && movesModule(run) ? { ...run, plan: travelPlan(thrown) } : run);
       cur = r.state;
     }
     const marks = [...(ex.keepMarks ? kept : []), ...(step.callouts ?? [])];
@@ -232,10 +237,51 @@ export function buildTimeline(ex: PlayExample): Timeline {
       glow: glowOf(step.glow, cur),
       marks,
       route: step.belt ? [{ pieceId: step.belt.piece, from: step.belt.a, to: step.belt.b }] : [],
+      tray: !!step.tray,
     });
     s = cur;
   });
   return { start, startGlow: ex.start.glow === 'legal' ? legalTargets(start) : [], steps, colors: ex.colors ?? DEFAULT_COLORS };
+}
+
+/**
+ * A move's plan with the introduction's full throw of the dice (PlayExample.throwDice): the dice
+ * step lasts `ms` and throws the die in over `from`; everything after it (the activated buildings'
+ * pulses, the die pulsing with them, then the rest) starts only `pauseMs` after the die has come
+ * to rest. A plan without a roll is returned as it is.
+ */
+export function throwPlan(plan: TransitionPlan, t: NonNullable<PlayExample['throwDice']>): TransitionPlan {
+  const dice = plan.steps.find(s => s.kind === 'dice');
+  if (!dice) return plan;
+  const others = plan.steps.filter(s => s.kind !== 'dice');
+  const first = others.length ? Math.min(...others.map(s => s.at)) : 0;
+  const shift = t.ms + t.pauseMs - first;
+  const from = axialToWorld(t.from);
+  const steps: AnimStep[] = plan.steps.map(s => {
+    if (s.kind === 'dice') return { ...s, at: 0, dur: t.ms, throw: { from: { x: from.x, z: from.z } } };
+    if (s.kind === 'pulse') return { ...s, at: s.at + shift, withDie: true };
+    return { ...s, at: s.at + shift };
+  });
+  const end = steps.reduce((m, s) => Math.max(m, s.at + s.dur), 0);
+  return { ...plan, steps, baseMs: Math.round(end) };
+}
+
+/**
+ * A claim's or an upgrade's plan when Control Modules travel as one piece (PlaySide.travel, the
+ * introduction): the module is not dropped onto the building nor sent home by the table; the
+ * stage flies it between its place in the tray and the building before the move's animation
+ * (and on an upgrade the old one home first), and the table shows it there from then on.
+ */
+export function travelPlan(plan: TransitionPlan): TransitionPlan {
+  const steps = plan.steps.filter(s => s.kind !== 'module' && s.kind !== 'unmodule' && !(s.kind === 'toPlayer' && s.item === 'module'));
+  const end = steps.reduce((m, s) => Math.max(m, s.at + s.dur), 0);
+  return { ...plan, steps, baseMs: Math.round(end) };
+}
+
+/** When the dice of a move have come to rest (ms at Normal speed from the move's start; null: no roll). */
+export function diceRestAt(plan: TransitionPlan): number | null {
+  const d = plan.steps.find(s => s.kind === 'dice');
+  return d ? d.at + d.dur : null;
 }
 
 // ── Camera frame and what stands beside the board ──────────────────────────────────────────────
@@ -291,6 +337,18 @@ export function playLayout(ex: PlayExample, tl: Timeline): PlayLayout {
     dice = Array.from({ length: n }, (_, i) => ({ x: board.maxX + 24 + i * 26, z: board.maxZ - 18 - (i % 2) * 8 }));
     for (const d of dice) b = unionBounds(b, { minX: d.x - 14, maxX: d.x + 14, minZ: d.z - 14, maxZ: d.z + 14 });
   }
+  if (ex.throwDice) {
+    // The introduction's die: on its free space, larger than printed, only once rolled; kept in the picture.
+    const at = axialToWorld(ex.throwDice);
+    const size = DIE_SIZE * ex.throwDice.scale, half = size / 2 + 6;
+    b = unionBounds(b, { minX: at.x - half, maxX: at.x + half, minZ: at.z - half, maxZ: at.z + half });
+    // Its bounces, from where it first lands (1.6 die sizes from its rest, towards `from`), are in the picture too.
+    const from = axialToWorld(ex.throwDice.from);
+    const len = Math.hypot(from.x - at.x, from.z - at.z) || 1;
+    const land = { x: at.x + ((from.x - at.x) / len) * size * 1.7, z: at.z + ((from.z - at.z) / len) * size * 1.7 };
+    b = unionBounds(b, { minX: land.x - half, maxX: land.x + half, minZ: land.z - half, maxZ: land.z + half });
+    return { bounds: b, top, turn: ex.turn ?? 0, side: { stacks, deck: FAR, discard: FAR, dice: [{ x: at.x, z: at.z }, FAR, FAR], diceScale: ex.throwDice.scale, diceRolledOnly: true } };
+  }
   // The dice of a staged board without `dice` still exist in the scene: far away.
   if (!ex.dice) dice = Array.from({ length: 3 }, () => FAR);
   return { bounds: b, top, turn: ex.turn ?? 0, side: { stacks, deck: FAR, discard: FAR, dice } };
@@ -306,6 +364,11 @@ export const FIRST_MS = 700;
 export const LEAD_PLACE_MS = 900;
 /** A Control Module lighting in the tray and travelling to its building. */
 export const LEAD_TRAY_MS = DUR.flight + 420;
+/**
+ * An upgrade when modules travel (PlaySide.travel): the old module flies home, a pause, the new one
+ * lights in the tray and flies to the building.
+ */
+export const LEAD_UPGRADE_TRAVEL_MS = DUR.flight * 2 + 300 + 420;
 /** Between two moves of one step. */
 export const MOVE_GAP_MS = 260;
 /** A step without moves (the turn passes, the board jumps): long enough for a piece to turn over. */
@@ -321,12 +384,13 @@ export function movesModule(m: MoveRun): boolean {
 }
 
 /** How a step is laid out in time at speed factor k (1 Normal, 0.5 Fast); `tray`: the side panel shows the tray. */
-export function stepTiming(step: StepRun, k: number, tray: boolean): StepTiming {
+export function stepTiming(step: StepRun, k: number, tray: boolean, travel = false): StepTiming {
   const segments: Segment[] = [];
   let t = 0;
   step.moves.forEach((m, i) => {
     if (i > 0) t += MOVE_GAP_MS * k;
-    const lead = (m.action.type === 'PLACE_PIECE' ? LEAD_PLACE_MS : tray && movesModule(m) ? LEAD_TRAY_MS : 0) * k;
+    const module = tray && movesModule(m) ? (travel && m.action.type === 'UPGRADE_BUILDING' ? LEAD_UPGRADE_TRAVEL_MS : LEAD_TRAY_MS) : 0;
+    const lead = (m.action.type === 'PLACE_PIECE' ? LEAD_PLACE_MS : module) * k;
     const anim = m.plan.baseMs * k;
     segments.push({ move: i, at: t, lead, anim });
     t += lead + anim;

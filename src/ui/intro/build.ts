@@ -37,6 +37,8 @@ export interface BuiltIntro {
   readonly steps: readonly BuiltStep[];
 }
 
+const MODULE_MOVES: ReadonlySet<string> = new Set(['SETUP_CLAIM', 'CLAIM_BUILDING', 'UPGRADE_BUILDING']);
+
 /** The examples of the scenes (without replaying them), with which intro step each example step belongs to. */
 export function introExamples(scenes: readonly IntroScene[]): { examples: PlayExample[]; holds: (number | null)[][]; pictures: StepPicture[]; turns: (number | undefined)[] } {
   const examples: PlayExample[] = [];
@@ -47,7 +49,10 @@ export function introExamples(scenes: readonly IntroScene[]): { examples: PlayEx
   const finish = (): void => {
     if (!board) return;
     const { portraitTurn, ...look } = board.look;
-    examples[board.index] = { ...look, id: `intro-${board.id}`, steps: board.steps };
+    // The introduction's way with the side panel: holdings as piles, Control Modules travelling as
+    // one piece, the tray only in the steps that move one.
+    const side = look.side ? { ...look.side, piles: !!look.side.holdings?.length, travel: true, trayUsedOnly: true } : undefined;
+    examples[board.index] = { ...look, ...(side ? { side } : {}), id: `intro-${board.id}`, steps: board.steps };
     turns[board.index] = portraitTurn;
     holds[board.index] = board.holds;
     board = null;
@@ -68,8 +73,10 @@ export function introExamples(scenes: readonly IntroScene[]): { examples: PlayEx
         if (step.flat) throw new Error(`intro scene ${scene.id}: a flat picture on a board scene`);
         const parts: readonly BoardPart[] = step.parts?.length ? step.parts : [{}];
         const first = board.steps.length;
+        // A step that puts a Control Module on a building (or swaps one) shows the tray in all its parts.
+        const tray = parts.some(x => x.moves?.some(m => MODULE_MOVES.has(m.act.type)));
         for (const { holdMs, ...part } of parts) {
-          board.steps.push({ ...part, caption: step.caption });
+          board.steps.push({ ...part, caption: step.caption, ...(tray ? { tray: true } : {}) });
           board.holds.push(holdMs ?? null);
         }
         pictures.push({ kind: 'board', board: board.index, first, last: board.steps.length - 1 });

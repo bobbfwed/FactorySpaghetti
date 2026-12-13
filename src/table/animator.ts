@@ -85,6 +85,78 @@ function hash(n: number): number {
 
 const RING_SEGMENTS = 48;
 
+/**
+ * The full throw of the introduction's dice (a dice step with `throw`), at progress p of the step:
+ * the die comes in through the air over `from`, lands, bounces three times lower each time while
+ * turning over, tips over one last edge onto its value and lies still for the rest of the step.
+ * Deterministic (the same on every play); at p = 1 it lies flat at `rest` with its value (the
+ * geometry's top face) up. `size`: the die's edge as drawn (mm).
+ */
+export const THROW = {
+  /** Fractions of the step at which the die lands each time, starts its last roll and comes to rest. */
+  land: [0.3, 0.5, 0.63, 0.71] as const,
+  still: 0.86,
+  /** Distance from its rest, in die sizes, where it starts and where it lands each time. */
+  start: 6, at: [1.6, 1.28, 1.1, 1] as const,
+  /** Height of the throw and of the three bounces, in die sizes. */
+  high: 4.2, bounce: [1.5, 0.6, 0.22] as const,
+  /** Turns while in the air, and a sideways tumble that settles by the third landing. */
+  turns: 3, tumble: 1.1,
+} as const;
+
+const _q = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qy = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _e = new THREE.Euler();
+const UP = new THREE.Vector3(0, 1, 0);
+
+export function throwPose(p: number, rest: { x: number; z: number; yaw: number }, from: XZ, size: number): DiePose {
+  const half = size / 2;
+  const len = Math.hypot(rest.x - from.x, rest.z - from.z) || 1;
+  // It travels square to its own faces (the side of the die nearest the way from `from`), so its
+  // last roll tips it over an edge.
+  const fx = (rest.x - from.x) / len, fz = (rest.z - from.z) / len;
+  const cy = Math.cos(rest.yaw), sy = Math.sin(rest.yaw);
+  const sides: [number, number][] = [[cy, -sy], [-cy, sy], [sy, cy], [-sy, -cy]];
+  const [mx, mz] = sides.reduce((best, d) => (d[0] * fx + d[1] * fz > best[0] * fx + best[1] * fz ? d : best));
+  const axis = new THREE.Vector3().crossVectors(UP, _v.set(mx, 0, mz)).normalize();
+  const dir = new THREE.Vector3(mx, 0, mz);
+  const [l1, l2, l3, roll] = THROW.land;
+  const at = (d: number, y: number, turned: number, tumble: number): DiePose => {
+    _qa.setFromAxisAngle(axis, -turned);
+    _qb.setFromAxisAngle(dir, tumble);
+    _qy.setFromAxisAngle(UP, rest.yaw);
+    _q.copy(_qa).multiply(_qb).multiply(_qy);
+    _e.setFromQuaternion(_q, 'XYZ');
+    return { x: rest.x - mx * d * size, y, z: rest.z - mz * d * size, rx: _e.x, ry: _e.y, rz: _e.z, s: 1 };
+  };
+  if (p >= THROW.still) return at(0, half, 0, 0);
+  if (p >= roll) {
+    // Tipping over its front edge onto its value: a quarter turn about that edge.
+    const u = Math.min(1, (p - roll) / (THROW.still - roll));
+    const b = (Math.PI / 2) * easeInOut(u);
+    const c = -half * Math.SQRT2 * Math.cos(Math.PI / 4 + b);
+    // The centre relative to the edge it tips over (half a die before its rest).
+    const d = (half - c) / size;
+    return at(d, half * Math.SQRT2 * Math.sin(Math.PI / 4 + b), Math.PI / 2 - b, 0);
+  }
+  // In the air: turning over (a quarter turn short of flat when it starts its last roll) and tumbling sideways.
+  const turned = Math.PI / 2 + THROW.turns * Math.PI * 2 * Math.pow(1 - p / roll, 1.4);
+  const tumble = THROW.tumble * Math.PI * Math.pow(Math.max(0, 1 - p / l3), 2);
+  const ends = [0, l1, l2, l3, roll];
+  const dist = [THROW.start, ...THROW.at];
+  let k = 0;
+  while (k < 3 && p >= ends[k + 1]!) k++;
+  const u = (p - ends[k]!) / (ends[k + 1]! - ends[k]!);
+  const d = dist[k]! + (dist[k + 1]! - dist[k]!) * (k === 0 ? u : easeOut(u) * 0.5 + u * 0.5);
+  // Falling from the throw's height, then three arcs.
+  const arc = k === 0 ? THROW.high * (1 - u * u) : THROW.bounce[k - 1]! * 4 * u * (1 - u);
+  // Its lowest corner or edge touches the table when it lands: the half-height of the turned cube.
+  const pose = at(d, 0, turned, tumble);
+  _m.makeRotationFromQuaternion(_q);
+  const el = _m.elements;
+  const ext = half * (Math.abs(el[1]!) + Math.abs(el[5]!) + Math.abs(el[9]!));
+  return { ...pose, y: ext + arc * size };
+}
+
 export class Animator implements SceneFx {
   private steps: Timed[] = [];
   private prev: GameState | null = null;
@@ -217,6 +289,8 @@ export class Animator implements SceneFx {
       } else if (s.kind === 'pulse' && p > 0 && p < 1) {
         const piece = this.next?.board.find(b => b.id === s.pieceId);
         if (piece) ring = this.drawPulse(ring, piece, s.owner, p);
+        const die = s.withDie ? this.side?.dice[0] : undefined;
+        if (die) ring = this.drawRings(ring, die, DIE_SIZE * (this.side?.diceScale ?? 1) * 0.95, 0.3, s.owner, p);
       }
     }
     for (let i = ring; i < this.rings.length; i++) this.rings[i]!.visible = false;
@@ -237,24 +311,28 @@ export class Animator implements SceneFx {
 
   private drawPulse(i: number, piece: BoardPiece, owner: number | null, p: number): number {
     const c = piece.type === 'mine' ? piecePlacement(piece) : axialToWorld(piece.coord);
+    return this.drawRings(i, c, HEX_RADIUS, TILE_TOP, owner, p);
+  }
+
+  /** Two quick rings of size `size` round `c` at height `y`, and a soft glow under them. */
+  private drawRings(i: number, c: XZ, size: number, y: number, owner: number | null, p: number): number {
     const color = owner === null ? new THREE.Color(0xf2d16b) : this.colorOf(owner);
-    // Two quick rings and a soft glow under them.
     for (const [k, phase] of [[0, 0], [1, 0.35]] as const) {
       const q = clamp01((p - phase) / 0.65);
       const mesh = this.ring(i++);
       mesh.visible = q > 0 && q < 1;
-      const r = HEX_RADIUS * (0.55 + 0.75 * easeOut(q));
+      const r = size * (0.55 + 0.75 * easeOut(q));
       mesh.scale.set(r, 1, r);
-      mesh.position.set(c.x, TILE_TOP + 0.6 + k * 0.05, c.z);
+      mesh.position.set(c.x, y + 0.6 + k * 0.05, c.z);
       const mat = mesh.material as THREE.MeshBasicMaterial;
       mat.color.copy(color);
       mat.opacity = 0.95 * (1 - q);
     }
     const glow = this.ring(i++, true);
     glow.visible = true;
-    const r = HEX_RADIUS * 0.95;
+    const r = size * 0.95;
     glow.scale.set(r, 1, r);
-    glow.position.set(c.x, TILE_TOP + 0.4, c.z);
+    glow.position.set(c.x, y + 0.4, c.z);
     const gm = glow.material as THREE.MeshBasicMaterial;
     gm.color.copy(color);
     gm.opacity = 0.42 * Math.sin(Math.PI * p);
@@ -459,6 +537,7 @@ export class Animator implements SceneFx {
       if (s.kind !== 'dice') continue;
       const p = this.progress(s);
       if (p >= 1) return null;
+      if (s.throw) return throwPose(p, rest, s.throw.from, DIE_SIZE * (this.side?.diceScale ?? 1));
       const seed = s.t0 * 0.001 + index * 7.31;
       // Thrown in from the board side, tumbling, bouncing twice and coming to rest.
       const dx = 150 + 50 * hash(seed), dz = -80 + 60 * hash(seed + 1);

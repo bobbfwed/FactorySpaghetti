@@ -670,6 +670,10 @@ export interface SideLayout {
   readonly deck: XZ;
   readonly discard: XZ;
   readonly dice: readonly XZ[];
+  /** The dice drawn this many times the printed size (the introduction's pictures; the game: 1). */
+  readonly diceScale?: number;
+  /** The dice lie on the table only once rolled (the introduction's pictures; the game always shows them). */
+  readonly diceRolledOnly?: boolean;
 }
 
 /** Space kept between the card piles and the board (they are at most ~15 mm tall). */
