@@ -25,7 +25,7 @@ import { deviceStorage, loadFeel, prefersReducedMotion } from '../../game/feel';
 import type { FigureCache, PlayLook, PlayView } from './jobs';
 import { figureCache } from './mount';
 import {
-  activeSeat, buildTimeline, legalTargets, movesModule, playLayout, stepTiming, REST_MS, FIRST_MS,
+  activeSeat, buildTimeline, diceRestAt, legalTargets, movesModule, playLayout, stepTiming, REST_MS, FIRST_MS,
   type MoveRun, type PlayLayout, type StepTiming, type Timeline,
 } from './play';
 import { Coordinator, Player, type Clock, type Motion, type PlayStage, type PlayerUi } from './player';
@@ -230,7 +230,9 @@ export class DomStage implements PlayStage {
     // The side panel shows the state before the move until it has played, then after.
     const shown = t >= seg.at + seg.lead + seg.anim ? move.after : move.before;
     // The last roll may have come in an earlier step (a factory run after it).
-    const roll = [...this.tl.steps.slice(0, i).flatMap(x => x.events), ...(this.rollShown(step, s, t, seg.at + seg.lead, cur.k) ?? [])];
+    // With the introduction's thrown die, a roll made before the turn passed is not shown while the next is thrown.
+    const earlier = this.ex.throwDice && !step.from.lastRoll ? [] : this.tl.steps.slice(0, i).flatMap(x => x.events);
+    const roll = [...earlier, ...(this.rollShown(step, s, t, seg.at + seg.lead, cur.k) ?? [])];
     this.side?.show(shown, i - 1, roll, step.from);
     v.draw(t, this.ctx);
     this.updateFlights(t);
@@ -336,7 +338,8 @@ export class DomStage implements PlayStage {
     const done = step.moves.slice(0, seg).flatMap(m => m.events);
     const m = step.moves[seg]!;
     const rolls = m.events.some(e => e.kind === 'roll');
-    const now = !rolls || t >= base + DUR.dice * k ? m.events : [];
+    // Once the dice have come to rest (the game's tumble, or the introduction's longer throw).
+    const now = !rolls || t >= base + (diceRestAt(m.plan) ?? DUR.dice) * k ? m.events : [];
     return [...done, ...now];
   }
 
@@ -470,7 +473,9 @@ class SidePanel {
     this.turnOf = turnOf;
     this.game = game;
     if (roll === null) { this.lit = null; this.away.clear(); this.coming.clear(); }
-    const events = roll ?? this.tl.steps.slice(0, restIndex + 1).flatMap(s => s.events);
+    // At rest, the introduction's die (throwDice) and its chip show only while the roll stands (until the turn passes).
+    const stale = roll === null && !!this.ex.throwDice && !game.lastRoll;
+    const events = stale ? [] : roll ?? this.tl.steps.slice(0, restIndex + 1).flatMap(s => s.events);
     this.events = events;
     if (restIndex !== -2) this.restIndex = restIndex;
     const key = JSON.stringify([game.players, game.mineCount, game.phase, game.activePlayerIndex, game.globalTeleporterCount, game.unplacedMines.length, turnOf.phase, turnOf.activePlayerIndex, this.lit, [...this.away], [...this.coming], events.length, this.restIndex, roll === null]);

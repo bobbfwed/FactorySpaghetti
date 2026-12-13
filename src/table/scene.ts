@@ -703,9 +703,12 @@ export class TableScene {
       this.root.add(d);
       this.dice.push(d);
     }
+    // The introduction's pictures draw the dice larger and only once rolled (SideLayout); the game: 1, always.
+    const sc = this.side.diceScale ?? 1;
+    const shown = !this.side.diceRolledOnly || !!game?.lastRoll;
     this.dice.forEach((d, i) => {
-      d.visible = i < n;
-      if (i >= n) return;
+      d.visible = i < n && shown;
+      if (!d.visible) return;
       const v = game?.lastRoll?.[i] ?? 1;
       d.geometry = this.dieGeometry(Math.min(6, Math.max(1, v)));
       const at = this.side.dice[i] ?? { x: 0, z: 0 };
@@ -714,12 +717,12 @@ export class TableScene {
       if (pose) {
         d.position.set(pose.x, pose.y, pose.z);
         d.rotation.set(pose.rx, pose.ry, pose.rz);
-        d.scale.setScalar(pose.s);
+        d.scale.setScalar(pose.s * sc);
         return;
       }
-      d.position.set(at.x, DIE_SIZE / 2, at.z);
+      d.position.set(at.x, (DIE_SIZE * sc) / 2, at.z);
       d.rotation.set(0, rest.yaw, 0);
-      d.scale.setScalar(1);
+      d.scale.setScalar(sc);
     });
   }
 

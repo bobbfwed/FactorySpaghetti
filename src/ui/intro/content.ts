@@ -146,6 +146,13 @@ const UPGRADE_WORDS = listWords(MINE_UPGRADE_REWARDS.map((n, i) => `${n} on the 
 /** Leverage cards shown: extra pieces, a free claim, material, Power Tokens. */
 export const CARD_EXAMPLES: readonly CardType[] = ['overstockSupplies', 'shortSale', 'solarFlare'];
 
+/**
+ * The thrown die of the boards with a roll: larger than printed (readable on a phone), a full
+ * throw, then a pause before the buildings it activates light up (ms at Normal speed, before
+ * INTRO_SLOWDOWN doubles them).
+ */
+export const INTRO_DIE = { scale: 2.3, ms: 1250, pauseMs: 250 } as const;
+
 const PLATE_COST = FACTORY_POWER_COST.plate;
 const SPHERE_COST = FACTORY_POWER_COST.sphere;
 const tokens = (n: number): string => `${n} Power Token${n === 1 ? '' : 's'}`;
@@ -213,6 +220,8 @@ export const INTRO: readonly IntroScene[] = [
         players: [{ credits: 4 }],
       },
       side: { player: 0, holdings: [0], roll: true },
+      // The die lands on the free space beside the Plate Factory, thrown in over the open table.
+      throwDice: { q: 1, r: 1, from: { q: 2, r: 1 }, ...INTRO_DIE },
     },
     steps: [
       {
@@ -452,6 +461,8 @@ export const INTRO: readonly IntroScene[] = [
       // Close on the two buildings with their Teleporters (the Mine runs off the edge).
       frame: { pieces: ['tout', 'tin'], pad: 4 },
       side: { player: 0, holdings: [0], roll: true },
+      // The die lands on the free space beside both Plate Factories, away from the Mine (the frame is close: drawn a little smaller).
+      throwDice: { q: -2, r: 0, from: { q: -3, r: 0 }, ...INTRO_DIE, scale: 1.7 },
     },
     steps: [
       {

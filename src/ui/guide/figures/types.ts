@@ -258,6 +258,17 @@ export interface PlayExample {
   readonly pile?: boolean | readonly number[];
   /** Show the dice beside the board. */
   readonly dice?: boolean;
+  /**
+   * The introduction's thrown die (no guide example sets it): the die lies on the free space (q, r)
+   * once rolled, drawn `scale` times the printed size, and a roll throws it there over the free space
+   * `from` (bouncing, turning over, rolling onto its value) for `ms` (Normal speed). The buildings it
+   * activates pulse only `pauseMs` after it has come to rest, the die pulsing with them.
+   */
+  readonly throwDice?: {
+    readonly q: number; readonly r: number;
+    readonly from: { readonly q: number; readonly r: number };
+    readonly scale: number; readonly ms: number; readonly pauseMs: number;
+  };
   readonly side?: PlaySide;
   /** Markers of finished steps stay on the picture (an order, built up step by step). */
   readonly keepMarks?: boolean;
