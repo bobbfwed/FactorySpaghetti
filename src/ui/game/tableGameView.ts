@@ -47,7 +47,8 @@ import { isGuideOpen, onGuideOpen } from '../guide/open';
 import { isIntroOpen, onIntroOpen } from '../intro/open';
 import { FxLayer } from './fx';
 import { pageSound } from './sound';
-import { Stage, type Shown, type StageHost } from './stage';
+import { HANDOVER_TIMES, Stage, type Shown, type StageHost } from './stage';
+import { SPEED_FACTOR } from '../../table/playback';
 import { allowPress, observe, type Press, type Seen } from './pressGuard';
 import { placeAll, type AnchorItem, type Pt } from './anchors';
 import { refusalText } from '../../app/gameText';
@@ -1321,7 +1322,9 @@ export function tableGameView(ctrl: AppController): View {
       if (handover && from?.board && stage.clearFirst(from.board)) {
         // The menu's shade fades off the board; the game's colours wait until the board is clear.
         colorsHeld = true;
-        canvas.after(fading('bd-scrim bd-out'));
+        const shade = fading('bd-scrim bd-out');
+        shade.style.animationDuration = `${HANDOVER_TIMES.scrim * SPEED_FACTOR[feelState.speed]}ms`;
+        canvas.after(shade);
       } else {
         // Kept for a setup that will not play after all: start empty as usual.
         if (handover) t.reset(false);

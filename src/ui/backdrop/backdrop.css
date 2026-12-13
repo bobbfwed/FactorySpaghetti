@@ -6,10 +6,10 @@
 
 /* ── Layers ── */
 .bd-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; visibility: hidden; }
-html.bd-on .bd-layer { opacity: 1; visibility: visible; transition: opacity 0.6s ease; }
+html.bd-on .bd-layer { opacity: 1; visibility: visible; transition: opacity var(--bd-show, 0.6s) ease; }
 html.bd-on .screen-host { position: relative; z-index: 1; }
 .bd-stage { position: absolute; inset: 0; overflow: hidden; }
-.bd-black { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.35s ease; }
+.bd-black { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity var(--bd-fade, 0.35s) ease; }
 .bd-black.on { opacity: 1; }
 
 /* The shade over the board: about a third of the board's strength on a phone, darker behind the title. */

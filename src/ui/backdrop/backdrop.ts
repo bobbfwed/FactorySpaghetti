@@ -34,6 +34,8 @@ export const BACKDROP = {
   restMs: 1000,
   /** The board fades to black (and back in) this long. */
   fadeMs: 350,
+  /** The board layer fades in this long when it first shows (and is not handed to a game before). */
+  showMs: 600,
   /** The first board fades in this long before the first move. */
   firstMs: 900,
   /** Work slices of the clip preparation. */
@@ -147,6 +149,8 @@ export class BackdropPlayer {
   private clip: Clip | null = null;
   private shown: GameState | null = null;
   private visible = false;
+  /** When the board layer last started to show (it fades in over BACKDROP.showMs). */
+  private visibleSince = 0;
   private fade: 'out' | 'in' | null = null;
   private animating = false;
   private lastFrameAt: number | null = null;
@@ -170,8 +174,8 @@ export class BackdropPlayer {
     boardAt: null as number | null,
     /** The longest stretch of backdrop work in one go (a slice of preparation or one bot move), ms. */
     longestBlockMs: 0,
-    /** The same, by kind: slices of preparation and bot moves of a clip playing (ms; counts). */
-    blocks: { slices: 0, slicesOver40: 0, longestSlice: 0, moves: 0, movesOver40: 0, longestMove: 0 },
+    /** The same, by kind: slices of preparation and bot moves of a clip playing (ms; counts); putting a clip's opening position on the table. */
+    blocks: { slices: 0, slicesOver40: 0, longestSlice: 0, moves: 0, movesOver40: 0, longestMove: 0, longestPut: 0 },
     /** Average time between frames over the last clip with enough frames (ms), or null. */
     frameMs: null as number | null,
   };
@@ -180,7 +184,7 @@ export class BackdropPlayer {
     this.cfg = { ...BACKDROP, ...cfg };
   }
 
-  // â”€â”€ What the page tells it â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── What the page tells it ────────────────────────────────────────────────────────────────────
 
   /** Begin (after the menu's first paint). */
   start(): void {
@@ -198,15 +202,15 @@ export class BackdropPlayer {
       this.left = null;
       if (this.releaseTimer !== null) { c.clearTimeout(this.releaseTimer); this.releaseTimer = null; }
       if (this.table && this.clip) {
-        this.deps.view.showBoard(true);
-        this.visible = true;
+        this.showBoard();
         this.pin();
       }
       this.sync();
       return;
     }
-    const board = this.table && this.visible && !this.fade && this.clip ? this.shown : null;
-    this.left = { at: c.now(), board };
+    // Only a board fully in view (not fading to black, not still fading in) can be handed to a game.
+    const inView = this.table && this.visible && !this.fade && this.clip && c.now() - this.visibleSince >= this.cfg.showMs;
+    this.left = { at: c.now(), board: inView ? this.shown : null };
     this.halt();
     if (this.animating) { this.animating = false; this.table?.finishAnimation(); }
     if (this.visible) { this.deps.view.showBoard(false); this.visible = false; }
@@ -259,7 +263,13 @@ export class BackdropPlayer {
   /** Why the board is still, if it is. */
   get stillReason(): 'off' | 'slow' | null { return this.still; }
 
-  // â”€â”€ The loop â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── The loop ──────────────────────────────────────────────────────────────────────────────────
+
+  private showBoard(): void {
+    this.deps.view.showBoard(true);
+    this.visible = true;
+    this.visibleSince = this.deps.clock.now();
+  }
 
   private paused(): boolean { return this.hidden || this.covered; }
   private running(): boolean { return this.started && this.active && !this.failed && !this.paused(); }
@@ -358,7 +368,7 @@ export class BackdropPlayer {
     if (kind === 'move' && ms > b.longestMove) b.longestMove = ms;
   }
 
-  // â”€â”€ Preparing clips â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Preparing clips ───────────────────────────────────────────────────────────────────────────
 
   private prepare(): void {
     // A still board needs no next clip (only a first one).
@@ -401,7 +411,7 @@ export class BackdropPlayer {
     this.prepare();
   }
 
-  // â”€â”€ Showing clips â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Showing clips ─────────────────────────────────────────────────────────────────────────────
 
   private pin(): void {
     const t = this.table;
@@ -416,12 +426,15 @@ export class BackdropPlayer {
     const show = this.ready!;
     this.ready = null;
     this.animating = false;
+    const t0 = this.deps.clock.now();
     t.finishAnimation();
     // Emptied first, so the new position is drawn at once (no pieces dropping in).
     t.setGame(null);
     t.setGame(show.start);
     this.shown = show.start;
     this.pin();
+    const ms = this.deps.clock.now() - t0;
+    if (ms > this.stats.blocks.longestPut) this.stats.blocks.longestPut = ms;
     this.clip = { show, started: this.deps.clock.now(), paused: 0, pausedAt: null, moves: 0, turnStart: true, over: false, frames: 0, frameMs: 0 };
     this.stats.clips.push({ spec: show.spec, at: this.deps.clock.now() });
     // The next clip is prepared in idle time while this one plays.
@@ -433,8 +446,7 @@ export class BackdropPlayer {
     this.still = this.deps.speed() === 'off' ? 'off' : this.still === 'slow' ? 'slow' : null;
     this.put();
     this.deps.view.black(false);
-    this.deps.view.showBoard(true);
-    this.visible = true;
+    this.showBoard();
     if (this.stats.boardAt === null) this.stats.boardAt = this.deps.clock.now();
     if (!this.still) this.schedule(this.cfg.firstMs);
   }

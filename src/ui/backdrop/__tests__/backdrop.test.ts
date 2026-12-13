@@ -380,6 +380,14 @@ describe('BackdropPlayer', () => {
     expect(f.player.handOver()).toEqual({ board: null });
   });
 
+  it('a board still fading in is not handed over (the game fades in instead)', async () => {
+    const r = rig();
+    await boardUp(r);
+    expect(r.view.board).toBe(true);
+    r.player.setActive(false);
+    expect(r.player.handOver()).toEqual({ board: null });
+  });
+
   it('no hand-over from another screen, or long after leaving; the table is given back after the grace time', async () => {
     const r = rig();
     expect(r.player.handOver()).toBeNull();

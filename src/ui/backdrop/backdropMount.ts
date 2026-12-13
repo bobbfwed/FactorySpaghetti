@@ -67,6 +67,9 @@ export function createBackdrop(): Backdrop {
     seed: (Date.now() ^ Math.round(performance.now() * 1000)) >>> 0,
   };
   const player = new BackdropPlayer(deps);
+  // The fades take their times from the player's numbers (backdrop.ts BACKDROP).
+  el.style.setProperty('--bd-fade', `${player.cfg.fadeMs}ms`);
+  el.style.setProperty('--bd-show', `${player.cfg.showMs}ms`);
 
   document.addEventListener('visibilitychange', () => player.setHidden(document.hidden));
   player.setHidden(document.hidden);
