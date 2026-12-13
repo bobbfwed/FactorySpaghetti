@@ -40,7 +40,7 @@ More screens of the built game are in [docs/screens](docs/screens); the converte
 
 ## Release history
 
-- **0.1.14** (12 December 2026): in the introduction the dice are thrown, and pieces travel between your tray, your piles and the board.
+- **0.1.14** (12 December 2026): the start menu shows a game being played by bots on the board behind it; in the introduction the dice are thrown, and pieces travel between your tray, your piles and the board.
 - **0.1.13** (1 December 2026): an introduction for new players; the setup of the board is shown at the start of a game.
 - **0.1.12** (1 December 2026): fixes only: the screen no longer jumps with every move, and quick taps on menus work.
 - **0.1.11** (29 November 2026): tap any part of the board to read about it; symbols show what you can do at the end of a round.

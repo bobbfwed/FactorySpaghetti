@@ -8,6 +8,9 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 
 ## 0.1.14 · 12 December 2026
 
+**New**
+- The start menu shows a game being played by bots on the board behind it.
+
 **Better**
 - In the introduction the dice are thrown: a die bounces and rolls onto its number before a building runs, so it is clear that the roll is what starts it.
 - In the introduction your Power Tokens and materials are shown as small piles next to their count. Each piece travels between its pile and the board when it is paid or collected.
