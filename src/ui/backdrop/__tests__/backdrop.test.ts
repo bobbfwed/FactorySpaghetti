@@ -115,7 +115,7 @@ function fakeReel(o: ReelOpts = {}): ReelApi & { dealt: ShowSpec[] } {
         step(): Show | null {
           if (o.bad?.has(index)) throw new Error('Show reel: the engine refused a move');
           if (--left > 0) return null;
-          return fakeShow(spec, `c${index}`, o.moves ?? 1000, o.anim ?? (() => true), o.turn ?? (i => i % 4 === 0));
+          return fakeShow(spec, `c${index}`, o.moves ?? 1000, o.anim ?? ((): boolean => true), o.turn ?? ((i: number): boolean => i % 4 === 0));
         },
       };
     },
@@ -402,7 +402,7 @@ describe('BackdropPlayer', () => {
   it('a game screen takes the table (lost): everything stops; back on the menu a new game fades in', async () => {
     const r = rig();
     let lost: (() => void) | null = null;
-    r.deps.borrow = (onLost) => { lost = onLost; return Promise.resolve(r.table); };
+    r.deps.borrow = (onLost): Promise<BackdropTable> => { lost = onLost; return Promise.resolve(r.table); };
     await boardUp(r);
     r.player.setActive(false);
     lost!();

@@ -129,8 +129,9 @@ export function createTurnReminder(root: HTMLElement, src: ReminderSource, opts:
   };
 
   const onInput = (): void => {
-    // The first touch also lets the page play sound (browser autoplay rules).
-    pageSound().unlock();
+    // The first touch in a game also lets the page play sound (browser autoplay rules). Not on the
+    // start menu or in the lobby, which make no sound at all (the game screen unlocks it on opening).
+    if (document.body?.dataset.screen === 'game') pageSound().unlock();
     if (!clock.waiting) return;
     if (clock.showing) clearShown();
     clock = noteInput(clock, now());

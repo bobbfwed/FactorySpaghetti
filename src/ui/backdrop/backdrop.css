@@ -49,6 +49,11 @@ html.bd-on .lobby .topbar, html.bd-on .lobby .footer .status, html.bd-on .lobby 
   html.bd-on .menu .tray { background: var(--print), rgba(20, 20, 22, 0.82); }
   html.bd-on .menu .title .version-tag { background: rgba(30, 24, 14, 0.7); }
   html.bd-on .menu .tutor-row, html.bd-on .menu .old-saves-note { border-radius: 12px; }
+  /* Blurred behind: compared on a phone with and without, the board's lines show clearly through
+     the buttons without it, so it stays (as in the approved look). */
+  html.bd-on .menu .btn, html.bd-on .menu .input, html.bd-on .menu .code, html.bd-on .menu .tray, html.bd-on .menu .title .version-tag {
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
   /* The lobby is read more than it is looked at: its panels stay nearly solid. */
   html.bd-on .lobby .tray { background: var(--print), rgba(20, 20, 22, 0.9); }
 }

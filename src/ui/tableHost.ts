@@ -29,8 +29,29 @@ let current: Lease | null = null;
 /** Each borrow's number: a borrow overtaken by a later one while the table loaded gets nothing. */
 let ticket = 0;
 
+let webgl = false;
+
+/**
+ * Whether the browser gives a WebGL 2 context (what the 3D library needs), tried on a canvas of its
+ * own and given back at once: without it the 3D code is not even loaded (and logs no error). Asked
+ * again on the next borrow until it once succeeds.
+ */
+function webglAvailable(): boolean {
+  if (!webgl) {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      webgl = !!gl;
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      webgl = false;
+    }
+  }
+  return webgl;
+}
+
 function load(): Promise<Table> {
   if (!loading) {
+    if (!webglAvailable()) return Promise.reject(new Error('This browser or device does not offer WebGL 2.'));
     const c = document.createElement('canvas');
     c.className = 'shared-table';
     canvas = c;

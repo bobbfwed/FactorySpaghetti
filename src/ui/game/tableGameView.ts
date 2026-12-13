@@ -1426,6 +1426,9 @@ export function tableGameView(ctrl: AppController): View {
       window.addEventListener('keydown', unlockAudio, true);
       document.addEventListener('visibilitychange', onVisibility);
       ticker = setInterval(tick, 1000);
+      // The menu and the lobby make no sound, so the page's sound starts here: at once when the
+      // player has already pressed something on the page (the Start button), else at the first touch.
+      if ((navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive) unlockAudio();
       if (debugWanted()) (window as unknown as { __game?: GameDebug }).__game = debug;
       render();
       void startTable();

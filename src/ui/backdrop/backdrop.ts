@@ -170,6 +170,8 @@ export class BackdropPlayer {
     boardAt: null as number | null,
     /** The longest stretch of backdrop work in one go (a slice of preparation or one bot move), ms. */
     longestBlockMs: 0,
+    /** The same, by kind: slices of preparation and bot moves of a clip playing (ms; counts). */
+    blocks: { slices: 0, slicesOver40: 0, longestSlice: 0, moves: 0, movesOver40: 0, longestMove: 0 },
     /** Average time between frames over the last clip with enough frames (ms), or null. */
     frameMs: null as number | null,
   };
@@ -178,7 +180,7 @@ export class BackdropPlayer {
     this.cfg = { ...BACKDROP, ...cfg };
   }
 
-  // ── What the page tells it ────────────────────────────────────────────────────────────────────
+  // â”€â”€ What the page tells it â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   /** Begin (after the menu's first paint). */
   start(): void {
@@ -257,7 +259,7 @@ export class BackdropPlayer {
   /** Why the board is still, if it is. */
   get stillReason(): 'off' | 'slow' | null { return this.still; }
 
-  // ── The loop ──────────────────────────────────────────────────────────────────────────────────
+  // â”€â”€ The loop â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   private paused(): boolean { return this.hidden || this.covered; }
   private running(): boolean { return this.started && this.active && !this.failed && !this.paused(); }
@@ -347,11 +349,16 @@ export class BackdropPlayer {
     if (this.visible) { this.deps.view.showBoard(false); this.visible = false; }
   }
 
-  private block(ms: number): void {
+  private block(ms: number, kind: 'slice' | 'move'): void {
     if (ms > this.stats.longestBlockMs) this.stats.longestBlockMs = ms;
+    const b = this.stats.blocks;
+    if (kind === 'slice') b.slices++; else b.moves++;
+    if (ms > 40) { if (kind === 'slice') b.slicesOver40++; else b.movesOver40++; }
+    if (kind === 'slice' && ms > b.longestSlice) b.longestSlice = ms;
+    if (kind === 'move' && ms > b.longestMove) b.longestMove = ms;
   }
 
-  // ── Preparing clips ───────────────────────────────────────────────────────────────────────────
+  // â”€â”€ Preparing clips â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   private prepare(): void {
     // A still board needs no next clip (only a first one).
@@ -384,7 +391,7 @@ export class BackdropPlayer {
       this.stats.errors++;
       if (this.stats.errors >= this.cfg.maxErrors) { this.fail(); return; }
     }
-    this.block(c.now() - t0);
+    this.block(c.now() - t0, 'slice');
     if (show) {
       this.ready = show;
       this.prep = null;
@@ -394,7 +401,7 @@ export class BackdropPlayer {
     this.prepare();
   }
 
-  // ── Showing clips ─────────────────────────────────────────────────────────────────────────────
+  // â”€â”€ Showing clips â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   private pin(): void {
     const t = this.table;
@@ -483,7 +490,7 @@ export class BackdropPlayer {
     const t0 = clock.now();
     let m = null;
     try { m = c.show.next(); } catch { this.stats.errors++; m = null; }
-    this.block(clock.now() - t0);
+    this.block(clock.now() - t0, 'move');
     if (!m) {
       // The game is over (or a move failed): the final position stays until the next clip is ready.
       c.over = true;
