@@ -9,7 +9,8 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 ## 0.1.14 · 12 December 2026
 
 **New**
-- The start menu shows a game being played by bots on the board behind it.
+- The start menu and the lobby show a game being played by bots on the board behind them, with a new game every half minute or so. It makes no sound, and it stands still when Animation is set to Off.
+- When a new game starts, the first Mine stays where it is, everything else lifts away, and the board is set up around it.
 
 **Better**
 - In the introduction the dice are thrown: a die bounces and rolls onto its number before a building runs, so it is clear that the roll is what starts it.
