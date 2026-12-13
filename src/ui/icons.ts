@@ -57,7 +57,20 @@ const ICONS = {
   replay: (): string => svg('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 3.5v4.6h4.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.5 8.8v6.4l5-3.2z" fill="currentColor"/>'),
   belt: (c: string): string => svg(`<g fill="${c}"><path d="M1 8h3.4l3 4-3 4H1l3-4z"/><path d="M7.4 8h3.4l3 4-3 4H7.4l3-4z"/><path d="M13.8 8h3.4l3 4-3 4h-3.4l3-4z"/><path d="M19.6 7.2 23.4 12l-3.8 4.8z"/></g>`),
   teleporter: (c: string): string => svg(`<ellipse cx="12" cy="15" rx="8.5" ry="4" fill="none" stroke="${c}" stroke-width="2.6"/><path d="M3.5 15V10M20.5 15V10" stroke="${c}" stroke-width="2.6"/><ellipse cx="12" cy="10" rx="8.5" ry="4" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="1.4"/>`),
-  mine: (): string => svg('<polygon points="3,12 6,7 12,7 15,12 12,17 6,17" fill="#efede6"/><circle cx="9" cy="12" r="2.2" fill="#151515"/><g stroke="#151515" stroke-width="1.1"><path d="M9 8.2V7.4M9 15.8v.8M5.6 10l-.8-.5M12.4 14l.8.5M5.6 14l-.8.5M12.4 10l.8-.5"/></g><polygon points="15,12 18,7 22.5,9.5 22.5,14.5 18,17" fill="#efede6"/>'),
+  // The first Mine seen from above, as it lies on the board at rotation 0: two joined hexagons
+  // (with the tile's edge under them), the black disc and its rays on the left half, the two black
+  // ore tracks into the right half, and the green resource point and blue upgrade point. Wider than
+  // tall (its own view box), so in a square box it is centred with room above and below.
+  mine: (): string => svg(
+    '<g stroke-linejoin="round" stroke-width="1.2"><polygon points="0,5 8.66,0 17.32,5 25.98,0 34.64,5 34.64,15 25.98,20 17.32,15 8.66,20 0,15" transform="translate(0 1.1)" fill="#97928a" stroke="#97928a"/>'
+    + '<polygon points="0,5 8.66,0 17.32,5 25.98,0 34.64,5 34.64,15 25.98,20 17.32,15 8.66,20 0,15" fill="#e4e1da" stroke="#e4e1da"/></g>'
+    + '<g fill="#161616"><circle cx="8.66" cy="10" r="3.9"/><path d="M10.6 12.6L13.7 16.5L15.9 13.8L11.6 11.5zM8.5 13.3L8.3 18.2L11.8 17.6L10 13zM6.4 12.4L3.1 16.1L6.2 17.8L7.7 13.1zM5.4 10.4L.5 11.1L1.7 14.4L5.9 11.8zM5.9 8.2L1.7 5.6L.5 8.9L5.4 9.6zM7.7 6.9L6.2 2.2L3.1 3.9L6.4 7.6zM10 7L11.8 2.4L8.3 1.8L8.5 6.7zM11.6 8.5L15.9 6.2L13.7 3.5L10.6 7.4z"/></g>'
+    + '<path d="M11.5 8.7C14.5 7.6 17 6.2 20.5 5.5S24.6 4.1 24.4 1.5M11.4 11.4C15.5 12 18.5 14.8 23 15.4S30.8 15.2 33.3 12.4" fill="none" stroke="#161616" stroke-width="2.4" stroke-linecap="round"/>'
+    + '<path d="M18.6 12.25 20.6 7.85 22.6 12.25zM20.1 12.65 22.2 8.25 24.3 12.65z" fill="#9edb8c" stroke="#9edb8c" stroke-width=".9" stroke-linejoin="round"/>'
+    + '<g transform="matrix(1.1 0 0 1.1 -2.865 -1.015)"><g fill="#1690d2"><rect x="26" y="7.7" width="4.2" height="3.8" rx="1"/><rect x="27.1" y="8.8" width="4.2" height="3.8" rx="1"/></g>'
+    + '<path d="M29.2 9.45v2.5M27.95 10.7h2.5" stroke="#161616" stroke-width=".85"/></g>'
+    + '<path d="M21.5 9.25v2.5M20.25 10.5h2.5" stroke="#161616" stroke-width=".85"/>',
+    '-0.9 -0.9 36.44 23'),
   exchange: (): string => svg('<path d="M5 8h13l-3.5-3.5M19 16H6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
   undo: (): string => svg('<path d="M9 7 4.5 11.5 9 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 11.5h9.5a5 5 0 0 1 0 10H12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
   // A clockwise arrow, and the same arrow mirrored (anticlockwise): the table's two turn buttons.
