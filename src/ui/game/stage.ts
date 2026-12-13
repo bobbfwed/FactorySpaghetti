@@ -15,7 +15,7 @@ import type { GameState } from '../../engine/state';
 import { introPending, type Room } from '../../session/room';
 import type { Table, Target } from '../../table/types';
 import { Playback, SPEED_FACTOR, snapReason, type AnimSpeed, type PlayCommand } from '../../table/playback';
-import { beforeSetup, planSetup } from '../../table/setup';
+import { beforeSetup, mineOnly, planSetup } from '../../table/setup';
 import { DUR, isTableStep, planTransition, soundOf, type AnimStep, type TransitionPlan } from '../../table/transition';
 import type { Feel } from './feel';
 import type { FxLayer, Point } from './fx';
@@ -47,7 +47,19 @@ export interface StageHost {
   centre(): Point;
   shown(info: Shown): void;
   drained(): void;
+  /**
+   * The board handed over from the start menu (clearFirst) has been cleared away, or given up: the
+   * table now shows this game (the screen may set its own colours on it now).
+   */
+  cleared?(): void;
 }
+
+/**
+ * The hand-over from the start menu's board to the setup of a new game (clearFirst), at Normal
+ * speed (ms): the menu's shade fades, every piece but Mine 1 lifts away, a short rest, then the
+ * camera glides to the new game's view and the setup plays.
+ */
+export const HANDOVER_TIMES = { scrim: 300, lift: 800, rest: 150, glide: 700 } as const;
 
 /** When in its step a sound plays (0 = at the start, 1 = at the end). */
 const SOUND_AT: Partial<Record<AnimStep['kind'], number>> = { dice: 0, belt: 0.7, flow: 0.95, toPlayer: 0.85, fromPlayer: 0.85, appear: 0.2 };
@@ -72,9 +84,20 @@ interface SetupRun {
   plan: TransitionPlan;
   /** Rooms with later states, received once the setup has played. */
   queued: Room[];
-  /** Waiting for the 3D table, held for the introduction, or playing (until `end`). */
-  state: 'wait' | 'held' | 'playing';
+  /**
+   * Waiting for the 3D table, held for the introduction, clearing the start menu's board away and
+   * gliding to the game's view (clearFirst), or playing (until `end`, the end of the whole setup).
+   */
+  state: 'wait' | 'held' | 'clearing' | 'gliding' | 'playing';
   end: number;
+}
+
+/** The start menu's board, to clear away before the setup (Stage.clearFirst). */
+interface Handover {
+  /** The picture on the table, until the clearing starts. */
+  board: GameState | null;
+  /** The table's camera is still held (automatic framing off). */
+  viewHeld: boolean;
 }
 
 export class Stage {
@@ -88,6 +111,7 @@ export class Stage {
   private firstSeen = false;
   private setupRun: SetupRun | null = null;
   private setupTimer: ReturnType<typeof setTimeout> | null = null;
+  private handover: Handover | null = null;
   /** Counters for checks: transitions played, snaps, skips. */
   readonly stats = { played: 0, snaps: 0, skips: 0 };
   /** The transition started last (for checks and screenshots): its steps, start time and scale. */
@@ -180,6 +204,30 @@ export class Stage {
     if (speed === 'off' && this.setupRun && !this.setupWaitsForIntro()) this.endSetup(true);
   }
 
+  /**
+   * A setup waits for the 3D table and will play as soon as it is ready: a new game not held for
+   * the introduction, animation on, the page in view.
+   */
+  setupWillPlay(): boolean {
+    const s = this.setupRun;
+    if (!s || s.state !== 'wait') return false;
+    return !introPending(s.queued[s.queued.length - 1] ?? s.first) && this.q.speed !== 'off' && !pageHidden();
+  }
+
+  /**
+   * Call before tableReady, when the table still shows the start menu's board (`board`) with its
+   * camera held (Table.setAutoFrame off) and the setup will play (setupWillPlay): before the setup,
+   * every piece but Mine 1 lifts away, then the camera glides to the game's view (HANDOVER_TIMES,
+   * at the animation speed). Skipping jumps to the end of it all. If the setup does not play after
+   * all, the camera is let go at once and the game is shown as usual. False when there is no setup
+   * to lead into (nothing changes).
+   */
+  clearFirst(board: GameState): boolean {
+    if (!this.setupWillPlay()) return false;
+    this.handover = { board, viewHeld: true };
+    return true;
+  }
+
   /** The 3D table finished loading: show the displayed state on it (or start the setup). */
   tableReady(): void {
     if (this.setupRun) { this.advanceSetup(); return; }
@@ -246,19 +294,78 @@ export class Stage {
   private advanceSetup(): void {
     const s = this.setupRun;
     const table = this.host.table();
-    if (!s || !table || s.state === 'playing') return;
+    if (!s || !table || s.state === 'playing' || s.state === 'clearing' || s.state === 'gliding') return;
     const latest = s.queued[s.queued.length - 1] ?? s.first;
     if (introPending(latest)) {
       // The table shows the picture before the setup, laid out and framed for the starting position.
       if (s.state !== 'held') table.animateTo(s.first.game!, s.plan.steps, 1, { from: s.before, hold: true });
       s.state = 'held';
+      this.letGo(table);
       return;
     }
     if (this.q.speed === 'off' || pageHidden()) { this.endSetup(true); return; }
     // Shown from now on: a game screen opened again on this game does not play it again.
     setupsShown.add(setupKey(setupGame(s)));
-    s.state = 'playing';
     const scale = SPEED_FACTOR[this.q.speed];
+    if (this.handover?.board) { this.clearAway(s, table, this.handover.board, scale); return; }
+    this.playSetup(s, table, scale);
+  }
+
+  /**
+   * The hand-over (clearFirst): the menu's shade fades, every piece but Mine 1 lifts away, a rest,
+   * then the camera glides to the game's view over the picture before the setup, and the setup plays.
+   */
+  private clearAway(s: SetupRun, table: Table, board: GameState, scale: number): void {
+    const T = HANDOVER_TIMES;
+    const ho = this.handover!;
+    ho.board = null;
+    const bare = mineOnly(board);
+    let lift: TransitionPlan | null = null;
+    try { lift = bare ? planTransition(board, bare, []) : null; } catch { lift = null; }
+    if (!bare || !lift) { this.letGo(table); this.playSetup(s, table, scale); return; }
+    const liftScale = lift.baseMs > 0 ? (T.lift / lift.baseMs) * scale : scale;
+    const liftAt = T.scrim * scale;
+    const glideAt = liftAt + lift.baseMs * liftScale + T.rest * scale;
+    const now = performance.now();
+    s.state = 'clearing';
+    s.end = now + glideAt + T.glide * scale + s.plan.baseMs * scale;
+    this.clearSounds();
+    this.host.fx.clear();
+    table.finishAnimation();
+    const steps = lift.steps;
+    this.setupTimer = setTimeout(() => {
+      // The piles stay where they are and go too: nothing but Mine 1 moves or stays.
+      table.animateTo(bare, steps, liftScale, { keepLayout: true, piles: { dir: 'out', ms: T.lift * scale } });
+      this.setupTimer = setTimeout(() => { this.setupTimer = null; this.glide(s, table, scale); }, Math.max(0, glideAt - liftAt));
+    }, liftAt);
+  }
+
+  /** The board is clear: the picture before the setup, the camera gliding to the game's view. */
+  private glide(s: SetupRun, table: Table, scale: number): void {
+    if (this.setupRun !== s || this.disposed) return;
+    s.state = 'gliding';
+    this.host.cleared?.();
+    const ms = HANDOVER_TIMES.glide * scale;
+    // The new game's piles grow in at their own places while the camera glides.
+    table.animateTo(s.first.game!, s.plan.steps, scale, { from: s.before, hold: true, piles: { dir: 'in', ms } });
+    if (this.handover) this.handover.viewHeld = false;
+    table.setAutoFrame(true, { glideMs: ms });
+    this.setupTimer = setTimeout(() => { this.setupTimer = null; this.playSetup(s, table, scale); }, ms);
+  }
+
+  /** No hand-over after all (or it is over): the camera moves by itself again, at once; the screen owns the table. */
+  private letGo(table: Table | null): void {
+    const ho = this.handover;
+    if (!ho) return;
+    this.handover = null;
+    if (ho.viewHeld) table?.setAutoFrame(true);
+    this.host.cleared?.();
+  }
+
+  private playSetup(s: SetupRun, table: Table, scale: number): void {
+    if (this.setupRun !== s || this.disposed) return;
+    this.handover = null;
+    s.state = 'playing';
     const now = performance.now();
     s.end = now + s.plan.baseMs * scale;
     this.stats.played++;
@@ -287,7 +394,22 @@ export class Stage {
     if (this.disposed) return;
     // Played, skipped or given up after the introduction: the game has opened in this visit.
     setupsShown.add(setupKey(setupGame(s)));
+    const handingOver = s.state === 'clearing' || s.state === 'gliding' || this.handover !== null;
+    const viewHeld = this.handover?.viewHeld ?? false;
     this.run(this.q.reset({ seq: s.first.seq, data: { room: s.first, json: s.firstJson, plan: null }, baseMs: 0 }));
+    if (handingOver) {
+      // Skipped (or given up) during the hand-over from the start menu: the camera goes straight to
+      // the game's view too (held once more, asked to frame, let go: framed at once).
+      const table = this.host.table();
+      if (table) {
+        if (!viewHeld) table.setAutoFrame(false);
+        table.recenter();
+        table.setAutoFrame(true);
+      }
+      const told = s.state === 'gliding';
+      this.handover = null;
+      if (!told) this.host.cleared?.();
+    }
     for (const r of s.queued) this.receive(r);
     if (skipAll) this.run(this.q.skip());
   }

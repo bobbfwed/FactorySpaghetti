@@ -551,6 +551,13 @@ export class PreviewLayer {
     }));
   }
 
+  /** Every preview, route and other player's route gone at once (the table handed to another screen). */
+  clear(): void {
+    for (const e of [...this.entries.values()]) this.drop(e);
+    for (const [id, r] of [...this.seatRoutes]) this.dropSeatRoute(id, r);
+    this.setRoute(null, '#ffffff');
+  }
+
   dispose(): void {
     for (const e of [...this.entries.values()]) this.drop(e);
     for (const [id, r] of [...this.seatRoutes]) this.dropSeatRoute(id, r);

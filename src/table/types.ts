@@ -76,8 +76,12 @@ export interface Table {
    * board starts from the table before the setup, setup.ts). `opts.hold`: draw the transition's
    * first moment and keep it there, still, until the next setGame, animateTo or finishAnimation
    * (the setup waiting for the introduction); the camera and the piles are placed for `game`.
+   * `opts.keepLayout`: the piles beside the board keep their places even if `game` counts as
+   * another game. `opts.piles`: the piles lift and shrink away ('out', and stay gone until the next
+   * setGame or animateTo) or grow in at their places ('in') over `ms` (the start menu's board
+   * making way for a new game).
    */
-  animateTo(game: GameState, steps: readonly AnimStep[], scale?: number, opts?: { from?: GameState; hold?: boolean }): void;
+  animateTo(game: GameState, steps: readonly AnimStep[], scale?: number, opts?: { from?: GameState; hold?: boolean; keepLayout?: boolean; piles?: { dir: 'out' | 'in'; ms: number } }): void;
   /** Jump the transition playing (if any) to its end. */
   finishAnimation(): void;
   /** True while an animated transition is playing. */
@@ -124,6 +128,29 @@ export interface Table {
    */
   setHomeView(seat: number | null, seatCount: number): void;
   setTopDown(on: boolean): void;
+  /**
+   * Put a point of the table at a point of the canvas (CSS px from its top left) at a given size of
+   * one board space (`pxPerSpace`: across its flats, in CSS px), keeping the view's angle. `at`: a
+   * target (placed the way screenPosition measures it) or a table point in millimetres. `glideMs`
+   * > 0 glides there. False when the target is not on the table (nothing moves).
+   */
+  pinView(opts: { at: Target | { x: number; y: number; z: number }; screen: { x: number; y: number }; pxPerSpace: number; glideMs?: number }): boolean;
+  /**
+   * Whether the camera moves by itself (default on). Off: showing another game, recenter,
+   * keepInView and the turn of setHomeView leave the camera where it is (pinView and the player's
+   * own dragging still move it); a framing or turn asked for meanwhile is remembered. Switching it
+   * on again does what was asked: turns to the home view and frames the game shown, gliding over
+   * `glideMs` (0 or absent: at once).
+   */
+  setAutoFrame(on: boolean, opts?: { glideMs?: number }): void;
+  /**
+   * The table handed to another screen: no lit targets, ghost, routes or previews, no insets, the
+   * portals following the device, nothing covered, debug points off, any transition finished, and
+   * nothing remembered of the player's camera moves. `keepPicture`: the game shown and the camera
+   * stay as they are. Otherwise the table is emptied as if new: default colours, the default angle,
+   * automatic framing on, and the next game shown is framed afresh.
+   */
+  reset(keepPicture: boolean): void;
   /** The direction the camera looks from now (radians, as setHomeView and rotateBy turn it), e.g. to draw a picture the way the table shows it. */
   azimuth?(): number;
   resize(): void;

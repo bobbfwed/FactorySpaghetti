@@ -119,11 +119,43 @@ export function turnRefitArea(c: TurnCheck): Bounds | null {
   return c.framed ? unionBounds(c.framed, c.needed) : c.needed;
 }
 
+/**
+ * Whether the camera moves by itself (Table.setAutoFrame). While it is held, a framing asked for
+ * (another game shown, recenter) is only remembered, and keepInView and the turn of the home view
+ * wait; letting go says what to do then.
+ */
+export class FrameHold {
+  private held = false;
+  private wanted = false;
+  get holding(): boolean { return this.held; }
+  hold(): void { this.held = true; this.wanted = false; }
+  /** A framing is asked for: true to frame now; false while held (remembered for the release). */
+  ask(): boolean {
+    if (!this.held) return true;
+    this.wanted = true;
+    return false;
+  }
+  /**
+   * Let go: turn to the player's side (`homeAz`) if the view looks from elsewhere and the player has
+   * not moved it, and frame the game if a framing was asked for meanwhile or the view turns.
+   */
+  release(c: { hasGame: boolean; touched: boolean; azimuth: number; homeAz: number }): { turn: boolean; frame: boolean } {
+    if (!this.held) return { turn: false, frame: false };
+    this.held = false;
+    const turn = !c.touched && Math.abs(c.azimuth - c.homeAz) > 1e-9;
+    const frame = c.hasGame && (this.wanted || turn);
+    this.wanted = false;
+    return { turn, frame };
+  }
+  /** Back to moving by itself, nothing remembered. */
+  clear(): void { this.held = false; this.wanted = false; }
+}
+
 /** What framing needs of the camera (CameraRig has it all). */
 export interface FramingCamera {
   boxVisible(b: Bounds, top: number): boolean;
   boxFits(b: Bounds, top: number): boolean;
-  frame(b: Bounds, animate: boolean, top: number, margin: number, noZoomIn: boolean): void;
+  frame(b: Bounds, animate: boolean, top: number, margin: number, noZoomIn: boolean, durMs?: number): void;
 }
 
 /** The table as framing sees it: the board, and the board with everything beside it. */
@@ -154,16 +186,16 @@ export function framingTableOf(game: GameState | null, portrait: boolean, anchor
  * stays in view that way (so the piles are partly in view too); otherwise it frames the board with
  * a tile of room round it, or the board alone, so the board stays in view and as large as allowed.
  */
-export function frameArea(cam: FramingCamera, t: FramingTable, area: Bounds, animate: boolean, noZoomIn: boolean, margin = 1.08): void {
-  cam.frame(area, animate, t.stackTop, margin, noZoomIn);
+export function frameArea(cam: FramingCamera, t: FramingTable, area: Bounds, animate: boolean, noZoomIn: boolean, margin = 1.08, durMs?: number): void {
+  cam.frame(area, animate, t.stackTop, margin, noZoomIn, durMs);
   if (cam.boxFits(area, t.stackTop) || cam.boxVisible(t.board, TILE_TOP)) return;
   const near = { minX: t.board.minX - FRAME_HEADROOM, maxX: t.board.maxX + FRAME_HEADROOM, minZ: t.board.minZ - FRAME_HEADROOM, maxZ: t.board.maxZ + FRAME_HEADROOM };
-  cam.frame(cam.boxFits(near, TILE_TOP) ? near : t.board, animate, TILE_TOP, margin, noZoomIn);
+  cam.frame(cam.boxFits(near, TILE_TOP) ? near : t.board, animate, TILE_TOP, margin, noZoomIn, durMs);
 }
 
-/** Framing at the start (a game or replay opens) and on Re-centre: everything, tightly. */
-export function frameAll(cam: FramingCamera, t: FramingTable, animate: boolean): Bounds {
-  frameArea(cam, t, t.needed, animate, false);
+/** Framing at the start (a game or replay opens) and on Re-centre: everything, tightly. `durMs`: how long an animated move takes. */
+export function frameAll(cam: FramingCamera, t: FramingTable, animate: boolean, durMs?: number): Bounds {
+  frameArea(cam, t, t.needed, animate, false, 1.08, durMs);
   return t.needed;
 }
 

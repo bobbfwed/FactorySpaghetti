@@ -20,6 +20,7 @@ import { onIntroOpen, setIntroHost } from './intro/open';
 import { syncIntroAtStart } from './intro/gameStart';
 import { createChatDock } from './chat/chatDock';
 import { createTurnReminder, reminderSource } from './reminder/turnReminder';
+import { createBackdrop } from './backdrop/backdropMount';
 
 type ViewKey = Exclude<Screen, 'game'> | 'game-table' | 'game-text';
 
@@ -36,7 +37,9 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
   // The chat's panel and feed of recent lines are never rebuilt with the views (a redraw would lose the draft,
   // the focus and the phone keyboard); the dock updates them in place.
   const chatRoot = h('div', { class: 'chat-root', id: 'chat-root' });
-  root.replaceChildren(screenHost, toast, chatRoot, overlay, guide, intro);
+  // A game played by bots behind the menu and the lobby (backdrop/), made once, behind every screen.
+  const backdrop = createBackdrop();
+  root.replaceChildren(backdrop.el, screenHost, toast, chatRoot, overlay, guide, intro);
   const chat = createChatDock(chatRoot, ctrl);
   // The turn reminder's flash layer (reminder/turnReminder.ts), also made once; it follows the controller by itself.
   const reminderRoot = h('div', { class: 'turn-reminder-root' });
@@ -73,6 +76,9 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
       screenHost.replaceChildren(view.el);
       document.body.dataset.screen = screen;
       window.scrollTo(0, 0);
+      // Told before the new screen borrows the table (asynchronously), so a game screen can take
+      // over the board the menu showed (backdropMount.ts takeBackdrop).
+      backdrop.setScreen(screen);
       view.mounted?.();
     } else {
       view.update();

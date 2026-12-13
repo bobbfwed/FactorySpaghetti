@@ -1,0 +1,87 @@
+/* The start menu's backdrop (backdropMount.ts): a game on the 3D table behind the menu and the lobby.
+   Look "A" of dev/menuBackdrop.css, chosen by the owner: the menu as a glass column over the board.
+   Everything that changes the look of the menu or the lobby is under html.bd-on, set only while the
+   board shows, so without it (loading, no WebGL) they look as they always did; only their box on a
+   desktop is the slab's in both states (see the desktop section), so nothing moves as the board appears.
+   Page colour: #0e0b09 (14, 11, 9), app.css. */
+
+/* ── Layers ── */
+.bd-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; visibility: hidden; }
+html.bd-on .bd-layer { opacity: 1; visibility: visible; transition: opacity var(--bd-show, 0.6s) ease; }
+html.bd-on .screen-host { position: relative; z-index: 1; }
+.bd-stage { position: absolute; inset: 0; overflow: hidden; }
+.bd-black { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity var(--bd-fade, 0.35s) ease; }
+.bd-black.on { opacity: 1; }
+
+/* The shade over the board: about a third of the board's strength on a phone, darker behind the title. */
+.bd-scrim {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(14, 11, 9, 0.6) 0, rgba(14, 11, 9, 0) 34%),
+    radial-gradient(ellipse 70% 60% at 50% 50%, rgba(14, 11, 9, 0.64), rgba(14, 11, 9, 0.7) 70%, rgba(14, 11, 9, 0.86) 100%);
+}
+/* Desktop: the column is a glass slab, so the shade is light and the board vivid on both sides. */
+@media (min-width: 900px) {
+  .bd-scrim {
+    background:
+      linear-gradient(90deg, rgba(14, 11, 9, 0.55) 0, rgba(14, 11, 9, 0) 16%, rgba(14, 11, 9, 0) 84%, rgba(14, 11, 9, 0.55) 100%),
+      linear-gradient(180deg, rgba(14, 11, 9, 0.35) 0, rgba(14, 11, 9, 0) 14%, rgba(14, 11, 9, 0) 86%, rgba(14, 11, 9, 0.4) 100%);
+  }
+}
+/* A game starting from the menu (tableGameView.ts): the shade stays over the board a moment and fades. */
+.bd-scrim.bd-out { position: absolute; animation: bd-fade-out 0.3s ease forwards; }
+/* Any other way into the game: the board fades in from black. */
+.bd-cover { position: absolute; inset: 0; background: #000; pointer-events: none; animation: bd-fade-out 0.35s ease 0.05s forwards; }
+@keyframes bd-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* Text straight on the board keeps a dark halo. */
+html.bd-on .menu .title p, html.bd-on .menu .label, html.bd-on .menu .hint, html.bd-on .menu .old-saves-note, html.bd-on .menu .ver a,
+html.bd-on .lobby .topbar, html.bd-on .lobby .footer .status, html.bd-on .lobby > .hint, html.bd-on .lobby .waiting > .label {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.7);
+}
+
+/* ── Phone: no slab; each button and panel keeps its fill at about 82 % ── */
+@media (max-width: 899px) {
+  html.bd-on .menu .btn-dark, html.bd-on .lobby .btn-dark { background: rgba(38, 38, 42, 0.82); }
+  html.bd-on .menu .btn-gold, html.bd-on .lobby .btn-gold { background: linear-gradient(180deg, rgba(244, 202, 82, 0.9), rgba(232, 183, 48, 0.86) 60%, rgba(214, 165, 36, 0.86)); }
+  html.bd-on .menu .btn-quiet, html.bd-on .lobby .btn-quiet { background: rgba(14, 11, 9, 0.5); }
+  html.bd-on .menu .input, html.bd-on .menu .code { background: rgba(13, 13, 15, 0.82); }
+  html.bd-on .menu .code .box { background: rgba(27, 27, 30, 0.82); }
+  html.bd-on .menu .tray { background: var(--print), rgba(20, 20, 22, 0.82); }
+  html.bd-on .menu .title .version-tag { background: rgba(30, 24, 14, 0.7); }
+  html.bd-on .menu .tutor-row, html.bd-on .menu .old-saves-note { border-radius: 12px; }
+  /* Blurred behind: compared on a phone with and without, the board's lines show clearly through
+     the buttons without it, so it stays (as in the approved look). */
+  html.bd-on .menu .btn, html.bd-on .menu .input, html.bd-on .menu .code, html.bd-on .menu .tray, html.bd-on .menu .title .version-tag {
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  /* The lobby is read more than it is looked at: its panels stay nearly solid. */
+  html.bd-on .lobby .tray { background: var(--print), rgba(20, 20, 22, 0.9); }
+}
+
+/* ── Desktop: one tall glass slab behind the column ──
+   The column has the slab's box with or without the board (not only under html.bd-on), so nothing
+   moves when the board appears: only the fill, the border's colour, the blur and the shade change. */
+@media (min-width: 900px) {
+  /* The column's top margin stays inside (no band of the page's end colour above the glow). */
+  .screen-host { display: flow-root; }
+  html .screen.menu {
+    max-width: 476px; min-height: 0; margin: 4vh auto; padding: 24px;
+    border: 1px solid transparent; border-radius: 22px;
+  }
+  html .screen.lobby {
+    max-width: 1212px; margin: 3vh auto; padding: 22px;
+    border: 1px solid transparent; border-radius: 22px;
+  }
+  html.bd-on .screen.menu {
+    background: rgba(18, 14, 10, 0.62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-color: rgba(255, 255, 255, 0.06); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+  html.bd-on .screen.lobby {
+    background: rgba(18, 14, 10, 0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-color: rgba(255, 255, 255, 0.06); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+}
+@media (min-width: 900px) and (max-width: 1260px) {
+  html .screen.lobby { margin-left: 16px; margin-right: 16px; }
+}

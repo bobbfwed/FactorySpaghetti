@@ -17,6 +17,7 @@ import {
   type Bounds, type SideLayout,
 } from './layout';
 import { freshView, shownGame, sideAnchor } from './framing';
+import { pileLiftScale } from './pileFade';
 import { moduleColors } from './moduleLook';
 import { PORTAL_STILL_TIME, portalGeometry, portalMaterial } from './portal';
 import {
@@ -322,7 +323,8 @@ export class TableScene {
     return this.colors[id] ?? new THREE.Color(0x888888);
   }
 
-  setGame(game: GameState | null, now: number): void {
+  /** `keepLayout`: the piles keep their places even for another game (the start menu's board being cleared). */
+  setGame(game: GameState | null, now: number, keepLayout = false): void {
     const prevKnown = this.known.size > 0;
     if (game) {
       for (const p of game.board) {
@@ -337,7 +339,7 @@ export class TableScene {
     }
     // Another game or a jump back (framing.ts freshView): the piles are laid out afresh round it.
     // A Sink Hole leaves them where they are (the board is one piece smaller, inside their area).
-    if (!game || !this.game || freshView(shownGame(this.game), game)) this.anchor = null;
+    if (!keepLayout && (!game || !this.game || freshView(shownGame(this.game), game))) this.anchor = null;
     this.game = game;
     this.updateSide();
     this.updateReveal(now, prevKnown && !!game);
@@ -412,7 +414,7 @@ export class TableScene {
       // Travelling from its stack: only the tile itself (what sits on it shows once it lands).
       if (piece.type === 'mine') {
         const g = this.mineGroups.get(mineModel(piece.id));
-        if (g) { g.visible = true; g.position.set(pose.x, pose.y, pose.z); g.rotation.set(0, pose.yaw, 0); }
+        if (g) { g.visible = true; g.position.set(pose.x, pose.y, pose.z); g.rotation.set(0, pose.yaw, 0); g.scale.setScalar(1); }
       } else {
         const m = pose.roll ? rolled(pose.x, pose.y, pose.z, pose.yaw, pose.roll) : mat4(pose.x, pose.y, pose.z, pose.yaw);
         for (const part of this.tileParts.get(TILE_MODEL[piece.type])!) part.push(m);
@@ -431,6 +433,7 @@ export class TableScene {
         g.visible = true;
         g.position.set(pl.x, y, pl.z);
         g.rotation.set(0, pl.yaw, 0);
+        g.scale.setScalar(1);
       }
     } else {
       const m = mat4(pl.x, y, pl.z, pl.yaw);
@@ -478,8 +481,13 @@ export class TableScene {
   /** Draw what is leaving the table (animator.ts Leaving): lifted and shrinking about its own middle. */
   private addLeaving(gone: Leaving, az: number): void {
     for (const g of gone.pieces) {
-      if (g.piece.type === 'mine') continue;
       const pl = piecePlacement(g.piece);
+      if (g.piece.type === 'mine') {
+        // A mine leaving the board (the start menu's board cleared round Mine 1): it lifts and shrinks away too.
+        const grp = this.mineGroups.get(mineModel(g.piece.id));
+        if (grp && !grp.visible) { grp.visible = true; grp.position.set(pl.x, g.y, pl.z); grp.rotation.set(0, pl.yaw, 0); grp.scale.setScalar(Math.max(0.001, g.s)); }
+        continue;
+      }
       const m = mat4(pl.x, g.y, pl.z, pl.yaw, g.s);
       for (const part of this.tileParts.get(TILE_MODEL[g.piece.type])!) part.push(m);
     }
@@ -594,6 +602,28 @@ export class TableScene {
     return { x: at.x, y: base + TILE_TOP / 2 + REVEAL_LIFT * e + 10 * Math.sin(Math.PI * e), z: at.z, angle: Math.PI * (1 - e) };
   }
 
+  /**
+   * How far the piles beside the board (draw stacks with the Mines lying on them, the Leverage deck,
+   * the discard pile, the dice) have gone: 0 in their places, 1 gone. In between they lift and
+   * shrink away, each about its own place (or, going back towards 0, grow in there).
+   */
+  sideOut = 0;
+
+  /** The lift and size of the piles now (see sideOut). */
+  private sideK(): { s: number; lift: number } {
+    return pileLiftScale(this.sideOut);
+  }
+
+  /** Matrix `m` of something on the pile standing at `at`, lifted and shrunk about the pile's place (sideOut). */
+  private sideMat(m: THREE.Matrix4, at: { x: number; z: number }): THREE.Matrix4 {
+    if (this.sideOut <= 0) return m;
+    const { s, lift } = this.sideK();
+    return new THREE.Matrix4().makeTranslation(at.x, lift, at.z)
+      .multiply(new THREE.Matrix4().makeScale(s, s, s))
+      .multiply(new THREE.Matrix4().makeTranslation(-at.x, 0, -at.z))
+      .multiply(m);
+  }
+
   private buildStacks(game: GameState | null, now: number): void {
     this.stackLayers.begin();
     for (const t of this.stackTops) t.begin();
@@ -605,11 +635,11 @@ export class TableScene {
         // The drawn piece is not part of the face-down pile any more; tiles a transition has still
         // to lift off (the setup) are.
         const n = stack.pieces.length - (rev?.index === i ? 1 : 0) + (this.fx?.stackExtra?.(i) ?? 0);
-        for (let k = 0; k < n - 1; k++) this.stackLayers.push(mat4(at.x, k * TILE_TOP, at.z, 0), shade[k % 2]);
+        for (let k = 0; k < n - 1; k++) this.stackLayers.push(this.sideMat(mat4(at.x, k * TILE_TOP, at.z, 0), at), shade[k % 2]);
         if (n > 0) {
           // Flipped about X: occupies (n-1)*3 .. n*3 with its back face up.
           _q.setFromAxisAngle(X_AXIS, Math.PI);
-          const m = _m.compose(_p.set(at.x, n * TILE_TOP, at.z), _q, _s.set(1, 1, 1));
+          const m = this.sideMat(_m.compose(_p.set(at.x, n * TILE_TOP, at.z), _q, _s.set(1, 1, 1)), at);
           for (const t of this.stackTops) t.push(m);
         }
       });
@@ -618,9 +648,9 @@ export class TableScene {
       if (rev && pose) {
         _q.setFromAxisAngle(X_AXIS, pose.angle);
         const pivot = new THREE.Matrix4().makeTranslation(0, -TILE_TOP / 2, 0);
-        const m = new THREE.Matrix4().compose(_p.set(pose.x, pose.y, pose.z), _q, _s.set(1, 1, 1)).multiply(pivot);
+        const m = this.sideMat(new THREE.Matrix4().compose(_p.set(pose.x, pose.y, pose.z), _q, _s.set(1, 1, 1)).multiply(pivot), pose);
         for (const part of this.tileParts.get(TILE_MODEL[rev.type as Exclude<PieceType, 'mine'>])!) part.push(m);
-        this.shadowCasters.push(mat4(pose.x, pose.y - TILE_TOP / 2, pose.z, 0));
+        if (this.sideOut <= 0) this.shadowCasters.push(mat4(pose.x, pose.y - TILE_TOP / 2, pose.z, 0));
       }
       // Mines 2 and 3 lie centred on the stacks they lock; a mine that has dropped but is not
       // placed yet hovers there too, slightly raised.
@@ -633,9 +663,11 @@ export class TableScene {
         const at = minePileAt(this.side, game, m.id);
         const g = this.mineGroups.get(mineModel(m.id));
         if (!g) continue;
+        const { s, lift } = this.sideOut > 0 ? this.sideK() : { s: 1, lift: 0 };
         g.visible = true;
-        g.position.set(at.x, at.y + m.lift, at.z);
+        g.position.set(at.x, (at.y + m.lift) * s + lift, at.z);
         g.rotation.set(0, 0, 0);
+        g.scale.setScalar(s);
       }
     }
     this.stackLayers.end();
@@ -653,12 +685,14 @@ export class TableScene {
   }
 
   private buildCards(game: GameState | null): void {
+    const { s, lift } = this.sideOut > 0 ? this.sideK() : { s: 1, lift: 0 };
     const place = (pile: { box: THREE.Mesh; top: THREE.Mesh }, at: { x: number; z: number }, h: number, show: boolean): void => {
       pile.box.visible = show;
       pile.top.visible = true;
-      pile.box.scale.set(CARD.w, h, CARD.d);
-      pile.box.position.set(at.x, h / 2, at.z);
-      pile.top.position.set(at.x, h + 0.02, at.z);
+      pile.box.scale.set(CARD.w * s, h * s, CARD.d * s);
+      pile.box.position.set(at.x, (h / 2) * s + lift, at.z);
+      pile.top.scale.setScalar(s);
+      pile.top.position.set(at.x, (h + 0.02) * s + lift, at.z);
     };
     place(this.deck, this.side.deck, this.deckHeight('deck'), (game?.cardDeck.length ?? 0) > 0);
     const top = game && game.cardDiscard.length > 0 ? game.cardDiscard[game.cardDiscard.length - 1]! : null;
@@ -720,9 +754,10 @@ export class TableScene {
         d.scale.setScalar(pose.s * sc);
         return;
       }
-      d.position.set(at.x, (DIE_SIZE * sc) / 2, at.z);
+      const { s, lift } = this.sideOut > 0 ? this.sideK() : { s: 1, lift: 0 };
+      d.position.set(at.x, (DIE_SIZE * sc * s) / 2 + lift, at.z);
       d.rotation.set(0, rest.yaw, 0);
-      d.scale.setScalar(sc);
+      d.scale.setScalar(sc * s);
     });
   }
 

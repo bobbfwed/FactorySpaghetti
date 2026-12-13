@@ -111,14 +111,39 @@ export class CameraRig {
     return { x: v.tx + rgt.x * a + fwd.x * (b / s), z: v.tz + rgt.z * a + fwd.z * (b / s) };
   }
 
-  /** Look from azimuth `az` (radians), the short way round when animated. */
-  turnTo(az: number, animate: boolean): void {
+  /** Look from azimuth `az` (radians), the short way round when animated (over `durMs`). */
+  turnTo(az: number, animate: boolean, durMs = 420): void {
     const from = this.targetAzimuth;
     const t = Math.PI * 2;
     let d = ((az - from) % t + t) % t;
     if (d > Math.PI) d -= t;
-    if (animate) this.animateTo({ az: from + d });
+    if (animate) this.animateTo({ az: from + d }, durMs);
     else { this.tween = null; this.view = { ...this.view, az: normAngle(az) }; this.apply(); }
+  }
+
+  /** Back to the default angle at once: from the default side (azimuth 0), isometric (not top-down). */
+  resetAngles(): void {
+    this.tween = null;
+    this.view = { ...this.view, az: 0, el: ISO_ELEVATION };
+    this.apply();
+  }
+
+  /**
+   * Put table point `world` (millimetres; y is its height) at canvas point `screen` (CSS px from
+   * the top left), at `scale` millimetres per CSS pixel, keeping the angle the view has (or is
+   * turning to). `durMs` > 0 glides there; otherwise the view jumps.
+   */
+  pin(world: { x: number; y: number; z: number }, screen: { x: number; y: number }, scale: number, durMs = 0): void {
+    const goal = this.tween ? this.tween.to : this.view;
+    const s = clamp(scale, MIN_SCALE, MAX_SCALE);
+    const { up } = axes(goal.az, goal.el);
+    // The point's offset from the screen centre (table mm along the camera's right and up axes);
+    // its height moves it up the screen by y * up.y, which the ground offset must make up.
+    const a = (screen.x - this.width / 2) * s;
+    const b = (this.height / 2 - screen.y) * s - world.y * up.y;
+    const view: View = { ...goal, scale: s, ...pivotTarget({ x: world.x, z: world.z, a, b }, goal.az, goal.el) };
+    if (durMs > 0) this.animateTo(view, durMs);
+    else { this.tween = null; this.view = view; this.apply(); }
   }
 
   setTopDown(on: boolean): void {
@@ -141,12 +166,12 @@ export class CameraRig {
   /**
    * Frame the given table area (a height `top` above the table is included for stacks), keeping
    * the rotation. `noZoomIn`: never closer than the camera is going to be already (automatic
-   * re-frames only ever zoom out).
+   * re-frames only ever zoom out). `durMs`: how long an animated move takes.
    */
-  frame(b: Bounds, animate: boolean, top = 30, margin = 1.08, noZoomIn = false): void {
+  frame(b: Bounds, animate: boolean, top = 30, margin = 1.08, noZoomIn = false, durMs = 480): void {
     const goal = this.tween ? this.tween.to : this.view;
     const fitted = this.fitView(b, goal.az, goal.el, top, margin, noZoomIn ? goal.scale : 0);
-    if (animate) this.animateTo(fitted, 480);
+    if (animate) this.animateTo(fitted, durMs);
     else { this.tween = null; this.view = fitted; this.apply(); }
   }
 

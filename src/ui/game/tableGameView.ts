@@ -6,7 +6,8 @@
 // play controller's moves go to the session, and a refusal comes back as play.refused(...).
 // HTML anchored to pieces (building menu, prompts, confirm bar) is positioned from
 // table.screenPosition() after each redraw and after each table frame (camera moves).
-// The 3D library is loaded only when this screen opens (dynamic import).
+// The 3D table is the page's one table (../tableHost.ts), borrowed when this screen opens (the 3D
+// library is a separate chunk, loaded on the first borrow).
 //
 // N8: room updates pass through the stage (./stage.ts, the playback queue). The table and the
 // panels show the *displayed* room, which lags the newest while moves are animated; lit targets,
@@ -27,6 +28,9 @@ import type { Child } from '../dom';
 import { h, morph } from '../dom';
 import type { View } from '../menuView';
 import { tableFailed } from '../viewPref';
+import { borrowTable } from '../tableHost';
+import { takeBackdrop } from '../backdrop/backdropMount';
+import { gameEntry } from '../backdrop/backdrop';
 import { bankPanel } from './bank';
 import type { Ctx, FeelCtl, PlayInput } from './context';
 import { activePlayer, clock, initialUi, seatColor, seatHex, seatName } from './context';
@@ -44,7 +48,8 @@ import { isGuideOpen, onGuideOpen } from '../guide/open';
 import { isIntroOpen, onIntroOpen } from '../intro/open';
 import { FxLayer } from './fx';
 import { pageSound } from './sound';
-import { Stage, type Shown, type StageHost } from './stage';
+import { HANDOVER_TIMES, Stage, type Shown, type StageHost } from './stage';
+import { SPEED_FACTOR } from '../../table/playback';
 import { allowPress, observe, type Press, type Seen } from './pressGuard';
 import { placeAll, type AnchorItem, type Pt } from './anchors';
 import { refusalText } from '../../app/gameText';
@@ -157,7 +162,8 @@ export interface GameDebug {
 
 export function tableGameView(ctrl: AppController): View {
   const root = h('div', { class: 'tg' });
-  const canvas = h('canvas', { class: 'tg-canvas', attrs: { 'aria-label': 'The game table. Drag to move, pinch or scroll to zoom.' } });
+  // The page's 3D table (tableHost.ts) is borrowed into this element; input on it bubbles here.
+  const canvas = h('div', { class: 'tg-canvas' });
   const hud = h('div', { class: 'tg-hud' });
   const toast = h('div', { class: 'tg-toast', attrs: { role: 'status', 'aria-live': 'polite' }, hidden: true });
   const loading = h('div', { class: 'tg-loading' }, h('span', { class: 'spinner' }), 'Setting up the table…');
@@ -200,6 +206,8 @@ export function tableGameView(ctrl: AppController): View {
   let gameJson = '';
   let seat: number | null | undefined;
   let colorsKey = '';
+  /** The table still shows the start menu's board, which keeps its colours until it is cleared away (stage.ts clearFirst). */
+  let colorsHeld = false;
   let targetsKey = '';
   let ghostKey = '';
   let lastTap: Target | null = null;
@@ -438,7 +446,7 @@ export function tableGameView(ctrl: AppController): View {
     gameJson = json;
     const colors = r.seats.map(s => s.color as PlayerColor);
     const ck = colors.join(',');
-    if (ck !== colorsKey && table) { colorsKey = ck; table.setPlayerColors(colors); }
+    if (ck !== colorsKey && table && !colorsHeld) { colorsKey = ck; table.setPlayerColors(colors); }
     stage.receive(r);
     const s = ctrl.mySeat;
     if (gameChanged || s !== seat) {
@@ -615,6 +623,15 @@ export function tableGameView(ctrl: AppController): View {
     centre: () => ({ x: (free.left + free.right) / 2, y: (free.top + free.bottom) / 2 }),
     shown: onShown,
     drained: () => { onPlayChange(); schedule(); },
+    // The start menu's board has been cleared away: the table is this game's, in its colours.
+    cleared: () => {
+      colorsHeld = false;
+      const r = room;
+      if (!r || !table) return;
+      const colors = r.seats.map(s => s.color as PlayerColor);
+      colorsKey = colors.join(',');
+      table.setPlayerColors(colors);
+    },
   };
   // The setup of the board is shown when this screen opens on a new game (stage.ts).
   const stage = new Stage(stageHost, { setup: true });
@@ -1287,13 +1304,34 @@ export function tableGameView(ctrl: AppController): View {
   const onVisibility = (): void => { if (document.hidden) stage.skip(); };
 
   async function startTable(): Promise<void> {
+    // Coming from the start menu or the lobby: the board shown behind them. When this game's setup
+    // is about to play, the table keeps that board and the setup first clears it away round Mine 1
+    // (stage.ts clearFirst); any other way in, the table starts empty and fades in from black.
+    const from = takeBackdrop();
+    const entry = gameEntry(from, stage.setupWillPlay(), feelState.speed === 'off');
+    const handover = entry === 'keep';
     try {
-      const mod = await import('../../table');
-      if (disposed) return;
-      const t = await mod.createTable(canvas);
+      const t = await borrowTable(canvas, { label: 'The game table. Drag to move, pinch or scroll to zoom.', keep: handover });
+      if (!t) return;
       if (disposed) { t.dispose(); return; }
       table = t;
       loading.remove();
+      const fading = (cls: string): HTMLElement => {
+        const el = h('div', { class: cls });
+        el.addEventListener('animationend', () => el.remove());
+        return el;
+      };
+      if (handover && from?.board && stage.clearFirst(from.board)) {
+        // The menu's shade fades off the board; the game's colours wait until the board is clear.
+        colorsHeld = true;
+        const shade = fading('bd-scrim bd-out');
+        shade.style.animationDuration = `${HANDOVER_TIMES.scrim * SPEED_FACTOR[feelState.speed]}ms`;
+        canvas.after(shade);
+      } else {
+        // Kept for a setup that will not play after all: start empty as usual.
+        if (handover) t.reset(false);
+        if (entry !== 'plain') canvas.after(fading('bd-cover'));
+      }
       // The player's own side of the table, before the first frame of the game.
       const home = (shownRoom ?? room)?.game;
       if (home) applyHomeView(home, ctrl.mySeat);
@@ -1320,9 +1358,11 @@ export function tableGameView(ctrl: AppController): View {
       offs.push(t.onFrame(() => placeTipEdges(hud)));
       measureFree();
       if (room) {
-        const colors = room.seats.map(s => s.color as PlayerColor);
-        colorsKey = colors.join(',');
-        t.setPlayerColors(colors);
+        if (!colorsHeld) {
+          const colors = room.seats.map(s => s.color as PlayerColor);
+          colorsKey = colors.join(',');
+          t.setPlayerColors(colors);
+        }
         stage.tableReady();
         const g = (shownRoom ?? room).game;
         if (g) boardSize = g.board.length;
