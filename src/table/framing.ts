@@ -123,7 +123,7 @@ export function turnRefitArea(c: TurnCheck): Bounds | null {
 export interface FramingCamera {
   boxVisible(b: Bounds, top: number): boolean;
   boxFits(b: Bounds, top: number): boolean;
-  frame(b: Bounds, animate: boolean, top: number, margin: number, noZoomIn: boolean): void;
+  frame(b: Bounds, animate: boolean, top: number, margin: number, noZoomIn: boolean, durMs?: number): void;
 }
 
 /** The table as framing sees it: the board, and the board with everything beside it. */
@@ -154,16 +154,16 @@ export function framingTableOf(game: GameState | null, portrait: boolean, anchor
  * stays in view that way (so the piles are partly in view too); otherwise it frames the board with
  * a tile of room round it, or the board alone, so the board stays in view and as large as allowed.
  */
-export function frameArea(cam: FramingCamera, t: FramingTable, area: Bounds, animate: boolean, noZoomIn: boolean, margin = 1.08): void {
-  cam.frame(area, animate, t.stackTop, margin, noZoomIn);
+export function frameArea(cam: FramingCamera, t: FramingTable, area: Bounds, animate: boolean, noZoomIn: boolean, margin = 1.08, durMs?: number): void {
+  cam.frame(area, animate, t.stackTop, margin, noZoomIn, durMs);
   if (cam.boxFits(area, t.stackTop) || cam.boxVisible(t.board, TILE_TOP)) return;
   const near = { minX: t.board.minX - FRAME_HEADROOM, maxX: t.board.maxX + FRAME_HEADROOM, minZ: t.board.minZ - FRAME_HEADROOM, maxZ: t.board.maxZ + FRAME_HEADROOM };
-  cam.frame(cam.boxFits(near, TILE_TOP) ? near : t.board, animate, TILE_TOP, margin, noZoomIn);
+  cam.frame(cam.boxFits(near, TILE_TOP) ? near : t.board, animate, TILE_TOP, margin, noZoomIn, durMs);
 }
 
-/** Framing at the start (a game or replay opens) and on Re-centre: everything, tightly. */
-export function frameAll(cam: FramingCamera, t: FramingTable, animate: boolean): Bounds {
-  frameArea(cam, t, t.needed, animate, false);
+/** Framing at the start (a game or replay opens) and on Re-centre: everything, tightly. `durMs`: how long an animated move takes. */
+export function frameAll(cam: FramingCamera, t: FramingTable, animate: boolean, durMs?: number): Bounds {
+  frameArea(cam, t, t.needed, animate, false, 1.08, durMs);
   return t.needed;
 }
 

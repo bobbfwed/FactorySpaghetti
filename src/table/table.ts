@@ -109,6 +109,12 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   let turnPending = false;
   /** The default view's azimuth (the player's side of the table). */
   let homeAz = 0;
+  /**
+   * The camera moves by itself (setAutoFrame). While off, framing asked for (a new game shown,
+   * recenter, a turn to the home view) is only remembered, and done when it is switched on again.
+   */
+  let autoFrame = true;
+  let frameWanted = false;
   const pickers = new Set<(hit: Target | null, ev: { x: number; y: number }) => void>();
   const frameListeners = new Set<() => void>();
   let disposed = false;
@@ -436,15 +442,16 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     return framingTableOf(game, table.portrait, table.anchor);
   }
 
-  function recenter(animate = true): void {
-    framedArea = frameAll(rig, framingTable(), animate);
+  function recenter(animate = true, durMs?: number): void {
+    if (!autoFrame) { frameWanted = true; return; }
+    framedArea = frameAll(rig, framingTable(), animate, durMs);
     userMoved = false;
     invalidate();
   }
 
   /** Re-frame only when something that must be seen would be out of view (framing.ts). */
   function keepInView(): void {
-    if (!game) return;
+    if (!game || !autoFrame) return;
     const area = keepAreaInView(rig, framingTable(), framedArea);
     if (!area) return;
     framedArea = area;
@@ -454,7 +461,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
 
   /** A turn by the round button has ended: frame again if the board left the free area (framing.ts). */
   function afterTurn(): void {
-    if (!game) return;
+    if (!game || !autoFrame) return;
     const t = framingTable();
     const area = turnRefitArea({ framed: framedArea, needed: t.needed, userMoved, boardVisible: rig.boxVisible(t.board, TILE_TOP) });
     if (!area) return;
@@ -608,12 +615,81 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     },
     recenter() { recenter(true); },
     keepInView,
+    pinView(opts) {
+      const at = 'kind' in opts.at ? targetAnchor(game, table.side, heights, opts.at) : opts.at;
+      if (!at || !(opts.pxPerSpace > 0)) return false;
+      rig.pin(at, opts.screen, ACROSS_FLATS / opts.pxPerSpace, opts.glideMs ?? 0);
+      invalidate();
+      return true;
+    },
+    setAutoFrame(on, opts) {
+      if (!on) { autoFrame = false; frameWanted = false; return; }
+      if (autoFrame) return;
+      autoFrame = true;
+      const ms = Math.max(0, opts?.glideMs ?? 0);
+      // What was asked for meanwhile: the turn to the player's side, and the framing of the game.
+      if (!touched && Math.abs(rig.targetAzimuth - homeAz) > 1e-9) {
+        rig.turnTo(homeAz, ms > 0, ms);
+        frameWanted = true;
+      }
+      if (frameWanted && game) {
+        frameWanted = false;
+        framedOnce = true;
+        recenter(ms > 0, ms);
+      }
+      frameWanted = false;
+      invalidate();
+    },
+    reset(keepPicture) {
+      stopAnimation();
+      targets = [];
+      targetKeys = new Set();
+      quietKeys = new Set();
+      ghost = null;
+      previews.clear();
+      pilesDirty = true;
+      overlay.debug = false;
+      hoverNone();
+      pointers.clear();
+      pinch = null;
+      dragged = false;
+      touched = false;
+      userMoved = false;
+      turnPending = false;
+      covered = false;
+      portalMotion = null;
+      rig.setInsets({ top: 0, right: 0, bottom: 0, left: 0 });
+      if (keepPicture) {
+        // The picture and the camera stay; the player's side is wherever the camera looks from now.
+        homeAz = rig.targetAzimuth;
+      } else {
+        autoFrame = true;
+        frameWanted = false;
+        colors = DEFAULT_COLORS;
+        table.setColors(colors.map(c => PLAYER_COLOR_HEX[c]));
+        game = null;
+        table.setGame(null, performance.now());
+        lastShown = null;
+        framedOnce = false;
+        framedArea = null;
+        homeAz = 0;
+        rig.resetAngles();
+        fitShadow();
+      }
+      table.rebuild(performance.now(), rig.azimuth);
+      overlay.updateDebug(game);
+      refreshTargets();
+      overlay.setGhost(null, game);
+      if (!keepPicture) recenter(false);
+      invalidate();
+    },
     setHomeView(seat, seatCount) {
       const az = seat === null ? 0 : seatAzimuth(seat, seatCount);
       if (Math.abs(az - homeAz) < 1e-9) return;
       homeAz = az;
-      // Never turn the view away from where the player has put it.
-      if (touched) return;
+      // Never turn the view away from where the player has put it. While the camera is held
+      // (setAutoFrame), the turn waits until it is let go.
+      if (touched || !autoFrame) return;
       rig.turnTo(az, framedOnce);
       if (framedOnce) recenter(true);
       invalidate();

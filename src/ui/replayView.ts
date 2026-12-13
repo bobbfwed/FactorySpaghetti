@@ -29,6 +29,7 @@ import { messageStrip } from './common';
 import type { View } from './menuView';
 import { preferredView, tableFailed, tableFailure } from './viewPref';
 import { movingPortals, onPortalMotionChange } from './portalPref';
+import { borrowTable } from './tableHost';
 
 /** Moves per second for each speed choice. */
 const SPEEDS: readonly { label: string; perSecond: number }[] = [
@@ -65,7 +66,8 @@ interface Local {
 
 export function replayView(ctrl: AppController): View {
   const root = h('div', { class: 'rv' });
-  const canvas = h('canvas', { class: 'rv-canvas', attrs: { 'aria-label': 'The game table at this move. Drag to move, pinch or scroll to zoom.' } });
+  // The page's 3D table (tableHost.ts) is borrowed into this element; input on it bubbles here.
+  const canvas = h('div', { class: 'rv-canvas' });
   const hud = h('div', { class: 'rv-hud' });
   root.append(canvas, hud);
 
@@ -133,9 +135,8 @@ export function replayView(ctrl: AppController): View {
     if (table || tableStarting || textMode) return;
     tableStarting = true;
     try {
-      const mod = await import('../table');
-      if (disposed) return;
-      const t = await mod.createTable(canvas);
+      const t = await borrowTable(canvas, { label: 'The game table at this move. Drag to move, pinch or scroll to zoom.' });
+      if (!t) return;
       if (disposed) { t.dispose(); return; }
       table = t;
       t.setPlayerColors(players.map(p => p.color as PlayerColor));

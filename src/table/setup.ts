@@ -72,6 +72,24 @@ export function beforeSetup(game: GameState): GameState | null {
 }
 
 /**
+ * The table cleared down to Mine 1 alone, as the setup starts from (the start menu's game making
+ * way for a new one): every other piece, belt, Control Module, Teleporter, material and meeple
+ * gone; the piles stay. Null when Mine 1 is not on the board.
+ */
+export function mineOnly(game: GameState): GameState | null {
+  const mine = game.board.find(p => p.id === 'mine-1');
+  if (!mine) return null;
+  const empty = (b: BoardPiece['output']): BoardPiece['output'] => (b ? { slots: b.slots.map(() => null), teleporters: [] } : null);
+  return {
+    ...game,
+    board: [{ ...mine, claims: [], input: empty(mine.input), output: empty(mine.output) }],
+    belts: [],
+    players: game.players.map(p => ({ ...p, meepleOnPieceId: null, meepleSlotIndex: null })),
+    pendingFactoryOps: [],
+  };
+}
+
+/**
  * The animation of the setup, from the picture before it (beforeSetup) to `game`, at Normal speed:
  *   1. the starting pieces lift off stack 1, one after another, onto the set-aside pile (the last
  *      piece placed first, so the pile's top piece is always the next to go);
