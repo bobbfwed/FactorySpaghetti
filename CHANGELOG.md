@@ -9,13 +9,14 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 ## 0.1.14 · 12 December 2026
 
 **New**
-- The start menu and the lobby show a game being played by bots on the board behind them, with a new game every half minute or so. It makes no sound, and it stands still when Animation is set to Off.
-- When a new game starts, the first Mine stays where it is, everything else lifts away, and the board is set up around it.
+- The start menu and the lobby show a game being played by bots on the board behind them, with a new game every half minute or so. The view slowly follows the play. It makes no sound, and it stands still when Animation is set to Off.
+- When a new game starts, everything but the first Mine lifts away, the view moves to the Mine, and the board is set up around it.
 
 **Better**
 - In the introduction the dice are thrown: a die bounces and rolls onto its number before a building runs, so it is clear that the roll is what starts it.
 - In the introduction your Power Tokens and materials are shown as small piles next to their count. Each piece travels between its pile and the board when it is paid or collected.
 - In the introduction a Control Module travels from its own place in your tray to the building, and back again in an upgrade, instead of appearing and disappearing.
+- The small picture of a Mine, in the introduction and on the bank, now looks like the Mine piece.
 
 ## 0.1.13 · 1 December 2026
 
