@@ -14,6 +14,7 @@ import { planTransition, isTableStep } from '../../table/transition';
 import { deviceStorage, loadFeel, prefersReducedMotion } from '../game/feel';
 import { isGuideOpen, onGuideOpen } from '../guide/open';
 import { isIntroOpen, onIntroOpen } from '../intro/open';
+import { movingPortals, onPortalMotionChange } from '../portalPref';
 import { BackdropPlayer, type BackdropClock, type BackdropDeps, type BackdropView } from './backdrop';
 
 export interface Backdrop {
@@ -64,6 +65,7 @@ export function createBackdrop(): Backdrop {
     loadReel: () => import('./reel'),
     plan: (prev, next, events) => planTransition(prev, next, events).steps.filter(isTableStep),
     speed: () => loadFeel(deviceStorage(), prefersReducedMotion()).speed,
+    portals: () => movingPortals(),
     seed: (Date.now() ^ Math.round(performance.now() * 1000)) >>> 0,
   };
   const player = new BackdropPlayer(deps);
@@ -78,6 +80,7 @@ export function createBackdrop(): Backdrop {
   onIntroOpen(covered);
   covered();
   window.addEventListener('resize', () => player.resize());
+  onPortalMotionChange(() => player.portalsChanged());
 
   // After the menu's first paint, when the page is idle.
   requestAnimationFrame(() => { window.setTimeout(() => { clock.idle(() => player.start()); }, 0); });

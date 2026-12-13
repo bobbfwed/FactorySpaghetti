@@ -76,8 +76,12 @@ export interface Table {
    * board starts from the table before the setup, setup.ts). `opts.hold`: draw the transition's
    * first moment and keep it there, still, until the next setGame, animateTo or finishAnimation
    * (the setup waiting for the introduction); the camera and the piles are placed for `game`.
+   * `opts.keepLayout`: the piles beside the board keep their places even if `game` counts as
+   * another game. `opts.piles`: the piles lift and shrink away ('out', and stay gone until the next
+   * setGame or animateTo) or grow in at their places ('in') over `ms` (the start menu's board
+   * making way for a new game).
    */
-  animateTo(game: GameState, steps: readonly AnimStep[], scale?: number, opts?: { from?: GameState; hold?: boolean }): void;
+  animateTo(game: GameState, steps: readonly AnimStep[], scale?: number, opts?: { from?: GameState; hold?: boolean; keepLayout?: boolean; piles?: { dir: 'out' | 'in'; ms: number } }): void;
   /** Jump the transition playing (if any) to its end. */
   finishAnimation(): void;
   /** True while an animated transition is playing. */

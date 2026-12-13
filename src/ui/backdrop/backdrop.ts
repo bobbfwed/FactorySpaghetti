@@ -68,6 +68,7 @@ export interface BackdropTable {
   pinView(opts: { at: Target; screen: { x: number; y: number }; pxPerSpace: number }): boolean;
   setAutoFrame(on: boolean): void;
   setCovered(on: boolean): void;
+  setPortalMotion(on: boolean | null): void;
   resize(): void;
   screenPosition(of: Target): { x: number; y: number } | null;
   dispose(): void;
@@ -106,6 +107,8 @@ export interface BackdropDeps {
   plan(prev: GameState, next: GameState, events: readonly TableEvent[]): readonly AnimStep[];
   /** The player's Animation setting. */
   speed(): AnimSpeed;
+  /** The player's "Moving Teleporter portals" setting. */
+  portals(): boolean;
   seed: number;
 }
 
@@ -129,6 +132,18 @@ interface Clip {
 export interface BackdropHandover {
   /** The position on the table, fully in view: the setup can clear it away. Null: nothing to keep (fade instead). */
   board: GameState | null;
+}
+
+/**
+ * How a game screen opens (tableGameView.ts): 'keep' the board the menu showed when the game's
+ * setup is about to play (the setup clears it away round Mine 1); 'fade' in from black any other
+ * way from the menu or lobby; 'plain' (as before the backdrop) when the screen before was another
+ * one, or with Animation Off after the menu.
+ */
+export function gameEntry(from: BackdropHandover | null, setupWillPlay: boolean, animationOff: boolean): 'keep' | 'fade' | 'plain' {
+  if (from?.board && setupWillPlay) return 'keep';
+  if (from && !animationOff) return 'fade';
+  return 'plain';
 }
 
 export class BackdropPlayer {
@@ -227,6 +242,14 @@ export class BackdropPlayer {
     this.pauseChanged();
   }
 
+  /**
+   * The Teleporters' portals swirl as the player's setting says, but never on a still board
+   * (nothing redraws while the menu shows a still picture).
+   */
+  portalsChanged(): void {
+    this.table?.setPortalMotion(this.still ? false : this.deps.portals());
+  }
+
   /** The window changed size or turned: Mine 1 back to the centre, at the size for the new width. */
   resize(): void {
     if (!this.table) return;
@@ -316,11 +339,14 @@ export class BackdropPlayer {
     this.borrowing = true;
     this.deps.borrow(() => this.lost()).then((t) => {
       this.borrowing = false;
-      if (!t) return;
+      // Someone else borrowed meanwhile (a game opened while the table loaded): if the menu is back
+      // by now, ask again.
+      if (!t) { if (this.active) this.sync(); return; }
       if (!this.active) { t.dispose(); return; }
       this.table = t;
       t.setAutoFrame(false);
       t.setCovered(this.covered);
+      this.portalsChanged();
       this.offs = [
         t.onAnimationEnd(() => this.animationEnded()),
         t.onFrame(() => this.frameDrawn()),
@@ -444,6 +470,7 @@ export class BackdropPlayer {
   /** The first clip (or the first after coming back to the menu): the board fades in. */
   private present(): void {
     this.still = this.deps.speed() === 'off' ? 'off' : this.still === 'slow' ? 'slow' : null;
+    this.portalsChanged();
     this.put();
     this.deps.view.black(false);
     this.showBoard();
@@ -458,7 +485,7 @@ export class BackdropPlayer {
     if (c.frames >= this.cfg.minFrames) {
       this.stats.frameMs = c.frameMs / c.frames;
       // Too slow to animate well: the board stays as it is, still, for the rest of the visit.
-      if (this.stats.frameMs > this.cfg.slowFrameMs) { this.still = 'slow'; return; }
+      if (this.stats.frameMs > this.cfg.slowFrameMs) { this.still = 'slow'; this.portalsChanged(); return; }
     }
     this.halt();
     this.fade = 'out';

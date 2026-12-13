@@ -119,6 +119,38 @@ export function turnRefitArea(c: TurnCheck): Bounds | null {
   return c.framed ? unionBounds(c.framed, c.needed) : c.needed;
 }
 
+/**
+ * Whether the camera moves by itself (Table.setAutoFrame). While it is held, a framing asked for
+ * (another game shown, recenter) is only remembered, and keepInView and the turn of the home view
+ * wait; letting go says what to do then.
+ */
+export class FrameHold {
+  private held = false;
+  private wanted = false;
+  get holding(): boolean { return this.held; }
+  hold(): void { this.held = true; this.wanted = false; }
+  /** A framing is asked for: true to frame now; false while held (remembered for the release). */
+  ask(): boolean {
+    if (!this.held) return true;
+    this.wanted = true;
+    return false;
+  }
+  /**
+   * Let go: turn to the player's side (`homeAz`) if the view looks from elsewhere and the player has
+   * not moved it, and frame the game if a framing was asked for meanwhile or the view turns.
+   */
+  release(c: { hasGame: boolean; touched: boolean; azimuth: number; homeAz: number }): { turn: boolean; frame: boolean } {
+    if (!this.held) return { turn: false, frame: false };
+    this.held = false;
+    const turn = !c.touched && Math.abs(c.azimuth - c.homeAz) > 1e-9;
+    const frame = c.hasGame && (this.wanted || turn);
+    this.wanted = false;
+    return { turn, frame };
+  }
+  /** Back to moving by itself, nothing remembered. */
+  clear(): void { this.held = false; this.wanted = false; }
+}
+
 /** What framing needs of the camera (CameraRig has it all). */
 export interface FramingCamera {
   boxVisible(b: Bounds, top: number): boolean;

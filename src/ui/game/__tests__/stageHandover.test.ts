@@ -21,7 +21,7 @@ import type { Sound } from '../sound';
 
 type Call =
   | { kind: 'setGame'; game: GameState | null }
-  | { kind: 'animateTo'; game: GameState; steps: readonly AnimStep[]; scale?: number; from?: GameState; hold?: boolean }
+  | { kind: 'animateTo'; game: GameState; steps: readonly AnimStep[]; scale?: number; from?: GameState; hold?: boolean; keepLayout?: boolean; piles?: { dir: 'out' | 'in'; ms: number } }
   | { kind: 'finish' }
   | { kind: 'autoFrame'; on: boolean; glideMs?: number }
   | { kind: 'recenter' };
@@ -32,8 +32,11 @@ function fakeHost(): FakeHost {
   const calls: Call[] = [];
   const table = {
     setGame: (game: GameState | null) => { calls.push({ kind: 'setGame', game }); },
-    animateTo: (game: GameState, steps: readonly AnimStep[], scale?: number, opts?: { from?: GameState; hold?: boolean }) => {
-      calls.push({ kind: 'animateTo', game, steps, ...(scale !== undefined ? { scale } : {}), ...(opts?.from ? { from: opts.from } : {}), ...(opts?.hold ? { hold: true } : {}) });
+    animateTo: (game: GameState, steps: readonly AnimStep[], scale?: number, opts?: { from?: GameState; hold?: boolean; keepLayout?: boolean; piles?: { dir: 'out' | 'in'; ms: number } }) => {
+      calls.push({
+        kind: 'animateTo', game, steps, ...(scale !== undefined ? { scale } : {}), ...(opts?.from ? { from: opts.from } : {}), ...(opts?.hold ? { hold: true } : {}),
+        ...(opts?.keepLayout ? { keepLayout: true } : {}), ...(opts?.piles ? { piles: opts.piles } : {}),
+      });
     },
     finishAnimation: () => { calls.push({ kind: 'finish' }); },
     setAutoFrame: (on: boolean, o?: { glideMs?: number }) => { calls.push({ kind: 'autoFrame', on, ...(o?.glideMs !== undefined ? { glideMs: o.glideMs } : {}) }); },
@@ -113,6 +116,9 @@ describe('Stage: the hand-over from the start menu', () => {
     if (lift.kind !== 'animateTo') return;
     expect(lift.game.board.map(p => p.id)).toEqual(['mine-1']);
     expect(lift.steps.length).toBeGreaterThan(5);
+    // The piles keep their places and go away with everything else.
+    expect(lift.keepLayout).toBe(true);
+    expect(lift.piles).toEqual({ dir: 'out', ms: T.lift });
     // The lift-away lasts about T.lift (its steps scaled to it).
     const liftEnd = Math.max(...lift.steps.map(s => s.at + s.dur)) * (lift.scale ?? 1);
     expect(liftEnd).toBeGreaterThan(T.lift * 0.6);
@@ -121,7 +127,9 @@ describe('Stage: the hand-over from the start menu', () => {
     vi.advanceTimersByTime(T.lift + T.rest);
     // The picture before the setup, held still, the camera let go with a glide; the game's colours now.
     const [hold, glide] = host.calls.slice(2);
-    expect(hold).toMatchObject({ kind: 'animateTo', game: room.game, hold: true });
+    // The new game's piles grow in at their own places during the glide (not moved from the old ones).
+    expect(hold).toMatchObject({ kind: 'animateTo', game: room.game, hold: true, piles: { dir: 'in', ms: T.glide } });
+    expect(hold && hold.kind === 'animateTo' && hold.keepLayout).toBeFalsy();
     expect(glide).toEqual({ kind: 'autoFrame', on: true, glideMs: T.glide });
     expect(host.clearedAt).toEqual([2]);
     vi.advanceTimersByTime(T.glide);

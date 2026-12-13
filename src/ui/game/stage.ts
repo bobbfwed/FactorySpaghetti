@@ -334,7 +334,8 @@ export class Stage {
     table.finishAnimation();
     const steps = lift.steps;
     this.setupTimer = setTimeout(() => {
-      table.animateTo(bare, steps, liftScale);
+      // The piles stay where they are and go too: nothing but Mine 1 moves or stays.
+      table.animateTo(bare, steps, liftScale, { keepLayout: true, piles: { dir: 'out', ms: T.lift * scale } });
       this.setupTimer = setTimeout(() => { this.setupTimer = null; this.glide(s, table, scale); }, Math.max(0, glideAt - liftAt));
     }, liftAt);
   }
@@ -344,8 +345,9 @@ export class Stage {
     if (this.setupRun !== s || this.disposed) return;
     s.state = 'gliding';
     this.host.cleared?.();
-    table.animateTo(s.first.game!, s.plan.steps, scale, { from: s.before, hold: true });
     const ms = HANDOVER_TIMES.glide * scale;
+    // The new game's piles grow in at their own places while the camera glides.
+    table.animateTo(s.first.game!, s.plan.steps, scale, { from: s.before, hold: true, piles: { dir: 'in', ms } });
     if (this.handover) this.handover.viewHeld = false;
     table.setAutoFrame(true, { glideMs: ms });
     this.setupTimer = setTimeout(() => { this.setupTimer = null; this.playSetup(s, table, scale); }, ms);

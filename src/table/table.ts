@@ -17,10 +17,11 @@ import { PreviewLayer, placedBetween } from './preview';
 import { woodTexture } from './textures';
 import { ACROSS_FLATS, HEX_RADIUS, TILE_TOP, asideCandidates, boardBounds, stackHeight, tableBounds, type Bounds, type XZ } from './layout';
 import type { AnimStep } from './transition';
-import { frameAll, frameArea, framingTableOf, freshView, keepInView as keepAreaInView, shownGame, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
+import { FrameHold, frameAll, frameArea, framingTableOf, freshView, keepInView as keepAreaInView, shownGame, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
 import { seatAzimuth } from './seat';
 import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, rayBox, resolvePick, sideBoxes, targetAnchor, targetKey, type SideHeights } from './pick';
 import { PORTAL_STILL_TIME, portalsRun } from './portal';
+import { pileFadeAt, startPileFade, type PileFade } from './pileFade';
 import { PLAYER_COLOR_HEX, type Ghost, type PlayerColor, type Table, type TableOptions, type TableStats, type Target } from './types';
 
 const DEFAULT_COLORS: readonly PlayerColor[] = ['blue', 'red', 'orange', 'green'];
@@ -113,8 +114,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
    * The camera moves by itself (setAutoFrame). While off, framing asked for (a new game shown,
    * recenter, a turn to the home view) is only remembered, and done when it is switched on again.
    */
-  let autoFrame = true;
-  let frameWanted = false;
+  const frameHold = new FrameHold();
   const pickers = new Set<(hit: Target | null, ev: { x: number; y: number }) => void>();
   const frameListeners = new Set<() => void>();
   let disposed = false;
@@ -193,6 +193,8 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     const wasAnimating = animator.active;
     animator.update(now);
     table.fx = animator.active ? animator : null;
+    const pilesMoving = stepPileFade(now);
+    if (pilesMoving) pilesDirty = true;
     // Previews first: they tell the piles whether the drawn piece (or a waiting mine) is elsewhere.
     const hid = `${table.hidePileTop}|${table.hideMineId}`;
     previews.update(now, rig.azimuth, table);
@@ -222,7 +224,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     // The camera came to rest (a turn, a re-centre): what is under a resting pointer may have changed.
     if (camWasMoving && !camMoving) scheduleHover();
     camWasMoving = camMoving;
-    return camMoving || table.animating || previews.animating(now);
+    return camMoving || table.animating || previews.animating(now) || pilesMoving;
   }
 
   function frame(now: number): void {
@@ -443,7 +445,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   }
 
   function recenter(animate = true, durMs?: number): void {
-    if (!autoFrame) { frameWanted = true; return; }
+    if (!frameHold.ask()) return;
     framedArea = frameAll(rig, framingTable(), animate, durMs);
     userMoved = false;
     invalidate();
@@ -451,7 +453,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
 
   /** Re-frame only when something that must be seen would be out of view (framing.ts). */
   function keepInView(): void {
-    if (!game || !autoFrame) return;
+    if (!game || frameHold.holding) return;
     const area = keepAreaInView(rig, framingTable(), framedArea);
     if (!area) return;
     framedArea = area;
@@ -461,7 +463,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
 
   /** A turn by the round button has ended: frame again if the board left the free area (framing.ts). */
   function afterTurn(): void {
-    if (!game || !autoFrame) return;
+    if (!game || frameHold.holding) return;
     const t = framingTable();
     const area = turnRefitArea({ framed: framedArea, needed: t.needed, userMoved, boardVisible: rig.boxVisible(t.board, TILE_TOP) });
     if (!area) return;
@@ -477,9 +479,9 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   table.rebuild(performance.now(), rig.azimuth);
   recenter(false);
 
-  function showGame(next: GameState | null): void {
+  function showGame(next: GameState | null, keepLayout = false): void {
     game = next;
-    table.setGame(next, performance.now());
+    table.setGame(next, performance.now(), keepLayout);
     table.rebuild(performance.now(), rig.azimuth);
     overlay.updateDebug(game);
     refreshTargets();
@@ -518,9 +520,27 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     for (const fn of [...animEndListeners]) fn();
   }
 
+  /** The piles going away or growing in (animateTo opts.piles), or null. */
+  let pileFade: PileFade | null = null;
+  function setPileFade(opt: { dir: 'out' | 'in'; ms: number } | undefined, now: number): void {
+    if (!opt) { pileFade = null; table.sideOut = 0; return; }
+    pileFade = startPileFade(opt.dir, opt.ms, now);
+    stepPileFade(now);
+  }
+  /** Advance the piles' fade; true while it goes on. */
+  function stepPileFade(now: number): boolean {
+    const f = pileFade;
+    if (!f) return false;
+    const at = pileFadeAt(f, now);
+    table.sideOut = at.out;
+    if (at.done) { pileFade = null; pilesDirty = true; return false; }
+    return true;
+  }
+
   const api: Table = {
     setGame(next) {
       stopAnimation();
+      setPileFade(undefined, performance.now());
       // Shown at once (animation off, a hidden tab, a resync, Skip): a piece placed in between
       // still takes over its preview, which neither stays nor flies back to the pile.
       previews.handOver(placedBetween(game, next), performance.now(), table);
@@ -539,7 +559,8 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       // Belts laid: they leave the other players' previewed routes (the real belts drop in instead).
       const laid = new Set(steps.filter(s => s.kind === 'belt').map(s => (s as { beltId: string }).beltId));
       previews.consumeBelts(next.belts.filter(b => laid.has(b.id)));
-      showGame(next);
+      setPileFade(opts?.piles, now);
+      showGame(next, !!opts?.keepLayout);
       table.clearAppear(placed);
       animator.start(prev, next, steps, scale, now, table.side, from, { hold: !!opts?.hold, ...asideSpot(next, steps) });
       table.fx = animator.active ? animator : null;
@@ -547,6 +568,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       invalidate();
     },
     finishAnimation() {
+      if (pileFade) { table.sideOut = pileFade.to; pileFade = null; pilesDirty = true; invalidate(); }
       if (!animator.active) return;
       stopAnimation();
       table.rebuild(performance.now(), rig.azimuth);
@@ -623,25 +645,17 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       return true;
     },
     setAutoFrame(on, opts) {
-      if (!on) { autoFrame = false; frameWanted = false; return; }
-      if (autoFrame) return;
-      autoFrame = true;
+      if (!on) { frameHold.hold(); return; }
       const ms = Math.max(0, opts?.glideMs ?? 0);
       // What was asked for meanwhile: the turn to the player's side, and the framing of the game.
-      if (!touched && Math.abs(rig.targetAzimuth - homeAz) > 1e-9) {
-        rig.turnTo(homeAz, ms > 0, ms);
-        frameWanted = true;
-      }
-      if (frameWanted && game) {
-        frameWanted = false;
-        framedOnce = true;
-        recenter(ms > 0, ms);
-      }
-      frameWanted = false;
+      const todo = frameHold.release({ hasGame: !!game, touched, azimuth: rig.targetAzimuth, homeAz });
+      if (todo.turn) rig.turnTo(homeAz, ms > 0, ms);
+      if (todo.frame) { framedOnce = true; recenter(ms > 0, ms); }
       invalidate();
     },
     reset(keepPicture) {
       stopAnimation();
+      setPileFade(undefined, performance.now());
       targets = [];
       targetKeys = new Set();
       quietKeys = new Set();
@@ -663,8 +677,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
         // The picture and the camera stay; the player's side is wherever the camera looks from now.
         homeAz = rig.targetAzimuth;
       } else {
-        autoFrame = true;
-        frameWanted = false;
+        frameHold.clear();
         colors = DEFAULT_COLORS;
         table.setColors(colors.map(c => PLAYER_COLOR_HEX[c]));
         game = null;
@@ -689,7 +702,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       homeAz = az;
       // Never turn the view away from where the player has put it. While the camera is held
       // (setAutoFrame), the turn waits until it is let go.
-      if (touched || !autoFrame) return;
+      if (touched || frameHold.holding) return;
       rig.turnTo(az, framedOnce);
       if (framedOnce) recenter(true);
       invalidate();

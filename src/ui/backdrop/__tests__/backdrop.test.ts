@@ -8,7 +8,7 @@ import type { GameState } from '../../../engine/state';
 import type { AnimStep } from '../../../table/transition';
 import type { AnimSpeed } from '../../../table/playback';
 import type { Show, ShowMove, ShowPrep, ShowSpec } from '../reel';
-import { BACKDROP, BackdropPlayer, MINE_1, type BackdropClock, type BackdropDeps, type BackdropTable, type ReelApi } from '../backdrop';
+import { BACKDROP, BackdropPlayer, MINE_1, gameEntry, type BackdropClock, type BackdropDeps, type BackdropTable, type ReelApi } from '../backdrop';
 
 // ── Fakes ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -53,6 +53,8 @@ class FakeTable implements BackdropTable {
   pinView(o: { at: unknown; screen: { x: number; y: number }; pxPerSpace: number }): boolean { this.calls.push(['pin', o.screen.x, o.screen.y, o.pxPerSpace]); return true; }
   setAutoFrame(on: boolean): void { this.calls.push(['autoFrame', on]); }
   setCovered(on: boolean): void { this.calls.push(['covered', on]); }
+  portals: boolean | null = null;
+  setPortalMotion(on: boolean | null): void { this.portals = on; }
   resize(): void { this.calls.push(['resize']); }
   screenPosition(): { x: number; y: number } { return { x: 1, y: 2 }; }
   dispose(): void { this.disposed = true; this.calls.push(['dispose']); }
@@ -130,6 +132,7 @@ interface Rig {
   view: { board: boolean; black: boolean; log: string[] };
   deps: BackdropDeps;
   speed: { now: AnimSpeed };
+  portals: { on: boolean };
   /** Let the promises (borrow, reel loading) settle. */
   settle(): Promise<void>;
 }
@@ -140,6 +143,7 @@ function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: bool
   const reel = fakeReel(o);
   const view = { board: false, black: false, log: [] as string[] };
   const speed = { now: 'normal' as AnimSpeed };
+  const portals = { on: true };
   const deps: BackdropDeps = {
     clock,
     view: {
@@ -151,11 +155,12 @@ function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: bool
     loadReel: () => Promise.resolve(reel),
     plan: (_p, next) => (name(next).endsWith(':a') ? [{ kind: 'place' } as unknown as AnimStep] : []),
     speed: () => speed.now,
+    portals: () => portals.on,
     seed: 7,
   };
   const player = new BackdropPlayer(deps);
   const settle = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
-  return { clock, table, reel, player, view, deps, speed, settle };
+  return { clock, table, reel, player, view, deps, speed, portals, settle };
 }
 
 /** Start the player on the menu and bring the first board up. */
@@ -424,5 +429,61 @@ describe('BackdropPlayer', () => {
     expect(r.view.board).toBe(true);
     expect(r.player.stats.clips).toHaveLength(2);
     expect(MINE_1).toEqual({ kind: 'piece', pieceId: 'mine-1' });
+  });
+
+  it('a borrow that comes back empty (a game took the table while it loaded) is asked again once the menu is back', async () => {
+    const r = rig();
+    const pending: Array<(t: BackdropTable | null) => void> = [];
+    let calls = 0;
+    r.deps.borrow = (): Promise<BackdropTable | null> => { calls++; return new Promise(res => { pending.push(res); }); };
+    r.player.setActive(true);
+    r.player.start();
+    expect(calls).toBe(1);
+    // A game opens while the table loads, and the player comes back to the menu before it is ready.
+    r.player.setActive(false);
+    r.player.setActive(true);
+    expect(calls).toBe(1);
+    // The first borrow was overtaken by the game screen's: it comes back empty.
+    pending[0]!(null);
+    await r.settle();
+    expect(calls).toBe(2);
+    pending[1]!(r.table);
+    await r.settle();
+    r.clock.advance(50);
+    await r.settle();
+    r.clock.advance(50);
+    expect(r.view.board).toBe(true);
+  });
+
+  it('portals follow the player\'s setting, and stand still on a still board', async () => {
+    const r = rig();
+    r.portals.on = false;
+    await boardUp(r);
+    expect(r.table.portals).toBe(false);
+    r.portals.on = true;
+    r.player.portalsChanged();
+    expect(r.table.portals).toBe(true);
+
+    const still = rig();
+    still.speed.now = 'off';
+    await boardUp(still);
+    expect(still.player.stillReason).toBe('off');
+    expect(still.table.portals).toBe(false);
+    still.player.portalsChanged();
+    expect(still.table.portals).toBe(false);
+  });
+});
+
+describe('gameEntry: how a game screen opens after the menu', () => {
+  const board = { name: 'menu' } as unknown as GameState;
+  it('keeps the board only when it was in view and the setup will play', () => {
+    expect(gameEntry({ board }, true, false)).toBe('keep');
+    expect(gameEntry({ board }, false, false)).toBe('fade');
+    expect(gameEntry({ board: null }, true, false)).toBe('fade');
+  });
+  it('fades in from black from the menu, except with Animation Off; as before from any other screen', () => {
+    expect(gameEntry({ board: null }, false, true)).toBe('plain');
+    expect(gameEntry(null, true, false)).toBe('plain');
+    expect(gameEntry(null, false, false)).toBe('plain');
   });
 });

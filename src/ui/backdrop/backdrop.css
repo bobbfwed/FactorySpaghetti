@@ -1,7 +1,8 @@
 /* The start menu's backdrop (backdropMount.ts): a game on the 3D table behind the menu and the lobby.
    Look "A" of dev/menuBackdrop.css, chosen by the owner: the menu as a glass column over the board.
-   Everything that changes the menu or the lobby is under html.bd-on, set only while the board shows,
-   so without it (loading, no WebGL, any other screen) they look exactly as they always did.
+   Everything that changes the look of the menu or the lobby is under html.bd-on, set only while the
+   board shows, so without it (loading, no WebGL) they look as they always did; only their box on a
+   desktop is the slab's in both states (see the desktop section), so nothing moves as the board appears.
    Page colour: #0e0b09 (14, 11, 9), app.css. */
 
 /* ── Layers ── */
@@ -58,21 +59,27 @@ html.bd-on .lobby .topbar, html.bd-on .lobby .footer .status, html.bd-on .lobby 
   html.bd-on .lobby .tray { background: var(--print), rgba(20, 20, 22, 0.9); }
 }
 
-/* ── Desktop: one tall glass slab behind the column ── */
+/* ── Desktop: one tall glass slab behind the column ──
+   The column has the slab's box with or without the board (not only under html.bd-on), so nothing
+   moves when the board appears: only the fill, the border's colour, the blur and the shade change. */
 @media (min-width: 900px) {
-  html.bd-on .menu {
+  html .screen.menu {
     max-width: 476px; min-height: 0; margin: 4vh auto; padding: 24px;
-    background: rgba(18, 14, 10, 0.62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 22px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    border: 1px solid transparent; border-radius: 22px;
   }
-  html.bd-on .lobby {
+  html .screen.lobby {
     max-width: 1212px; margin: 3vh auto; padding: 22px;
+    border: 1px solid transparent; border-radius: 22px;
+  }
+  html.bd-on .screen.menu {
+    background: rgba(18, 14, 10, 0.62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-color: rgba(255, 255, 255, 0.06); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+  html.bd-on .screen.lobby {
     background: rgba(18, 14, 10, 0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 22px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    border-color: rgba(255, 255, 255, 0.06); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   }
 }
 @media (min-width: 900px) and (max-width: 1260px) {
-  html.bd-on .lobby { margin-left: 16px; margin-right: 16px; }
+  html .screen.lobby { margin-left: 16px; margin-right: 16px; }
 }

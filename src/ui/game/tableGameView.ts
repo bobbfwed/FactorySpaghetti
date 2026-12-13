@@ -30,6 +30,7 @@ import type { View } from '../menuView';
 import { tableFailed } from '../viewPref';
 import { borrowTable } from '../tableHost';
 import { takeBackdrop } from '../backdrop/backdropMount';
+import { gameEntry } from '../backdrop/backdrop';
 import { bankPanel } from './bank';
 import type { Ctx, FeelCtl, PlayInput } from './context';
 import { activePlayer, clock, initialUi, seatColor, seatHex, seatName } from './context';
@@ -1307,7 +1308,8 @@ export function tableGameView(ctrl: AppController): View {
     // is about to play, the table keeps that board and the setup first clears it away round Mine 1
     // (stage.ts clearFirst); any other way in, the table starts empty and fades in from black.
     const from = takeBackdrop();
-    const handover = !!from?.board && stage.setupWillPlay();
+    const entry = gameEntry(from, stage.setupWillPlay(), feelState.speed === 'off');
+    const handover = entry === 'keep';
     try {
       const t = await borrowTable(canvas, { label: 'The game table. Drag to move, pinch or scroll to zoom.', keep: handover });
       if (!t) return;
@@ -1328,7 +1330,7 @@ export function tableGameView(ctrl: AppController): View {
       } else {
         // Kept for a setup that will not play after all: start empty as usual.
         if (handover) t.reset(false);
-        if (from && feelState.speed !== 'off') canvas.after(fading('bd-cover'));
+        if (entry !== 'plain') canvas.after(fading('bd-cover'));
       }
       // The player's own side of the table, before the first frame of the game.
       const home = (shownRoom ?? room)?.game;
@@ -1429,9 +1431,6 @@ export function tableGameView(ctrl: AppController): View {
       window.addEventListener('keydown', unlockAudio, true);
       document.addEventListener('visibilitychange', onVisibility);
       ticker = setInterval(tick, 1000);
-      // The menu and the lobby make no sound, so the page's sound starts here: at once when the
-      // player has already pressed something on the page (the Start button), else at the first touch.
-      if ((navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive) unlockAudio();
       if (debugWanted()) (window as unknown as { __game?: GameDebug }).__game = debug;
       render();
       void startTable();
