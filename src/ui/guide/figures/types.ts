@@ -212,6 +212,8 @@ export interface PlayStep {
    * Not a move: nothing is laid.
    */
   readonly belt?: { readonly piece: string; readonly a: number; readonly b: number };
+  /** The Control Module tray is shown in this step (with PlaySide.trayUsedOnly; the introduction). */
+  readonly tray?: boolean;
 }
 
 /** HTML under the picture: the parts of a player's area the example uses. */
@@ -236,6 +238,16 @@ export interface PlaySide {
   readonly tesseracts?: readonly number[];
   /** Belts and Teleporters in the supply, in the holdings rows. */
   readonly supply?: boolean;
+  /**
+   * The introduction's way (no guide example sets these): the holdings as small piles of the
+   * pieces themselves with their count, each piece paid or gained travelling one by one from or to
+   * its own place in the pile (`piles`); a Control Module travelling as one piece between its own
+   * place in the tray and the building, the old one going home first on an upgrade (`travel`); and
+   * the tray shown only in steps marked `tray` (`trayUsedOnly`).
+   */
+  readonly piles?: boolean;
+  readonly travel?: boolean;
+  readonly trayUsedOnly?: boolean;
 }
 
 export interface PlayExample {

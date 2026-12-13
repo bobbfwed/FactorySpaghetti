@@ -219,7 +219,7 @@ export const INTRO: readonly IntroScene[] = [
         stack: ['sphereFact', 'blank', 'blank'],
         players: [{ credits: 4 }],
       },
-      side: { player: 0, holdings: [0], roll: true },
+      side: { player: 0, tray: true, holdings: [0], roll: true },
       // The die lands on the free space beside the Plate Factory, thrown in over the open table.
       throwDice: { q: 1, r: 1, from: { q: 2, r: 1 }, ...INTRO_DIE },
     },

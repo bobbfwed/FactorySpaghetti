@@ -49,6 +49,22 @@ html.intro-open, html.intro-open body { overflow: hidden; }
 .in-side .g-proll[hidden] { display: block; visibility: hidden; }
 .in-side .g-pchip { font-size: 14px; }
 .in-side .g-pups { flex-direction: row; flex-wrap: wrap; }
+.in-side .g-ptray[hidden] { display: none; }
+
+/* The holdings as small piles (figures/piles.ts): a well per kind, fixed places, the count beside. */
+.in-side .g-phold.g-piles { gap: 6px 12px; padding: 5px 10px; }
+.g-well { display: inline-flex; align-items: center; gap: 5px; }
+.g-wplaces { display: grid; grid-template-columns: repeat(var(--cols, 3), 15px); grid-auto-rows: 15px; gap: 2px; }
+.g-wplace { width: 15px; height: 15px; border-radius: 50%; background: rgba(255, 255, 255, 0.05); display: grid; place-items: center; }
+.g-well .num { min-width: 1.1em; font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; color: var(--text); }
+/* A piece of a pile, and the same piece in flight: the game's icon, one size everywhere. */
+.g-wpiece { width: 15px; height: 15px; display: grid; place-items: center; }
+.g-wpiece .ic { width: 15px; height: 15px; }
+.g-pfx .tg-fly.g-wfly { width: 15px; height: 15px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
+.g-pfx .tg-fly.g-wfly .ic { width: 15px; height: 15px; }
+/* A Control Module travelling as one piece: the tray's own module, sized by the stage. */
+.g-pfx .tg-fly.g-travel { width: auto; height: auto; }
+.g-pfx .tg-fly.g-travel .tg-mod { margin: 0; }
 
 /* ---- caption ---- */
 .in-caption {

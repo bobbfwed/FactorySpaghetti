@@ -47,6 +47,8 @@ export interface StepRun {
   readonly marks: readonly Callout[];
   /** A belt being tried at rest (PlayStep.belt), as the game previews a route. */
   readonly route: readonly { readonly pieceId: string; readonly from: number; readonly to: number }[];
+  /** The Control Module tray is shown (PlayStep.tray, with PlaySide.trayUsedOnly). */
+  readonly tray: boolean;
 }
 
 export interface Timeline {
@@ -222,7 +224,9 @@ export function buildTimeline(ex: PlayExample): Timeline {
       if (!r.ok) throw new PlayError(`${ex.id} step ${i + 1} move ${j + 1} (${m.act.type}): ${r.error.code} ${r.error.message}`);
       const events = moveEvents(cur, r.state, m.act, seat);
       const plan = planTransition(cur, r.state, events);
-      moves.push({ seat, action: m.act, before: cur, after: r.state, events, plan: ex.throwDice ? throwPlan(plan, ex.throwDice) : plan });
+      const thrown = ex.throwDice ? throwPlan(plan, ex.throwDice) : plan;
+      const run = { seat, action: m.act, before: cur, after: r.state, events, plan: thrown };
+      moves.push(ex.side?.travel && movesModule(run) ? { ...run, plan: travelPlan(thrown) } : run);
       cur = r.state;
     }
     const marks = [...(ex.keepMarks ? kept : []), ...(step.callouts ?? [])];
@@ -233,6 +237,7 @@ export function buildTimeline(ex: PlayExample): Timeline {
       glow: glowOf(step.glow, cur),
       marks,
       route: step.belt ? [{ pieceId: step.belt.piece, from: step.belt.a, to: step.belt.b }] : [],
+      tray: !!step.tray,
     });
     s = cur;
   });
@@ -257,6 +262,18 @@ export function throwPlan(plan: TransitionPlan, t: NonNullable<PlayExample['thro
     if (s.kind === 'pulse') return { ...s, at: s.at + shift, withDie: true };
     return { ...s, at: s.at + shift };
   });
+  const end = steps.reduce((m, s) => Math.max(m, s.at + s.dur), 0);
+  return { ...plan, steps, baseMs: Math.round(end) };
+}
+
+/**
+ * A claim's or an upgrade's plan when Control Modules travel as one piece (PlaySide.travel, the
+ * introduction): the module is not dropped onto the building nor sent home by the table; the
+ * stage flies it between its place in the tray and the building before the move's animation
+ * (and on an upgrade the old one home first), and the table shows it there from then on.
+ */
+export function travelPlan(plan: TransitionPlan): TransitionPlan {
+  const steps = plan.steps.filter(s => s.kind !== 'module' && s.kind !== 'unmodule' && !(s.kind === 'toPlayer' && s.item === 'module'));
   const end = steps.reduce((m, s) => Math.max(m, s.at + s.dur), 0);
   return { ...plan, steps, baseMs: Math.round(end) };
 }
@@ -347,6 +364,11 @@ export const FIRST_MS = 700;
 export const LEAD_PLACE_MS = 900;
 /** A Control Module lighting in the tray and travelling to its building. */
 export const LEAD_TRAY_MS = DUR.flight + 420;
+/**
+ * An upgrade when modules travel (PlaySide.travel): the old module flies home, a pause, the new one
+ * lights in the tray and flies to the building.
+ */
+export const LEAD_UPGRADE_TRAVEL_MS = DUR.flight * 2 + 300 + 420;
 /** Between two moves of one step. */
 export const MOVE_GAP_MS = 260;
 /** A step without moves (the turn passes, the board jumps): long enough for a piece to turn over. */
@@ -362,12 +384,13 @@ export function movesModule(m: MoveRun): boolean {
 }
 
 /** How a step is laid out in time at speed factor k (1 Normal, 0.5 Fast); `tray`: the side panel shows the tray. */
-export function stepTiming(step: StepRun, k: number, tray: boolean): StepTiming {
+export function stepTiming(step: StepRun, k: number, tray: boolean, travel = false): StepTiming {
   const segments: Segment[] = [];
   let t = 0;
   step.moves.forEach((m, i) => {
     if (i > 0) t += MOVE_GAP_MS * k;
-    const lead = (m.action.type === 'PLACE_PIECE' ? LEAD_PLACE_MS : tray && movesModule(m) ? LEAD_TRAY_MS : 0) * k;
+    const module = tray && movesModule(m) ? (travel && m.action.type === 'UPGRADE_BUILDING' ? LEAD_UPGRADE_TRAVEL_MS : LEAD_TRAY_MS) : 0;
+    const lead = (m.action.type === 'PLACE_PIECE' ? LEAD_PLACE_MS : module) * k;
     const anim = m.plan.baseMs * k;
     segments.push({ move: i, at: t, lead, anim });
     t += lead + anim;

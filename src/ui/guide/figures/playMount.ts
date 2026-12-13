@@ -16,6 +16,7 @@ import type { TrayEntry } from '../../../play';
 import type { TableEvent } from '../../../session/room';
 import { DUR, type AnimStep, type Carried } from '../../../table/transition';
 import { PLAYER_COLOR_HEX, type Ghost, type Target } from '../../../table/types';
+import { MODULE_SIZE } from '../../../table/layout';
 import { h } from '../../dom';
 import { COLORS } from '../../icons';
 import { cardFace, count, die, moduleTray, pips } from '../../game/pieces';
@@ -25,12 +26,13 @@ import { deviceStorage, loadFeel, prefersReducedMotion } from '../../game/feel';
 import type { FigureCache, PlayLook, PlayView } from './jobs';
 import { figureCache } from './mount';
 import {
-  activeSeat, buildTimeline, diceRestAt, legalTargets, movesModule, playLayout, stepTiming, REST_MS, FIRST_MS,
+  activeSeat, buildTimeline, diceRestAt, legalTargets, movesModule, playLayout, statesOf, stepTiming, REST_MS, FIRST_MS,
   type MoveRun, type PlayLayout, type StepTiming, type Timeline,
 } from './play';
 import { Coordinator, Player, type Clock, type Motion, type PlayStage, type PlayerUi } from './player';
 import { markTone } from './render';
-import type { Callout, FigColor, PlayExample } from './types';
+import { PILE_CAP, held, pileKinds, pilePiece, placePoint, travelFrames, wellEl, type PileKind } from './piles';
+import type { Callout, CalloutAt, FigColor, PlayExample } from './types';
 
 const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
 const MAT_WORD: Record<Material, string> = { ore: 'Ore', plate: 'Plate', sphere: 'Sphere', tesseract: 'Tesseract' };
@@ -81,6 +83,8 @@ const realClock: Clock = {
 
 interface Flight {
   el: HTMLElement; anim: Animation | null; t0: number; dur: number; started: boolean; done: boolean;
+  /** Something that only happens at t0 (no token): a module lighting in the tray. */
+  cue?: boolean;
   /** When the token leaves (a module's pocket empties) and when it lands. */
   onStart?: (() => void) | undefined; onLand?: (() => void) | undefined;
 }
@@ -166,6 +170,7 @@ export class DomStage implements PlayStage {
     this.clearFlights();
     const v = this.ready();
     const state = this.stateAt(i);
+    this.side?.trayAt(i);
     this.side?.show(state, i, null, i >= 0 ? this.tl.steps[i]!.from : state);
     if (!v || !this.ctx) return;
     const step = i >= 0 ? this.tl.steps[i] : undefined;
@@ -175,15 +180,27 @@ export class DomStage implements PlayStage {
     this.placeMarks(v, state, step?.marks ?? []);
   }
 
+  /**
+   * Lay the side panel out for step i (its tray shown or not, PlaySide.trayUsedOnly) before the
+   * picture is fitted, so the picture keeps one shape for the whole step.
+   */
+  panelFor(i: number): void {
+    const step = this.tl.steps[i];
+    if (!step || !this.side) return;
+    this.side.trayAt(i);
+    this.side.show(step.from, i - 1, null, step.from);
+  }
+
   begin(i: number, k: number): void {
     this.wantRest = null;
     this.clearFlights();
-    this.cur = { i, k, timing: stepTiming(this.tl.steps[i]!, k, !!this.ex.side?.tray), key: '', ghostRot: -1 };
+    this.cur = { i, k, timing: stepTiming(this.tl.steps[i]!, k, !!this.ex.side?.tray, !!this.ex.side?.travel), key: '', ghostRot: -1 };
     const prev = i > 0 ? this.tl.steps[i - 1]! : null;
     const step = this.tl.steps[i]!;
     // Markers built up by earlier steps stay while the next step plays.
     const v = this.ready();
     if (v) this.placeMarks(v, step.from, this.ex.keepMarks && prev && !step.jumped ? prev.marks : []);
+    this.side?.trayAt(i);
     this.side?.show(step.from, i - 1, null, step.from);
   }
 
@@ -217,7 +234,9 @@ export class DomStage implements PlayStage {
         const fresh = key !== cur.key;
         cur.key = key;
         cur.ghostRot = rot;
-        v.show(move.before, { glow: ghost ? legalTargets(move.before) : [], glowColor: this.colorOf(move.seat), ghost }, 0);
+        // A module travelling home (an upgrade, PlaySide.travel) has left the building as its token.
+        const board = this.ex.side?.travel && move.action.type === 'UPGRADE_BUILDING' ? withoutModule(move.before, move.action.pieceId, move.action.oldModule) : move.before;
+        v.show(board, { glow: ghost ? legalTargets(move.before) : [], glowColor: this.colorOf(move.seat), ghost }, 0);
         if (fresh) this.startLead(v, move, seg.at, seg.lead, cur.k);
       }
     } else if (key !== cur.key) {
@@ -277,6 +296,7 @@ export class DomStage implements PlayStage {
   /** The lead-in of a claim or an upgrade: the module lights in the tray and travels to the building. */
   private startLead(v: PlayView, m: MoveRun, at: number, lead: number, k: number): void {
     if (!this.side?.hasTray || !movesModule(m) || lead <= 0) return;
+    if (this.ex.side?.travel) { this.startTravel(v, m, at, lead, k); return; }
     const n = moduleOf(m);
     if (n === null) return;
     const piece = pieceOf(m);
@@ -289,10 +309,59 @@ export class DomStage implements PlayStage {
     this.flight(this.side.moduleToken(n), from, to, t0, DUR.flight * k, () => undefined, () => this.side?.leave(n));
   }
 
+  /**
+   * PlaySide.travel (the introduction): the Control Module is one piece. On an upgrade the old one
+   * leaves the building as itself (the building shows it gone from that moment) and flies to its own
+   * place in the tray, which shows it once it lands; then the new one lights in its place, lifts out
+   * (its place empty from then) and flies to the building, landing at the size and place of the
+   * module on the board, which the table shows from that moment (the move's animation starts then).
+   */
+  private startTravel(v: PlayView, m: MoveRun, at: number, lead: number, k: number): void {
+    const side = this.side!;
+    const n = moduleOf(m);
+    const piece = pieceOf(m);
+    if (n === null || !piece) return;
+    const F = DUR.flight * k;
+    const onBoard = this.modulePoint(v, piece, m.after);
+    const home = side.cellPoint(n, this.fxEl);
+    const w = side.cellWidth(n, this.fxEl);
+    let lightAt = at;
+    if (m.action.type === 'UPGRADE_BUILDING') {
+      const old = m.action.oldModule;
+      const leaves = this.modulePoint(v, piece, m.before);
+      const back = side.cellPoint(old, this.fxEl);
+      if (leaves && back && w > 0) {
+        this.flight(side.moduleToken(old, w), leaves.at, back, at, F, () => side.arrive(old), undefined, 0, travelFrames(leaves.at, back, { x: leaves.w / w, y: leaves.h / w }, 1));
+      }
+      lightAt = at + F + 300 * k;
+    }
+    this.cue(lightAt, () => side.light(n));
+    if (!onBoard || !home || w <= 0) return;
+    this.flight(side.moduleToken(n, w), home, onBoard.at, at + lead - F, F, undefined, () => side.leave(n), 0, travelFrames(home, onBoard.at, 1, { x: onBoard.w / w, y: onBoard.h / w }));
+  }
+
+  /** Where a building's (single) Control Module sits on the picture and how wide it is drawn, in flight-layer pixels. */
+  private modulePoint(v: PlayView, pieceId: string, game: GameState): { at: Point; w: number; h: number } | null {
+    const p = (at: CalloutAt): Point | null => {
+      const f = v.where(at, game);
+      if (!f) return null;
+      const a = this.pic.getBoundingClientRect(), b = this.fxEl.getBoundingClientRect();
+      return { x: a.left - b.left + f.x * a.width, y: a.top - b.top + f.y * a.height };
+    };
+    const c = p({ piece: pieceId, centre: true }), x0 = p({ piece: pieceId, centre: true, dx: -MODULE_SIZE / 2 }), x1 = p({ piece: pieceId, centre: true, dx: MODULE_SIZE / 2 });
+    const z0 = p({ piece: pieceId, centre: true, dz: -MODULE_SIZE / 2 }), z1 = p({ piece: pieceId, centre: true, dz: MODULE_SIZE / 2 });
+    if (!c || !x0 || !x1 || !z0 || !z1) return null;
+    // The module is turned to face the viewer: its width on screen is the length of a module's edge.
+    // Its depth is seen at a slant: as tall on screen as an edge running into the picture.
+    return { at: c, w: Math.hypot(x1.x - x0.x, z1.x - z0.x), h: Math.hypot(x1.y - x0.y, z1.y - z0.y) };
+  }
+
   /** The game's flights of a move: Power Tokens and materials, and an upgraded module going home. */
   private startAnim(v: PlayView, m: MoveRun, base: number, k: number): void {
     const side = this.side;
     if (!side) return;
+    /** Piles: the next free place, and the last occupied place, of each player's well during this move. */
+    const counters = new Map<string, { next: number; last: number }>();
     for (const s of m.plan.steps) {
       if (s.kind === 'module' && s.upgrade && side.hasTray) {
         // The module the upgrade replaced, as the plan matched it (owner and number, not its place).
@@ -303,6 +372,7 @@ export class DomStage implements PlayStage {
       }
       if (s.kind !== 'toPlayer' && s.kind !== 'fromPlayer') continue;
       if (s.item === 'card') { this.cardFlight(v, m, s, base, k); continue; }
+      if (side.piles && s.item !== 'module' && s.item !== 'teleporter') { this.pileFlights(v, m, s, s.item, base, k, counters); continue; }
       const holder = side.holdPoint(s.player, s.item, this.fxEl);
       const there = this.flightEnd(v, s, m.after);
       if (!holder || !there) continue;
@@ -311,6 +381,39 @@ export class DomStage implements PlayStage {
       for (let j = 0; j < n; j++) {
         this.flight(flightToken(s.item), from, to, base + (s.at + j * DUR.flightGap) * k, DUR.flight * k, undefined, undefined, j);
       }
+    }
+  }
+
+  /**
+   * PlaySide.piles (the introduction): each piece is its own flight. A piece paid leaves from the
+   * last occupied place of its well (the well one smaller from that moment); a piece gained lands on
+   * the next free place and stays there (the well one larger from that moment). The token is the
+   * pile's own piece at its own size.
+   */
+  private pileFlights(v: PlayView, m: MoveRun, s: Extract<AnimStep, { kind: 'toPlayer' | 'fromPlayer' }>, kind: PileKind, base: number, k: number, counters: Map<string, { next: number; last: number }>): void {
+    const side = this.side!;
+    // Material from no particular place on the board (a Mine's resource point) comes from the player's meeple.
+    const pl = m.before.players[s.player];
+    const meeple: Target | null = pl?.meepleOnPieceId
+      ? (pl.meepleSlotIndex !== null ? { kind: 'mineSlot', pieceId: pl.meepleOnPieceId, slot: pl.meepleSlotIndex } : { kind: 'piece', pieceId: pl.meepleOnPieceId })
+      : null;
+    const there = this.flightEnd(v, s, m.after) ?? (meeple ? this.picPoint(v, meeple, m.before) : null);
+    if (!there) return;
+    const key = `${s.player}-${kind}`;
+    const c = counters.get(key) ?? { next: held(m.before, s.player, kind), last: held(m.before, s.player, kind) - 1 };
+    counters.set(key, c);
+    const n = Math.max(1, Math.min(PILE_CAP[kind], s.count));
+    for (let j = 0; j < n; j++) {
+      // More than the well has places: the last piece carries the rest.
+      const d = j === n - 1 ? s.count - (n - 1) : 1;
+      const index = s.kind === 'toPlayer' ? c.next++ : c.last--;
+      const place = side.pilePoint(s.player, kind, index, this.fxEl);
+      if (!place) continue;
+      const [from, to] = s.kind === 'toPlayer' ? [there, place] : [place, there];
+      const t0 = base + (s.at + j * DUR.flightGap) * k;
+      const tok = h('div', { class: 'tg-fly g-wfly' }, pilePiece(kind));
+      if (s.kind === 'toPlayer') this.flight(tok, from, to, t0, DUR.flight * k, () => side.adjust(s.player, kind, d, m.before), undefined, j, travelFrames(from, to));
+      else this.flight(tok, from, to, t0, DUR.flight * k, undefined, () => side.adjust(s.player, kind, -d, m.before), j, travelFrames(from, to));
     }
   }
 
@@ -365,11 +468,17 @@ export class DomStage implements PlayStage {
 
   // ── Flights: the game's tokens, held at the example's own time ──
 
-  private flight(el: HTMLElement, from: Point, to: Point, t0: number, dur: number, onLand?: () => void, onStart?: () => void, i = 0): void {
+  /** Something that happens at t0 of the step (no token): drawn with the flights. */
+  private cue(t0: number, fn: () => void): void {
+    this.flights.push({ el: h('span'), anim: null, t0, dur: 0, started: false, done: false, cue: true, onStart: fn });
+  }
+
+  private flight(el: HTMLElement, from: Point, to: Point, t0: number, dur: number, onLand?: () => void, onStart?: () => void, i = 0, frames?: Keyframe[]): void {
+    el.style.visibility = 'hidden';
     this.fxEl.append(el);
     let anim: Animation | null = null;
     try {
-      anim = el.animate(flightFrames(from, to, i), { duration: Math.max(120, dur), easing: FLIGHT_EASING, fill: 'both' });
+      anim = el.animate(frames ?? flightFrames(from, to, i), { duration: Math.max(120, dur), easing: FLIGHT_EASING, fill: 'both' });
       anim.pause();
       anim.currentTime = 0;
     } catch {
@@ -385,6 +494,9 @@ export class DomStage implements PlayStage {
       if (f.done) continue;
       const local = t - f.t0;
       if (local >= 0 && !f.started) { f.started = true; f.onStart?.(); }
+      if (f.cue) { if (f.started) f.done = true; continue; }
+      // Not there before it sets off (a token that travels as itself would otherwise wait in view).
+      f.el.style.visibility = local >= 0 ? '' : 'hidden';
       if (f.anim) {
         try { f.anim.currentTime = Math.max(0, Math.min(f.dur, local)); } catch { /* ignore */ }
       }
@@ -400,6 +512,11 @@ export class DomStage implements PlayStage {
     for (const f of this.flights) { try { f.anim?.cancel(); } catch { /* ignore */ } f.el.remove(); }
     this.flights = [];
   }
+}
+
+/** The board with one of a building's Control Modules taken off (drawing only: it is travelling home). */
+function withoutModule(g: GameState, pieceId: string, module: number): GameState {
+  return { ...g, board: g.board.map(p => (p.id === pieceId ? { ...p, claims: p.claims.filter(c => c.controlModule !== module) } : p)) };
 }
 
 /** The Control Module a claim or an upgrade puts on the building. */
@@ -441,10 +558,22 @@ class SidePanel {
   private events: readonly TableEvent[] = [];
   /** The state whose turn step the step indicator marks: the one the step being shown is about. */
   private turnOf: GameState | null = null;
+  /** PlaySide.piles: the holdings as wells; the kinds each player's wells show. */
+  readonly piles: boolean;
+  private readonly kinds = new Map<number, PileKind[]>();
+  /** Pieces that have left or reached a well while a move plays, on top of the state shown (`adjBase`). */
+  private adj = new Map<string, number>();
+  private adjBase: GameState | null = null;
+  /** Modules home in the tray before the state says so (travelled back on an upgrade). */
+  private back = new Set<number>();
+  /** The tray is shown (PlaySide.trayUsedOnly: only in the steps marked `tray`). */
+  private trayOn = true;
 
   constructor(private readonly el: HTMLElement, private readonly ex: PlayExample, private readonly tl: Timeline) {
     const s = ex.side!;
     this.hasTray = !!s.tray;
+    this.piles = !!s.piles;
+    if (this.piles) for (const p of s.holdings ?? []) this.kinds.set(p, pileKinds(statesOf(tl), p));
     const colorName = (p: number): string => COLOR_WORD[tl.colors[p] ?? 'blue'];
     if (s.steps) { this.stepsEl = h('div', { class: 'g-pturn' }); el.append(this.stepsEl); }
     if (s.tray) { this.trayEl = h('div', { class: 'g-ptray' }); el.append(this.trayEl); }
@@ -472,16 +601,18 @@ class SidePanel {
   show(game: GameState, restIndex: number, roll: TableEvent[] | null, turnOf: GameState = game): void {
     this.turnOf = turnOf;
     this.game = game;
-    if (roll === null) { this.lit = null; this.away.clear(); this.coming.clear(); }
+    if (roll === null) { this.lit = null; this.away.clear(); this.coming.clear(); this.back.clear(); }
+    if (game !== this.adjBase) { this.adj.clear(); this.adjBase = game; }
     // At rest, the introduction's die (throwDice) and its chip show only while the roll stands (until the turn passes).
     const stale = roll === null && !!this.ex.throwDice && !game.lastRoll;
     const events = stale ? [] : roll ?? this.tl.steps.slice(0, restIndex + 1).flatMap(s => s.events);
     this.events = events;
     if (restIndex !== -2) this.restIndex = restIndex;
-    const key = JSON.stringify([game.players, game.mineCount, game.phase, game.activePlayerIndex, game.globalTeleporterCount, game.unplacedMines.length, turnOf.phase, turnOf.activePlayerIndex, this.lit, [...this.away], [...this.coming], events.length, this.restIndex, roll === null]);
+    const key = JSON.stringify([game.players, game.mineCount, game.phase, game.activePlayerIndex, game.globalTeleporterCount, game.unplacedMines.length, turnOf.phase, turnOf.activePlayerIndex, this.lit, [...this.away], [...this.coming], [...this.back], [...this.adj], this.trayOn, events.length, this.restIndex, roll === null]);
     if (key === this.lastKey) return;
     this.lastKey = key;
     const me = game.players[this.ex.side!.player];
+    if (this.trayEl) this.trayEl.hidden = !this.trayOn;
     if (this.trayEl && me) this.drawTray(game);
     if (this.upsEl && me) {
       this.upsEl.replaceChildren(
@@ -492,6 +623,16 @@ class SidePanel {
       const pl = game.players[p];
       if (!pl) continue;
       const name = row.dataset.name ?? '';
+      if (this.piles) {
+        row.classList.add('g-piles');
+        row.replaceChildren(...nodes(
+          // The colour alone names the player (the wells need the room on a phone).
+          h('span', { class: 'g-pname', attrs: { 'aria-label': name } }, h('span', { class: 'sw' })),
+          ...(this.kinds.get(p) ?? []).map(kind => wellEl(p, kind, this.count(p, kind))),
+          this.ex.side!.supply ? h('span', { attrs: { 'data-hold': `${p}-belt` } }, count('belt', pl.beltsRemaining, 'Belts')) : null,
+          this.ex.side!.supply ? h('span', { attrs: { 'data-hold': `${p}-teleporter` } }, count('teleporter', pl.teleportersRemaining, 'Teleporters')) : null));
+        continue;
+      }
       row.replaceChildren(...nodes(
         h('span', { class: 'g-pname' }, h('span', { class: 'sw' }), name),
         h('span', { attrs: { 'data-hold': `${p}-power` } }, count('power', pl.powerTokens, 'Power Tokens')),
@@ -559,7 +700,7 @@ class SidePanel {
     const entries: TrayEntry[] = Array.from({ length: CONTROL_MODULE_MAX }, (_, i) => {
       const n = i + 1;
       // Lifted out and travelling to a building, or travelling home: its pocket is empty meanwhile.
-      if (!inTray.has(n) || this.away.has(n) || this.coming.has(n)) return { module: n, state: 'onBoard' };
+      if ((!inTray.has(n) && !this.back.has(n)) || this.away.has(n) || this.coming.has(n)) return { module: n, state: 'onBoard' };
       if (this.lit === n) return { module: n, state: 'lit' };
       if (n < game.mineCount) return { module: n, state: 'skipped', label: `Control Module ${n}: below the number of Mines` };
       return { module: n, state: 'inTray' };
@@ -580,8 +721,32 @@ class SidePanel {
         h('div', { class: 'line', text: outcomeText(o, name, null) })));
   }
 
+  // ── Piles ──
+  /** What a well shows now: the state's count and the pieces that have left or landed since. */
+  count(p: number, kind: PileKind): number {
+    return (this.game ? held(this.game, p, kind) : 0) + (this.adj.get(`${p}-${kind}`) ?? 0);
+  }
+
+  /** A piece left (d < 0) or landed in (d > 0) a well while the move from `base` plays (ignored once that move has finished). */
+  adjust(p: number, kind: PileKind, d: number, base: GameState): void {
+    if (base !== this.adjBase) return;
+    const key = `${p}-${kind}`;
+    this.adj.set(key, (this.adj.get(key) ?? 0) + d);
+    this.redraw();
+  }
+
+  pilePoint(p: number, kind: PileKind, index: number, layer: HTMLElement): Point | null {
+    return placePoint(this.holdEls.get(p), p, kind, index, layer);
+  }
+
+  /** The tray at step i (PlaySide.trayUsedOnly: shown only in steps marked `tray`). */
+  trayAt(i: number): void {
+    this.trayOn = !this.ex.side!.trayUsedOnly || !!this.tl.steps[i]?.tray;
+  }
+
   // ── Module travel ──
   light(n: number): void { this.lit = n; this.redraw(); }
+  arrive(n: number): void { this.back.add(n); this.redraw(); }
   leave(n: number): void { this.away.add(n); this.lit = null; this.redraw(); }
   depart(n: number): void { this.coming.add(n); this.redraw(); }
   home(n: number): void { this.coming.delete(n); this.redraw(); }
@@ -605,8 +770,17 @@ class SidePanel {
     return el ? centre(el, layer) : null;
   }
 
-  moduleToken(n: number): HTMLElement {
-    return h('div', { class: 'tg-fly g-flymod' }, h('span', { class: 'tg-mod', style: `background:${COLORS[this.color()]}` }, h('span', { class: 'n', text: String(n) })));
+  /** The token of a travelling module: the tray's own module (`w`: drawn this wide, the size of its place in the tray). */
+  moduleToken(n: number, w?: number): HTMLElement {
+    const size = w ? `;width:${w}px;height:${w}px` : '';
+    return h('div', { class: `tg-fly g-flymod${w ? ' g-travel' : ''}` }, h('span', { class: 'tg-mod', style: `background:${COLORS[this.color()]}${size}` }, h('span', { class: 'n', text: String(n) })));
+  }
+
+  /** How wide module n's place in the tray is drawn. */
+  cellWidth(n: number, layer: HTMLElement): number {
+    void layer;
+    const cell = this.trayEl?.querySelectorAll<HTMLElement>('.tg-mod')[CONTROL_MODULE_MAX - n];
+    return cell ? cell.getBoundingClientRect().width : 0;
   }
 }
 

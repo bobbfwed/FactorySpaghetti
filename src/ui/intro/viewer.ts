@@ -414,6 +414,8 @@ export class IntroView {
       this.nopic.hidden = b.ok !== false;
       this.root.classList.toggle('is-nopic', b.ok === false);
       this.refit = false;
+      // The side panel takes its shape for this step first (the tray only in steps that move a module).
+      b.stage.panelFor(pic.first);
       this.fit(b);
       if (play && b.ok && this.motion !== 'stills') {
         this.moving = true;
