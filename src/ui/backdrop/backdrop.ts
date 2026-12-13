@@ -1,5 +1,6 @@
 // The start menu's backdrop: real games played by bots on the 3D table behind the start menu and
-// the lobby, Mine 1 held at the centre of the screen, one short clip after another with a fade to
+// the lobby, the camera drifting slowly after the play (beside the menu's column on a desktop; each
+// clip opens with Mine 1 at that place), one short clip after another with a fade to
 // black between them (the reel, ./reel.ts, prepares each clip in slices while the page stays
 // responsive). No rules here: each move is drawn with the table's own transition plan. No sound.
 //
