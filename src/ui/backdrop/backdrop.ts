@@ -417,6 +417,8 @@ export class BackdropPlayer {
     this.pin();
     this.clip = { show, started: this.deps.clock.now(), paused: 0, pausedAt: null, moves: 0, turnStart: true, over: false, frames: 0, frameMs: 0 };
     this.stats.clips.push({ spec: show.spec, at: this.deps.clock.now() });
+    // The next clip is prepared in idle time while this one plays.
+    this.prepare();
   }
 
   /** The first clip (or the first after coming back to the menu): the board fades in. */

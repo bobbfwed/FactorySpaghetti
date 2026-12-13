@@ -1,0 +1,420 @@
+// The start menu's backdrop player (backdrop.ts) with a fake table, a fake reel and a fake clock:
+// loading, the moves and their rests, where a clip is cut (a start of a turn after the clip time,
+// the hard limit, the game's end), the fade to black between clips, pausing, still mode (Animation
+// Off, a slow device), a clip the reel cannot make, and handing the board to a game.
+
+import { describe, it, expect } from 'vitest';
+import type { GameState } from '../../../engine/state';
+import type { AnimStep } from '../../../table/transition';
+import type { AnimSpeed } from '../../../table/playback';
+import type { Show, ShowMove, ShowPrep, ShowSpec } from '../reel';
+import { BACKDROP, BackdropPlayer, MINE_1, type BackdropClock, type BackdropDeps, type BackdropTable, type ReelApi } from '../backdrop';
+
+// ── Fakes ─────────────────────────────────────────────────────────────────────────────────────────
+
+class FakeClock implements BackdropClock {
+  t = 0;
+  private seq = 0;
+  timers = new Map<number, { at: number; fn: () => void }>();
+  now(): number { return this.t; }
+  setTimeout(fn: () => void, ms: number): unknown { const id = ++this.seq; this.timers.set(id, { at: this.t + Math.max(0, ms), fn }); return id; }
+  clearTimeout(id: unknown): void { this.timers.delete(id as number); }
+  idle(fn: () => void): () => void { const id = this.setTimeout(fn, 1); return () => this.clearTimeout(id); }
+  /** Run every timer due within `ms`, in order. */
+  advance(ms: number): void {
+    const end = this.t + ms;
+    for (;;) {
+      let next: [number, { at: number; fn: () => void }] | null = null;
+      for (const e of this.timers) if (e[1].at <= end && (!next || e[1].at < next[1].at || (e[1].at === next[1].at && e[0] < next[0]))) next = e;
+      if (!next) break;
+      this.timers.delete(next[0]);
+      this.t = Math.max(this.t, next[1].at);
+      next[1].fn();
+    }
+    this.t = end;
+  }
+}
+
+type Call = [string, ...unknown[]];
+
+class FakeTable implements BackdropTable {
+  calls: Call[] = [];
+  animating = false;
+  disposed = false;
+  shown: GameState | null = null;
+  private ends = new Set<() => void>();
+  private frames = new Set<() => void>();
+  setGame(g: GameState | null): void { this.stop(); this.shown = g; this.calls.push(['setGame', g ? name(g) : null]); }
+  animateTo(g: GameState, steps: readonly AnimStep[], scale?: number): void { this.stop(); this.shown = g; this.animating = steps.length > 0; this.calls.push(['animateTo', name(g), scale]); }
+  finishAnimation(): void { this.stop(); this.calls.push(['finish']); }
+  isAnimating(): boolean { return this.animating; }
+  onAnimationEnd(fn: () => void): () => void { this.ends.add(fn); return () => this.ends.delete(fn); }
+  onFrame(fn: () => void): () => void { this.frames.add(fn); return () => this.frames.delete(fn); }
+  pinView(o: { at: unknown; screen: { x: number; y: number }; pxPerSpace: number }): boolean { this.calls.push(['pin', o.screen.x, o.screen.y, o.pxPerSpace]); return true; }
+  setAutoFrame(on: boolean): void { this.calls.push(['autoFrame', on]); }
+  setCovered(on: boolean): void { this.calls.push(['covered', on]); }
+  resize(): void { this.calls.push(['resize']); }
+  screenPosition(): { x: number; y: number } { return { x: 1, y: 2 }; }
+  dispose(): void { this.disposed = true; this.calls.push(['dispose']); }
+  /** The transition playing ends (as the real table tells it). */
+  end(): void { if (!this.animating) return; this.animating = false; for (const fn of [...this.ends]) fn(); }
+  frame(): void { for (const fn of [...this.frames]) fn(); }
+  private stop(): void { if (this.animating) { this.animating = false; for (const fn of [...this.ends]) fn(); } }
+  kinds(): string[] { return this.calls.map(c => c[0]); }
+}
+
+/** A fake position: only its name matters here. */
+const pos = (n: string): GameState => ({ name: n } as unknown as GameState);
+const name = (g: GameState): string => (g as unknown as { name: string }).name;
+
+/**
+ * A fake clip: `moves` moves; move i is animated when `anim(i)`, starts a turn when `turn(i)`;
+ * after the last, the game is over.
+ */
+function fakeShow(spec: ShowSpec, tag: string, moves: number, anim: (i: number) => boolean, turn: (i: number) => boolean): Show {
+  let i = 0;
+  let prev = pos(`${tag}:0`);
+  return {
+    spec, start: prev, origin: { gameSeed: spec.seed, openAt: 0, length: moves },
+    next(): ShowMove | null {
+      if (i >= moves) return null;
+      i++;
+      const next = pos(`${tag}:${i}${anim(i) ? ':a' : ''}`);
+      const m = { action: { type: 'ROLL_DICE', rolls: [1] }, seat: 0, prev, next, events: [], turnStart: turn(i) } as unknown as ShowMove;
+      prev = next;
+      return m;
+    },
+  };
+}
+
+interface ReelOpts {
+  /** Slices each clip needs. */
+  slices?: number;
+  /** Specs (by index dealt) whose preparation throws. */
+  bad?: Set<number>;
+  moves?: number;
+  anim?: (i: number) => boolean;
+  turn?: (i: number) => boolean;
+}
+
+function fakeReel(o: ReelOpts = {}): ReelApi & { dealt: ShowSpec[] } {
+  const combos: Array<[2 | 3 | 4, ShowSpec['stage']]> = [[2, 'early'], [3, 'mid'], [4, 'late'], [2, 'mid'], [3, 'late']];
+  const dealt: ShowSpec[] = [];
+  return {
+    dealt,
+    createSpecPicker: () => () => {
+      const [playerCount, stage] = combos[dealt.length % combos.length]!;
+      const spec: ShowSpec = { seed: dealt.length + 1, playerCount, stage };
+      dealt.push(spec);
+      return spec;
+    },
+    prepareShow(spec: ShowSpec): ShowPrep {
+      const index = dealt.indexOf(spec);
+      let left = o.slices ?? 3;
+      return {
+        step(): Show | null {
+          if (o.bad?.has(index)) throw new Error('Show reel: the engine refused a move');
+          if (--left > 0) return null;
+          return fakeShow(spec, `c${index}`, o.moves ?? 1000, o.anim ?? (() => true), o.turn ?? (i => i % 4 === 0));
+        },
+      };
+    },
+  };
+}
+
+interface Rig {
+  clock: FakeClock;
+  table: FakeTable;
+  reel: ReturnType<typeof fakeReel>;
+  player: BackdropPlayer;
+  view: { board: boolean; black: boolean; log: string[] };
+  deps: BackdropDeps;
+  speed: { now: AnimSpeed };
+  /** Let the promises (borrow, reel loading) settle. */
+  settle(): Promise<void>;
+}
+
+function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: boolean } = {}): Rig {
+  const clock = new FakeClock();
+  const table = new FakeTable();
+  const reel = fakeReel(o);
+  const view = { board: false, black: false, log: [] as string[] };
+  const speed = { now: 'normal' as AnimSpeed };
+  const deps: BackdropDeps = {
+    clock,
+    view: {
+      showBoard: (on) => { view.board = on; view.log.push(on ? 'board' : 'noboard'); },
+      black: (on) => { if (on !== view.black) view.log.push(on ? 'black' : 'unblack'); view.black = on; },
+      size: () => o.size ?? { w: 412, h: 915 },
+    },
+    borrow: () => (o.borrowFails ? Promise.reject(new Error('WebGL unavailable')) : Promise.resolve(table)),
+    loadReel: () => Promise.resolve(reel),
+    plan: (_p, next) => (name(next).endsWith(':a') ? [{ kind: 'place' } as unknown as AnimStep] : []),
+    speed: () => speed.now,
+    seed: 7,
+  };
+  const player = new BackdropPlayer(deps);
+  const settle = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+  return { clock, table, reel, player, view, deps, speed, settle };
+}
+
+/** Start the player on the menu and bring the first board up. */
+async function boardUp(r: Rig): Promise<void> {
+  r.player.setActive(true);
+  r.player.start();
+  await r.settle();
+  await r.settle();
+  r.clock.advance(50);
+  await r.settle();
+  r.clock.advance(50);
+}
+
+/** Play: each animated move ends at once when its frame comes (one frame per 16 ms of clock). */
+function play(r: Rig, ms: number, frameMs = 16): void {
+  const end = r.clock.t + ms;
+  while (r.clock.t < end) {
+    r.clock.advance(frameMs);
+    if (r.table.animating) { r.table.frame(); r.table.end(); }
+  }
+}
+
+const B = BACKDROP;
+
+describe('BackdropPlayer', () => {
+  it('borrows the table, prepares the first clip in slices, shows it with Mine 1 pinned at the centre', async () => {
+    const r = rig({ slices: 4 });
+    r.player.setActive(true);
+    expect(r.table.calls).toEqual([]);
+    r.player.start();
+    await r.settle();
+    expect(r.table.calls[0]).toEqual(['autoFrame', false]);
+    expect(r.player.phase).toBe('loading');
+    expect(r.view.board).toBe(false);
+    r.clock.advance(2);
+    await r.settle();
+    r.clock.advance(20);
+    expect(r.view.board).toBe(true);
+    expect(r.player.phase).toBe('playing');
+    // Emptied first, then the clip's opening position, then the Mine to the middle at the phone's scale.
+    const k = r.table.calls.findIndex(c => c[0] === 'setGame' && c[1] === 'c0:0');
+    expect(r.table.calls[k - 1]).toEqual(['setGame', null]);
+    expect(r.table.calls[k + 1]).toEqual(['pin', 206, 457.5, B.phoneSpacePx]);
+    expect(r.player.stats.clips.map(c => c.spec.playerCount)).toEqual([2]);
+  });
+
+  it('uses the wide size of a space on a desktop, and pins again on a resize', async () => {
+    const r = rig({ size: { w: 1440, h: 900 } });
+    await boardUp(r);
+    expect(r.table.calls.filter(c => c[0] === 'pin').at(-1)).toEqual(['pin', 720, 450, B.wideSpacePx]);
+    r.table.calls = [];
+    r.player.resize();
+    expect(r.table.calls).toEqual([['resize'], ['pin', 720, 450, B.wideSpacePx]]);
+  });
+
+  it('animates a move, rests about a second, then the next; moves that show nothing follow at once', async () => {
+    const r = rig({ anim: i => i === 1 || i === 4 });
+    await boardUp(r);
+    r.table.calls = [];
+    r.clock.advance(B.firstMs);
+    expect(r.table.calls).toEqual([['animateTo', 'c0:1:a', 1]]);
+    r.table.end();
+    r.clock.advance(B.restMs - 1);
+    expect(r.table.calls).toHaveLength(1);
+    // Moves 2 and 3 show nothing: drawn at once, one after another without a rest (each on its own
+    // zero-delay timer, so the page can breathe between them); move 4 animates.
+    r.clock.advance(1);
+    expect(r.table.calls.slice(1)).toEqual([['setGame', 'c0:2'], ['setGame', 'c0:3'], ['animateTo', 'c0:4:a', 1]]);
+  });
+
+  it('cuts a clip at the first start of a turn after the clip time, with a fade to black between clips', async () => {
+    // Turns start only every 10th move; each move takes a frame and a rest.
+    const r = rig({ turn: i => i % 10 === 0 });
+    await boardUp(r);
+    play(r, B.clipMs - 2000);
+    expect(r.player.stats.clips).toHaveLength(1);
+    expect(r.view.log).toEqual(['board']);
+    let movesAtFade = -1;
+    r.table.calls = [];
+    while (!r.view.black && r.clock.t < B.hardMs + 10_000) {
+      play(r, 1, 1);
+      if (r.view.black) movesAtFade = r.player.stats.moves;
+    }
+    const fadedAt = r.clock.t;
+    expect(fadedAt - r.player.stats.clips[0]!.at).toBeGreaterThanOrEqual(B.clipMs);
+    expect(movesAtFade % 10).toBe(0);
+    expect(r.player.phase).toBe('fading');
+    // Black: no moves; after the fade the next game's opening position is put on, then the fade back in.
+    r.table.calls = [];
+    r.clock.advance(B.fadeMs - 2);
+    expect(r.table.calls.filter(c => c[0] === 'animateTo' || c[0] === 'setGame')).toEqual([]);
+    r.clock.advance(2);
+    expect(r.table.calls.filter(c => c[0] === 'setGame')).toEqual([['setGame', null], ['setGame', 'c1:0']]);
+    expect(r.view.log).toEqual(['board', 'black', 'unblack']);
+    expect(r.player.stats.fades).toBe(1);
+    r.clock.advance(B.fadeMs);
+    expect(r.player.phase).toBe('playing');
+    play(r, 3000);
+    expect(r.table.calls.some(c => c[0] === 'animateTo' && String(c[1]).startsWith('c1:'))).toBe(true);
+    // The next clip is another kind of game (the picker deals them).
+    const [a, b] = r.player.stats.clips.map(c => c.spec);
+    expect(`${a!.playerCount}/${a!.stage}`).not.toBe(`${b!.playerCount}/${b!.stage}`);
+  });
+
+  it('ends a clip at the hard limit when no turn starts', async () => {
+    const r = rig({ turn: () => false });
+    await boardUp(r);
+    while (!r.view.black && r.clock.t < B.hardMs + 20_000) play(r, 100);
+    const el = r.player.stats.clips[0]!.at;
+    expect(r.clock.t - el).toBeGreaterThanOrEqual(B.hardMs);
+    expect(r.clock.t - el).toBeLessThan(B.hardMs + B.restMs + 500);
+  });
+
+  it('a game that ends early: its last position stays until the next clip, then the fade', async () => {
+    const r = rig({ moves: 5 });
+    await boardUp(r);
+    play(r, 10_000);
+    expect(r.table.calls.filter(c => c[0] === 'animateTo' && String(c[1]).startsWith('c0:'))).toHaveLength(5);
+    expect(r.player.stats.fades).toBe(1);
+    expect(r.player.stats.clips).toHaveLength(2);
+  });
+
+  it('pauses while hidden or covered (no moves, no preparation, the clip time stands still) and goes on after', async () => {
+    const r = rig({ turn: () => true });
+    await boardUp(r);
+    play(r, 3000);
+    const moves = r.player.stats.moves;
+    r.player.setHidden(true);
+    expect(r.player.phase).toBe('paused');
+    play(r, B.hardMs * 2);
+    expect(r.player.stats.moves).toBe(moves);
+    expect(r.player.stats.fades).toBe(0);
+    r.player.setHidden(false);
+    play(r, 3000);
+    expect(r.player.stats.moves).toBeGreaterThan(moves);
+    // The time hidden did not count: no fade yet.
+    expect(r.player.stats.fades).toBe(0);
+    r.player.setCovered(true);
+    expect(r.table.calls.at(-1)).toEqual(['covered', true]);
+    const m2 = r.player.stats.moves;
+    play(r, 20_000);
+    expect(r.player.stats.moves).toBe(m2);
+    r.player.setCovered(false);
+    play(r, 2000);
+    expect(r.player.stats.moves).toBeGreaterThan(m2);
+  });
+
+  it('Animation Off: one still position, no moves, no other games', async () => {
+    const r = rig();
+    r.speed.now = 'off';
+    await boardUp(r);
+    expect(r.view.board).toBe(true);
+    expect(r.player.phase).toBe('still');
+    expect(r.player.stillReason).toBe('off');
+    play(r, B.hardMs * 3);
+    expect(r.player.stats.moves).toBe(0);
+    expect(r.player.stats.fades).toBe(0);
+    expect(r.player.stats.clips).toHaveLength(1);
+    expect(r.reel.dealt).toHaveLength(1);
+  });
+
+  it('a device that cannot keep up: still for the rest of the visit after the first clip', async () => {
+    const r = rig({ turn: () => true });
+    await boardUp(r);
+    // 60 ms between frames while moves animate.
+    const end = r.clock.t + B.clipMs + 5000;
+    while (r.clock.t < end && r.player.stillReason === null) {
+      r.clock.advance(60);
+      if (r.table.animating) {
+        for (let k = 0; k < 3; k++) { r.table.frame(); r.clock.advance(60); }
+        r.table.end();
+      }
+    }
+    expect(r.player.stillReason).toBe('slow');
+    expect(r.player.stats.frameMs).toBeGreaterThan(B.slowFrameMs);
+    const moves = r.player.stats.moves;
+    play(r, B.hardMs * 2);
+    expect(r.player.stats.moves).toBe(moves);
+    expect(r.player.stats.fades).toBe(0);
+  });
+
+  it('a clip the reel cannot make is skipped for the next one', async () => {
+    const r = rig({ bad: new Set([0]) });
+    await boardUp(r);
+    r.clock.advance(50);
+    expect(r.player.stats.errors).toBe(1);
+    expect(r.view.board).toBe(true);
+    expect(r.player.stats.clips.map(c => c.spec.seed)).toEqual([2]);
+  });
+
+  it('no table (no WebGL): the menu stays as it was, nothing is tried again', async () => {
+    const r = rig({ borrowFails: true });
+    await boardUp(r);
+    play(r, 10_000);
+    expect(r.view.board).toBe(false);
+    expect(r.player.phase).toBe('failed');
+    expect(r.reel.dealt).toHaveLength(0);
+  });
+
+  it('hands the board on screen to a game that opens (case 1), and nothing when it was fading (case 2)', async () => {
+    const r = rig();
+    await boardUp(r);
+    play(r, 3000);
+    // An animation is running when the game starts: it is finished, and the final position is handed on.
+    while (!r.table.animating) r.clock.advance(16);
+    const shown = r.table.shown;
+    r.player.setActive(false);
+    expect(r.view.board).toBe(false);
+    expect(r.table.animating).toBe(false);
+    const h = r.player.handOver();
+    expect(h?.board).toBe(shown);
+    // Asked once only; and nothing moves any more.
+    expect(r.player.handOver()).toBeNull();
+    const moves = r.player.stats.moves;
+    r.clock.advance(5000);
+    expect(r.player.stats.moves).toBe(moves);
+
+    const f = rig({ moves: 3 });
+    await boardUp(f);
+    while (!f.view.black) play(f, 16);
+    f.player.setActive(false);
+    expect(f.player.handOver()).toEqual({ board: null });
+  });
+
+  it('no hand-over from another screen, or long after leaving; the table is given back after the grace time', async () => {
+    const r = rig();
+    expect(r.player.handOver()).toBeNull();
+    await boardUp(r);
+    expect(r.player.handOver()).toBeNull();
+    r.player.setActive(false);
+    r.clock.advance(B.graceMs + 1);
+    expect(r.table.disposed).toBe(true);
+    expect(r.player.handOver()).toBeNull();
+    // Back on the menu: the table is borrowed again and a new game fades in.
+    r.player.setActive(true);
+    await r.settle();
+    r.clock.advance(50);
+    await r.settle();
+    r.clock.advance(50);
+    expect(r.view.board).toBe(true);
+    expect(r.player.stats.clips).toHaveLength(2);
+  });
+
+  it('a game screen takes the table (lost): everything stops; back on the menu a new game fades in', async () => {
+    const r = rig();
+    let lost: (() => void) | null = null;
+    r.deps.borrow = (onLost) => { lost = onLost; return Promise.resolve(r.table); };
+    await boardUp(r);
+    r.player.setActive(false);
+    lost!();
+    r.clock.advance(B.graceMs + 1);
+    expect(r.table.disposed).toBe(false);
+    r.player.setActive(true);
+    await r.settle();
+    r.clock.advance(100);
+    await r.settle();
+    r.clock.advance(100);
+    expect(r.view.board).toBe(true);
+    expect(r.player.stats.clips).toHaveLength(2);
+    expect(MINE_1).toEqual({ kind: 'piece', pieceId: 'mine-1' });
+  });
+});
