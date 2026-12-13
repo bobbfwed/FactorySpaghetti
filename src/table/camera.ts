@@ -45,15 +45,93 @@ export class CameraRig {
   get elevation(): number { return this.view.el; }
   get animating(): boolean { return this.tween !== null; }
 
+  /** A copy at rest where this one is going (size, insets, framing limit and view), to try moves on. */
+  clone(): CameraRig {
+    const c = new CameraRig();
+    c.width = this.width;
+    c.height = this.height;
+    c.insets = { ...this.insets };
+    c.frameMaxScale = this.frameMaxScale;
+    c.view = { ...(this.tween ? this.tween.to : this.view) };
+    c.apply();
+    return c;
+  }
+
+  /** The canvas size (CSS px). */
+  get size(): { w: number; h: number } { return { w: this.width, h: this.height }; }
+
   setSize(w: number, h: number): void {
     this.width = Math.max(1, w);
     this.height = Math.max(1, h);
     this.apply();
   }
 
+  // ── Following a point slowly (follow) ──
+  private followGoal: FollowGoal | null = null;
+  /** The follow's speed on the screen (CSS px a second, along the screen's right and up). */
+  private followVel = { u: 0, v: 0 };
+  private followMoving = false;
+  private followAt = -1;
+
+  /**
+   * Drift the view so that table point `world` comes to canvas point `screen`, slowly: a smooth
+   * approach that starts and ends gently (a critically damped follow taking about `smoothMs`),
+   * never faster than `maxSpeedPx` CSS px a second, and not starting at all while the point is
+   * less than `deadPx` from where it should be. Scale and angle stay. Calling it again retargets
+   * without a jump; null stops where the view is. An animated move (frame, turn, pin with a glide)
+   * goes first; the follow waits until it has ended.
+   */
+  follow(goal: FollowGoal | null): void {
+    this.followGoal = goal;
+    if (!goal) this.stopFollow();
+  }
+
+  /** The follow is under way (the view drifts). */
+  get following(): boolean { return this.followMoving; }
+
+  private stopFollow(): void {
+    this.followVel = { u: 0, v: 0 };
+    this.followMoving = false;
+  }
+
+  /** One step of the follow at time `now` (ms); true while it moves. */
+  private stepFollow(now: number): boolean {
+    const g = this.followGoal;
+    const last = this.followAt;
+    this.followAt = now;
+    if (!g) return false;
+    // At most a tenth of a second a step: after a pause (no frames) it carries on, it does not leap.
+    const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, (now - last) / 1000));
+    const v = this.view;
+    const s = Math.max(0.2, Math.sin(v.el));
+    const rgt = { x: Math.cos(v.az), z: -Math.sin(v.az) };
+    const fwd = { x: -Math.sin(v.az), z: -Math.cos(v.az) };
+    // The camera target in screen pixels (along the screen's right and up), and back.
+    const toUV = (tx: number, tz: number): { u: number; v: number } => ({ u: (tx * rgt.x + tz * rgt.z) / v.scale, v: ((tx * fwd.x + tz * fwd.z) * s) / v.scale });
+    const goal = this.pinTarget(g.world, g.screen, v.scale, v.az, v.el);
+    const cur = toUV(v.tx, v.tz);
+    const tgt = toUV(goal.tx, goal.tz);
+    const dist = Math.hypot(tgt.u - cur.u, tgt.v - cur.v);
+    if (!this.followMoving) {
+      if (dist < g.deadPx) return false;
+      this.followMoving = true;
+    }
+    let out: { u: number; v: number };
+    if (dist < 0.5 && Math.hypot(this.followVel.u, this.followVel.v) < 3) {
+      out = tgt;
+      this.stopFollow();
+    } else {
+      out = smoothDamp(cur, tgt, this.followVel, Math.max(0.05, g.smoothMs / 1000), g.maxSpeedPx, dt);
+    }
+    this.view = { ...v, tx: rgt.x * out.u * v.scale + fwd.x * (out.v * v.scale) / s, tz: rgt.z * out.u * v.scale + fwd.z * (out.v * v.scale) / s };
+    this.apply();
+    return this.followMoving;
+  }
+
   /** Advance the animation; returns true while still moving. */
   update(now: number): boolean {
-    if (!this.tween) return false;
+    if (!this.tween) return this.stepFollow(now);
+    this.followAt = now;
     const t = Math.min(1, (now - this.tween.start) / this.tween.dur);
     const k = ease(t);
     const a = this.tween.from, b = this.tween.to;
@@ -136,14 +214,20 @@ export class CameraRig {
   pin(world: { x: number; y: number; z: number }, screen: { x: number; y: number }, scale: number, durMs = 0): void {
     const goal = this.tween ? this.tween.to : this.view;
     const s = clamp(scale, MIN_SCALE, MAX_SCALE);
-    const { up } = axes(goal.az, goal.el);
-    // The point's offset from the screen centre (table mm along the camera's right and up axes);
-    // its height moves it up the screen by y * up.y, which the ground offset must make up.
-    const a = (screen.x - this.width / 2) * s;
-    const b = (this.height / 2 - screen.y) * s - world.y * up.y;
-    const view: View = { ...goal, scale: s, ...pivotTarget({ x: world.x, z: world.z, a, b }, goal.az, goal.el) };
+    const view: View = { ...goal, scale: s, ...this.pinTarget(world, screen, s, goal.az, goal.el) };
+    this.stopFollow();
     if (durMs > 0) this.animateTo(view, durMs);
     else { this.tween = null; this.view = view; this.apply(); }
+  }
+
+  /** The camera target that puts `world` at canvas point `screen` at this scale and angle. */
+  private pinTarget(world: { x: number; y: number; z: number }, screen: { x: number; y: number }, scale: number, az: number, el: number): { tx: number; tz: number } {
+    const { up } = axes(az, el);
+    // The point's offset from the screen centre (table mm along the camera's right and up axes);
+    // its height moves it up the screen by y * up.y, which the ground offset must make up.
+    const a = (screen.x - this.width / 2) * scale;
+    const b = (this.height / 2 - screen.y) * scale - world.y * up.y;
+    return pivotTarget({ x: world.x, z: world.z, a, b }, az, el);
   }
 
   setTopDown(on: boolean): void {
@@ -347,6 +431,65 @@ function pivotTarget(p: Pivot, az: number, el: number): { tx: number; tz: number
   const rgt = { x: Math.cos(az), z: -Math.sin(az) };
   const fwd = { x: -Math.sin(az), z: -Math.cos(az) };
   return { tx: p.x - rgt.x * p.a - fwd.x * (p.b / s), tz: p.z - rgt.z * p.a - fwd.z * (p.b / s) };
+}
+
+/**
+ * How long a glide should take: `minMs` for a short way, up to `maxMs` when table point `of` (Mine 1
+ * at the origin) travels a screen's diagonal or more between the view now and the view `move` sets.
+ */
+export function glideTime(rig: CameraRig, move: (probe: CameraRig) => void, minMs: number, maxMs: number, of = { x: 0, y: 0, z: 0 }): number {
+  const before = rig.project(of.x, of.y, of.z);
+  const probe = rig.clone();
+  move(probe);
+  const after = probe.project(of.x, of.y, of.z);
+  const { w, h } = rig.size;
+  const share = Math.min(1, Math.hypot(after.x - before.x, after.y - before.y) / Math.max(1, Math.hypot(w, h)));
+  return minMs + (maxMs - minMs) * share;
+}
+
+/** What CameraRig.follow aims for (see there). */
+export interface FollowGoal {
+  world: { x: number; y: number; z: number };
+  screen: { x: number; y: number };
+  smoothMs: number;
+  maxSpeedPx: number;
+  deadPx: number;
+}
+
+/**
+ * One step of a critically damped approach from `cur` to `tgt` (2D, any unit) taking about `smooth`
+ * seconds, speed `vel` (units a second; updated in place) never above `maxSpeed`, over `dt` seconds.
+ * Frame-rate independent; never overshoots (Game Programming Gems 4, 1.10).
+ */
+export function smoothDamp(cur: { u: number; v: number }, tgt: { u: number; v: number }, vel: { u: number; v: number }, smooth: number, maxSpeed: number, dt: number): { u: number; v: number } {
+  if (dt <= 0) return { ...cur };
+  const omega = 2 / smooth;
+  const x = omega * dt;
+  const e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  let cu = cur.u - tgt.u, cv = cur.v - tgt.v;
+  // Never aim further than the speed limit allows: a far target is approached at that speed.
+  const maxChange = maxSpeed * smooth;
+  const len = Math.hypot(cu, cv);
+  if (len > maxChange) { cu *= maxChange / len; cv *= maxChange / len; }
+  const tu = cur.u - cu, tv = cur.v - cv;
+  const tmpU = (vel.u + omega * cu) * dt, tmpV = (vel.v + omega * cv) * dt;
+  vel.u = (vel.u - omega * tmpU) * e;
+  vel.v = (vel.v - omega * tmpV) * e;
+  let ou = tu + (cu + tmpU) * e, ov = tv + (cv + tmpV) * e;
+  // The speed limit, strictly.
+  const stepLen = Math.hypot(ou - cur.u, ov - cur.v);
+  if (stepLen > maxSpeed * dt) {
+    const k = (maxSpeed * dt) / stepLen;
+    ou = cur.u + (ou - cur.u) * k; ov = cur.v + (ov - cur.v) * k;
+  }
+  const sp = Math.hypot(vel.u, vel.v);
+  if (sp > maxSpeed) { vel.u *= maxSpeed / sp; vel.v *= maxSpeed / sp; }
+  // Past the target: stop on it.
+  if ((tgt.u - cur.u) * (ou - tgt.u) + (tgt.v - cur.v) * (ov - tgt.v) > 0) {
+    ou = tgt.u; ov = tgt.v;
+    vel.u = 0; vel.v = 0;
+  }
+  return { u: ou, v: ov };
 }
 
 function clamp(v: number, lo: number, hi: number): number { return Math.min(hi, Math.max(lo, v)); }

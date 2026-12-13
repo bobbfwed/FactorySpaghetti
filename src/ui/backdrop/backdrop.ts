@@ -47,9 +47,19 @@ export const BACKDROP = {
   /** After leaving the menu or lobby, the board can be handed to a game this long; then the table is given back. */
   graceMs: 4000,
   /** One board space across its flats: on a phone, and on a screen at least WIDE_PX wide. */
-  phoneSpacePx: 64,
-  wideSpacePx: 112,
+  phoneSpacePx: 78,
+  wideSpacePx: 135,
   widePx: 900,
+  /** The camera follows the play: the middle of the focuses of this many last moves that showed something... */
+  followMoves: 3,
+  /** ... approached smoothly over about this long (a critically damped follow)... */
+  followSmoothMs: 2500,
+  /** ... never faster than this on the screen (CSS px a second)... */
+  followMaxPx: 120,
+  /** ... and not at all while the aim is closer than this to its place on the screen (CSS px). */
+  followDeadPx: 40,
+  /** A side of the screen beside the menu's (or lobby's) column this wide or wider shows the play (CSS px); else the middle of the screen does. */
+  sideMinPx: 220,
   /** Give up for the visit after this many clips the reel could not make. */
   maxErrors: 12,
 };
@@ -65,7 +75,8 @@ export interface BackdropTable {
   isAnimating(): boolean;
   onAnimationEnd(fn: () => void): () => void;
   onFrame(fn: () => void): () => void;
-  pinView(opts: { at: Target; screen: { x: number; y: number }; pxPerSpace: number }): boolean;
+  pinView(opts: { at: Target | { x: number; y: number; z: number }; screen: { x: number; y: number }; pxPerSpace: number }): boolean;
+  followView(opts: { at: Target | { x: number; y: number; z: number }; screen: { x: number; y: number }; smoothMs: number; maxSpeedPx: number; deadPx: number } | null): boolean;
   setAutoFrame(on: boolean): void;
   setCovered(on: boolean): void;
   setPortalMotion(on: boolean | null): void;
@@ -82,6 +93,22 @@ export interface BackdropView {
   black(on: boolean): void;
   /** The canvas's size (CSS px). */
   size(): { w: number; h: number };
+  /** Where the screen's column (the menu or the lobby) stands across the canvas (CSS px), or null. */
+  column(): { left: number; right: number } | null;
+}
+
+/**
+ * Where on the screen the play is shown (the "stage point"): beside the column (the menu's glass
+ * column on a desktop) when a side at least `sideMinPx` wide is free - side `prefer` if it is, else
+ * the other - in that side's middle; otherwise the middle of the screen. Half way down either way.
+ */
+export function stagePoint(size: { w: number; h: number }, column: { left: number; right: number } | null, prefer: 'left' | 'right', cfg: Pick<BackdropConfig, 'sideMinPx' | 'widePx'>): { x: number; y: number } {
+  const { w, h } = size;
+  const mid = { x: w / 2, y: h / 2 };
+  if (!column || w < cfg.widePx) return mid;
+  const left = Math.max(0, column.left), right = Math.max(0, w - column.right);
+  const sides = { left: left >= cfg.sideMinPx ? { x: left / 2, y: h / 2 } : null, right: right >= cfg.sideMinPx ? { x: w - right / 2, y: h / 2 } : null };
+  return sides[prefer] ?? sides[prefer === 'left' ? 'right' : 'left'] ?? mid;
 }
 
 export interface BackdropClock {
@@ -109,6 +136,8 @@ export interface BackdropDeps {
   speed(): AnimSpeed;
   /** The player's "Moving Teleporter portals" setting. */
   portals(): boolean;
+  /** Where on the board a move that shows something happens (table/focus.ts), or null. */
+  focus(prev: GameState, next: GameState, steps: readonly AnimStep[]): { x: number; z: number } | null;
   seed: number;
 }
 
@@ -176,6 +205,8 @@ export class BackdropPlayer {
   private cancelPrep: (() => void) | null = null;
   /** When the screen left the menu or lobby, and whether the board was fully in view then. */
   private left: { at: number; board: GameState | null } | null = null;
+  /** Where the last few moves that showed something happened (the camera follows their middle). */
+  private recent: { x: number; z: number }[] = [];
   /** For checks and reports. */
   readonly stats = {
     /** Clips shown: their spec, and the time they appeared. */
@@ -227,6 +258,7 @@ export class BackdropPlayer {
     const inView = this.table && this.visible && !this.fade && this.clip && c.now() - this.visibleSince >= this.cfg.showMs;
     this.left = { at: c.now(), board: inView ? this.shown : null };
     this.halt();
+    this.unfollow();
     if (this.animating) { this.animating = false; this.table?.finishAnimation(); }
     if (this.visible) { this.deps.view.showBoard(false); this.visible = false; }
     // Not taken by a game in time (the text view, the replay's text mode...): give the table back.
@@ -250,11 +282,42 @@ export class BackdropPlayer {
     this.table?.setPortalMotion(this.still ? false : this.deps.portals());
   }
 
-  /** The window changed size or turned: Mine 1 back to the centre, at the size for the new width. */
+  /** The window changed size or turned: the play back at its place on the screen, at the size for the new width. */
   resize(): void {
     if (!this.table) return;
     this.table.resize();
     this.pin();
+    this.follow();
+  }
+
+  /** The screen changed between the menu and the lobby (another column): the play drifts to its new place. */
+  layoutChanged(): void {
+    this.follow();
+  }
+
+  /** Where the play is shown on the screen now (stagePoint; clips alternate between the sides). */
+  stage(): { x: number; y: number } {
+    const prefer = this.stats.clips.length % 2 === 1 ? 'left' : 'right';
+    return stagePoint(this.deps.view.size(), this.deps.view.column(), prefer, this.cfg);
+  }
+
+  /** What the camera aims at: the middle of the last moves' focuses, or Mine 1 before any. */
+  private aim(): Target | { x: number; y: number; z: number } {
+    const c = this.recent;
+    if (c.length === 0) return MINE_1;
+    return { x: c.reduce((s, p) => s + p.x, 0) / c.length, y: 0, z: c.reduce((s, p) => s + p.z, 0) / c.length };
+  }
+
+  /** Drift slowly towards the aim (not in still mode, not while paused or away). */
+  private follow(): void {
+    const t = this.table;
+    if (!t || !this.clip || this.still || !this.running() || this.fade) return;
+    const c = this.cfg;
+    t.followView({ at: this.aim(), screen: this.stage(), smoothMs: c.followSmoothMs, maxSpeedPx: c.followMaxPx, deadPx: c.followDeadPx });
+  }
+
+  private unfollow(): void {
+    this.table?.followView(null);
   }
 
   /**
@@ -268,6 +331,12 @@ export class BackdropPlayer {
     if (this.active || !l || this.deps.clock.now() - l.at > this.cfg.graceMs) return null;
     this.left = null;
     return { board: this.table ? l.board : null };
+  }
+
+  /** Where the camera aims (for checks): null for Mine 1 (no move has shown anything yet). */
+  aimPoint(): { x: number; z: number } | null {
+    const a = this.aim();
+    return 'kind' in a ? null : { x: a.x, z: a.z };
   }
 
   /** Where Mine 1 is on the canvas (for checks). */
@@ -317,12 +386,14 @@ export class BackdropPlayer {
     const now = this.deps.clock.now();
     if (this.paused()) {
       this.halt();
+      this.unfollow();
       this.lastFrameAt = null;
       if (c && c.pausedAt === null) c.pausedAt = now;
       return;
     }
     if (c && c.pausedAt !== null) { c.paused += now - c.pausedAt; c.pausedAt = null; }
     this.sync();
+    this.follow();
   }
 
   /** Stop every timer (a fade in progress resumes from its next step). */
@@ -439,11 +510,13 @@ export class BackdropPlayer {
 
   // ── Showing clips ─────────────────────────────────────────────────────────────────────────────
 
+  /** The aim (Mine 1 when a clip opens) put at once at its place on the screen, at the size for the width. */
   private pin(): void {
     const t = this.table;
     if (!t) return;
-    const { w, h } = this.deps.view.size();
-    t.pinView({ at: MINE_1, screen: { x: w / 2, y: h / 2 }, pxPerSpace: w >= this.cfg.widePx ? this.cfg.wideSpacePx : this.cfg.phoneSpacePx });
+    const { w } = this.deps.view.size();
+    t.followView(null);
+    t.pinView({ at: this.aim(), screen: this.stage(), pxPerSpace: w >= this.cfg.widePx ? this.cfg.wideSpacePx : this.cfg.phoneSpacePx });
   }
 
   /** The ready clip's opening position on the table. */
@@ -458,11 +531,13 @@ export class BackdropPlayer {
     t.setGame(null);
     t.setGame(show.start);
     this.shown = show.start;
+    // A new clip (on the other side of the column on a desktop) opens with Mine 1 at its place.
+    this.stats.clips.push({ spec: show.spec, at: this.deps.clock.now() });
+    this.recent = [];
     this.pin();
     const ms = this.deps.clock.now() - t0;
     if (ms > this.stats.blocks.longestPut) this.stats.blocks.longestPut = ms;
     this.clip = { show, started: this.deps.clock.now(), paused: 0, pausedAt: null, moves: 0, turnStart: true, over: false, frames: 0, frameMs: 0 };
-    this.stats.clips.push({ spec: show.spec, at: this.deps.clock.now() });
     // The next clip is prepared in idle time while this one plays.
     this.prepare();
   }
@@ -485,9 +560,10 @@ export class BackdropPlayer {
     if (c.frames >= this.cfg.minFrames) {
       this.stats.frameMs = c.frameMs / c.frames;
       // Too slow to animate well: the board stays as it is, still, for the rest of the visit.
-      if (this.stats.frameMs > this.cfg.slowFrameMs) { this.still = 'slow'; this.portalsChanged(); return; }
+      if (this.stats.frameMs > this.cfg.slowFrameMs) { this.still = 'slow'; this.portalsChanged(); this.unfollow(); return; }
     }
     this.halt();
+    this.unfollow();
     this.fade = 'out';
     this.stats.fades++;
     this.deps.view.black(true);
@@ -552,6 +628,13 @@ export class BackdropPlayer {
     this.animating = true;
     this.lastFrameAt = null;
     t.animateTo(m.next, steps, 1);
+    // The camera drifts after the play: towards the middle of where the last few moves happened.
+    let f: { x: number; z: number } | null = null;
+    try { f = this.deps.focus(m.prev, m.next, steps); } catch { f = null; }
+    if (f) {
+      this.recent = [...this.recent, f].slice(-this.cfg.followMoves);
+      this.follow();
+    }
     if (!t.isAnimating()) { this.animating = false; this.schedule(this.cfg.restMs); }
   }
 

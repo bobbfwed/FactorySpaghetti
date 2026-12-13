@@ -11,6 +11,7 @@ import './backdrop.css';
 import { h } from '../dom';
 import { borrowTable } from '../tableHost';
 import { planTransition, isTableStep } from '../../table/transition';
+import { moveFocus } from '../../table/focus';
 import { deviceStorage, loadFeel, prefersReducedMotion } from '../game/feel';
 import { isGuideOpen, onGuideOpen } from '../guide/open';
 import { isIntroOpen, onIntroOpen } from '../intro/open';
@@ -57,6 +58,11 @@ export function createBackdrop(): Backdrop {
     showBoard: (on) => { root.classList.toggle('bd-on', on); },
     black: (on) => { black.classList.toggle('on', on); },
     size: () => ({ w: stage.clientWidth || window.innerWidth, h: stage.clientHeight || window.innerHeight }),
+    column: () => {
+      const col = document.querySelector<HTMLElement>('.screen-host > .screen.menu, .screen-host > .screen.lobby');
+      const r = col?.getBoundingClientRect();
+      return r && r.width > 0 ? { left: r.left, right: r.right } : null;
+    },
   };
   const deps: BackdropDeps = {
     clock,
@@ -66,6 +72,7 @@ export function createBackdrop(): Backdrop {
     plan: (prev, next, events) => planTransition(prev, next, events).steps.filter(isTableStep),
     speed: () => loadFeel(deviceStorage(), prefersReducedMotion()).speed,
     portals: () => movingPortals(),
+    focus: (prev, next, steps) => moveFocus(prev, next, steps),
     seed: (Date.now() ^ Math.round(performance.now() * 1000)) >>> 0,
   };
   const player = new BackdropPlayer(deps);
@@ -88,7 +95,11 @@ export function createBackdrop(): Backdrop {
   const b: Backdrop = {
     el,
     player,
-    setScreen: (screen) => { player.setActive(screen === 'menu' || screen === 'lobby'); },
+    setScreen: (screen) => {
+      player.setActive(screen === 'menu' || screen === 'lobby');
+      // The menu's column and the lobby's are not as wide: the play may have another place.
+      player.layoutChanged();
+    },
   };
   instance = b;
   if (import.meta.env.DEV) {
