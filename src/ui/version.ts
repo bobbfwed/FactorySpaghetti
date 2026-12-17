@@ -11,7 +11,7 @@ export type { VersionDisplay } from '../session/versionText';
 
 
 /**
- * The version as shown: "Version" and a large "0.1" with a small ".01" after it, then "· Rules v0.70" (the rules version, from config). The start
+ * The version as shown: "Version" and a large "0.1" with a small ".01" after it, then "· Rules v0.71" (the rules version, from config). The start
  * menu shows it under the title; the game menus show it small (`cls` 'version-line').
  */
 export function versionTag(version: string, cls = 'version-tag', rules: string = RULES_VERSION): HTMLElement {
@@ -24,7 +24,7 @@ export function versionTag(version: string, cls = 'version-tag', rules: string =
     h('span', { class: 'v-rules', text: `Rules v${rules}` }));
 }
 
-/** The same line as plain text: "Version 0.1.01 · Rules v0.70". */
+/** The same line as plain text: "Version 0.1.01 · Rules v0.71". */
 export function versionLineText(version: string, rules: string = RULES_VERSION): string {
   return `Version ${versionDisplay(version).text} · Rules v${rules}`;
 }

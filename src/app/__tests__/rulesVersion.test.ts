@@ -27,8 +27,8 @@ function guideText(id: string): string {
 }
 
 describe('rules version', () => {
-  it('is v0.70, with the printed rulebook at v0.61', () => {
-    expect(RULES_VERSION).toBe('0.70');
+  it('is v0.71, with the printed rulebook at v0.61', () => {
+    expect(RULES_VERSION).toBe('0.71');
     expect(PRINTED_RULES_VERSION).toBe('0.61');
   });
 
@@ -57,6 +57,6 @@ describe('rules version', () => {
     expect(changes).toContain(`rules v${RULES_VERSION}`);
     expect(changes).toContain(`rules v${PRINTED_RULES_VERSION}`);
     expect(changes).toContain('footer');
-    expect(changes).toContain(`Rules v${RULES_VERSION}, compared with the printed rulebook (v${PRINTED_RULES_VERSION})`);
+    expect(changes).toContain(`Rules v0.70, compared with the printed rulebook (v${PRINTED_RULES_VERSION})`);
   });
 });

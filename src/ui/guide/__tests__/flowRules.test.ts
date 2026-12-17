@@ -7,7 +7,7 @@ import { RULES_LOG } from '../content/changes';
 
 const text = (id: string): string => JSON.stringify(findTopic(id)!.blocks);
 const everywhere = (): string => JSON.stringify(GUIDE.topics.filter(t => t.id !== 'changes'));
-const titles = (): string[] => RULES_LOG[0]!.themes.flatMap(t => t.entries.map(e => e.title));
+const titles = (): string[] => RULES_LOG[RULES_LOG.length - 1]!.themes.flatMap(t => t.entries.map(e => e.title));
 
 describe('a building feeds only its own player\'s buildings (#51)', () => {
   it('Moving material says so; an unclaimed building feeds nothing (#58)', () => {

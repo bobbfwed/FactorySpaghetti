@@ -28,11 +28,30 @@ const NEW_CARDS = ['personalJetPack', 'assetForfeiture', 'rdTaxWriteOff', 'solar
 
 /** Where the printed rulebook is silent and the rules had to decide. */
 const silent = (what: string): string => `The printed rulebook does not say ${what}.`;
-const decided = (rule: string): string => `In v${RULES_VERSION} ${rule}`;
+const decided = (rule: string): string => `In v0.70 ${rule}`;
 
 export const RULES_LOG: readonly RulesVersionLog[] = [
   {
     version: RULES_VERSION,
+    comparedWith: '0.70',
+    summary: 'Version 0.71 gives every player a free Leverage card at the end of each round, limits a hand to 5 Leverage cards, and lets up to 6 players play.',
+    themes: [
+      {
+        id: 'cards',
+        subject: 'Leverage cards',
+        entries: [
+          {
+            title: 'A hand of at most 5 Leverage cards',
+            before: 'A hand could hold any number of Leverage cards.',
+            now: 'A hand holds at most 5 Leverage cards. A player who receives a sixth looks at it and then discards one of the six.',
+            see: 'cards',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.70',
     comparedWith: PRINTED_RULES_VERSION,
     summary: 'Teleporters, four new Leverage cards and one fewer, Mines that drop into play when a stack runs out, and nothing passing between players\' buildings.',
     themes: [
@@ -263,7 +282,7 @@ export function versionHeading(log: RulesVersionLog): string {
 
 function changeBlocks(): Block[] {
   const out: Block[] = [
-    { k: 'p', t: `This is a log of the rules by **rules version**, newest first. Each section lists every difference in how the game is played: how the rule was, and how it is now. The first section compares the rules this game plays, **rules v${RULES_VERSION}**, with the printed rulebook, **rules v${PRINTED_RULES_VERSION}**: the version is printed in the footer of the rulebook, so you can check your copy. Where the printed rulebook says nothing and the rules had to decide, the entry says so.` },
+    { k: 'p', t: `This is a log of the rules by **rules version**, newest first. Each section lists every difference in how the game is played: how the rule was, and how it is now. The first section compares the rules this game plays, **rules v${RULES_VERSION}**, with the version before it; the last section compares **rules v0.70** with the printed rulebook, **rules v${PRINTED_RULES_VERSION}**: the version is printed in the footer of the rulebook, so you can check your copy. Where the printed rulebook says nothing and the rules had to decide, the entry says so.` },
     { k: 'p', t: 'The rules version is not the version of the digital game (0.1.x, shown under the title). That one follows the app itself and moves without the rules changing; the rules version moves only when a rule is new, not when one is merely clarified.' },
   ];
   RULES_LOG.forEach((log, i) => {

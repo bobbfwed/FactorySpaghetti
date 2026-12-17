@@ -10,7 +10,8 @@ import { PLAYER_COUNTS, stackSize } from '../content/facts';
 import { linkTargets, plainText, splitTarget } from '../inline';
 import type { Block, RuleChange } from '../types';
 
-const entries = (i = 0): RuleChange[] => RULES_LOG[i]!.themes.flatMap(t => t.entries);
+const OLDEST = RULES_LOG.length - 1;
+const entries = (i = OLDEST): RuleChange[] => RULES_LOG[i]!.themes.flatMap(t => t.entries);
 const titles = (): string[] => entries().map(e => e.title);
 const num = (v: string): number => Number(v);
 
