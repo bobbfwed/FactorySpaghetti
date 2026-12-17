@@ -1,7 +1,7 @@
 // Your turn: the overview, the four steps, and the end of a round.
 
 import {
-  BELT_COST, CONTROL_MODULE_MAX, GO_BACK_AFTER_ACTIONS, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, MINE_COUNT, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
+  BELT_COST, CONTROL_MODULE_MAX, GO_BACK_AFTER_ACTIONS, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COUNT, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
   PRODUCTION_INCREASE_BUDGET, ROUND_END_TIMEOUT_MS,
 } from '../../../engine/config';
 import { roundEndFollowUpMs } from '../../../session/room';
@@ -45,7 +45,7 @@ export const turn: Topic = {
     },
     TURN_STEPS_FIGURE,
     TURN_PLAY_FIGURE,
-    { k: 'p', t: `You may play up to **${MAX_CARDS_PLAYED_PER_TURN} Leverage cards** per turn, in any of the four steps of your own turn — even before you place your piece, or after your meeple is down${PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT ? '; a card played as soon as it is drawn counts as one of them' : ''}. Cards are bought in the actions step, with no limit. See [[cards|Leverage cards]].` },
+    { k: 'p', t: `You may play up to **${MAX_CARDS_PLAYED_PER_TURN} Leverage cards** per turn, in any of the four steps of your own turn — even before you place your piece, or after your meeple is down${PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT ? '; a card played as soon as it is drawn counts as one of them' : ''}. Cards are bought in the actions step, with no limit; you may hold at most ${LEVERAGE_HAND.limit} (one more, and you discard one: [[cards#hand-limit|At most ${LEVERAGE_HAND.limit} cards in your hand]]). See [[cards|Leverage cards]].` },
     { k: 'p', t: 'Once the pieces have run out, a turn has no piece to place: it starts at the roll. The round is still played to the end, round-end steps included, and then the game ends. See [[winning#exhausted|When the pieces run out]].' },
     { k: 'p', t: 'When everyone has had a turn, the round ends and all players take their short **round-end steps** at the same time: free upgrades, Mine rewards, and the building their meeple stands on. See [[round-end|The end of a round]].' },
     { k: 'p', t: 'Each round starts one player further on: the player who went first moves to the end of the order.' },

@@ -115,7 +115,9 @@ describe('guide content', () => {
   it('has an entry for every Leverage card in the engine, and none for a card that does not exist', () => {
     expect(Object.keys(CARD_GUIDE).sort()).toEqual(Object.keys(CARD_COUNTS).sort());
     const cards = findTopic('cards')!;
-    expect(anchors(cards.blocks).sort()).toEqual(Object.keys(CARD_COUNTS).sort());
+    // One anchor per card, and the hand limit's section (#62).
+    expect(anchors(cards.blocks).filter(a => a !== 'hand-limit').sort()).toEqual(Object.keys(CARD_COUNTS).sort());
+    expect(anchors(cards.blocks)).toContain('hand-limit');
   });
 
   it('has no "Differences from the printed rulebook" topic any more: What changed is the one change topic', () => {

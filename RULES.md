@@ -88,6 +88,8 @@ The designer's rule for the whole game (2026-11-27): nothing passes from one pla
 ## Leverage cards
 Max 2 played per turn, in any step of your own turn (place a piece, roll, actions, place the meeple; never in the round-end turns); buy any number, in the actions step. **When the deck is empty and a card is bought, the discard pile is shuffled into a new deck** (seeded); a card can be bought until the deck and the discard pile are both empty (`RULES_CHANGES.md` #48). Some are **play-on-draw** (resolve immediately on purchase). A play-on-draw card **counts toward the 2 plays**: it uses up one of them if any are left, and if none are left it still resolves. Buying cards is never blocked by the limit (`RULES_CHANGES.md` #36; a config toggle). Counts are tunable in config.
 
+**A hand holds at most 5 Leverage cards** (new rule, v0.71; `RULES_CHANGES.md` #62). A player given a sixth card looks at it, then discards one of their six cards, the new one included; the card goes face up on the discard pile. Nothing else happens in the game until they have discarded (any player over the limit may discard in any step, also on another player's turn); a play-on-draw card never enters the hand and never causes a discard.
+
 | Card | Effect | Copies |
 |---|---|---|
 | Scouting Drone | Look through the draw pile, choose a piece, add it now. Any piece of any open stack may be chosen; pieces of one kind are alike, so you choose the kind and the topmost piece of that kind is taken (`RULES_CHANGES.md` #41). In the place-a-piece step it is played before drawing, not after; if it empties a stack and drops the next Mine, that Mine replaces your piece placement (`RULES_CHANGES.md` #50). | 6 |
