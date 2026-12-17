@@ -8,8 +8,13 @@ Briefs: `c:\Apps\Factory Spaghetti\.claude\reports\2026-12-16-rules-071\brief-co
    `src/session/__tests__/randomDiscard.test.ts` (seed 5 autopilot game, seed 6 timeout game, save/resume,
    takeover, two seats).
 
+2. Whole-board settle at the end of the round's last turn, unconditional (production.ts applyEndTurn);
+   RULES.md, RULES_CHANGES #65, #63 trimmed. Tests: src/engine/__tests__/roundEndSettle.test.ts, free-card-off
+   lockstep in roundEndEquivalence. Full suite passed (2503) with no hash re-pinned. Root cause: card played
+   in the meeple step of the round's last turn leaves the ending player's part unsettled; 3 of 2097 starts
+   with card on (seeds 1288 2p, 1496 2p, 1108 4p, random bots), 0 of 2899 with card off (same 120 games).
+
 ## Next
-2. Material settle at the end of the round's last turn (production.ts applyEndTurn gate).
 3. Turn bar / card reasons in `cardDeal`.
 4. Back-to-actions record and a discard.
 5. Card flight timing at 2/4/6 players.
