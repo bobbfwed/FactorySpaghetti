@@ -17,11 +17,12 @@ import type { BotFn } from '../botInterface';
 import { applyAction, legalActions } from '../../engine/reducer';
 import { actingAs } from '../../engine/rules/roundEndTogether';
 import { botMay, botMoves } from '../botInterface';
-import { cardGain, leastWorthDiscard, withRoundEndTake } from '../handLimit';
+import { leastWorthDiscard, withRoundEndTake } from '../handLimit';
+import { cardSenseFor } from '../smart/smartBot';
 import { overHandLimit } from '../../engine/rules/handLimit';
 import {
   BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, MATERIAL_VALUES, MINE_COSTS, POWER_TOKEN_CAP,
-  cardCost, pieceTemplate, teleporterCost,
+  pieceTemplate, teleporterCost,
 } from '../../engine/config';
 import { payMaterials } from '../../engine/rules/flow';
 import { freeTeleporterSlots, withTeleporter } from '../../engine/rules/teleporters';
@@ -34,7 +35,7 @@ import { hexNeighbours, isCoordsOccupied, mineSecondaryCoord } from '../../engin
 import { longestBeltChain } from '../../engine/rules/beltWeaver';
 import { tesseractCount, resourcePoints } from '../../engine/rules/scoring';
 import {
-  MATS, PRODUCT, POWER_COST, across, bufferedValue, buildingValue, cardsABuyMayBring, fedFraction, feedAt,
+  MATS, PRODUCT, POWER_COST, across, buildingValue, fedFraction, feedAt,
   hexDistance,
   isBuilding, myBuildings, myModules, outputFeedsMine, owns, pointsWithRole, powerYield, runWorth,
   runsPerRound, unfedInputs, withoutLesserMineUpgrades,
@@ -190,7 +191,7 @@ function pickBest<T>(items: readonly T[], score: (t: T) => number): { item: T; s
 export function makeStyleBot(style: Style): BotFn {
   const fn: BotFn = (state: GameState, me: PlayerId): Action => decide(state, me, style);
   // Its card valuation, for the simulator's per-card statistics.
-  fn.cardWorth = (state, me) => { const ctx = makeCtx(state, me, style); return (c: CardType): number => cardWorth(ctx, c); };
+  fn.cardWorth = (state, me): ((c: CardType) => number) => cardSenseFor(state, me, style).value;
   return fn;
 }
 
@@ -203,8 +204,7 @@ export function teleporterWorthFor(state: GameState, me: PlayerId, style: Style,
 function decide(state: GameState, me: PlayerId, style: Style): Action {
   // A hand over the limit (#62), on any turn: the card worth least goes (between equals, the newest).
   if (overHandLimit(state, me)) {
-    const ctx = makeCtx(state, me, style);
-    const d = leastWorthDiscard(state, me, c => cardWorth(ctx, c));
+    const d = leastWorthDiscard(state, me, cardSenseFor(state, me, style).value);
     if (d) return d;
   }
   if (state.phase === 'roll' && !state.pendingFactoryOps.some(e => e.ownerId === me)) {
@@ -230,7 +230,7 @@ function decide(state: GameState, me: PlayerId, style: Style): Action {
   const move = a && actingAs(state, me, a);
   const chosen = move && legal(state, move) ? move : fallback(state, me);
   // Simulator variant (#63): the free card or Ore with the round-end Done.
-  return withRoundEndTake(state, me, chosen, style.roundEndTake, () => c => cardWorth(ctx, c), () => worth(ctx, 'ore'));
+  return withRoundEndTake(state, me, chosen, style.roundEndTake, () => cardSense(ctx).value, () => worth(ctx, 'ore'));
 }
 
 /**
@@ -686,12 +686,13 @@ function decideActions(ctx: Ctx): Action | null {
     const acts = botMoves(state, me).filter(a => a.type === 'PLACE_OVERSTOCK_PIECE');
     return pickBest(acts, a => a.type === 'PLACE_OVERSTOCK_PIECE' ? placementScore(ctx, piece.type, a.coord, a.rotation ?? 0, unfed) : -Infinity)?.item ?? null;
   }
-  return playCard(ctx)
+  const cards = cardSense(ctx);
+  return cards.play()
     ?? spendProductionIncrease(ctx)
     ?? buyMine(ctx)
     ?? buyTeleporter(ctx)
     ?? layBelts(ctx)
-    ?? buyCard(ctx)
+    ?? cards.buy()
     ?? { type: 'END_ACTIONS' };
 }
 
@@ -850,141 +851,11 @@ function weaverStep(ctx: Ctx, budget: number): Action | null {
 
 // ── Leverage cards ────────────────────────────────────────────────────────────
 
-/** A rough worth of each card to this bot right now (for buying; plays are valued exactly). */
-function cardWorth(ctx: Ctx, card: CardType): number {
-  const { state } = ctx;
-  switch (card) {
-    case 'embezzlement': return worth(ctx, 'sphere');
-    case 'mineInspection': return state.mineCount * worth(ctx, 'plate');
-    case 'productionIncrease': return 4;
-    case 'shortSale': return 5;
-    case 'scoutingDrone': return wantsEnd(ctx) ? 5 : 3.5;
-    case 'personalJetPack': return Math.max(1, bufferedValue(state, ctx.me) * 0.8);
-    case 'rdTaxWriteOff': return ctx.p.teleportersRemaining > 0 ? 3 + teleporterCost(state.globalTeleporterCount) : 0;
-    case 'netSurplusSellOff': return 2.5 * ctx.pv;
-    case 'changingPriorities': return 2;
-    case 'solarFlare': return 2 * ctx.pv - 1;
-    case 'overstockSupplies': return wantsEnd(ctx) ? 5 : 0.5;
-    case 'assetForfeiture': return 1.5;
-    case 'sinkHole': return 0.5;
-  }
-}
-
-function buyCard(ctx: Ctx): Action | null {
-  const { state, style } = ctx;
-  // Judged on what a player at the table can know: the deck and the other players' hands are
-  // hidden, so the card could be any of those (analysis.ts, cardsABuyMayBring).
-  const pool = cardsABuyMayBring(state, ctx.me);
-  if (pool.length === 0) return null;
-  const cost = cardCost(state.mineCount);
-  if (!affordable(ctx, cost)) return null;
-  // With a full hand a card is worth only what it adds over the card then discarded (#62).
-  let sum = 0;
-  for (const c of pool) sum += cardGain(state, ctx.me, c, card => cardWorth(ctx, card));
-  const expected = sum / pool.length;
-  if (expected * (0.6 + style.cardAppetite) <= cost) return null;
-  return { type: 'BUY_CARD' };
-}
-
-function playCard(ctx: Ctx): Action | null {
-  const { state, me, style } = ctx;
-  if (state.cardsPlayedThisTurn >= 2 || ctx.p.hand.length === 0) return null;
-  const acts = botMoves(state, me).filter(a => a.type === 'PLAY_CARD');
-  if (acts.length === 0) return null;
-  const base = claimSetWorth(ctx, new Map());
-  const econBase = econ(ctx, state);
-  let unfed: Set<string> | null = null;
-  let best: { a: Action; v: number } | null = null;
-  for (const a of acts) {
-    if (a.type !== 'PLAY_CARD') continue;
-    let v: number;
-    switch (a.cardType) {
-      case 'shortSale':
-      case 'changingPriorities':
-        v = claimChangeGain(ctx, a, base);
-        break;
-      case 'productionIncrease':
-        v = piWorth(ctx, base);
-        break;
-      case 'scoutingDrone':
-        unfed ??= myUnfedPoints(ctx);
-        v = droneWorth(ctx, a, unfed);
-        break;
-      case 'rdTaxWriteOff': {
-        const b = state.board.find(x => x.id === a.pieceId);
-        v = b && a.bufferType ? teleporterWorth(ctx, b, a.bufferType, a.inputIndex) + teleporterCost(state.globalTeleporterCount) * 0.5 : -Infinity;
-        break;
-      }
-      case 'sinkHole':
-        v = sinkHoleWorth(ctx, a);
-        break;
-      default: {
-        const s = after(state, a);
-        v = s ? econ(ctx, s) - econBase : -Infinity;
-        if (a.cardType === 'netSurplusSellOff' && s) v += 0.3 * (state.playerCount - 1);
-      }
-    }
-    if (best === null || v > best.v) best = { a, v };
-  }
-  return best && best.v >= style.cardPlayThreshold ? best.a : null;
-}
-
-function piWorth(ctx: Ctx, base: number): number {
-  // Four upgrade units this turn: the best single claim or upgrade they buy (a lower bound).
-  const { state, me } = ctx;
-  const floor = state.mineCount;
-  let best = 0;
-  for (const b of state.board) {
-    if (!isBuilding(b)) continue;
-    const mods = myModules(b, me);
-    if (!mayAddClaim(b, me)) continue;
-    if (mods.length < 3) {
-      for (const m of ctx.p.controlModules) {
-        if (m < floor || m - floor + 1 > 4) continue;
-        best = Math.max(best, claimSetWorth(ctx, new Map([[b.id, [...mods, m]]])) - base);
-      }
-    }
-    mods.forEach((old, i) => {
-      for (const m of ctx.p.controlModules) {
-        if (m <= old || m - old > 4 || m < floor) continue;
-        const next = [...mods]; next[i] = m;
-        best = Math.max(best, claimSetWorth(ctx, new Map([[b.id, next]])) - base);
-      }
-    });
-  }
-  return best;
-}
-
-function droneWorth(ctx: Ctx, a: Action, unfed: Set<string>): number {
-  if (a.type !== 'PLAY_CARD' || a.stackIndex === undefined || a.pieceIndex === undefined || !a.coord) return -Infinity;
-  // The Scouting Drone lets its player look through the stack, so the kind of piece is known.
-  const piece = ctx.state.stacks[a.stackIndex].pieces[a.pieceIndex];
-  if (!piece) return -Infinity;
-  const want = typeWants(ctx)[piece.type];
-  const spot = placementScore(ctx, piece.type, a.coord, a.rotation ?? 0, unfed);
-  let v = want * 1.5 + spot;
-  if (wantsEnd(ctx)) v += 3 / Math.max(1, ctx.state.stacks[a.stackIndex].pieces.length);
-  return v;
-}
-
-function sinkHoleWorth(ctx: Ctx, a: Action): number {
-  if (a.type !== 'PLAY_CARD' || !a.pieceId) return -Infinity;
-  const b = ctx.state.board.find(x => x.id === a.pieceId);
-  if (!b || !isBuilding(b)) return -Infinity;
-  // The belts lying on the piece go to the bank (RULES_CHANGES.md #56): mine are lost (a belt
-  // must be bought again), an opponent's loss is a small gain.
-  const beltsHere = ctx.state.belts.filter(x => x.pieceId === b.id);
-  const mine = beltsHere.filter(x => x.ownerId === ctx.me).length;
-  const beltLoss = mine * BELT_COST - (beltsHere.length - mine) * 0.3 * BELT_COST;
-  // Deny an unclaimed Tesseract Factory that sits fed next to an opponent's output.
-  if (b.type !== 'tesseractFact') return -beltLoss;
-  let s = 0.5 - beltLoss;
-  for (const pos of pointsWithRole(b, 'input_buffer')) {
-    const f = feedAt(ctx.state, b, pos, ctx.me);
-    if (f && f.material !== 'ore') {
-      const src = ctx.state.board.find(x => x.id === f.fromPieceId);
-      if (src && src.claims.length > 0 && !owns(src, ctx.me)) s += 2;
-    }
-  }
-  return s;
+/**
+ * Leverage cards: the Hard Bot's valuation from the position, with this style's priorities
+ * (smart/smartBot.ts cardSenseFor). Every card decision uses it: play, buy, discard, and the
+ * simulator's card-or-Ore choice.
+ */
+function cardSense(ctx: Ctx): ReturnType<typeof cardSenseFor> {
+  return cardSenseFor(ctx.state, ctx.me, ctx.style);
 }

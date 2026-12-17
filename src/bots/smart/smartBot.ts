@@ -46,6 +46,8 @@ import {
 import { hitChance, nextMineWeight, stateDice } from '../styles/dice';
 import { longRoute, routeToInput, thisTurnChainEnd } from '../styles/routes';
 import type { SmartConfig as Style } from './config';
+import { SMART_STYLE } from './config';
+import type { Style as BaseStyle } from '../styles/style';
 
 // ── Context ───────────────────────────────────────────────────────────────────
 
@@ -1649,4 +1651,25 @@ function buyCardPosition(ctx: Ctx): Action | null {
   const expected = sum / pool.length;
   if (expected * (0.6 + style.cardAppetite) <= Math.max(paid, 0.5 * cost)) return null;
   return { type: 'BUY_CARD' };
+}
+
+// ── The same card valuation for the play-style bots (styles/styleBot.ts) ──────
+
+/** A style's priorities on top of the Hard Bot's, judged with the card valuation from the position. */
+const styleConfigs = new WeakMap<BaseStyle, Style>();
+
+/**
+ * The card decisions of this procedure for a play-style bot: its own priorities (Power Token worth,
+ * bonus weights, card appetite and play threshold, ...) on top of the Hard Bot's, with the card
+ * valuation from the position. `value` is a card's worth (discard, Ore choice, statistics); `play`
+ * the card play worth making now, if any; `buy` a purchase, if one is worth it.
+ */
+export function cardSenseFor(state: GameState, me: PlayerId, base: BaseStyle): { value: (c: CardType) => number; play: () => Action | null; buy: () => Action | null } {
+  let style = styleConfigs.get(base);
+  if (!style) {
+    style = { ...SMART_STYLE, ...base, cardValuation: 'position' };
+    styleConfigs.set(base, style);
+  }
+  const ctx = makeCtx(state, me, style);
+  return { value: c => cardValue(ctx, c), play: () => playCardPosition(ctx), buy: () => buyCardPosition(ctx) };
 }
