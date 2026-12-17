@@ -370,3 +370,75 @@ The levels do the same work as the Hard Bot plus a hash and a distance check per
 - Names older rooms gave their bots ("Smart Bot 2", "Random Bot") still count as automatic names, so they are renamed when the host changes the level; names stored in old saves are kept otherwise.
 - The network test bench and the dev table (`autoplay`, `dev/table.html`) keep using the Hard Bot by default.
 - `investorClimb` became a number (0–1) rather than on/off, so the owner's choice above is one value; partial values were measured (round 10) and change little.
+
+## Leverage cards from the position (2026-12-16, branch `wp/hand-limit`, rules v0.71)
+
+### Why
+Rules v0.71 give every player a free Leverage card at the end of every round (#63) and limit a hand to 5 cards (#62). Before, the Hard Bot bought almost no cards and valued a card in hand by a fixed number per kind (Sink Hole 0.5, Short Sale 5, ...); with a card every round, the cards are a large part of the game. The owner asked for a bot that "looks at the current situation and determines which cards are useful to play (or least useful in the near future)".
+
+### What changed
+One valuation (`cardView` in `src/bots/smart/smartBot.ts`) gives every card kind two numbers in the unit of the bot's economy (resource points with its plan premiums): **now**, what its best play does in this position, and **hold**, what keeping it for a later turn is worth. Its worth is the larger of the two, and all four card decisions use it:
+- **Play**: a card is played when its best play now is worth more than keeping it (and at least the play threshold). With a full hand and the free card coming at the round end, the card it values least would be thrown away there, so keeping any card is worth that much less: a marginal card is then played instead of lost. Cards whose effect does not wait for what the roll produces (Production Increase, Changing Priorities, Net Surplus Sell Off, Embezzlement, Sink Hole, R&D Tax Write-Off) are played in the place-a-piece step, the last step before the roll in which the simulator asks the bot; Personal Jet Pack and Asset Forfeiture after the roll, in the actions step.
+- **Discard**: the card worth least; between equals the newest (as before).
+- **Buy**: the expected worth of the card drawn (over the cards a purchase may bring, as before) against what the price takes from the inventory; a card kept is still in the hand when the free card comes, so with a hand that would then be over the limit a card counts only for what it adds over the least valued one.
+- **Card or Ore** (simulator variant): the same expected worth against the Ore's worth to the bot.
+
+Per card: Short Sale and Changing Priorities by the change in what its Control Modules are worth (the claim valuation); Production Increase by the best claim or upgrade it pays for; R&D Tax Write-Off by the best Teleporter spot plus the price saved; Embezzlement a Sphere (nothing with the Spheres at the limit, but kept for later); Net Surplus Sell Off the tokens taken plus the rivals' loss; Personal Jet Pack the material in its output buffers plus the runs a freed factory makes; Asset Forfeiture the Plates taken plus the rivals' loss; Sink Hole the belts and routes cut and the open building denied (a rival's loss counted at (0.5 + 0.25 × their Tesseracts) / (players − 1), its own loss fully); Scouting Drone the most wanted piece kind left in an open stack; Mine Inspection, Solar Flare and Overstock Supplies by their effect when drawn. Keeping a card: the same with a discount, or for Personal Jet Pack and Asset Forfeiture what the next turn is expected to find in the output buffers; near the end of the game (two rounds of pieces left, or a player one Tesseract from the win) keeping is worth half.
+
+The play-style bots take all their card decisions from the same valuation with their own priorities (`cardSenseFor`). The Easy Bot keeps the fixed table (`cardValuation: 'table'`): a casual player does not read the position for its cards. The Hard Bot as it was is kept in the simulator as `greedy-table` (Hard Bot (card table)); `src/bots/__tests__/hardBotFingerprint.test.ts` pins its games to the Hard Bot's earlier hashes.
+
+### Measurements
+Head-to-head with seat rotation, the free card on (default config): `npm run sim -- --mode h2h --bots <a>,greedy-table --players 2,3,4 --seeds S --start B --jobs 4`. No game unfinished, no refused move. Share of games won by the first bot's seats:
+
+| Candidate (seeds) | 2 players | 3 players | 4 players |
+|---|---|---|---|
+| All four decisions new (3000000, 60) | 48.3% of 120 | 51.9% of 360 | 52.5% of 480 |
+| Buying as before (3000000, 60) | 54.2% | 57.2% | 51.7% |
+| No plays before the roll (3000000, 60) | 54.2% | 53.9% | 52.7% |
+| Playing as before (the table's threshold), buying and discarding new (3000000, 60) | 46.7% | 45.6% | 49.6% |
+| All four new (3100000, 80) | 50.6% of 160 | 55.2% of 480 | 51.2% of 640 |
+| Buying as before (3100000, 80) | 49.4% | 54.0% | 53.6% |
+| Buying and plays before the roll as before (3100000, 80) | 54.4% | 53.8% | 53.3% |
+| Buying more strictly (appetite −0.3) (3100000, 80) | 51.9% | 54.6% | 52.5% |
+
+Every variant was within the noise of the others except playing by the table's threshold, the weakest. Directly, all four new against buying and pre-roll plays as before: 52.5% (95% 48.5–56.5%) of 600 games at 2 players (`--bots c-full,c-nobuy-nopre --players 2 --seeds 300 --start 3200000`). So all four decisions use the new valuation.
+
+**Final, fresh seeds** (`--mode h2h --bots greedy,greedy-table --players 2,3,4 --seeds 150 --start 4000000`):
+
+| Players | Games | New Hard Bot wins | 95% CI |
+|---|---|---|---|
+| 2 | 300 | 58.0% | 52.3–63.4% |
+| 3 | 900 | 56.0% | 52.7–59.2% |
+| 4 | 1,200 | 53.3% | 50.5–56.1% |
+| 6 (information; `--players 6 --seeds 25`) | 300 | 50.7% | 45.0–56.3% |
+
+**Levels, free card on** (fresh seeds): Hard against Medium 77.8% (73.4–81.6) of 400 at 2 players; Medium against Easy 74.8% (70.3–78.8) of 400; one of each at 3 players (150 games, every seat) Hard 67.3%, Medium 24.0%, Easy 8.7%; Hard, Medium, Medium, Easy at 4 players (400 games) Hard 45.3%, Medium 22.0% and 21.3%, Easy 11.5%. The order holds.
+
+**Use of the cards** (mirror games, 50 seeds per player count, `--mode mirror --bots greedy,greedy-table --players 2,4,6 --seeds 50 --start 4300000`), per player and game:
+
+| | 2 players new / table | 4 players | 6 players |
+|---|---|---|---|
+| Cards played | 14.3 / 10.8 | 12.0 / 10.0 | 10.1 / 9.3 |
+| Cards bought | 2.3 / 0.0 | 1.8 / 0.0 | 1.7 / 0.0 |
+| Discards for the limit | 0.18 / 0.30 | 0.17 / 0.15 | 0.11 / 0.04 |
+| Left in hand at the end | 2.8 / 3.0 | 2.7 / 2.9 | 2.5 / 2.2 |
+| Sink Hole played, of those received | 85 of 160 / 0 of 130 | 113 of 276 / 0 of 249 | 60 of 316 / 0 of 293 |
+
+Still mostly kept: **Personal Jet Pack** (played 7 of 121 at 2 players): on its own turn this bot's output buffers are nearly always empty, because Teleporters and belts carry the material away, so the card has nothing to collect; that is the card's weakness against a well-connected economy, not a blind spot. **Sink Hole** is played when an open piece carries a rival's belts or route, or would feed a rival; with more players a single rival's loss counts less, so at 6 players it is mostly kept. **Asset Forfeiture** needs Plates sitting in output buffers, which are rare for the same reason as for the Jet Pack.
+
+Least valued on average (the worth the bot gave each card it held, valued at every hand-out of the free cards; cards played at once are held less often, so these are the worths of cards waiting in a hand): at 2 players Personal Jet Pack 0.5, Asset Forfeiture 0.5, Sink Hole 0.8, Changing Priorities 1.4, Scouting Drone 3.2, Net Surplus Sell Off 3.4, R&D Tax Write-Off 7.4, Embezzlement 9.6, Short Sale 9.7, Production Increase 13.0; at 4 players Sink Hole 0.7, Jet Pack 0.9, Asset Forfeiture 1.3, Changing Priorities 1.4, Net Surplus Sell Off 2.8, Scouting Drone 3.3, Short Sale 7.7, Embezzlement 9.0, R&D Tax Write-Off 12.9, Production Increase 13.6; at 6 players Sink Hole 0.5, Jet Pack 1.6, Changing Priorities 1.8, Net Surplus Sell Off 1.9, Asset Forfeiture 2.4, Scouting Drone 3.3, Short Sale 9.0, Embezzlement 9.6, Production Increase 13.4, R&D Tax Write-Off 14.4.
+
+**Speed** (one process, the machine shared with other simulations, so every figure is above the idle figures earlier in this log; compare the two bots with each other): `npm run sim -- --mode mirror --bots greedy,greedy-table --players 2,4,6 --seeds 6 --start 4400000 --timing`.
+
+| Players | New: median / 95th / worst (ms) | Table: median / 95th / worst | Seconds per game, new / table |
+|---|---|---|---|
+| 2 | 0.41 / 5.6 / 34.5 | 0.26 / 4.2 / 33.6 | 0.49 / 0.34 |
+| 4 | 0.43 / 8.1 / 56.0 | 0.32 / 4.5 / 32.2 | 1.30 / 0.73 |
+| 6 | 0.56 / 12.4 / 90.9 | 0.42 / 8.8 / 97.5 | 2.51 / 1.82 |
+
+The seconds per game include the simulator's new valuation of every held card at each hand-out. Two speed changes that leave every move the same (the fixed games' hashes did not change) brought the 6-player median from 1.1 to 0.56 ms: the gains of the listed Short Sale, Changing Priorities and Sink Hole plays are computed once, and the other players' highest Control Module and building count once per decision.
+
+### Choices made without the owner
+- All four decisions use the new valuation; none was shown to be weaker (the brief allowed keeping the old behaviour per decision).
+- The Easy Bot keeps the fixed table; the Medium Bot uses the new valuation with its usual forgetting.
+- The simulator's card table gained a column "worth held" and is sorted by it, because discards are rare (about 0.2 per player and game), so the worth at a discard rests on few cases.
