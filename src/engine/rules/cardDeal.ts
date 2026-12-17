@@ -19,8 +19,8 @@
 // next round is then played in full and the game ends at its end).
 //
 // Simulator variant (ROUND_END_CARD.oreInstead): a player who chose Ore with their round-end Done
-// (GameState.oreInstead) takes no card but 1 Ore, or 1 Ore per Mine in play, up to the limit; the
-// top card stays for the next player.
+// (GameState.oreInstead) takes no card but 1 Ore, 1 Ore per Mine in play, or 1 Ore plus 1 per Mine
+// in play (the price of a card), up to the limit; the top card stays for the next player.
 
 import type { FreeCard, GameState, PlayerId } from '../state';
 import { INVENTORY_CAP, PLAY_ON_DRAW_CARDS, ROUND_END_CARD } from '../config';
@@ -33,9 +33,13 @@ export function oreChoiceOffered(): boolean {
   return ROUND_END_CARD.enabled && ROUND_END_CARD.oreInstead !== 'none';
 }
 
-/** The Ore a player who chose it receives now: 1, or 1 per Mine in play. */
+/** The Ore a player who chose it receives now: 1, 1 per Mine in play, or 1 plus 1 per Mine in play. */
 export function oreInsteadAmount(state: Pick<GameState, 'mineCount'>): number {
-  return ROUND_END_CARD.oreInstead === 'perMine' ? state.mineCount : 1;
+  switch (ROUND_END_CARD.oreInstead) {
+    case 'perMine': return state.mineCount;
+    case 'minesPlusOne': return state.mineCount + 1;
+    default: return 1;
+  }
 }
 
 /**

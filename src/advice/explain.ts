@@ -5,7 +5,7 @@
 
 import type { Action, PlayCardAction } from '../engine/actions';
 import type { BoardPiece, GameState, Material, PieceType, Player, PlayerId } from '../engine/state';
-import { BELT_COST, BONUS_THRESHOLDS, FACTORY_POWER_COST, LEVERAGE_HAND, MINE_COSTS, POWER_TOKEN_CAP, TESSERACTS_TO_WIN, cardCost, teleporterCost } from '../engine/config';
+import { BELT_COST, BONUS_THRESHOLDS, FACTORY_POWER_COST, LEVERAGE_HAND, MINE_COSTS, POWER_TOKEN_CAP, bonusInPlay, cardCost, teleporterCost, tesseractsToWin } from '../engine/config';
 import { applyAction, legalActions } from '../engine/reducer';
 import { beltEndpointFacesOreExit } from '../engine/rules/flow';
 import { findInputCompletion } from '../engine/rules/production';
@@ -392,7 +392,7 @@ function operate(x: X, pieceId: string, supply: readonly Material[], pending: bo
       else if (stays) reasons.push(`It waits in the output until your meeple collects it at the round end.`);
       else reasons.push(`It moves on into your next building.`);
       if (pv.product === 'tesseract') {
-        reasons.push(gotInv ? `That makes ${after.players[me]!.inventory.tesseract} real Tesseract${after.players[me]!.inventory.tesseract === 1 ? '' : 's'} of the ${TESSERACTS_TO_WIN} you need (Bonus Tesseracts count too).`
+        reasons.push(gotInv ? `That makes ${after.players[me]!.inventory.tesseract} real Tesseract${after.players[me]!.inventory.tesseract === 1 ? '' : 's'} of the ${tesseractsToWin(after.playerCount)} you need (Bonus Tesseracts count too).`
           : 'A Tesseract counts towards the win once it is in your materials.');
         tags.push('tesseract');
       }
@@ -830,7 +830,7 @@ function beltReasons(x: X, first: Action): { reasons: string[]; tags: string[] }
  * can be laid this turn.
  */
 function weaverRoute(s: GameState, me: PlayerId, first: Action): { toLay: number; continues: boolean; target: number; dest: BoardPiece | null } | null {
-  if (s.players[me]!.bonusTesseracts.beltWeaver) return null;
+  if (!bonusInPlay(s.playerCount, 'beltWeaver') || s.players[me]!.bonusTesseracts.beltWeaver) return null;
   let best = 0;
   for (const o of s.players) if (o.id !== me) best = Math.max(best, chainOf(s, o.id));
   const target = Math.max(BONUS_THRESHOLDS.beltWeaver, best + 1);

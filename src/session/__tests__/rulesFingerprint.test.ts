@@ -52,6 +52,9 @@ describe('the rules fingerprint', () => {
     expect(text.PIECE_COUNTS).toEqual(config.PIECE_COUNTS);
     expect(text.ROUND_END_PROCEDURE).toEqual({ together: config.ROUND_END_PROCEDURE.together });
     expect(text.GO_BACK_AFTER_ACTIONS).toBe(config.GO_BACK_AFTER_ACTIONS);
+    // The Tesseracts to win and the Bonus Tesseracts not used, per player count (#66).
+    expect(text.TESSERACTS_TO_WIN).toEqual({ 2: 4, 3: 4, 4: 4, 5: 3, 6: 3 });
+    expect(text.BONUS_TESSERACTS_NOT_USED).toEqual({ 2: [], 3: [], 4: [], 5: ['beltWeaver'], 6: ['beltWeaver'] });
     expect(rulesFingerprint()).toMatch(/^[0-9a-f]{8}$/);
   });
 });

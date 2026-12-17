@@ -24,7 +24,7 @@ import { overHandLimit } from '../../engine/rules/handLimit';
 import {
   BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, LEVERAGE_HAND, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
   MAX_CLAIMS_PER_BUILDING, MINE_COSTS, PLAY_ON_DRAW_CARDS, POWER_TOKEN_CAP, ROUND_END_CARD,
-  cardCost, pieceTemplate, teleporterCost,
+  bonusInPlay, cardCost, pieceTemplate, teleporterCost, tesseractsToWin,
 } from '../../engine/config';
 import { leavesMeepleUnowned } from '../../engine/rules/cards';
 import { payMaterials } from '../../engine/rules/flow';
@@ -96,7 +96,43 @@ function homeAnchors(state: GameState, me: PlayerId): HexCoord[] {
 
 const TESS_WIN_WORTH = 23;
 
-function makeCtx(state: GameState, me: PlayerId, style: Style): Ctx {
+/**
+ * The Tesseracts to win the bot's numbers were tuned for (not a rule: the rule is tesseractsToWin).
+ * With fewer to win (3 with 5 or 6 players, RULES_CHANGES.md #66) the bot counts the Tesseracts a
+ * player holds as that many nearer the goal (tessNearness), so its urgency matches the target.
+ */
+const TUNED_TARGET = 4;
+
+/** A player's Tesseracts (bonus cards included) as nearness to the win on the bot's tuned scale. */
+function tessNearness(state: GameState, id: PlayerId): number {
+  return tesseractCount(state, id) + (TUNED_TARGET - tesseractsToWin(state.playerCount));
+}
+
+/**
+ * The style with the weight of every Bonus Tesseract not used at this player count set to 0 (Belt
+ * Weaver with 5 or 6 players, #66), so the bot neither chases nor defends it: weight 0 switches off
+ * the Investor climb and lock, the Belt Weaver chain building and the Factory Empire term.
+ */
+const bonusOffCache = new WeakMap<Style, Map<number, Style>>();
+function styleForPlayerCount(style: Style, playerCount: number): Style {
+  const used = { investor: bonusInPlay(playerCount, 'investor'), beltWeaver: bonusInPlay(playerCount, 'beltWeaver'), factoryEmpire: bonusInPlay(playerCount, 'factoryEmpire') };
+  if (used.investor && used.beltWeaver && used.factoryEmpire) return style;
+  let m = bonusOffCache.get(style);
+  if (!m) { m = new Map(); bonusOffCache.set(style, m); }
+  let s = m.get(playerCount);
+  if (!s) {
+    const w = style.bonusWeight;
+    s = {
+      ...style,
+      bonusWeight: { investor: used.investor ? w.investor : 0, beltWeaver: used.beltWeaver ? w.beltWeaver : 0, factoryEmpire: used.factoryEmpire ? w.factoryEmpire : 0 },
+    };
+    m.set(playerCount, s);
+  }
+  return s;
+}
+
+function makeCtx(state: GameState, me: PlayerId, styleIn: Style): Ctx {
+  const style = styleForPlayerCount(styleIn, state.playerCount);
   const p = state.players[me]!;
   const mine = myBuildings(state, me);
   const ownsTess = mine.some(b => b.type === 'tesseractFact');
@@ -115,7 +151,7 @@ function makeCtx(state: GameState, me: PlayerId, style: Style): Ctx {
   const inv = p.inventory;
   const need: Record<Material, number> = { ore: 0, plate: 0, sphere: 0, tesseract: 0 };
   const reserve: Record<Material, number> = { ore: 0, plate: 0, sphere: 0, tesseract: 0 };
-  const held = tesseractCount(state, me);
+  const held = tessNearness(state, me);
   // A real Tesseract is the goal: worth its points plus a share of the win, more as the win nears.
   need.tesseract = style.hoard ? 6 : 14 + 6 * held;
   if (ownsTess) {
@@ -1318,10 +1354,10 @@ function cardValue(ctx: Ctx, card: CardType): number {
 
 /**
  * A loss to rival `o` against a gain of mine: a share per opponent (as buyMine divides the dice
- * shift among them), more the closer they are to four Tesseracts.
+ * shift among them), more the closer they are to the Tesseracts to win.
  */
 function rivalWeight(ctx: Ctx, o: PlayerId): number {
-  const t = Math.min(3, tesseractCount(ctx.state, o));
+  const t = Math.min(3, tessNearness(ctx.state, o));
   return (0.5 + 0.25 * t) / Math.max(1, ctx.state.playerCount - 1);
 }
 
@@ -1348,7 +1384,7 @@ function claimCardView(ctx: Ctx, card: 'shortSale' | 'changingPriorities' | 'sin
 
 function endNear(ctx: Ctx): boolean {
   if (ctx.horizon <= 2) return true;
-  return ctx.state.players.some(o => tesseractCount(ctx.state, o.id) >= 3);
+  return ctx.state.players.some(o => tesseractCount(ctx.state, o.id) >= tesseractsToWin(ctx.state.playerCount) - 1);
 }
 
 function computeCardView(ctx: Ctx, card: CardType): CardView {

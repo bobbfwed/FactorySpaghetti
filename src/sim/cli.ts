@@ -31,7 +31,7 @@
 // ROUND_END_PROCEDURE.together (the round end taken together, RULES_CHANGES.md #61) is one too:
 // docs/bot-study/scripts/variant-roundend-one-at-a-time.ts switches it off. So are LEVERAGE_HAND.limit
 // (#62) and ROUND_END_CARD.enabled / .oreInstead (#63): variant-no-free-card.ts,
-// variant-ore-instead-one.ts and variant-ore-instead-per-mine.ts.
+// variant-ore-instead-one.ts, variant-ore-instead-per-mine.ts and variant-ore-instead-mines-plus-one.ts.
 
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

@@ -1,5 +1,5 @@
 import type { GameState, PlayerId } from './state';
-import { GO_BACK_AFTER_ACTIONS, TESSERACTS_TO_WIN } from './config';
+import { GO_BACK_AFTER_ACTIONS, tesseractsToWin } from './config';
 import { goBackError, goBackRecord, restoreActions, withoutGoBack } from './rules/goBack';
 import type { Action, RulesError, SkipFactoryRollAction, ExchangeMaterialsAction } from './actions';
 import { applySetupClaim } from './rules/setupClaim';
@@ -160,7 +160,7 @@ function applyAfterChecks(state: GameState, action: Action): ApplyResult {
     const withBonuses = recomputeBonuses(state);
     const activeId = withBonuses.turnOrder[withBonuses.activePlayerIndex];
 
-    if (activeId !== undefined && tesseractCount(withBonuses, activeId) >= TESSERACTS_TO_WIN) {
+    if (activeId !== undefined && tesseractCount(withBonuses, activeId) >= tesseractsToWin(withBonuses.playerCount)) {
       return {
         ok: true,
         state: {
@@ -193,7 +193,7 @@ function applyAfterChecks(state: GameState, action: Action): ApplyResult {
 
   // A building that lost its owner is settled: its Teleporters go back to their placers and its
   // material to the bank (after any action, so every claim-removing effect is covered; #37, #58).
-  // Then recompute bonuses and check if the active player just hit 4 Tesseracts.
+  // Then recompute bonuses and check if the active player just reached the Tesseracts to win.
   const after = postActionChecks(settleLostClaims(result.state));
   // The last round-end turn ends the round: if every board piece has been played, the game ends
   // now, on points (postRoundChecks; RULES_CHANGES.md #44).

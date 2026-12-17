@@ -4,7 +4,7 @@
 import type { Action } from '../engine/actions';
 import type { BoardPiece, GameState, PlayerId } from '../engine/state';
 import type { Material } from '../engine/config';
-import { BELT_COST, FACTORY_POWER_COST, FACTORY_RECIPES, MINE_COSTS, cardCost } from '../engine/config';
+import { BELT_COST, FACTORY_POWER_COST, FACTORY_RECIPES, MINE_COSTS, cardCost, tesseractsToWin } from '../engine/config';
 import { recipesInOrder } from '../play/recipes';
 import { beltLaidThisTurn, legalActions, piecesExhausted, playersOverHandLimit, revealedStack, togetherActive } from '../engine';
 import { resourcePoints, tesseractCount } from '../engine/rules/scoring';
@@ -323,12 +323,12 @@ export function finalStandings(room: Room): Standing[] {
   });
 }
 
-/** "Bea wins with 4 Tesseracts." and the like. */
+/** "Bea wins with 4 Tesseracts." (3 with 5 or 6 players) and the like. */
 export function gameOverWords(room: Room): string {
   const g = room.game;
   if (!g || !g.gameOver) return '';
   const name = (i: number): string => room.seats[i]?.name || `Seat ${i + 1}`;
-  const how = g.gameOverReason === 'tesseracts' ? 'with 4 Tesseracts' : g.gameOverReason === 'boardExhausted'
+  const how = g.gameOverReason === 'tesseracts' ? `with ${tesseractsToWin(g.playerCount)} Tesseracts` : g.gameOverReason === 'boardExhausted'
     ? 'on points (the pieces ran out, the last round was finished and material value was counted)' : '';
   if (g.winner !== null) return `${name(g.winner)} wins ${how}.`.replace(' .', '.');
   if (g.tiedWinners.length > 0) return `${g.tiedWinners.map(name).join(' and ')} share the win ${how}.`.replace(' .', '.');

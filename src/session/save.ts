@@ -224,7 +224,10 @@ function stable(x: unknown): unknown {
  *   6: rules v0.71: a hand of at most 5 Leverage cards with a discard over it (#62), a free Leverage
  *      card for every player at the end of each round, with play-on-draw cards and a free Overstock
  *      Supplies resolved before the next round (#63), games of up to 6 players (#64), and the whole
- *      board settled as the round's last turn ends (#65). Released with 0.2.0.
+ *      board settled as the round's last turn ends (#65). Released with 0.2.0. Also unreleased before
+ *      0.2.0, so in the same revision: 3 Tesseracts to win and no Belt Weaver with 5 or 6 players
+ *      (#66) and the new stacks (#67), which are config data (TESSERACTS_TO_WIN,
+ *      BONUS_TESSERACTS_NOT_USED, STACK_COMPOSITION) and change the fingerprint on their own.
  */
 export const RULES_REVISION = 6;
 
@@ -242,6 +245,8 @@ export const FINGERPRINT_EXCLUDED: Readonly<Record<string, string>> = {
   BOT_WEIGHTS: 'how the bots play, not what is allowed',
   isPlayerCount: 'a type check (PLAYER_COUNTS is in the fingerprint)',
   pieceTemplate: 'a lookup into PIECE_TEMPLATES and MINE_TEMPLATES (both in the fingerprint)',
+  tesseractsToWin: 'a lookup into TESSERACTS_TO_WIN (in the fingerprint)',
+  bonusInPlay: 'a lookup into BONUS_TESSERACTS_NOT_USED and bonusesEnabled (both in the fingerprint)',
 };
 
 /** Config exports that are functions of a number: put in the fingerprint as their values at these arguments. */

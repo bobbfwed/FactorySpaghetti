@@ -89,7 +89,7 @@ function gameOverWords(after: GameState, me: PlayerId, names: (id: PlayerId) => 
   if (after.gameOverReason === 'tesseracts') {
     return after.winner === me
       ? `That makes ${tesseractsOf(after, me)} Tesseracts (Bonus Tesseracts included): you win the game.`
-      : `That ends the game: ${after.winner !== null ? names(after.winner) : 'another player'} has 4 Tesseracts.`;
+      : after.winner !== null ? `That ends the game: ${names(after.winner)} has ${tesseractsOf(after, after.winner)} Tesseracts.` : 'That ends the game: another player has the Tesseracts to win.';
   }
   if (after.winner === me) return 'That ends the game with the pieces used up, and you have the most points: you win.';
   if (after.tiedWinners.includes(me)) return 'That ends the game with the pieces used up: you share the win on points.';
