@@ -168,6 +168,20 @@ describe('a free claim that waits for an earlier player', () => {
     expect(sent).toEqual([by(END, BEA)]);
   });
 
+  it('the Ore button (#68) sends Done with the Ore at once, or after the same question while a claim waits', () => {
+    const plain = ctl(caseNotFirst(), BEA);
+    plain.c.choose('roundEnd:ore');
+    expect(plain.sent).toEqual([{ type: 'END_ACTIONS', take: 'ore', by: BEA }]);
+    const s = caseClaimWaits();
+    expect(oreChoiceFor(s, BEA)).toBeGreaterThan(0);
+    const { c, sent } = ctl(s, BEA);
+    c.choose('roundEnd:ore');
+    expect(sent).toEqual([]);
+    expect(c.view.choices?.title).toBe(W.finishAskTitle);
+    c.choose('finish:yes');
+    expect(sent).toEqual([{ type: 'END_ACTIONS', take: 'ore', by: BEA }]);
+  });
+
   it('the queue marks the waiting player with words, the others busy', () => {
     const q = turnQueue(caseClaimWaits(), nameOf);
     const chips = q.items.filter(i => i.kind === 'turn');

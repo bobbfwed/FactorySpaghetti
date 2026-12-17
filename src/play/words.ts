@@ -219,6 +219,14 @@ export const W = {
    */
   roundEndChoiceNote: (n: number, full: number): string =>
     `When you finish, you take the top Leverage card without seeing it first, or ${n} Ore instead (1 plus 1 per Mine${n < full ? `: ${full}, but only ${n} ${n === 1 ? 'fits' : 'fit'} under your limit of ${INVENTORY_CAP}` : ''}).`,
+  /**
+   * The free Leverage card of a round end and the Ore instead (#63, #68) in one or two sentences, for
+   * the rules reference. `choice`: the Ore is offered; `now`: the amount with the Mines in play now.
+   */
+  freeCardRule: (choice: boolean, now: number | null): string =>
+    `When everyone has finished, every player takes a free Leverage card from the deck${choice
+      ? `, or 1 Ore plus 1 per Mine${now === null ? '' : ` (now ${now})`} instead. Each player chooses as they finish, before the card is drawn; the card is the default, also when the time runs out, and nobody already holding ${INVENTORY_CAP} Ore is offered the Ore`
+      : ''}. Nothing is handed out when the game ends with the round.`,
   /** After the round-end countdown, when the Ore choice is mine: what the timer's Done takes. */
   timeoutTakesCard: ' (you take the Leverage card)',
   /** A finished player at a round end taken together. */

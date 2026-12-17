@@ -60,7 +60,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
   {
     version: RULES_VERSION,
     comparedWith: '0.70',
-    summary: 'A free Leverage card at the end of each round, a hand of at most 5 cards, up to 6 players (with 5 or 6: 3 Tesseracts win, no Belt Weaver) and new stacks.',
+    summary: 'A free Leverage card (or Ore instead) at the end of each round, a hand of at most 5 cards, up to 6 players (with 5 or 6: 3 Tesseracts win, no Belt Weaver) and new stacks.',
     themes: [
       {
         id: 'cards',
@@ -73,9 +73,9 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
             see: 'cards#hand-limit',
           },
           {
-            title: 'A free Leverage card at the end of each round',
+            title: 'A free Leverage card, or Ore instead, at the end of each round',
             before: 'Leverage cards came only from buying them in the actions step.',
-            now: 'When every player has finished the round-end steps, each player in the next round\'s turn order takes the top card of the deck, before the next round begins. A card played as soon as it is drawn takes effect at once; a free Overstock Supplies is placed by its player before the next round. If the game ends with the round, no card is handed out.',
+            now: `When every player has finished the round-end steps, each player in the next round's turn order takes the top card of the deck, before the next round begins. Or Ore instead: as they finish their round-end steps, each player chooses between the card and 1 Ore plus 1 per Mine in play from the bank (2, 3 or 4 Ore, the price of a card; up to the limit of ${INVENTORY_CAP}), before the card is drawn. A player who takes the Ore draws nothing, and the top card stays for the next player. A card played as soon as it is drawn takes effect at once; a free Overstock Supplies is placed by its player before the next round. If the game ends with the round, no card and no Ore is handed out.`,
             see: 'cards#free-card',
           },
         ],
