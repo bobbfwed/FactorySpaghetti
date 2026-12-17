@@ -116,6 +116,7 @@ export const winning: Topic = {
         },
         { k: 'p', t: 'Only if they are still level do they share the win — which the last step makes impossible in practice.' },
         { k: 'p', t: 'The Mine points pay out at the end of the last round as usual, before the round-end steps.' },
+        { k: 'p', t: 'Whether the pieces have run out is checked when a round ends, before the free Leverage cards are handed out. If the pieces of a free Overstock Supplies use up the last ones, one more full round is played, and the game ends at its end. See [[cards#free-card|A free card at the end of each round]].' },
       ],
     },
   ],

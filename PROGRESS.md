@@ -23,9 +23,9 @@ Briefs: `c:\Apps\Factory Spaghetti\.claude\reports\2026-12-16-rules-071\brief-co
    Measured (Normal): all into hands 2p 720 / 4p 1040 / 6p 1160 ms; last card played at once 1200 / 1520 / 1640 ms.
    Before: 650 / 830 / 1010 ms in seat order, play-on-draw only player->discard before the deal; with Solar Flare
    last the whole move reached 2660 ms at 6p before the P_DEAL start fix. Test: src/table/__tests__/freeCardFlight.test.ts.
+6. RULES.md (Turn structure free-card sentence, Winning board-exhaustion line), guide cards#free-card and winning tie-break details.
 
 ## Next
-6. RULES.md free-card text.
 7. Missing tests.
 
 ## Notes for a successor
