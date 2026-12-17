@@ -1,7 +1,7 @@
 // Human-readable log lines for moves, in rulebook words.
 
 import type { Action } from '../engine/actions';
-import type { GameState } from '../engine/state';
+import type { FreeCard, GameState } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
 import { PLAY_ON_DRAW_CARDS } from '../engine/config';
 import { nextCardDrawn } from '../engine/rules/cards';
@@ -165,16 +165,19 @@ export function dealtBy(before: GameState, after: GameState): boolean {
 
 /**
  * The log lines of a hand-out of free Leverage cards (#63): one for the hand-out, and one for each
- * card played as soon as it is drawn (its player and effect) and each Ore taken instead (simulator
- * variant). A card that went into a hand is never named.
+ * card played as soon as it is drawn (its player and effect) and each Ore taken instead (#68). A
+ * card that went into a hand is never named.
  */
 export function freeCardLines(before: GameState, after: GameState, names: (seat: number) => string): string[] {
   const deal = after.freeCards!;
-  const out = [`${roundLabel(before)}: every player takes a free Leverage card.`];
+  const tookOre = (d: FreeCard): boolean => d.card === null && (d.ore > 0 || (before.oreInstead ?? []).includes(d.player));
+  const out = [deal.dealt.some(tookOre)
+    ? `${roundLabel(before)}: every player takes a free Leverage card or Ore instead.`
+    : `${roundLabel(before)}: every player takes a free Leverage card.`];
   for (const d of deal.dealt) {
     const n = names(d.player);
     if (d.card === null) {
-      out.push(d.ore > 0 ? `${n} takes ${d.ore} Ore instead of a free Leverage card.` : `No Leverage card is left for ${n}.`);
+      out.push(tookOre(d) ? `${n} takes ${d.ore} Ore instead of a free Leverage card.` : `No Leverage card is left for ${n}.`);
       continue;
     }
     switch (d.card) {
@@ -223,9 +226,13 @@ function describeVerb(s: GameState, a: Action, after: GameState | null | undefin
       const total = a.rolls.reduce((x, y) => x + y, 0);
       return a.rolls.length === 1 ? `rolled ${total}` : `rolled ${a.rolls.join(' + ')} = ${total}`;
     }
-    case 'END_ACTIONS':
+    case 'END_ACTIONS': {
       // A round end taken together (#61) has round-end steps, not turns.
-      return s.phase === 'roundEnd' ? (togetherActive(s) ? 'finished their round-end steps' : 'ended their round-end turn') : 'finished their actions';
+      if (s.phase !== 'roundEnd') return 'finished their actions';
+      const done = togetherActive(s) ? 'finished their round-end steps' : 'ended their round-end turn';
+      // Ore instead of the free Leverage card (#68): said when chosen (the Ore comes with the hand-out).
+      return a.take === 'ore' ? `${done}, choosing Ore instead of a free Leverage card` : done;
+    }
     case 'PLACE_MEEPLE': {
       const piece = s.board.find(p => p.id === a.pieceId);
       if (piece?.type === 'mine') {

@@ -18,7 +18,7 @@ import { promptList } from './prompts';
 import { storageStrip } from './feedback';
 import { bonusLabels, tallyRow } from './bonusUi';
 import { cachedBonuses, cachedLog, cachedRules } from './memo';
-import { backToActionsButton, finalRoundNote, primaryButton, stepLine, undoBeltsButton } from './turnBar';
+import { backToActionsButton, finalRoundNote, oreInsteadButton, primaryButton, stepLine, undoBeltsButton } from './turnBar';
 
 function meepleWords(ctx: Ctx): string {
   const p = ctx.game.players[ctx.me!]!;
@@ -181,7 +181,7 @@ export function yourPanel(ctx: Ctx): HTMLElement | null {
         class: `btn btn-dark tg-handbtn${ctx.ui.handOpen ? ' on' : ''}`, attrs: { 'aria-expanded': String(ctx.ui.handOpen), 'data-handbtn': '1' },
         onclick: () => { ctx.ui.handOpen = !ctx.ui.handOpen; ctx.redraw(); },
       }, icon('card'), `Hand · ${p.hand.length}`),
-      primaryButton(ctx)));
+      oreInsteadButton(ctx), primaryButton(ctx)));
 }
 
 function autoplayNote(ctx: Ctx): Child {
@@ -326,5 +326,5 @@ export function phoneSheet(ctx: Ctx): HTMLElement {
         h('div', { class: 'tg-sheetbody', attrs: { role: 'tabpanel' } }, tabContent(ctx)),
       ]
       : restingRows(ctx),
-    ctx.me !== null ? h('div', { class: 'tg-sheetact' }, autoplayNote(ctx), undoBeltsButton(ctx), backToActionsButton(ctx), primaryButton(ctx)) : null);
+    ctx.me !== null ? h('div', { class: 'tg-sheetact' }, autoplayNote(ctx), undoBeltsButton(ctx), backToActionsButton(ctx), oreInsteadButton(ctx), primaryButton(ctx)) : null);
 }

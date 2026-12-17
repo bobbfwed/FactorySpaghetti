@@ -60,7 +60,7 @@ export function normalizeAction(raw: unknown): Action | null {
       case 'DRAW_PIECE': return { type: 'DRAW_PIECE', stackIndex: stack(a.stackIndex) };
       case 'PLACE_PIECE': return { type: 'PLACE_PIECE', stackIndex: stack(a.stackIndex), coord: coord(a.coord), ...opt(a, { rotation }) };
       case 'ROLL_DICE': return { type: 'ROLL_DICE', rolls: dice(a.rolls) };
-      // `take`: the simulator variant's choice of Ore instead of the free Leverage card (#63).
+      // `take`: the choice of Ore instead of the free Leverage card (#68).
       case 'END_ACTIONS': return { type: 'END_ACTIONS', ...opt(a, { by: seat, take: x => (x === 'card' || x === 'ore' ? x : no()) }) } as Action;
       case 'END_TURN': return { type: 'END_TURN' };
       case 'BUY_BELT': return { type: 'BUY_BELT' };

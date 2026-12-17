@@ -12,8 +12,8 @@ export interface Style {
   /** Lowest value a card in hand must promise before it is played. */
   readonly cardPlayThreshold: number;
   /**
-   * Simulator variant only (ROUND_END_CARD.oreInstead, RULES_CHANGES.md #63): with the round-end
-   * Done, take the free Leverage card or the Ore. 'auto' (the default when absent): the Ore when the
+   * Ore instead of the free card (ROUND_END_CARD.oreInstead, RULES_CHANGES.md #68): with the
+   * round-end Done, take the free Leverage card or the Ore. 'auto' (the default when absent): the Ore when the
    * card's expected worth (as the buy decision estimates it, with a full hand only its gain over the
    * least valuable card) is below the Ore's worth; 'card' / 'ore': always that one.
    */

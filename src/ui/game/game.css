@@ -405,6 +405,10 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-primary { width: 100%; }
 .tg-primary.tg-wait { background: #1c1c1f; color: var(--text-2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; }
 .tg-act .tg-undo, .tg-act .tg-auto { width: 100%; }
+/* Ore instead of the free Leverage card (#68): the words wrap around the Ore symbol as one line of text. */
+.tg-ore { min-height: 44px; height: auto; padding-top: 4px; padding-bottom: 4px; }
+.tg-ore .lbl { display: block; line-height: 1.25; text-align: center; white-space: normal; }
+.tg-ore .lbl .ic { display: inline-block; vertical-align: -3px; margin: 0 1px; }
 .tg-auto.on { box-shadow: inset 0 0 0 2px var(--gold); color: var(--gold); }
 
 @media (max-width: 1240px) {

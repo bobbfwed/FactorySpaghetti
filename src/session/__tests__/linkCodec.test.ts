@@ -7,7 +7,8 @@ import { describe, it, expect } from 'vitest';
 import type { GameState } from '../../engine/state';
 import { newLobbyRoom, type Room } from '../room';
 import { ROOM_FORMAT, SaveError, oldSavesText, packLink, packLinkV1, toSave, unpackLink, type SaveEnvelope } from '../save';
-import { PLAYER_COUNTS } from '../../engine/config';
+import { PLAYER_COUNTS, ROUND_END_PROCEDURE } from '../../engine/config';
+import { applyAction, legalActions } from '../../engine';
 import { LAYOUT_REVISION, decodeSave, encodeSave } from '../linkCodec';
 import { randomGame, greedyGame, roomAt } from './sampledGames';
 
@@ -206,7 +207,7 @@ describe('the v2 layout', () => {
 
   it('carries its revision; a newer revision or room format is "made by a newer version", never misread', async () => {
     const bytes = encodeSave(save())!;
-    expect(LAYOUT_REVISION).toBe(5);
+    expect(LAYOUT_REVISION).toBe(6);
     expect(bytes[0]! >> 3).toBe(LAYOUT_REVISION << 1); // the first field: the revision, no "more" bit
     expect(await kindOf(container(bytes))).toBe('opened');
     expect(await kindOf(container(withRevision(bytes, LAYOUT_REVISION + 1)))).toBe('unsupported-version');
@@ -276,8 +277,36 @@ describe('the v2 layout', () => {
       { player: 3, card: 'scoutingDrone', ore: 0 }, { player: 1, card: 'solarFlare', ore: 0 }, { player: 2, card: 'solarFlare', ore: 0 },
     ] });
     expect(back.room.seq).toBe(999);
-    // Today's writer writes it the same way.
-    expect(await packLink(back)).toBe(V2_LINK_REVISION_5_STACKS_67);
+    // Today's writer writes it in layout revision 6 (#68: one more bit, no Ore choice), which reads
+    // back to the same save.
+    const again = await packLink(back);
+    expect(again.startsWith('v2.')).toBe(true);
+    expect(again).not.toBe(V2_LINK_REVISION_5_STACKS_67);
+    expect(JSON.stringify(await unpackLink(again))).toBe(text);
+  });
+
+  it('carries the Ore chosen instead of the free card (revision 6), in both round-end procedures', async () => {
+    for (const together of [true, false]) {
+      const keep = ROUND_END_PROCEDURE.together;
+      ROUND_END_PROCEDURE.together = together;
+      try {
+        const sample = randomGame(4, 41, 3000, 1).find(x => x.s.phase === 'roundEnd' && !x.s.gameOver
+          && legalActions(x.s, x.s.turnOrder[x.s.activePlayerIndex]!).some(a => a.type === 'END_ACTIONS' && a.take === 'ore'));
+        expect(sample).toBeDefined();
+        const g = sample!.s;
+        const chose = applyAction(g, { type: 'END_ACTIONS', take: 'ore' });
+        if (!chose.ok) throw new Error(chose.error.message);
+        expect(chose.state.oreInstead).toEqual([g.turnOrder[g.activePlayerIndex]]);
+        const s = toSave(roomAt({ ...sample!, s: chose.state }, 0), META, { forLink: true });
+        const link = await packLink(s);
+        expect(link.startsWith('v2.'), `together: ${together}`).toBe(true);
+        const back = await unpackLink(link);
+        expect(JSON.stringify(back)).toBe(JSON.stringify(s));
+        expect(back.room.game!.oreInstead).toEqual(chose.state.oreInstead);
+      } finally {
+        ROUND_END_PROCEDURE.together = keep;
+      }
+    }
   });
 });
 

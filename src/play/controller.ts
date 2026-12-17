@@ -17,6 +17,8 @@ import { applyAction } from '../engine/reducer';
 import { cappedAmount, mineSlotReward } from '../engine/rules/mineRewards';
 import { piecesExhausted, revealedStack as revealedStackOf } from '../engine/rules/pieces';
 import { cardsLeftToDraw } from '../engine/rules/cards';
+import { oreChoiceFor, oreInsteadAmount } from '../engine/rules/cardDeal';
+import { sameMove } from '../engine/actions';
 import { moduleBelowFloor } from '../engine/rules/modules';
 import { beltLaidThisTurn } from '../engine/rules/flow';
 import { hasTeleporter, teleportersOf } from '../engine/rules/teleporters';
@@ -73,8 +75,8 @@ type Mode =
   | { k: 'drone' }
   | { k: 'meeple'; pieceId: string; slot: 0 | 1 | null }
   | { k: 'pi' }
-  /** Finish pressed at a round end taken together while the free claim waits: asked once (#61). */
-  | { k: 'finishAsk' }
+  /** Finish pressed at a round end taken together while the free claim waits: asked once (#61). `take`: the Done pressed (the card or the Ore, #68). */
+  | { k: 'finishAsk'; take?: Action }
   /** "Run and collect" on the meeple's building with several ways to run it: which supply first. */
   | { k: 'runCollect'; pieceId: string }
   /** My hand is over the limit (#62): the card chosen to discard, awaiting its Discard button. */
@@ -1955,11 +1957,20 @@ export class PlayController {
     const together = roundEndFacts(g, me) !== null;
     v.instruction = this.roundEndIntro(g, player, together);
     v.notes = [...roundEndNotes(g, me, this.nameOf), ...this.upgradableSkipped(g, me, legal)];
-    const end = legal.find(a => a.type === 'END_ACTIONS');
-    v.primary = { label: together ? W.roundEndDoneTogether : W.roundEndDone, enabled: !!end };
+    // Done is listed plain (the free Leverage card) and, when the engine offers it to me, with Ore
+    // instead (#68): then the big button finishes taking the card and a second button takes the Ore.
+    const end = legal.find(a => a.type === 'END_ACTIONS' && a.take === undefined) ?? legal.find(a => a.type === 'END_ACTIONS' && a.take !== 'ore');
+    const oreEnd = legal.find(a => a.type === 'END_ACTIONS' && a.take === 'ore');
+    const ore = oreEnd ? oreChoiceFor(g, me) : 0;
+    v.primary = { label: oreEnd ? W.roundEndDoneCard : together ? W.roundEndDoneTogether : W.roundEndDone, enabled: !!end };
+    if (oreEnd && ore > 0) v.notes = [...v.notes, W.roundEndChoiceNote(ore, oreInsteadAmount(g))];
     // Finishing while the free claim still waits for an earlier player gives the claim up: ask once.
     const claimWaits = claimWaitingFor(g, me) !== null;
-    if (end) b.onPrimary = (): void => { if (claimWaits) this.setMode({ k: 'finishAsk' }); else this.send(end); };
+    const finish = (a: Action): void => { if (claimWaits) this.setMode({ k: 'finishAsk', take: a }); else this.send(a); };
+    if (end) b.onPrimary = (): void => finish(end);
+    if (oreEnd && ore > 0) {
+      v.oreInstead = { ...b.item({ id: 'roundEnd:ore', label: W.roundEndDoneOreLabel(ore), enabled: true }, () => finish(oreEnd)), ore };
+    }
     const pieces = new Set<string>();
     for (const a of legal) {
       if (a.type === 'LOAD_BUILDING_INPUT' || a.type === 'OPERATE_BUILDING' || a.type === 'COLLECT_OUTPUT'
@@ -2014,11 +2025,13 @@ export class PlayController {
       }
       case 'exchangeOne': return this.buildExchangeOne(b, g, me, legal, cur);
       case 'finishAsk': {
-        if (!end || !claimWaits) return false;
+        // The Done chosen (the card, or the Ore), if the engine still lists it.
+        const take = cur.take && legal.some(a => sameMove(a, cur.take!)) ? cur.take : end;
+        if (!take || !claimWaits) return false;
         v.choices = {
           title: W.finishAskTitle,
           items: [
-            b.item({ id: 'finish:yes', label: W.finishAskYes, detail: W.finishAskYesDetail, enabled: true, danger: true }, () => this.send(end)),
+            b.item({ id: 'finish:yes', label: W.finishAskYes, detail: W.finishAskYesDetail, enabled: true, danger: true }, () => this.send(take)),
             b.item({ id: 'finish:no', label: W.finishAskNo, detail: W.finishAskNoDetail, enabled: true }, () => { this.mode = IDLE; }),
           ],
         };

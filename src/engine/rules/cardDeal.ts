@@ -18,9 +18,11 @@
 // not repeated after the hand-out (pieces a free Overstock Supplies places may use the board up: the
 // next round is then played in full and the game ends at its end).
 //
-// Simulator variant (ROUND_END_CARD.oreInstead): a player who chose Ore with their round-end Done
-// (GameState.oreInstead) takes no card but 1 Ore, 1 Ore per Mine in play, or 1 Ore plus 1 per Mine
-// in play (the price of a card), up to the limit; the top card stays for the next player.
+// Ore instead of the free card (RULES_CHANGES.md #68, ROUND_END_CARD.oreInstead): a player who chose
+// Ore with their round-end Done (GameState.oreInstead) takes no card but 1 Ore plus 1 per Mine in
+// play (the price of a card; the rule) — or, as simulator variants, 1 Ore or 1 Ore per Mine in
+// play — up to the limit; the top card stays for the next player. The choice is listed only for a
+// player it would give something (below the limit on Ore held: oreChoiceFor).
 
 import type { FreeCard, GameState, PlayerId } from '../state';
 import { INVENTORY_CAP, PLAY_ON_DRAW_CARDS, ROUND_END_CARD } from '../config';
@@ -28,18 +30,30 @@ import { cardsLeftToDraw, resolvePlayOnDraw, withDrawableDeck } from './cards';
 import { playersOverHandLimit } from './handLimit';
 import { skipEmptyPlacePiece } from './pieces';
 
-/** True when the round-end Done may carry the choice of Ore instead of the free card (simulator variant). */
+/** True when the round-end Done may carry the choice of Ore instead of the free card (#68; off in the simulator variant 'none'). */
 export function oreChoiceOffered(): boolean {
   return ROUND_END_CARD.enabled && ROUND_END_CARD.oreInstead !== 'none';
 }
 
-/** The Ore a player who chose it receives now: 1, 1 per Mine in play, or 1 plus 1 per Mine in play. */
+/** The Ore a player who chose it receives now, before the limit: 1 plus 1 per Mine in play (or a simulator variant's 1, or 1 per Mine). */
 export function oreInsteadAmount(state: Pick<GameState, 'mineCount'>): number {
   switch (ROUND_END_CARD.oreInstead) {
     case 'perMine': return state.mineCount;
     case 'minesPlusOne': return state.mineCount + 1;
     default: return 1;
   }
+}
+
+/**
+ * The Ore `player` would receive by taking Ore instead of the free card now, up to the limit on Ore
+ * held; 0 when the choice is not theirs to make: switched off, or they already hold the most Ore
+ * allowed (it would give nothing). The round-end Done carries `take: 'ore'` only when this is above 0.
+ */
+export function oreChoiceFor(state: GameState, player: PlayerId): number {
+  if (!oreChoiceOffered()) return 0;
+  const have = state.players[player]?.inventory.ore;
+  if (have === undefined) return 0;
+  return Math.max(0, Math.min(INVENTORY_CAP, have + oreInsteadAmount(state)) - have);
 }
 
 /**
@@ -68,9 +82,8 @@ export function dealFreeCards(state: GameState): GameState {
   const overstock: PlayerId[] = [];
   for (const p of state.turnOrder) {
     if (chose.has(p)) {
-      const have = s.players[p]!.inventory.ore;
-      const got = Math.max(0, Math.min(INVENTORY_CAP, have + oreInsteadAmount(s)) - have);
-      s = withPlayer(s, p, pl => ({ ...pl, inventory: { ...pl.inventory, ore: have + got } }));
+      const got = oreChoiceFor(s, p);
+      s = withPlayer(s, p, pl => ({ ...pl, inventory: { ...pl.inventory, ore: pl.inventory.ore + got } }));
       dealt.push({ player: p, card: null, ore: got });
       continue;
     }

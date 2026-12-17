@@ -7,6 +7,7 @@ import type { Action, PlayCardAction } from '../engine/actions';
 import type { BoardPiece, GameState, Material, PieceType, Player, PlayerId } from '../engine/state';
 import { BELT_COST, BONUS_THRESHOLDS, FACTORY_POWER_COST, LEVERAGE_HAND, MINE_COSTS, POWER_TOKEN_CAP, bonusInPlay, cardCost, teleporterCost, tesseractsToWin } from '../engine/config';
 import { applyAction, legalActions } from '../engine/reducer';
+import { oreChoiceFor } from '../engine/rules/cardDeal';
 import { beltEndpointFacesOreExit } from '../engine/rules/flow';
 import { findInputCompletion } from '../engine/rules/production';
 import { mineSlotReward, cappedAmount } from '../engine/rules/mineRewards';
@@ -65,7 +66,7 @@ export function explain(s: GameState, me: PlayerId, a: Action, after: GameState 
     case 'ROLL_DICE': return roll(x);
     case 'OPERATE_BUILDING': return operate(x, a.pieceId, a.supply ?? [], a.ownerId !== undefined);
     case 'SKIP_FACTORY_ROLL': return skip(x, a.pieceId);
-    case 'END_ACTIONS': return s.phase === 'roundEnd' ? endRoundEnd(x) : endActions(x);
+    case 'END_ACTIONS': return s.phase === 'roundEnd' ? endRoundEnd(x, a.take === 'ore') : endActions(x);
     case 'END_TURN': return endTurn(x);
     case 'PLACE_MEEPLE': return meeple(x, a.pieceId, a.slotIndex);
     case 'CLAIM_BUILDING': return claim(x, a.pieceId, a.controlModule, a.fromFreeClaim ? 'free' : a.fromProductionIncrease ? 'pi' : null);
@@ -504,7 +505,7 @@ function oneBeltFeeds(s: GameState, me: PlayerId, legal: readonly Action[]): boo
   return false;
 }
 
-function endRoundEnd(x: X): Explained {
+function endRoundEnd(x: X, takeOre: boolean): Explained {
   const { s, me, p } = x;
   const legal = legalActions(s, me);
   const reasons: string[] = [];
@@ -514,9 +515,18 @@ function endRoundEnd(x: X): Explained {
   if (spend) reasons.push(`You still have upgrades to spend (${credits}), but the tutor sees no claim or upgrade that helps you now.`);
   else if (credits > 0) reasons.push('Nothing you could claim or upgrade is left for your upgrades.');
   else reasons.push('You have nothing left to claim, upgrade or run this round.');
+  // Ore instead of the free Leverage card (#68): the Hard Bot's own choice, in words.
+  const ore = oreChoiceFor(s, me);
+  if (ore > 0) {
+    reasons.push(takeOre
+      ? `${ore} Ore now is worth more to you than a Leverage card drawn without seeing it.`
+      : `A Leverage card drawn without seeing it is likely worth more to you than ${ore} Ore.`);
+    tags.push(takeOre ? 'end:ore' : 'end:card');
+  }
   const keep = savingFor(x);
   if (keep) { reasons.push(keep); tags.push('end:saving'); }
-  return out('Finish your round-end steps', reasons, tags);
+  if (ore === 0) return out('Finish your round-end steps', reasons, tags);
+  return out(takeOre ? `Finish and take ${ore} Ore instead of the free Leverage card` : 'Finish and take the free Leverage card', reasons, tags);
 }
 
 function endTurn(x: X): Explained {

@@ -5,6 +5,7 @@ import {
   PRODUCTION_INCREASE_BUDGET, ROUND_END_TIMEOUT_MS,
 } from '../../../engine/config';
 import { roundEndFollowUpMs } from '../../../session/room';
+import { W } from '../../../play/words';
 import type { Block, Topic } from '../types';
 import {
   MINE_NUMBERS, MINE_RESOURCE_REWARD, ORDINAL, amount, cardPriceWords, diceOdds, likeliest, listWords, upgradePointWords,
@@ -195,7 +196,7 @@ export const roundEnd: Topic = {
         'Meeples on a Mine\'s resource point collect their reward.',
         'Everyone gets **free upgrades**, one per Mine. Meeples on an upgrade point earn **Mine credits**.',
         'All players take their **round-end steps** **at the same time**. The turn queue shows who is still busy and who has finished.',
-        'When everyone is done, every player takes a **free Leverage card** from the deck, in the next round\'s turn order. A player who then holds too many discards one, and a free Overstock Supplies is placed by its player. Then the next round begins. See [[cards#free-card|A free card at the end of each round]].',
+        'When everyone is done, every player takes a **free Leverage card** from the deck, in the next round\'s turn order, or **Ore instead** (1 Ore plus 1 per Mine), whichever they chose as they finished. A player who then holds too many cards discards one, and a free Overstock Supplies is placed by its player. Then the next round begins. See [[cards#free-card|A free card at the end of each round]].',
       ],
     },
     { k: 'p', t: 'The results are settled as if the players had gone one after another, in the new turn order (the next round\'s first player first). In practice that means two short waits. A claim with Mine credits waits until every player before you who could still claim has claimed or finished: **Claim with your free claim** shows the reason until then and becomes available by itself. And you can break down a Tesseract only once the players before you have finished.' },
@@ -225,8 +226,8 @@ export const roundEnd: Topic = {
     { k: 'p', t: 'An upgrade costs the difference of the two numbers (from a 2 to a 5 costs 3), paid from one source: the free upgrades, Mine credits or a Production Increase. The module you upgrade to must be in your tray. So with 3 free upgrades a 2 can become a 5 at most; if your 3, 4 and 5 are on other buildings, it cannot be upgraded this round. Tapping a building with a Control Module that cannot be rolled says whether it can be upgraded now, and if not, why.' },
     ROUND_END_PLAY_FIGURE,
     UPGRADE_FIGURE,
-    { k: 'p', t: 'Press **Finish round-end steps** when you are done; then you wait for the others. Whatever you do not use is lost: free upgrades and Mine credits do not carry over to the next round. If your claim is still waiting, Finish asks first. See [[claiming|Claiming and upgrading]] for the costs.' },
-    { k: 'p', t: `Online, a player's round-end steps end by themselves if they make no move in time: ${seconds(ROUND_END_TIMEOUT_MS)} for the first move, then ${seconds(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move (the host can change this). Each player has their own countdown, and each move starts it again, so a player who is busy is never cut off.` },
+    { k: 'p', t: `Press **Finish** when you are done; then you wait for the others. Finishing is also where you choose what you get at the end of the round: **${W.roundEndDoneCard}** gives you the top card of the deck, which you see only once it is yours, and **Finish · 3 Ore instead** (the number is 1 plus 1 per Mine in play: 2, 3 or 4) gives you that much Ore from the bank and no card, up to your limit of ${INVENTORY_CAP}. Holding ${INVENTORY_CAP} Ore already, you are not offered the Ore, and the button is just **${W.roundEndDoneTogether}**. Whatever you do not use is lost: free upgrades and Mine credits do not carry over to the next round. If your claim is still waiting, Finish asks first. See [[claiming|Claiming and upgrading]] for the costs.` },
+    { k: 'p', t: `Online, a player's round-end steps end by themselves if they make no move in time: ${seconds(ROUND_END_TIMEOUT_MS)} for the first move, then ${seconds(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move (the host can change this). They then take the Leverage card, not the Ore. Each player has their own countdown, and each move starts it again, so a player who is busy is never cut off.` },
     { k: 'p', t: 'When the last player has finished, the meeples come back and the next round begins.' },
     {
       k: 'details', blocks: [

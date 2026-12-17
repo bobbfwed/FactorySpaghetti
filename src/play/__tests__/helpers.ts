@@ -56,8 +56,10 @@ export function roll(r: Rand, s: GameState): Action {
 export function randomMove(r: Rand, s: GameState, p: PlayerId): Action | null {
   if (s.phase === 'roll' && active(s) === p && s.pendingFactoryOps.length === 0 && playersOverHandLimit(s).length === 0) return roll(r, s);
   // Going back to the actions (#59) is never chosen: it only replays a step, and leaving it out
-  // keeps every seeded game the same as before it existed.
-  const legal = legalActions(s, p).filter(a => a.type !== 'UNDO_END_ACTIONS');
+  // keeps every seeded game the same as before it existed. Likewise the round-end Done that takes
+  // Ore instead of the free card (#68): the games stay as they were, and the visited states still
+  // list it (so the completeness checks cover its gesture).
+  const legal = legalActions(s, p).filter(a => a.type !== 'UNDO_END_ACTIONS' && !(a.type === 'END_ACTIONS' && a.take === 'ore'));
   if (legal.length === 0) return null;
   const types = [...new Set(legal.map(a => a.type))];
   // Keep turns moving: removing belts is offered for every belt and would loop forever.
@@ -151,7 +153,7 @@ export function isLit(v: PlayView, t: Target): boolean {
 export function allItems(v: PlayView): { id: string; enabled: boolean; label: string; reason?: string; detail?: string }[] {
   return [
     ...v.bank, ...v.inventory, ...v.hand, ...(v.menu?.items ?? []), ...(v.choices?.items ?? []),
-    ...v.prompts.flatMap(p => p.options), ...(v.back ? [v.back] : []),
+    ...v.prompts.flatMap(p => p.options), ...(v.back ? [v.back] : []), ...(v.oreInstead ? [v.oreInstead] : []),
     ...(v.discard ? [...v.discard.cards, v.discard.confirm] : []),
     ...v.tray.filter(t => t.state === 'lit').map(t => ({ id: `module:${t.module}`, enabled: true, label: `${t.module}` })),
   ];
@@ -222,7 +224,9 @@ export function gesturesFor(c: PlayController, a: Action): void {
     case 'PLACE_MINE': placeAt(c, a.coord, a.rotation); return;
     case 'PLACE_OVERSTOCK_PIECE': placeAt(c, a.coord, a.rotation); return;
     case 'BUY_MINE': pick(c, 'bank:buyMine'); placeAt(c, a.coord, a.rotation); return;
-    case 'ROLL_DICE': case 'END_ACTIONS': case 'END_TURN': press(c); return;
+    // The round-end Done with Ore instead of the free card (#68) is its own button.
+    case 'END_ACTIONS': if (a.take === 'ore') pick(c, 'roundEnd:ore'); else press(c); return;
+    case 'ROLL_DICE': case 'END_TURN': press(c); return;
     case 'PLACE_MEEPLE':
       if (a.slotIndex === undefined) tapLit(c, { kind: 'piece', pieceId: a.pieceId });
       else tapLit(c, { kind: 'mineSlot', pieceId: a.pieceId, slot: a.slotIndex });

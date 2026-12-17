@@ -41,6 +41,8 @@ function allItems(v: PlayView): Item[] {
     ...v.bank, ...v.inventory, ...v.hand, ...(v.menu?.items ?? []), ...(v.choices?.items ?? []),
     ...v.prompts.flatMap(p => p.options),
     ...(v.discard ? [...v.discard.cards, v.discard.confirm] : []),
+    // Finishing the round-end steps with Ore instead of the free card (#68).
+    ...(v.oreInstead ? [v.oreInstead] : []),
   ];
 }
 
@@ -152,6 +154,8 @@ export function marksFor(a: Action, g: Readonly<PlayGesture>, v: PlayView): Mark
       return idle ? primary(v) : OFF;
 
     case 'END_ACTIONS':
+      // The round-end Done taking Ore instead of the free card (#68) is its own button.
+      if (a.take === 'ore') return idle ? item(v, 'roundEnd:ore') : OFF;
       return idle ? primary(v) : OFF;
 
     case 'PLACE_MEEPLE': {

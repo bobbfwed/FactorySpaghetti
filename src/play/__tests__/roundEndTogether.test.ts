@@ -7,8 +7,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
-import { ROUND_END_PROCEDURE } from '../../engine/config';
-import { legalActions, roundEndStatus } from '../../engine';
+import { ROUND_END_CARD, ROUND_END_PROCEDURE } from '../../engine/config';
+import { legalActions, oreChoiceFor, oreInsteadAmount, roundEndStatus } from '../../engine';
 import { PlayController } from '../controller';
 import { turnQueue } from '../queue';
 import { seatDeadline } from '../roundEnd';
@@ -39,7 +39,19 @@ describe('a player who is not the pointer takes their round-end steps', () => {
     expect(c.view.step).toBe('roundEnd');
     expect(c.view.myTurn).toBe(true);
     expect(c.view.instruction).toContain('all players take their round-end steps at the same time');
-    expect(c.view.primary).toMatchObject({ label: W.roundEndDoneTogether, enabled: true });
+    // With Ore instead of the free card (#68) listed for Bea, the big button takes the card and a
+    // second button the Ore; with the choice off, the plain Finish button.
+    const ore = oreChoiceFor(s, BEA);
+    expect(ore).toBeGreaterThan(0);
+    expect(c.view.primary).toMatchObject({ label: W.roundEndDoneCard, enabled: true });
+    expect(c.view.oreInstead).toMatchObject({ id: 'roundEnd:ore', enabled: true, ore, label: W.roundEndDoneOreLabel(ore) });
+    const was = ROUND_END_CARD.oreInstead;
+    ROUND_END_CARD.oreInstead = 'none';
+    try {
+      const plain = ctl({ ...s }, BEA).c; // a new object: the move list is kept per state
+      expect(plain.view.primary).toMatchObject({ label: W.roundEndDoneTogether, enabled: true });
+      expect(plain.view.oreInstead ?? null).toBeNull();
+    } finally { ROUND_END_CARD.oreInstead = was; }
   });
 
   it('can send each kind of listed move, with their player named', () => {
@@ -154,6 +166,20 @@ describe('a free claim that waits for an earlier player', () => {
     const { c, sent } = ctl(caseNotFirst(), BEA);
     c.primary();
     expect(sent).toEqual([by(END, BEA)]);
+  });
+
+  it('the Ore button (#68) sends Done with the Ore at once, or after the same question while a claim waits', () => {
+    const plain = ctl(caseNotFirst(), BEA);
+    plain.c.choose('roundEnd:ore');
+    expect(plain.sent).toEqual([{ type: 'END_ACTIONS', take: 'ore', by: BEA }]);
+    const s = caseClaimWaits();
+    expect(oreChoiceFor(s, BEA)).toBeGreaterThan(0);
+    const { c, sent } = ctl(s, BEA);
+    c.choose('roundEnd:ore');
+    expect(sent).toEqual([]);
+    expect(c.view.choices?.title).toBe(W.finishAskTitle);
+    c.choose('finish:yes');
+    expect(sent).toEqual([{ type: 'END_ACTIONS', take: 'ore', by: BEA }]);
   });
 
   it('the queue marks the waiting player with words, the others busy', () => {
@@ -303,10 +329,20 @@ describe('with the toggle off (one at a time) the interface is as before', () =>
     expect(roundEndStatus(s)).toBeNull();
     const ann = ctl(s, 0 as PlayerId).c;
     expect(ann.view.step).toBe('roundEnd');
-    expect(ann.view.primary?.label).toBe(W.roundEndDone);
+    // Ore instead of the free card (#68) is listed for Ann: the big button takes the card, the note
+    // says what finishing gives (its only note here).
+    expect(ann.view.primary?.label).toBe(W.roundEndDoneCard);
     expect(ann.view.instruction.startsWith('End of the round: you may use')).toBe(true);
     expect(ann.view.instruction).toContain('Finish the round-end turn');
-    expect(ann.view.notes).toEqual([]);
+    const ore = oreChoiceFor(s, 0 as PlayerId);
+    expect(ann.view.notes).toEqual([W.roundEndChoiceNote(ore, oreInsteadAmount(s))]);
+    const was = ROUND_END_CARD.oreInstead;
+    ROUND_END_CARD.oreInstead = 'none';
+    try {
+      const plain = ctl({ ...s }, 0 as PlayerId).c; // a new object: the move list is kept per state
+      expect(plain.view.primary?.label).toBe(W.roundEndDone);
+      expect(plain.view.notes).toEqual([]);
+    } finally { ROUND_END_CARD.oreInstead = was; }
     const bea = ctl(s, BEA).c;
     expect(bea.view.step).toBe('waiting');
     expect(bea.view.instruction).toBe(W.waitingRoundEnd('Ann'));

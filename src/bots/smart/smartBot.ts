@@ -406,7 +406,7 @@ function decide(state: GameState, me: PlayerId, style: Style): Action {
   // In a round end taken together a move the bot built itself names the bot (#61).
   const move = a && actingAs(state, me, a);
   const chosen = move && legal(state, move) ? move : fallback(state, me);
-  // Simulator variant (#63): the free card or Ore with the round-end Done.
+  // The free card or Ore instead with the round-end Done (#68), when the engine lists the Ore.
   return withRoundEndTake(state, me, chosen, style.roundEndTake, () => c => cardValueFor(ctx, c, 'ore'), () => worth(ctx, 'ore'));
 }
 

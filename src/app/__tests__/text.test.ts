@@ -33,6 +33,21 @@ function advance(g: GameState, stop: (g: GameState) => boolean): GameState {
 }
 
 describe('game text', () => {
+  it('at the round end, both ways to finish say what they take: the free card, or the Ore instead (#68)', () => {
+    const g = advance(createGame(5, 2), x => x.phase === 'roundEnd' && playersOverHandLimit(x).length === 0);
+    expect(g.phase).toBe('roundEnd');
+    const me = g.turnOrder[g.activePlayerIndex]!;
+    const s = { ...g, players: g.players.map(p => ({ ...p, inventory: { ...p.inventory, ore: 0 } })) };
+    const end = optionGroups(playingRoom(s), me).find(x => x.id === 'end')!.options.filter(o => o.action.type === 'END_ACTIONS');
+    expect(end.map(o => o.label)).toEqual([
+      'Finish my round-end steps and take the free Leverage card (unseen)',
+      `Finish my round-end steps and take ${s.mineCount + 1} Ore instead of the free Leverage card`,
+    ]);
+    // Holding the most Ore allowed: only the plain Finish.
+    const full = { ...g, players: g.players.map(p => ({ ...p, inventory: { ...p.inventory, ore: 6 } })) };
+    expect(optionGroups(playingRoom(full), me).find(x => x.id === 'end')!.options.map(o => o.label)).toContain('Finish my round-end steps');
+  });
+
   it('names every step in rulebook words', () => {
     const g = createGame(5, 2);
     expect(phaseWords(g)).toBe('Setup: claim a Plate Factory');

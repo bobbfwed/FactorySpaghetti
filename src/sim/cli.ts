@@ -30,8 +30,9 @@
 // BONUS_THRESHOLDS); plain numbers and functions exported from config cannot be changed this way.
 // ROUND_END_PROCEDURE.together (the round end taken together, RULES_CHANGES.md #61) is one too:
 // docs/bot-study/scripts/variant-roundend-one-at-a-time.ts switches it off. So are LEVERAGE_HAND.limit
-// (#62) and ROUND_END_CARD.enabled / .oreInstead (#63): variant-no-free-card.ts,
-// variant-ore-instead-one.ts, variant-ore-instead-per-mine.ts and variant-ore-instead-mines-plus-one.ts.
+// (#62) and ROUND_END_CARD.enabled / .oreInstead (#63, #68): variant-no-free-card.ts,
+// variant-no-ore-choice.ts (the free card without Ore instead), variant-ore-instead-one.ts and
+// variant-ore-instead-per-mine.ts; bots-ore-or-card.ts adds Hard Bots that always take the Ore or the card.
 
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

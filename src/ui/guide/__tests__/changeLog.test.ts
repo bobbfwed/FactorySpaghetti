@@ -153,6 +153,9 @@ describe('What changed: the rules by rules version', () => {
     expect(v071).toContain('the printed game\'s 96 board pieces plus 4 Power Plants and 20 blank tiles');
     expect(v071).toContain('4 Tesseracts (3 with 5 or 6 players) win the game');
     expect(v071).toContain('Belt Weaver is not used with 5 or 6 players.');
+    // Ore instead of the free Leverage card (#68).
+    expect(v071).toContain('1 Ore plus 1 per Mine in play from the bank (2, 3 or 4 Ore, the price of a card');
+    expect(entries(0).map(e => e.title)).toContain('A free Leverage card, or Ore instead, at the end of each round');
     expect(entries(0).map(e => e.title)).toEqual(expect.arrayContaining(['New stacks', '3 Tesseracts win with 5 or 6 players', 'No Belt Weaver with 5 or 6 players']));
     expect(v071).not.toContain('may still change');
     expect(all).toContain(`Each player has ${TELEPORTER_COUNT}.`);

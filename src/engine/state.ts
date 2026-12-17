@@ -154,7 +154,7 @@ export interface FreeCard {
   readonly player: PlayerId;
   /** The card taken (into the hand, or played at once when it is played as soon as drawn); null: none (deck and discard pile empty, or Ore taken instead). */
   readonly card: CardType | null;
-  /** Ore received instead of the card (simulator variant ROUND_END_CARD.oreInstead); 0 otherwise. */
+  /** Ore received instead of the card (#68, ROUND_END_CARD.oreInstead); 0 otherwise. */
   readonly ore: number;
 }
 
@@ -235,8 +235,8 @@ export interface GameState {
   readonly cardDeal?: { readonly overstock: ReadonlyArray<PlayerId> };
   // The last hand-out (who got which card, or Ore): set by it, kept until the next one.
   readonly freeCards?: FreeCardDeal;
-  // Simulator variant only (ROUND_END_CARD.oreInstead): the players who chose Ore instead of the
-  // free card with their round-end Done (END_ACTIONS take 'ore'); cleared by the hand-out.
+  // Ore instead of the free card (#68, ROUND_END_CARD.oreInstead): the players who chose it with
+  // their round-end Done (END_ACTIONS take 'ore'); cleared by the hand-out.
   readonly oreInstead?: ReadonlyArray<PlayerId>;
   // ── End-game ──────────────────────────────────────────────────────────────────
   // gameOver: true once the game has ended (either win condition).

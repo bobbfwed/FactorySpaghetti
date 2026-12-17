@@ -33,6 +33,16 @@ describe('the free card notice', () => {
     expect(freeCardNotice(room, 0)).toBeNull();
   });
 
+  it('says how much Ore I took instead of the card (#68); another player\'s Ore is left to the log', () => {
+    const room = roomWith([{ player: 0, card: null, ore: 3 }, { player: 1, card: 'solarFlare', ore: 0 }, { player: 2, card: null, ore: 2 }], [[], [], []]);
+    const n = freeCardNotice(room, 0)!;
+    expect(n.seat).toBe(0);
+    expect(n.text).toBe("You took 3 Ore instead of a Leverage card. Bea's free card is Solar Flare: every player gets 2 Power Tokens.");
+    expect(freeCardNotice(room, 2)!.text).toBe("You took 2 Ore instead of a Leverage card. Bea's free card is Solar Flare: every player gets 2 Power Tokens.");
+    // Bea, whose card was played at once, hears nothing of the others' Ore.
+    expect(freeCardNotice(room, 1)!.text).toBe('Your free card is Solar Flare: every player gets 2 Power Tokens.');
+  });
+
   it('nothing on a move that did not hand out cards', () => {
     const room = { ...roomWith([{ player: 0, card: 'sinkHole', ore: 0 }]), lastEvents: [] };
     expect(freeCardNotice(room, 0)).toBeNull();

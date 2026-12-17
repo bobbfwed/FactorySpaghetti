@@ -122,19 +122,21 @@ function roundEndClock(ctx: Ctx): Child {
   // The host ends idle round-end steps by itself; any move restarts the clock. Taken together, each
   // seat has its own clock: here only mine (the seat plates show the others').
   // On a phone the shorter wording (W.countdownMinePhone), which fits the sheet's width.
+  // With Ore instead of the free card mine to choose (#68), the timer's Done takes the card: said.
   if (ctx.game.gameOver) return null;
+  const card = ctx.view.oreInstead ? W.timeoutTakesCard : '';
   if (roundEndFacts(ctx.game, ctx.me)) {
     if (ctx.me === null || !busyAtRoundEnd(ctx.game, ctx.me)) return null;
     const d = seatDeadline(ctx.room, ctx.game, ctx.me);
     if (d === null) return null;
-    return ctx.phone ? countdownText(ctx.ctrl, d, W.countdownMinePhone.prefix, 'tg-countdown', W.countdownMinePhone.suffix)
-      : countdownText(ctx.ctrl, d, 'No move for ', 'tg-countdown', ' and your round-end steps end by themselves');
+    return ctx.phone ? countdownText(ctx.ctrl, d, W.countdownMinePhone.prefix, 'tg-countdown', W.countdownMinePhone.suffix + card)
+      : countdownText(ctx.ctrl, d, 'No move for ', 'tg-countdown', ` and your round-end steps end by themselves${card}`);
   }
   const d = ctx.room.roundEndDeadline;
   if (d === null) return null;
   const mine = activePlayer(ctx.game) === ctx.me;
-  if (mine && ctx.phone) return countdownText(ctx.ctrl, d, W.countdownMinePhone.prefix, 'tg-countdown', W.countdownMinePhone.suffix);
-  return countdownText(ctx.ctrl, d, mine ? 'No move for ' : 'Ends by itself in ', 'tg-countdown', mine ? ' and it ends by itself' : '');
+  if (mine && ctx.phone) return countdownText(ctx.ctrl, d, W.countdownMinePhone.prefix, 'tg-countdown', W.countdownMinePhone.suffix + card);
+  return countdownText(ctx.ctrl, d, mine ? 'No move for ' : 'Ends by itself in ', 'tg-countdown', mine ? ` and it ends by itself${card}` : '');
 }
 
 /** The standing remarks of the round end taken together (PlayView.notes), under the instruction. */
@@ -242,6 +244,21 @@ export function backToActionsButton(ctx: Ctx): HTMLElement | null {
   const it = ctx.view.back;
   if (!it || !it.enabled) return null;
   return h('button', { class: 'btn btn-dark tg-undo tg-back', title: it.detail ?? it.label, attrs: { 'data-act': it.id }, onclick: () => ctx.play.choose(it.id) }, icon('undo'), it.label);
+}
+
+/**
+ * "Finish · take 3 [Ore] Ore instead" in my round-end steps, when the engine lists Ore instead of
+ * the free Leverage card for me (#68, PlayView.oreInstead): a second full-width button just above
+ * the big button, which then finishes taking the card. One tap either way.
+ */
+export function oreInsteadButton(ctx: Ctx): HTMLElement | null {
+  const it = ctx.view.oreInstead;
+  if (!it || !it.enabled || (ctx.view.confirmBar?.confirm && !ctx.view.menu && !ctx.view.choices)) return null;
+  const words = W.roundEndDoneOre(it.ore);
+  return h('button', {
+    class: 'btn btn-dark tg-undo tg-ore', title: it.label,
+    attrs: { 'data-act': it.id, 'aria-label': it.label }, onclick: () => ctx.play.choose(it.id),
+  }, h('span', { class: 'lbl' }, `${words.before} `, icon('ore', undefined, 'ic small'), ` ${words.after}`));
 }
 
 /** âœ• âŸ³ âœ“ beside the ghost (or the last touched piece); docked when there is nothing to point at. */
