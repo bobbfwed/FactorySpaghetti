@@ -12,6 +12,7 @@ import type { GameState, PlayerId } from '../engine/state';
 import type { BotFn } from '../bots/botInterface';
 import { createGame } from '../engine/rules/setup';
 import { applyAction } from '../engine/reducer';
+import { playersOverHandLimit } from '../engine/rules/handLimit';
 import { createRng, nextIntBelow } from '../engine/rng';
 import type { RngState } from '../engine/rng';
 import { resourcePoints } from '../engine/rules/scoring';
@@ -203,8 +204,10 @@ function roll(rng: RngState, count: number): [number[], RngState] {
   return [dice, s];
 }
 
-/** Whose move it is: an owner's pending operate-or-skip decision comes first. */
+/** Whose move it is: a discard over the hand limit (#62) first, then an owner's pending operate-or-skip decision. */
 function mover(state: GameState): PlayerId | undefined {
+  const over = playersOverHandLimit(state)[0];
+  if (over !== undefined) return over;
   const pend = state.pendingFactoryOps[0];
   return pend ? pend.ownerId : state.turnOrder[state.activePlayerIndex];
 }
@@ -245,7 +248,7 @@ export function playGame(
     const who = mover(state);
     if (who === undefined) { error = `no player to move at action ${actions}`; break; }
     let action: Action;
-    if (state.phase === 'roll' && state.pendingFactoryOps.length === 0) {
+    if (state.phase === 'roll' && state.pendingFactoryOps.length === 0 && playersOverHandLimit(state).length === 0) {
       const [d, next] = roll(dice, state.mineCount);
       dice = next;
       action = { type: 'ROLL_DICE', rolls: d };

@@ -263,7 +263,8 @@ export function runLabel(building: string, supply: readonly Material[] | undefin
 /** Every operate-or-skip decision still owed, by any seat (so everyone sees who is deciding). */
 export function operatePrompts(room: Room): OperatePrompt[] {
   const game = room.game;
-  if (!game || room.phase !== 'playing') return [];
+  // None can be answered while a discard over the hand limit (#62) is due: they wait for it.
+  if (!game || room.phase !== 'playing' || playersOverHandLimit(game).length > 0) return [];
   const names = room.seats.map(s => s.name);
   return game.pendingFactoryOps.map(e => {
     const piece = game.board.find(p => p.id === e.pieceId);

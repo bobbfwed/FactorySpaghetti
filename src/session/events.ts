@@ -29,6 +29,9 @@ export function moveEvents(before: GameState, after: GameState, action: Action, 
       }
       return out;
     }
+    // A hand over the limit (#62): the card travels from its player to the discard pile.
+    case 'DISCARD_CARD':
+      return [{ kind: 'cardDiscarded', seat: action.by ?? seat, card: action.cardType }];
     case 'DRAW_PIECE': {
       const top = before.stacks[action.stackIndex]?.pieces[0];
       return top ? [{ kind: 'pieceDrawn', seat, stack: action.stackIndex, pieceId: top.id, building: top.type }] : [];

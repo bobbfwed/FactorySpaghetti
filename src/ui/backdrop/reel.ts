@@ -14,7 +14,7 @@
 
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
-import { applyAction, createGame } from '../../engine';
+import { applyAction, createGame, playersOverHandLimit } from '../../engine';
 import { createRng, nextIntBelow, nextUint32, shuffle, type RngState } from '../../engine/rng';
 import type { BotFn } from '../../bots/botInterface';
 import { chooseAction as hardBot } from '../../bots/greedyBot';
@@ -114,10 +114,12 @@ class Game {
     const prev = this.state;
     if (prev.gameOver) return null;
     const pending = prev.pendingFactoryOps[0];
-    const seat = (pending ? pending.ownerId : prev.turnOrder[prev.activePlayerIndex]) as PlayerId | undefined;
+    // A discard over the hand limit (#62) first.
+    const over = playersOverHandLimit(prev)[0];
+    const seat = (over ?? (pending ? pending.ownerId : prev.turnOrder[prev.activePlayerIndex])) as PlayerId | undefined;
     if (seat === undefined) return null;
     let action: Action;
-    if (prev.phase === 'roll' && !pending) {
+    if (prev.phase === 'roll' && !pending && over === undefined) {
       const rolls: number[] = [];
       for (let i = 0; i < prev.mineCount; i++) {
         const [v, next] = nextIntBelow(this.rng, 6);

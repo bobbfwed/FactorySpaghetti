@@ -19,6 +19,8 @@ import type { BotFn } from '../botInterface';
 import { applyAction, legalActions } from '../../engine/reducer';
 import { actingAs } from '../../engine/rules/roundEndTogether';
 import { botMay, botMoves } from '../botInterface';
+import { cardGain, leastWorthDiscard } from '../handLimit';
+import { overHandLimit } from '../../engine/rules/handLimit';
 import {
   BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, MATERIAL_VALUES, MINE_COSTS, POWER_TOKEN_CAP,
   cardCost, pieceTemplate, teleporterCost,
@@ -337,6 +339,12 @@ export function makeSmartBot(style: Style): BotFn {
 }
 
 function decide(state: GameState, me: PlayerId, style: Style): Action {
+  // A hand over the limit (#62), on any turn: the card worth least goes (between equals, the newest).
+  if (overHandLimit(state, me)) {
+    const ctx = makeCtx(state, me, style);
+    const d = leastWorthDiscard(state, me, c => cardWorth(ctx, c));
+    if (d) return d;
+  }
   if (state.phase === 'roll' && !state.pendingFactoryOps.some(e => e.ownerId === me)) {
     return { type: 'ROLL_DICE', rolls: stateDice(state, me) };
   }
@@ -1129,8 +1137,9 @@ function buyCard(ctx: Ctx): Action | null {
   if (pool.length === 0 || ctx.thrifty) return null;
   const cost = cardCost(state.mineCount);
   if (!affordable(ctx, cost)) return null;
+  // With a full hand a card is worth only what it adds over the card then discarded (#62).
   let sum = 0;
-  for (const c of pool) sum += cardWorth(ctx, c);
+  for (const c of pool) sum += cardGain(state, ctx.me, c, card => cardWorth(ctx, card));
   const expected = sum / pool.length;
   if (expected * (0.6 + style.cardAppetite) <= cost) return null;
   return { type: 'BUY_CARD' };

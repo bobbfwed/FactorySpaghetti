@@ -12,7 +12,7 @@ import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import type { CardType, Material } from '../engine/config';
 import {
-  CARD_COUNTS, INVENTORY_CAP, PLAY_ON_DRAW_CARDS, POWER_TOKEN_CAP, cardCost,
+  CARD_COUNTS, INVENTORY_CAP, LEVERAGE_HAND, PLAY_ON_DRAW_CARDS, POWER_TOKEN_CAP, cardCost,
 } from '../engine/config';
 import { nextCardDrawn } from '../engine/rules/cards';
 import { payMaterials } from '../engine/rules/flow';
@@ -29,6 +29,8 @@ export interface CardPlay {
   card: CardType;
   /** How it was used: short, complete sentences in the rulebook's words (at most CARD_HOW_MAX characters). */
   how: string;
+  /** Discarded from a hand over the limit (#62), not played: absent for a card played. */
+  discarded?: true;
 }
 
 /** The room keeps this many card plays (the newest). */
@@ -274,6 +276,15 @@ export function nextCardPlays(
   plays: CardPlay[] | undefined, before: GameState, action: Action, after: GameState,
   seq: number, seat: number, names: (seat: number) => string,
 ): CardPlay[] | undefined {
+  // A card discarded from a hand over the limit (#62): face up on the pile, so it is recorded too,
+  // marked as discarded (never as played).
+  if (action.type === 'DISCARD_CARD') {
+    const by = action.by ?? seat;
+    const held = before.players[by]?.hand.length ?? 0;
+    const how = `Discarded, not played: ${names(by)} held ${held} Leverage cards and may keep ${LEVERAGE_HAND.limit}.`;
+    const next = [...(plays ?? []), { seq, seat: by, card: action.cardType, how: clipHow(how), discarded: true as const }];
+    return next.length > CARD_PLAYS_CAP ? next.slice(next.length - CARD_PLAYS_CAP) : next;
+  }
   let how: string | null;
   try { how = cardHow(before, action, after, names); } catch { how = null; }
   const card = discardedCard(before, action);
@@ -286,7 +297,7 @@ export function nextCardPlays(
   if (!more || !plays || plays.length === 0) return plays;
   for (let i = plays.length - 1; i >= 0; i--) {
     const e = plays[i]!;
-    if (e.card !== more.card || e.seat !== seat) continue;
+    if (e.card !== more.card || e.seat !== seat || e.discarded) continue;
     // A text already cut short stays as it is: the follow-up would not be seen.
     if (e.how.endsWith('…')) return plays;
     // Too long with where the building is: the building by its kind alone, then cut if still too long.
@@ -328,12 +339,13 @@ export function normalizeCardPlays(x: unknown, playerCount: number): CardPlay[] 
   const out: CardPlay[] = [];
   for (const e of x.slice(-4 * CARD_PLAYS_CAP)) {
     if (!e || typeof e !== 'object') continue;
-    const { seq, seat, card, how } = e as Record<string, unknown>;
+    const { seq, seat, card, how, discarded } = e as Record<string, unknown>;
     if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) continue;
     if (seat !== null && !(typeof seat === 'number' && Number.isInteger(seat) && seat >= 0 && seat < playerCount)) continue;
     if (typeof card !== 'string' || !KNOWN_CARDS.has(card)) continue;
     if (typeof how !== 'string' || length(how) > CARD_HOW_MAX || !plainText(how)) continue;
-    out.push({ seq, seat: seat as number | null, card: card as CardType, how });
+    if (discarded !== undefined && discarded !== true) continue;
+    out.push({ seq, seat: seat as number | null, card: card as CardType, how, ...(discarded === true ? { discarded: true as const } : {}) });
   }
   return out.slice(-CARD_PLAYS_CAP);
 }

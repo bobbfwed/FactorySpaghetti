@@ -10,6 +10,7 @@ import type { GameState, PlayerId } from '../engine/state';
 import type { Action } from '../engine/actions';
 import type { BotFn } from './botInterface';
 import { legalActions } from '../engine/reducer';
+import { playersOverHandLimit } from '../engine/rules/handLimit';
 import { nextIntBelow } from '../engine/rng';
 import { stateDice } from './styles/dice';
 
@@ -30,7 +31,8 @@ function stateHash(state: GameState, me: PlayerId): number {
 }
 
 export const chooseAction: BotFn = (state: GameState, playerId: PlayerId): Action => {
-  if (state.phase === 'roll' && !state.pendingFactoryOps.some(e => e.ownerId === playerId)) {
+  // (A discard over the hand limit, #62, comes before the roll: it is then the only listed move.)
+  if (state.phase === 'roll' && !state.pendingFactoryOps.some(e => e.ownerId === playerId) && playersOverHandLimit(state).length === 0) {
     return { type: 'ROLL_DICE', rolls: stateDice(state, playerId) };
   }
 

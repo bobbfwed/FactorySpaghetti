@@ -12,7 +12,7 @@ import type { Room, Seat } from '../session/room';
 import { activeSeat, introPending } from '../session/room';
 import { shownRound } from '../session/rounds';
 import { CARD_NAME, CARD_TEXT, W } from '../play/words';
-import { piecesExhausted } from '../engine';
+import { piecesExhausted, playersOverHandLimit } from '../engine';
 import type { Child } from './dom';
 import { actionButton, append, h, morph } from './dom';
 import type { IconName } from './icons';
@@ -285,7 +285,9 @@ function optionsBlock(ctrl: AppController, room: Room, ui: UiState, redraw: () =
     if (groups.length === 0) {
       const turn = activeSeat(g);
       const together = roundEndFacts(g, me);
-      const waitingOn = g.pendingFactoryOps.length > 0 ? 'Waiting for operate-or-skip choices.'
+      const discarding = playersOverHandLimit(g);
+      const waitingOn = discarding.length > 0 ? W.waitingDiscard(discarding.map(nameOf))
+        : g.pendingFactoryOps.length > 0 ? 'Waiting for operate-or-skip choices.'
         : together ? (together.mine?.finished
           ? `${W.roundEndFinished} ${waitingLine(g, me, nameOf) ?? ''}`.trim()
           : busy ? 'Sending your move…' : waitingLine(g, me, nameOf) ?? 'Nothing to do right now.')

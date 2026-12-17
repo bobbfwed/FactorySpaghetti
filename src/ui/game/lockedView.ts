@@ -40,7 +40,7 @@ export function busyView(v: PlayView): PlayView {
   return {
     ...v,
     primary: v.primary ? { label: v.primary.label, enabled: false } : null,
-    targets: [], ghost: null, confirmBar: null, selection: null, menu: null, choices: null, prompts: [], hint: null, route: null, beltStart: null, hoverRoute: null, meeplePick: null,
+    targets: [], ghost: null, confirmBar: null, selection: null, menu: null, choices: null, prompts: [], discard: null, hint: null, route: null, beltStart: null, hoverRoute: null, meeplePick: null,
     tray: v.tray.map(t => (t.state === 'lit' ? { module: t.module, state: 'inTray' as const } : t)),
     bank: v.bank.map(({ reason: _r, ...b }) => ({ ...b, enabled: false })),
     inventory: v.inventory.map(({ reason: _r, ...b }) => ({ ...b, enabled: false })),

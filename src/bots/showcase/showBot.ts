@@ -25,6 +25,7 @@ import type { BoardPiece, GameState, Material, PlayerId } from '../../engine/sta
 import type { BeltPlacement } from '../../engine/routing';
 import type { BotFn } from '../botInterface';
 import { applyAction } from '../../engine/reducer';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 import { BELT_COST, MINE_COSTS, pieceTemplate } from '../../engine/config';
 import { adjAt, beltEndpointBlocked, getRole, inputIndexAt, payMaterials, teleporterCutsOff } from '../../engine/rules/flow';
 import { canEverTake } from '../../engine/rules/beltWeaver';
@@ -60,10 +61,10 @@ export const showBot: BotFn = (state: GameState, me: PlayerId): Action => {
   return a;
 };
 
-/** The bot's own actions step, with nothing else waiting (no factory decision, no Overstock piece). */
+/** The bot's own actions step, with nothing else waiting (no factory decision, no Overstock piece, no discard over the hand limit, #62). */
 function myActionsStep(state: GameState, me: PlayerId): boolean {
   return state.phase === 'actions' && !state.gameOver && state.turnOrder[state.activePlayerIndex] === me &&
-    state.pendingFactoryOps.length === 0 && state.overstockPieces.length === 0;
+    state.pendingFactoryOps.length === 0 && state.overstockPieces.length === 0 && playersOverHandLimit(state).length === 0;
 }
 
 function legal(state: GameState, a: Action): boolean {

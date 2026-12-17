@@ -6,6 +6,7 @@
 
 import { createGame } from '../engine/rules/setup';
 import { applyAction } from '../engine/reducer';
+import { playersOverHandLimit } from '../engine/rules/handLimit';
 import type { GameState, PlayerId } from '../engine/state';
 import type { BotFn } from '../bots/botInterface';
 import { nextIntBelow } from '../engine/rng';
@@ -45,7 +46,8 @@ export function runGame(
   let dice = diceStream(seed);
 
   while (!state.gameOver && totalActions < maxActions) {
-    const playerId = state.turnOrder[state.activePlayerIndex];
+    // A discard over the hand limit (#62) comes first, by whoever must make it.
+    const playerId = playersOverHandLimit(state)[0] ?? state.turnOrder[state.activePlayerIndex];
     if (playerId === undefined) break;
 
     const bot = bots[playerId % bots.length]!;
@@ -74,8 +76,9 @@ export function runGame(
     // drives the active seat, so settle the rest here via each owner's bot.
     while (!state.gameOver && state.pendingFactoryOps.length > 0 && totalActions < maxActions) {
       const entry = state.pendingFactoryOps[0]!;
-      const ownerBot = bots[entry.ownerId % bots.length]!;
-      const opAction = ownerBot(state, entry.ownerId);
+      const who = playersOverHandLimit(state)[0] ?? entry.ownerId;
+      const ownerBot = bots[who % bots.length]!;
+      const opAction = ownerBot(state, who);
       const opRes = applyAction(state, opAction);
       if (!opRes.ok) {
         throw new Error(

@@ -71,6 +71,8 @@ export type TableEvent =
   | { kind: 'collected'; seat: number; pieceId: string; materials: Material[] }
   | { kind: 'cardBought'; seat: number; card: CardType | null; playedOnDraw: boolean }
   | { kind: 'cardPlayed'; seat: number; card: CardType }
+  /** A card discarded from a hand over the limit (#62): it travels face up to the discard pile. */
+  | { kind: 'cardDiscarded'; seat: number; card: CardType }
   | { kind: 'timeout'; seat: number; what: 'factory-op' | 'round-end' }
   | { kind: 'gameOver'; winner: number | null; tied: number[]; reason: 'tesseracts' | 'boardExhausted' | null };
 

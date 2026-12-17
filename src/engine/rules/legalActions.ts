@@ -104,7 +104,11 @@ function ownTurnExtras(state: GameState, playerId: PlayerId): Action[] {
 // In a round end taken together a round-end move without a player is the pointer player's (as the
 // engine reads it, #61), so its listed form names them (`by`).
 export function listedForm(state: GameState, action: Action): Action {
-  const a = actingAs(state, state.turnOrder[state.activePlayerIndex] ?? 0, canonicalAction(action));
+  const active = state.turnOrder[state.activePlayerIndex] ?? 0;
+  const c = canonicalAction(action);
+  // A discard without a player is the active player's (as the engine reads it, #62).
+  if (c.type === 'DISCARD_CARD') return c.by === undefined ? { ...c, by: active } : c;
+  const a = actingAs(state, active, c);
   if (a.type === 'PLAY_CARD' && a.cardType === 'scoutingDrone' && a.stackIndex !== undefined && a.pieceIndex !== undefined) {
     const pieceIndex = scoutingDronePieceIndex(state, a.stackIndex, a.pieceIndex);
     if (pieceIndex !== a.pieceIndex) return { ...a, pieceIndex };

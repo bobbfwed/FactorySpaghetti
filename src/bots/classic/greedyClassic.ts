@@ -21,6 +21,7 @@ import type { Material } from '../../engine/config';
 import type { BotFn } from '../botInterface';
 import { applyAction, legalActions } from '../../engine/reducer';
 import { actingAs } from '../../engine/rules/roundEndTogether';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 import { FACTORY_POWER_COST, MATERIAL_VALUES } from '../../engine/config';
 import { factoryCanOperate, factoryExpectedProduct, findInputCompletion } from '../../engine/rules/production';
 import { evaluateState } from './evaluateState';
@@ -75,7 +76,8 @@ function roundEndConversion(state: GameState, me: PlayerId): Action | null {
 }
 
 export const chooseAction: BotFn = (state: GameState, playerId: PlayerId): Action => {
-  if (state.phase === 'roll') {
+  // A discard over the hand limit (#62) comes before the roll; it is scored like any listed move.
+  if (state.phase === 'roll' && playersOverHandLimit(state).length === 0) {
     return { type: 'ROLL_DICE', rolls: stateDice(state, playerId) };
   }
 

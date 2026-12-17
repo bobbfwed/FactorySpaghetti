@@ -9,7 +9,7 @@ import { applyAction, legalActions } from '../reducer';
 import { moduleBelowFloor } from '../rules/modules';
 import { moduleBelowFloor as exported } from '../index';
 import { createRng, nextIntBelow } from '../rng';
-import { CARD_COUNTS, CONTROL_MODULE_MAX } from '../config';
+import { CARD_COUNTS, CONTROL_MODULE_MAX, LEVERAGE_HAND } from '../config';
 import type { CardType } from '../config';
 import type { Action } from '../actions';
 import type { GameState, PlayerId } from '../state';
@@ -61,7 +61,11 @@ describe('moduleBelowFloor agrees with legalActions', () => {
           }, active]);
         }
         for (const [st, p] of probes) {
-          const list = legalActions(st, p);
+          // The hand limit (#62) is lifted while every card is in hand, or the only moves would be discards.
+          const limit = LEVERAGE_HAND.limit;
+          LEVERAGE_HAND.limit = allCards.length;
+          let list: Action[];
+          try { list = legalActions(st, p); } finally { LEVERAGE_HAND.limit = limit; }
           const offered = modulesOffered(list);
           for (const m of offered) expect(moduleBelowFloor(m, st.mineCount), `seed ${seed} step ${step}: module ${m} with ${st.mineCount} Mines`).toBe(false);
           if (offered.length) seen.byMines.set(st.mineCount, (seen.byMines.get(st.mineCount) ?? 0) + 1);

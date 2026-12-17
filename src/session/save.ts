@@ -225,6 +225,7 @@ export function rulesFingerprint(): string {
     revision: RULES_REVISION,
     mines: config.MINE_COUNT,
     cardsPerTurn: config.MAX_CARDS_PLAYED_PER_TURN,
+    handLimit: config.LEVERAGE_HAND.limit,
     claimsPerBuilding: config.MAX_CLAIMS_PER_BUILDING,
     tesseractsToWin: config.TESSERACTS_TO_WIN,
     teleporterCost: [0, 1, 2, 3].map(n => config.teleporterCost(n)),
@@ -927,7 +928,7 @@ export function isTableEvent(e: unknown, playerCount: number): boolean {
       return seat(e.seat) && id(e.pieceId) && Array.isArray(e.materials) && e.materials.length <= 12 && e.materials.every(m => MATERIALS.has(m as string));
     case 'cardBought':
       return seat(e.seat) && (e.card === null || CARD_TYPES.has(e.card as string)) && typeof e.playedOnDraw === 'boolean';
-    case 'cardPlayed':
+    case 'cardPlayed': case 'cardDiscarded':
       return seat(e.seat) && CARD_TYPES.has(e.card as string);
     case 'timeout':
       return seat(e.seat) && (e.what === 'factory-op' || e.what === 'round-end');
