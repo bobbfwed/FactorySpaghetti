@@ -205,7 +205,10 @@ describe('the log marks the end and the start of each round', () => {
       expect(lines.at(-1)).toBe(`Round ${round + 1} begins.`);
       const done = lines.map(l => / (ended their round-end turn|finished their round-end steps)$/.test(l)).lastIndexOf(true);
       expect(done).toBeGreaterThanOrEqual(0);
-      expect(lines[done + 1]).toBe(`End of round ${round}: every player takes a free Leverage card.`);
+      // (With "or Ore instead" when someone took Ore instead of the card, #68.)
+      const g = t.host.room.game!;
+      const ore = g.freeCards!.dealt.some(d => d.card === null && d.ore > 0);
+      expect(lines[done + 1]).toBe(`End of round ${round}: every player takes a free Leverage card${ore ? ' or Ore instead' : ''}.`);
       expect(lines.filter(l => /^End of round \d+: (all|the)|begins\.$/.test(l))).toEqual([`Round ${round + 1} begins.`]);
     }
   }, 60_000);
