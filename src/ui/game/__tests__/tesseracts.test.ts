@@ -14,10 +14,16 @@ import type { Ctx } from '../context';
 import { initialUi } from '../context';
 import { BONUS_KEYS, bonusHolder, bonusStandings, bonusThreshold, tallyLabel, tessTally, type BonusKey } from '../bonusInfo';
 import { pips, tallyPips } from '../pieces';
-import { bonusLabels, bonusStrip, tallyRow } from '../bonusUi';
+import { bonusLabels, bonusPopover, bonusStrip, tallyRow } from '../bonusUi';
+import { bonusSheet, winWords } from '../rules';
+import { gameOverWords } from '../../../app/gameText';
+import { W } from '../../../play/words';
+import { planLines, weaverTarget } from '../../../advice/plan';
+import type { Room } from '../../../session/room';
+import type { PlayerCount, PlayerId } from '../../../engine/state';
 import { seatChips, seatPlates } from '../seats';
 import {
-  Fanfare, FANFARE_MS, celebrations, enteredLastRound, fanfarePlan, gainText, isLastRound, tesseractGains, type FanfareHost, type FanfareItem,
+  Fanfare, FANFARE_MS, LAST_ROUND_WORDS, celebrations, enteredLastRound, fanfarePlan, gainText, isLastRound, tesseractGains, type FanfareHost, type FanfareItem,
 } from '../tesseractFanfare';
 
 let undo: () => void = () => undefined;
@@ -41,7 +47,7 @@ const el = (x: HTMLElement): FakeEl => x as unknown as FakeEl;
 const pipClasses = (row: HTMLElement): string[] => el(row).children.map(c => (c.classList.contains('tg-pipb') ? `bonus:${c.dataset.bonus}` : c.className));
 
 function ctxFor(game: GameState, me: number | null, phone = true): Ctx {
-  const seats = game.players.map((_, i) => ({ kind: i === 0 ? 'human' as const : 'bot' as const, name: ['Ann', 'Bea', 'Cal', 'Dee'][i]! }));
+  const seats = game.players.map((_, i) => ({ kind: i === 0 ? 'human' as const : 'bot' as const, name: ['Ann', 'Bea', 'Cal', 'Dee', 'Eve', 'Fay'][i]! }));
   const room = playingRoom(game, seats, 0);
   return {
     ctrl: { msLeft: () => 0 }, room, game, me, view: {}, play: {}, feel: {}, busy: false, skip: () => undefined,
@@ -298,5 +304,87 @@ describe('the fanfare queue', () => {
     expect(f.played[f.played.length - 1]).toBe('You made a Tesseract (1 of 4)');
     expect(cues).toEqual(['lastRound', 'tesseract']);
     f.dispose();
+  });
+});
+
+// RULES_CHANGES.md #66: with 5 or 6 players 3 Tesseracts win and Belt Weaver is not used. Every place
+// inside a game says so for its own number of players.
+describe('the Tesseracts to win and the bonuses in use follow the number of players', () => {
+  it('a 5-player game: 3 pips and "of 3"; a 4-player game: 4 and "of 4"', () => {
+    const five = hold(createGame(5, 5), 1, 1, { investor: true });
+    expect(tessTally(five, 1)).toEqual({ real: 1, bonuses: ['investor'], total: 2, toWin: 3 });
+    expect(pipClasses(tallyPips(tessTally(five, 1)))).toEqual(['tg-pip on', 'bonus:investor', 'tg-pip off']);
+    expect(el(tallyPips(tessTally(five, 1))).getAttribute('aria-label')).toBe('Tesseracts: 2 of 3, 1 made, 1 bonus (The Investor)');
+    const four = hold(createGame(5, 4), 1, 1, { investor: true });
+    expect(pipClasses(tallyPips(tessTally(four, 1)))).toEqual(['tg-pip on', 'bonus:investor', 'tg-pip off', 'tg-pip off']);
+    expect(el(tallyPips(tessTally(four, 1))).getAttribute('aria-label')).toBe('Tesseracts: 2 of 4, 1 made, 1 bonus (The Investor)');
+  });
+
+  it('the fanfare and the last-round banner say the game\'s number', () => {
+    const five = createGame(7, 5);
+    const gain = tesseractGains(five, hold(five, 1, 1))[0]!;
+    expect(gain).toMatchObject({ kind: 'made', toWin: 3 });
+    expect(gainText(gain, p => ['You', 'Bea', 'Cal', 'Dee', 'Eve'][p]!)).toBe('Bea made a Tesseract (1 of 3)');
+    expect(LAST_ROUND_WORDS.line(3)).toContain('unless someone shows 3 Tesseracts first');
+    expect(LAST_ROUND_WORDS.line(4)).toContain('unless someone shows 4 Tesseracts first');
+  });
+
+  it('the desktop strip keeps Belt Weaver in its place with 5 players, marked "not used", never as one to take', () => {
+    const five = createGame(5, 5);
+    const cards = el(bonusStrip(ctxFor(five, 0, false))!).querySelectorAll('.tg-bscard');
+    expect(cards.map(c => c.dataset.bonusCard)).toEqual(['investor', 'beltWeaver', 'factoryEmpire']);
+    expect(cards.map(c => c.classList.contains('unused'))).toEqual([false, true, false]);
+    expect(cards[1]!.querySelector('.wn')!.textContent).toBe('not used');
+    expect(cards[1]!.getAttribute('aria-label')).toBe('Belt Weaver, a Bonus Tesseract: not used with 5 or 6 players. Show details');
+    const four = createGame(5, 4);
+    const fourCards = el(bonusStrip(ctxFor(four, 0, false))!).querySelectorAll('.tg-bscard');
+    expect(fourCards.map(c => c.classList.contains('unused'))).toEqual([false, false, false]);
+    expect(fourCards[1]!.getAttribute('aria-label')).toBe('Belt Weaver, a Bonus Tesseract: not held yet. Show details');
+  });
+
+  it('the bonus details and the bonus cheat sheet: Belt Weaver is not used with 5 players, and is with 4', () => {
+    const five = createGame(5, 5);
+    const ctx5 = ctxFor(five, 0, false);
+    ctx5.ui.bonus = ['beltWeaver'];
+    const pop = el(bonusPopover(ctx5)!);
+    expect(pop.textContent).toContain('Not used with 5 or 6 players: nobody can hold it in this game.');
+    expect(pop.textContent).not.toContain('Longest unbroken chain');
+    const sheet5 = el(bonusSheet(ctxFor(five, 0)));
+    const row5 = sheet5.querySelector('[data-bonus-row="beltWeaver"]')!;
+    expect(row5.textContent).toContain('Not used with 5 or 6 players');
+    expect(row5.classList.contains('unused')).toBe(true);
+    expect(sheet5.querySelector('[data-bonus-row="investor"]')!.classList.contains('unused')).toBe(false);
+
+    const four = createGame(5, 4);
+    const ctx4 = ctxFor(four, 0, false);
+    ctx4.ui.bonus = ['beltWeaver'];
+    expect(el(bonusPopover(ctx4)!).textContent).toContain('Longest unbroken chain');
+    const row4 = el(bonusSheet(ctxFor(four, 0))).querySelector('[data-bonus-row="beltWeaver"]')!;
+    expect(row4.textContent).toContain('Longest unbroken chain');
+    expect(row4.textContent).not.toContain('Not used');
+  });
+
+  it('the rules reference: "Show 3 Tesseracts" and no Belt Weaver with 5 players, "Show 4 Tesseracts" with 4', () => {
+    expect(winWords({ playerCount: 5 })).toBe('Show 3 Tesseracts on your own turn (face-up bonus cards count; Belt Weaver is not used with 5 players). If the board pieces run out, the round is finished and the most material value wins.');
+    expect(winWords({ playerCount: 6 })).toContain('Show 3 Tesseracts');
+    expect(winWords({ playerCount: 4 })).toBe('Show 4 Tesseracts on your own turn (face-up bonus cards count). If the board pieces run out, the round is finished and the most material value wins.');
+  });
+
+  it('the game-over words and the tutor\'s plan: 3 with 5 players, 4 with 4; no Belt Weaver plan with 5', () => {
+    const over = (pc: PlayerCount): Room => {
+      const g = { ...createGame(3, pc), gameOver: true, gameOverReason: 'tesseracts' as const, winner: 1 as PlayerId, tiedWinners: [] };
+      return { game: g, seats: g.players.map((_, i) => ({ name: `P${i + 1}` })) } as unknown as Room;
+    };
+    expect(gameOverWords(over(5))).toBe('P2 wins with 3 Tesseracts.');
+    expect(gameOverWords(over(4))).toBe('P2 wins with 4 Tesseracts.');
+    expect(W.gameOverHow('tesseracts', 3)).toBe(' with 3 Tesseracts');
+
+    const nearly = (pc: PlayerCount, t: number): GameState => hold(createGame(3, pc), 0, t);
+    expect(planLines(nearly(5, 2), 0, p => `P${p}`).map(l => l.tag)).toContain('plan:win');
+    expect(planLines(nearly(4, 2), 0, p => `P${p}`).map(l => l.tag)).not.toContain('plan:win');
+    expect(planLines(nearly(4, 3), 0, p => `P${p}`).map(l => l.tag)).toContain('plan:win');
+    expect(weaverTarget(createGame(3, 5), 0)).toBeNull();
+    expect(weaverTarget(createGame(3, 6), 0)).toBeNull();
+    expect(weaverTarget(createGame(3, 4), 0)).toBe(BONUS_THRESHOLDS.beltWeaver);
   });
 });

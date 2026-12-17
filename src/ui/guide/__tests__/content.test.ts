@@ -10,6 +10,7 @@ import { GUIDE, findTopic, topicOrder } from '../content';
 import { CARD_GUIDE } from '../content/cards';
 import { linkTargets, plainText, splitTarget } from '../inline';
 import type { Block, Topic } from '../types';
+import { bonusesNotUsedWords, toWinWords } from '../content/facts';
 
 /** Every string of text in a list of blocks (paragraphs, list items, table cells, ...). */
 function texts(blocks: readonly Block[]): string[] {
@@ -173,5 +174,41 @@ describe('guide content', () => {
     expect(all).not.toMatch(/upgrade point[^.]*Mines \+ 1|larger half must touch/i);
     expect(all).not.toMatch(/the game ends at the end of the turn in which the last piece/i);
     expect(all).not.toMatch(/claim a building another player has claimed\. You then share/i);
+  });
+});
+
+// RULES_CHANGES.md #66 and #67: the guide's general topics say the Tesseracts to win and the
+// Bonus Tesseracts for every number of players, and show the stacks of every player count, all from
+// the engine's config.
+describe('the win, the bonuses and the stacks by the number of players', () => {
+  const text = (id: string): string => allText(findTopic(id)!).map(plainText).join(' ');
+
+  it('says both numbers of Tesseracts to win, and that Belt Weaver is not used with 5 or 6 players', () => {
+    expect(toWinWords()).toBe('4 Tesseracts (3 with 5 or 6 players)');
+    expect(bonusesNotUsedWords()).toBe('Belt Weaver is not used with 5 or 6 players.');
+    for (const id of ['goal', 'winning']) expect(text(id), id).toContain('4 Tesseracts (3 with 5 or 6 players)');
+    expect(text('goal')).toContain('Belt Weaver is not used with 5 or 6 players.');
+    expect(text('bonuses')).toContain('Belt Weaver is not used with 5 or 6 players.');
+    expect(text('bonuses')).toContain('Not used with 5 or 6 players.');
+    expect(text('belts')).toContain('Belt Weaver bonus (not used with 5 or 6 players)');
+    // No general topic states a single number for every game.
+    for (const t of GUIDE.topics.filter(x => x.id !== 'changes')) {
+      expect(allText(t).map(plainText).join(' '), t.id).not.toMatch(/\b(?:with|holding|hold|show) (?:4|four) Tesseracts\b(?! \(3 with)/i);
+    }
+  });
+
+  it('shows the stacks of every player count (17, 27, 34, 34 and 40 a stack)', () => {
+    const t = findTopic('table')!;
+    const table = t.blocks.find(b => b.k === 'table' && b.caption === 'Pieces in each stack (Mines not included)');
+    expect(table && table.k === 'table' && table.rows).toEqual([
+      ['2', '17', '17', '17', '51'], ['3', '27', '27', '27', '81'], ['4', '34', '34', '34', '102'],
+      ['5', '34', '34', '34', '102'], ['6', '40', '40', '40', '120'],
+    ]);
+    const details = t.blocks.find(b => b.k === 'details' && b.title === 'What exactly is in each stack?');
+    const six = details && details.k === 'details' ? details.blocks.find(b => b.k === 'table' && b.caption === '6 players') : undefined;
+    expect(six && six.k === 'table' && six.rows).toEqual([
+      ['Plate Factory', '9', '6', '4'], ['Sphere Factory', '4', '5', '4'], ['Tesseract Factory', '0', '4', '5'],
+      ['Power Plant', '7', '5', '4'], ['Blank tile', '20', '20', '23'],
+    ]);
   });
 });
