@@ -31,10 +31,13 @@ Briefs: `c:\Apps\Factory Spaghetti\.claude\reports\2026-12-16-rules-071\brief-co
    notices on phone stop at right:60px and close on tap, about card / tutor tip held back while
    hurriedBetweenRounds (aboutCard.ts). Tests: discardPrompt.test.ts, layout.test.ts, hurriedBetweenRounds.test.ts.
    No browser here: layout checked by CSS reasoning only.
+8d done (changes.ts intro). 8e checked, no code change: the save's fingerprint 025a91d6 = the six-players worktree's
+   (the script imports ../../../worktrees/six-players/src, pre-merge, no hand limit); main/fixes give 1bfc26f7.
+   Script: reports/.../fixes/fingerprint.ts. Side findings: PLAY_ON_DRAW_CARDS (a Set) serialises as {} in the
+   fingerprint; ROUND_END_CARD is not in it; RULES_REVISION not raised for #62/#63/#65.
 
 ## Next
-8. Interface items from the browser check (conductor follow-up): 8a discard prompt grid, 8b free-card notice,
-   8c tip popup during cardDeal, 8d guide version text, 8e rules fingerprint of six-b-round8.fsgame.
+Final checks (typecheck, lint, test, build) and the report.
 
 ## Notes for a successor
 - Commit messages end with `(0.2.00)` and the Co-Authored-By line.
