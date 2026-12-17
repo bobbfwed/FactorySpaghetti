@@ -13,7 +13,7 @@ import type { BotFn } from '../bots/botInterface';
 import { createGame } from '../engine/rules/setup';
 import { applyAction } from '../engine/reducer';
 import { playersOverHandLimit } from '../engine/rules/handLimit';
-import { newCardRecord, noteCardMove, noteDiscardWorths, noteEnd, type CardRecord } from './cardStats';
+import { newCardRecord, noteCardMove, noteDiscardWorths, noteEnd, noteHeldWorths, type CardRecord } from './cardStats';
 import { createRng, nextIntBelow } from '../engine/rng';
 import type { RngState } from '../engine/rng';
 import { resourcePoints } from '../engine/rules/scoring';
@@ -302,6 +302,7 @@ export function playGame(
     }
     const next = res.state;
     noteCardMove(cards, state, action, next, who);
+    noteHeldWorths(cards, state, next, bots);
     if (next.mineCount > state.mineCount) mines.push({ round: state.round, boughtBy: action.type === 'BUY_MINE' ? who : -1 });
     next.players.forEach((p, seat) => {
       if (firstTesseractRound[seat] === -1 && p.inventory.tesseract > 0) firstTesseractRound[seat] = state.round;

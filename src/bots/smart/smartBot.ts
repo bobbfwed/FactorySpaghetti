@@ -1327,9 +1327,17 @@ function cardView(ctx: Ctx, card: CardType): CardView {
   let v = ctx.cards.get(card);
   if (!v) {
     v = computeCardView(ctx, card);
+    // A card still in the hand when the game ends is worth nothing: near the end, keeping one is
+    // worth half as much (the board about to run out, or a player one Tesseract from the win).
+    if (endNear(ctx)) v = { now: v.now, hold: 0.5 * v.hold };
     ctx.cards.set(card, v);
   }
   return v;
+}
+
+function endNear(ctx: Ctx): boolean {
+  if (ctx.horizon <= 2) return true;
+  return ctx.state.players.some(o => tesseractCount(ctx.state, o.id) >= 3);
 }
 
 function computeCardView(ctx: Ctx, card: CardType): CardView {
@@ -1398,18 +1406,10 @@ function computeCardView(ctx: Ctx, card: CardType): CardView {
       // Kept, it is worth what it brings once the bot has spent a few tokens.
       return { now, hold: 0.6 * sellOffWorth(ctx, Math.max(0, p.powerTokens - 2)) };
     }
-    case 'personalJetPack': {
-      const now = jetPackWorth(ctx);
-      let waiting = 0;
-      for (const b of myBuildings(state, me)) if (b.type !== 'powerPlant' && b.output && teleporterOn(b.output) !== me) waiting++;
-      return { now, hold: 0.75 * now + (waiting >= 2 ? 1 : 0) };
-    }
-    case 'assetForfeiture': {
-      const now = forfeitureWorth(ctx);
-      let rivalPlates = 0;
-      for (const b of state.board) if (b.type === 'plateFact' && b.claims.length > 0 && !owns(b, me) && teleporterOn(b.output) === null) rivalPlates++;
-      return { now, hold: 0.6 * Math.max(0, now) + (rivalPlates > 0 ? 1 : 0) };
-    }
+    // Material builds up in output buffers between turns: kept, they are worth what the next
+    // turn is expected to bring.
+    case 'personalJetPack': return { now: jetPackWorth(ctx, false), hold: 0.7 * jetPackWorth(ctx, true) };
+    case 'assetForfeiture': return { now: forfeitureWorth(ctx, false), hold: 0.7 * forfeitureWorth(ctx, true) };
     case 'sinkHole': {
       let best = 0;
       for (const b of state.board) if (b.type !== 'mine' && b.claims.length === 0) best = Math.max(best, sinkGain(ctx, b));
@@ -1467,31 +1467,40 @@ function sellOffWorth(ctx: Ctx, mine: number): number {
 /**
  * Personal Jet Pack: the material in my factories' output buffers comes into the inventory (econ
  * counts it a quarter more there), and a factory whose full output blocked its next run can run
- * again before my meeple would come.
+ * again before my meeple would come. `expected`: with the buffers as the next turn is likely to
+ * find them (an empty one fills at the rate its factory runs; one carried away never holds any).
  */
-function jetPackWorth(ctx: Ctx): number {
+function jetPackWorth(ctx: Ctx, expected: boolean): number {
   const { state, me } = ctx;
   const inv = { ...ctx.p.inventory };
   let v = 0;
   for (const b of state.board) {
     if (b.type === 'mine' || b.type === 'blank' || b.type === 'powerPlant' || !b.output || !owns(b, me)) continue;
-    const full = b.output.slots.every(x => x !== null);
-    let took = 0;
-    for (const x of b.output.slots) {
-      if (!x || inv[x] >= INVENTORY_CAP) continue;
-      inv[x]++;
-      took++;
-      v += 0.25 * worth(ctx, x);
+    const product = PRODUCT[b.type];
+    const held = b.output.slots[0] ?? null;
+    if (!product || (!held && !expected)) continue;
+    const m = held ?? product;
+    if (inv[m] >= INVENTORY_CAP) continue;
+    const runs = runsOf(ctx, state, myModules(b, me));
+    const fed = 0.35 + 0.65 * fedOf(ctx, state, b);
+    let chance = 1;
+    if (!held) {
+      if (teleporterOn(b.output) === me) continue;
+      chance = Math.min(1, runs * fed);
     }
-    if (full && took > 0) {
-      v += Math.min(1, runsOf(ctx, state, myModules(b, me))) * runWorth(b.type, ctx.pv) * (0.35 + 0.65 * fedOf(ctx, state, b)) * 0.6;
-    }
+    if (chance <= 0) continue;
+    inv[m]++;
+    v += chance * (0.25 * worth(ctx, m) + Math.min(1, runs) * runWorth(b.type, ctx.pv) * fed * 0.6);
   }
   return v;
 }
 
-/** Asset Forfeiture: every Plate in every output buffer, mine up to the limit; the rivals lose theirs. */
-function forfeitureWorth(ctx: Ctx): number {
+/**
+ * Asset Forfeiture: every Plate in every output buffer, mine up to the limit; the rivals lose
+ * theirs. `expected`: as the next turn is likely to find them (each claimed Plate Factory whose
+ * output is not carried away by a teleporter fills at the rate it runs).
+ */
+function forfeitureWorth(ctx: Ctx, expected: boolean): number {
   const { state, me } = ctx;
   let total = 0;
   let mine = 0;
@@ -1500,6 +1509,9 @@ function forfeitureWorth(ctx: Ctx): number {
     if (!b.output) continue;
     let plates = 0;
     for (const x of b.output.slots) if (x === 'plate') plates++;
+    if (plates === 0 && expected && b.type === 'plateFact' && b.claims.length > 0 && teleporterOn(b.output) === null && b.output.slots[0] === null) {
+      plates = Math.min(1, runsPerRound(state, myModules(b, b.claims[0]!.ownerId), ctx.fw) * 0.6);
+    }
     if (plates === 0) continue;
     total += plates;
     if (owns(b, me)) mine += plates;

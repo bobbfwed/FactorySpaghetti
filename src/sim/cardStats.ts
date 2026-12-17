@@ -6,7 +6,9 @@
 // that way, discards for the hand limit, round-end Overstock Supplies resolved, cards played, cards
 // bought, hand size at the end. Per card kind and player: received as the free card, bought, played
 // (from the hand, or as soon as drawn), discarded, left in hand at the end, and the sum and number of
-// the worths the player's bot gave the card at the moments it chose a discard (its `cardWorth`).
+// the worths the player's bot gave the card (its `cardWorth`) at the moments it chose a discard, and
+// at every hand-out of the free cards for each card it then held (discards are rare, so this second
+// average is the one that shows which cards a bot values least).
 
 import type { Action } from '../engine/actions';
 import type { CardType, GameState, PlayerId } from '../engine/state';
@@ -20,6 +22,8 @@ export interface CardCounts {
   received: number; bought: number; played: number; discarded: number; leftInHand: number;
   /** Sum and number of the worths given at discard moments. */
   discardWorthSum: number; discardWorthN: number;
+  /** Sum and number of the worths given to the cards held, at each hand-out of the free cards. */
+  heldWorthSum: number; heldWorthN: number;
 }
 
 /** One game's card facts, per seat. */
@@ -36,7 +40,9 @@ export interface CardRecord {
   readonly byCard: Record<CardType, CardCounts[]>;
 }
 
-const zero = (): CardCounts => ({ received: 0, bought: 0, played: 0, discarded: 0, leftInHand: 0, discardWorthSum: 0, discardWorthN: 0 });
+const zero = (): CardCounts => ({
+  received: 0, bought: 0, played: 0, discarded: 0, leftInHand: 0, discardWorthSum: 0, discardWorthN: 0, heldWorthSum: 0, heldWorthN: 0,
+});
 
 export function newCardRecord(seats: number): CardRecord {
   const per = (): number[] => Array.from({ length: seats }, () => 0);
@@ -58,6 +64,25 @@ export function noteDiscardWorths(rec: CardRecord, state: GameState, action: Act
     const k = rec.byCard[c]![seat]!;
     k.discardWorthSum += worth(c);
     k.discardWorthN++;
+  }
+}
+
+/**
+ * After a move that handed out the free cards (#63): the worth each seat's bot gives every card it
+ * now holds, one valuation per card (bots without a valuation give none).
+ */
+export function noteHeldWorths(rec: CardRecord, before: GameState, after: GameState, bots: ReadonlyArray<BotFn | undefined>): void {
+  const deal = after.freeCards;
+  if (!deal || deal.round === before.freeCards?.round) return;
+  for (const p of after.players) {
+    const bot = bots[p.id];
+    if (!bot?.cardWorth || p.hand.length === 0) continue;
+    const worth = bot.cardWorth(after, p.id);
+    for (const c of p.hand) {
+      const k = rec.byCard[c]![p.id]!;
+      k.heldWorthSum += worth(c);
+      k.heldWorthN++;
+    }
   }
 }
 
@@ -107,6 +132,8 @@ export interface CardSummaryRow extends CardCounts {
   readonly card: CardType;
   /** Average worth at discard moments, or null when never valued then. */
   readonly avgDiscardWorth: number | null;
+  /** Average worth while held (at the hand-outs of the free cards), or null when never held then. */
+  readonly avgHeldWorth: number | null;
 }
 
 export interface CardSummary {
@@ -118,7 +145,7 @@ export interface CardSummary {
     freeCards: number; oreTaken: number; oreReceived: number; discards: number; freeOverstock: number;
     cardsPlayed: number; cardsBought: number; handAtEnd: number;
   };
-  /** Sorted from least to most valued at discard moments (never valued last). */
+  /** Sorted from least to most valued while held (never held then: by the worth at discard moments; never valued last). */
   readonly cards: CardSummaryRow[];
 }
 
@@ -149,8 +176,16 @@ export function cardSummary(records: ReadonlyArray<{ playerCount: number; seats:
   }
   return [...groups.values()].sort((a, b) => a.playerCount - b.playerCount || a.id.localeCompare(b.id)).map(g => {
     const avg = (f: string): number => (g.totals[f] ?? 0) / Math.max(1, g.players);
-    const rows: CardSummaryRow[] = CARD_KINDS.map(card => ({ card, ...g.byCard[card], avgDiscardWorth: g.byCard[card].discardWorthN > 0 ? g.byCard[card].discardWorthSum / g.byCard[card].discardWorthN : null }));
-    rows.sort((a, b) => (a.avgDiscardWorth ?? Infinity) - (b.avgDiscardWorth ?? Infinity) || a.card.localeCompare(b.card));
+    const rows: CardSummaryRow[] = CARD_KINDS.map(card => {
+      const k = g.byCard[card];
+      return {
+        card, ...k,
+        avgDiscardWorth: k.discardWorthN > 0 ? k.discardWorthSum / k.discardWorthN : null,
+        avgHeldWorth: k.heldWorthN > 0 ? k.heldWorthSum / k.heldWorthN : null,
+      };
+    });
+    const key = (r: CardSummaryRow): number => r.avgHeldWorth ?? r.avgDiscardWorth ?? Infinity;
+    rows.sort((a, b) => key(a) - key(b) || a.card.localeCompare(b.card));
     return {
       id: g.id, playerCount: g.playerCount, players: g.players,
       perPlayer: {
@@ -171,9 +206,10 @@ export function formatCardReport(sum: readonly CardSummary[], label: (id: string
     for (const s of sum.filter(x => x.playerCount === pc)) {
       const p = s.perPlayer;
       out.push(`  ${label(s.id).padEnd(22)} free ${p.freeCards.toFixed(2)}  ore ${p.oreTaken.toFixed(2)} (${p.oreReceived.toFixed(2)})  discards ${p.discards.toFixed(2)}  overstock ${p.freeOverstock.toFixed(2)}  played ${p.cardsPlayed.toFixed(2)}  bought ${p.cardsBought.toFixed(2)}  hand ${p.handAtEnd.toFixed(2)}`);
-      out.push(`    ${'card'.padEnd(22)}${pad('free', 6)}${pad('bought', 8)}${pad('played', 8)}${pad('discard', 9)}${pad('in hand', 9)}${pad('worth at discard', 18)}`);
+      out.push(`    ${'card'.padEnd(22)}${pad('free', 6)}${pad('bought', 8)}${pad('played', 8)}${pad('discard', 9)}${pad('in hand', 9)}${pad('worth held', 12)}${pad('worth at discard', 18)}`);
       for (const r of s.cards) {
-        out.push(`    ${r.card.padEnd(22)}${pad(r.received, 6)}${pad(r.bought, 8)}${pad(r.played, 8)}${pad(r.discarded, 9)}${pad(r.leftInHand, 9)}${pad(r.avgDiscardWorth === null ? '-' : r.avgDiscardWorth.toFixed(2), 18)}`);
+        const avg = (x: number | null): string => (x === null ? '-' : x.toFixed(2));
+        out.push(`    ${r.card.padEnd(22)}${pad(r.received, 6)}${pad(r.bought, 8)}${pad(r.played, 8)}${pad(r.discarded, 9)}${pad(r.leftInHand, 9)}${pad(avg(r.avgHeldWorth), 12)}${pad(avg(r.avgDiscardWorth), 18)}`);
       }
     }
   }
