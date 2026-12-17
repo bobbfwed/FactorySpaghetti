@@ -77,8 +77,8 @@ interface Ctx {
   readonly anchors: readonly HexCoord[] | null;
   /** What each Leverage card kind is worth in this position (filled on first use; speed only). */
   readonly cards: Map<CardType, CardView>;
-  /** claimSetWorth with nothing changed (filled on first use; speed only). */
-  readonly memo: { claimBase?: number };
+  /** claimSetWorth with nothing changed, and the other players' highest module and building count (filled on first use; speed only). */
+  readonly memo: { claimBase?: number; otherMax?: number; otherDistinct?: number };
 }
 
 /**
@@ -690,7 +690,7 @@ function claimSetWorth(ctx: Ctx, changes: Map<string, number[]>): number {
   const w = ctx.style.bonusWeight;
   // The Investor: highest Control Module in play, at least 10; a tie keeps it with its holder,
   // so the first to reach 18 keeps it for good. Climbing is worth something on the way.
-  const otherMax = maxOtherModule(state, me);
+  const otherMax = ctx.memo.otherMax ??= maxOtherModule(state, me);
   const holdsInvestor = ctx.p.bonusTesseracts.investor;
   const leads = myMax >= BONUS_THRESHOLDS.investor && (myMax > otherMax || (holdsInvestor && myMax >= otherMax));
   const climb = ctx.style.investorClimb;
@@ -714,7 +714,7 @@ function claimSetWorth(ctx: Ctx, changes: Map<string, number[]>): number {
     v += TESS_WIN_WORTH * w.investor * share;
   }
   // Factory Empire: most distinct buildings claimed, at least 6 (a tie keeps it with its holder).
-  const otherDistinct = maxOtherDistinct(state, me);
+  const otherDistinct = ctx.memo.otherDistinct ??= maxOtherDistinct(state, me);
   const empire = distinct >= BONUS_THRESHOLDS.factoryEmpire &&
     (distinct > otherDistinct || (ctx.p.bonusTesseracts.factoryEmpire && distinct >= otherDistinct));
   v += TESS_WIN_WORTH * w.factoryEmpire * (empire ? 1 : 0.4 * Math.min(1, distinct / BONUS_THRESHOLDS.factoryEmpire));
@@ -1327,14 +1327,23 @@ function rivalWeight(ctx: Ctx, o: PlayerId): number {
 
 function cardView(ctx: Ctx, card: CardType): CardView {
   let v = ctx.cards.get(card);
-  if (!v) {
-    v = computeCardView(ctx, card);
-    // A card still in the hand when the game ends is worth nothing: near the end, keeping one is
-    // worth half as much (the board about to run out, or a player one Tesseract from the win).
-    if (endNear(ctx)) v = { now: v.now, hold: 0.5 * v.hold };
-    ctx.cards.set(card, v);
-  }
+  if (!v) v = remember(ctx, card, computeCardView(ctx, card));
   return v;
+}
+
+function remember(ctx: Ctx, card: CardType, v: CardView): CardView {
+  // A card still in the hand when the game ends is worth nothing: near the end, keeping one is
+  // worth half as much (the board about to run out, or a player one Tesseract from the win).
+  const kept = endNear(ctx) ? { now: v.now, hold: 0.5 * v.hold } : v;
+  ctx.cards.set(card, kept);
+  return kept;
+}
+
+/** Short Sale, Changing Priorities and Sink Hole from the gain of their best play. */
+function claimCardView(ctx: Ctx, card: 'shortSale' | 'changingPriorities' | 'sinkHole', best: number): CardView {
+  if (card === 'sinkHole') return { now: best, hold: 0.5 * best + 0.3 };
+  if (card === 'shortSale') return { now: best, hold: 0.7 * best + (best < 1 && buildingsLeftInStacks(ctx.state) ? 2 : 0) };
+  return { now: best, hold: 0.6 * best + (myBuildings(ctx.state, ctx.me).length >= 2 ? 0.5 : 0) };
 }
 
 function endNear(ctx: Ctx): boolean {
@@ -1372,12 +1381,9 @@ function computeCardView(ctx: Ctx, card: CardType): CardView {
         if (!isBuilding(b) || !mayAddClaim(b, me) || b.claims.length >= MAX_CLAIMS_PER_BUILDING) continue;
         best = Math.max(best, claimChangeGain(ctx, { type: 'PLAY_CARD', cardType: 'shortSale', pieceId: b.id }, base));
       }
-      return { now: best, hold: 0.7 * best + (best < 1 && buildingsLeftInStacks(state) ? 2 : 0) };
+      return claimCardView(ctx, card, best);
     }
-    case 'changingPriorities': {
-      const best = bestPriorityMove(ctx);
-      return { now: best, hold: 0.6 * best + (myBuildings(state, me).length >= 2 ? 0.5 : 0) };
-    }
+    case 'changingPriorities': return claimCardView(ctx, card, bestPriorityMove(ctx));
     case 'productionIncrease': {
       const best = piWorth(ctx, claimBase(ctx));
       return { now: best, hold: 0.75 * best + 0.5 };
@@ -1415,7 +1421,7 @@ function computeCardView(ctx: Ctx, card: CardType): CardView {
     case 'sinkHole': {
       let best = 0;
       for (const b of state.board) if (b.type !== 'mine' && b.claims.length === 0) best = Math.max(best, sinkGain(ctx, b));
-      return { now: best, hold: 0.5 * best + 0.3 };
+      return claimCardView(ctx, card, best);
     }
   }
 }
@@ -1597,6 +1603,7 @@ function playGain(ctx: Ctx, a: Action, unfed: () => Set<string>): number {
 function playCardPosition(ctx: Ctx, only?: ReadonlySet<CardType>): Action | null {
   const { state, me, style } = ctx;
   if (state.cardsPlayedThisTurn >= MAX_CARDS_PLAYED_PER_TURN || ctx.p.hand.length === 0) return null;
+  if (only && !ctx.p.hand.some(c => only.has(c))) return null;
   const acts = botMoves(state, me).filter(a => a.type === 'PLAY_CARD' && (!only || only.has(a.cardType)));
   if (acts.length === 0) return null;
   let pressure = 0;
@@ -1608,10 +1615,20 @@ function playCardPosition(ctx: Ctx, only?: ReadonlySet<CardType>): Action | null
   const floor = pressure > 0 ? 0.25 : style.cardPlayThreshold;
   let unfed: Set<string> | null = null;
   const lazyUnfed = (): Set<string> => (unfed ??= myUnfedPoints(ctx));
+  // The gain of every listed play; the best Short Sale, Changing Priorities and Sink Hole plays are
+  // also the "now" of those cards (computed once, speed only).
+  const gains = acts.map(a => playGain(ctx, a, lazyUnfed));
+  for (const card of ['shortSale', 'changingPriorities', 'sinkHole'] as const) {
+    if (ctx.cards.has(card)) continue;
+    let top = -Infinity;
+    acts.forEach((a, i) => { if (a.type === 'PLAY_CARD' && a.cardType === card) top = Math.max(top, gains[i]!); });
+    if (top > -Infinity) remember(ctx, card, claimCardView(ctx, card, Math.max(0, top)));
+  }
   let best: { a: Action; edge: number } | null = null;
-  for (const a of acts) {
+  for (let i = 0; i < acts.length; i++) {
+    const a = acts[i]!;
     if (a.type !== 'PLAY_CARD') continue;
-    const gain = playGain(ctx, a, lazyUnfed);
+    const gain = gains[i]!;
     if (!(gain >= floor)) continue;
     const keep = Math.max(0, cardView(ctx, a.cardType).hold - pressure);
     const edge = gain - keep;
