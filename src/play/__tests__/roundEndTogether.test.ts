@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
 import { ROUND_END_CARD, ROUND_END_PROCEDURE } from '../../engine/config';
-import { legalActions, oreChoiceFor, oreInsteadAmount, roundEndStatus } from '../../engine';
+import { handOutComing, legalActions, oreChoiceFor, oreInsteadAmount, roundEndStatus } from '../../engine';
 import { PlayController } from '../controller';
 import { turnQueue } from '../queue';
 import { seatDeadline } from '../roundEnd';
@@ -52,6 +52,23 @@ describe('a player who is not the pointer takes their round-end steps', () => {
       expect(plain.view.primary).toMatchObject({ label: W.roundEndDoneTogether, enabled: true });
       expect(plain.view.oreInstead ?? null).toBeNull();
     } finally { ROUND_END_CARD.oreInstead = was; }
+  });
+
+  it('at the last round end (the pieces have run out) the plain Finish, no Ore and no note; with no card left, the Ore without the card label', () => {
+    const s = caseNotFirst();
+    const last = { ...s, stacks: s.stacks.map(st => ({ ...st, pieces: [] })) as unknown as GameState['stacks'], unplacedMines: [], pendingMineIds: [], overstockPieces: [] };
+    expect(handOutComing(last)).toBe(false);
+    const a = ctl(last, BEA).c;
+    expect(a.view.primary).toMatchObject({ label: W.roundEndDoneTogether, enabled: true });
+    expect(a.view.oreInstead ?? null).toBeNull();
+    expect(a.view.notes.some(n => n.includes('Leverage card') || n.includes('Ore instead'))).toBe(false);
+    // Deck and discard pile empty: the Ore is still offered, but the big button promises no card.
+    const noCards = { ...s, cardDeck: [], cardDiscard: [] };
+    const b = ctl(noCards, BEA).c;
+    expect(oreChoiceFor(noCards, BEA)).toBeGreaterThan(0);
+    expect(b.view.primary).toMatchObject({ label: W.roundEndDoneTogether, enabled: true });
+    expect(b.view.oreInstead).toMatchObject({ id: 'roundEnd:ore' });
+    expect(b.view.notes.some(n => n.includes('Leverage card'))).toBe(false);
   });
 
   it('can send each kind of listed move, with their player named', () => {

@@ -7,7 +7,7 @@ import type { Action, PlayCardAction } from '../engine/actions';
 import type { BoardPiece, GameState, Material, PieceType, Player, PlayerId } from '../engine/state';
 import { BELT_COST, BONUS_THRESHOLDS, FACTORY_POWER_COST, LEVERAGE_HAND, MINE_COSTS, POWER_TOKEN_CAP, bonusInPlay, cardCost, teleporterCost, tesseractsToWin } from '../engine/config';
 import { applyAction, legalActions } from '../engine/reducer';
-import { oreChoiceFor } from '../engine/rules/cardDeal';
+import { freeCardComing, oreChoiceFor } from '../engine/rules/cardDeal';
 import { beltEndpointFacesOreExit } from '../engine/rules/flow';
 import { findInputCompletion } from '../engine/rules/production';
 import { mineSlotReward, cappedAmount } from '../engine/rules/mineRewards';
@@ -516,8 +516,10 @@ function endRoundEnd(x: X, takeOre: boolean): Explained {
   else if (credits > 0) reasons.push('Nothing you could claim or upgrade is left for your upgrades.');
   else reasons.push('You have nothing left to claim, upgrade or run this round.');
   // Ore instead of the free Leverage card (#68): the Hard Bot's own choice, in words.
+  // Said only when finishing leads to a card (freeCardComing) or the Ore was chosen.
   const ore = oreChoiceFor(s, me);
-  if (ore > 0) {
+  const choice = ore > 0 && (takeOre || freeCardComing(s));
+  if (choice) {
     reasons.push(takeOre
       ? `${ore} Ore now is worth more to you than a Leverage card drawn without seeing it.`
       : `A Leverage card drawn without seeing it is likely worth more to you than ${ore} Ore.`);
@@ -525,7 +527,7 @@ function endRoundEnd(x: X, takeOre: boolean): Explained {
   }
   const keep = savingFor(x);
   if (keep) { reasons.push(keep); tags.push('end:saving'); }
-  if (ore === 0) return out('Finish your round-end steps', reasons, tags);
+  if (!choice) return out('Finish your round-end steps', reasons, tags);
   return out(takeOre ? `Finish and take ${ore} Ore instead of the free Leverage card` : 'Finish and take the free Leverage card', reasons, tags);
 }
 

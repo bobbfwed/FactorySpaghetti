@@ -9,7 +9,7 @@ import type { GameState, PlayerCount, PlayerId } from '../state';
 import type { Action } from '../actions';
 import type { CardType } from '../config';
 import { INVENTORY_CAP, PLAYER_COUNTS, POWER_TOKEN_CAP, ROUND_END_CARD, ROUND_END_PROCEDURE, cardCost } from '../config';
-import { oreChoiceFor, oreInsteadAmount } from '../rules/cardDeal';
+import { handOutComing, oreChoiceFor, oreInsteadAmount } from '../rules/cardDeal';
 import { chooseAction as randomBot } from '../../bots/randomBot';
 import { diceStream } from '../../sim/tournament';
 import { nextIntBelow } from '../rng';
@@ -305,8 +305,21 @@ describe('Ore instead of the free card (#68)', () => {
     const base = withOre(roundEndOf(), 0);
     const a = base.turnOrder[0]!;
     const empty = { ...base, stacks: base.stacks.map(st => ({ ...st, pieces: [] })) as unknown as GameState['stacks'], unplacedMines: [], pendingMineIds: [] };
-    const s = finishRoundEnd(empty, p => (p === a ? 'ore' : 'card'));
+    // With pieces left the choice is listed; with the board run out (the game ends with this round)
+    // it is neither listed nor accepted, for anyone.
+    expect(oreListed(base, a)).toBe(true);
+    expect(handOutComing(base)).toBe(true);
+    expect(handOutComing(empty)).toBe(false);
+    for (const p of empty.turnOrder) {
+      expect(oreChoiceFor(empty, p)).toBe(0);
+      expect(oreListed(empty, p)).toBe(false);
+    }
+    const refused = applyAction(empty, { type: 'END_ACTIONS', take: 'ore' });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe('NO_ORE_CHOICE');
+    const s = finishRoundEnd(empty);
     expect(s.gameOver).toBe(true);
+    expect(s.gameOverReason).toBe('boardExhausted');
     expect(s.players.map(p => p.inventory.ore)).toEqual(empty.players.map(p => p.inventory.ore));
     expect(s.players.map(p => p.hand)).toEqual(empty.players.map(p => p.hand));
     expect(s.freeCards).toEqual(base.freeCards);
