@@ -14,7 +14,7 @@ import { traceFlow, pointAlong, pathLength } from '../flowPath';
 import * as THREE from 'three';
 import { bufferSlotWorld, boardBounds, positionsWithRole, sideLayout } from '../layout';
 import { Animator } from '../animator';
-import { withTeleporter } from '../../engine/rules/teleporters';
+import { teleporterOn, withTeleporter } from '../../engine/rules/teleporters';
 import { findRoute, routeDests, routeSources } from '../../engine/routing';
 import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
@@ -217,7 +217,8 @@ describe('flow paths', () => {
           const piece = g.board.find(p => p.id === dest.pieceId)!;
           const slot = positionsWithRole(piece.type, 'input_buffer').indexOf(dest.position);
           const src = routeSources(g, me).find(s => g.board.find(p => p.id === s.pieceId)?.type === 'mine');
-          if (!src || slot < 0) continue;
+          // A teleported input takes nothing by belt (#53, #55): no flow to trace there.
+          if (!src || slot < 0 || teleporterOn(piece.input, slot) !== null) continue;
           const route = findRoute(g, src, dest, me, 4);
           if (!route || route.cost < 2) continue;
           const belts = [...g.belts, ...route.belts.map((b, i) => ({ id: `t${i}`, ownerId: me, ...b }))];

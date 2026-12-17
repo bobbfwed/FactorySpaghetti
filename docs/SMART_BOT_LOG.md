@@ -436,7 +436,7 @@ Least valued on average (the worth the bot gave each card it held, valued at eve
 | 4 | 0.43 / 8.1 / 56.0 | 0.32 / 4.5 / 32.2 | 1.30 / 0.73 |
 | 6 | 0.56 / 12.4 / 90.9 | 0.42 / 8.8 / 97.5 | 2.51 / 1.82 |
 
-The seconds per game include the simulator's new valuation of every held card at each hand-out. Two speed changes that leave every move the same (the fixed games' hashes did not change) brought the 6-player median from 1.1 to 0.56 ms: the gains of the listed Short Sale, Changing Priorities and Sink Hole plays are computed once, and the other players' highest Control Module and building count once per decision.
+The seconds per game include the simulator's new valuation of every held card at each hand-out. Two speed changes that leave every move the same (the fixed games' hashes did not change) lowered the 6-player median (0.69 to 1.11 ms in runs before them, with the load varying; 0.56 ms after): the gains of the listed Short Sale, Changing Priorities and Sink Hole plays are computed once, and the other players' highest Control Module and building count once per decision.
 
 ### Choices made without the owner
 - All four decisions use the new valuation; none was shown to be weaker (the brief allowed keeping the old behaviour per decision).

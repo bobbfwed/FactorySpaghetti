@@ -5,7 +5,9 @@ import { describe, it, expect } from 'vitest';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
 import { applyAction, createGame, legalActions } from '../../engine';
-import { chooseAction as greedy } from '../../bots/greedyBot';
+// The Hard Bot as it played when these positions were chosen (move 201 in an actions step):
+// 'greedy-table' keeps that play since the Hard Bot's card valuation changed on 2026-12-16.
+import { tableBot as greedy } from '../../bots/greedyBot';
 import { activeSeat } from '../room';
 import type { Room } from '../room';
 import { diceRngFromSeed, rollDice } from '../dice';
