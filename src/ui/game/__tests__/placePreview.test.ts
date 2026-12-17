@@ -11,6 +11,7 @@ import type { PlayView } from '../../../play';
 import { active, atActions, findState, harness } from '../../../play/__tests__/helpers';
 import type { FigureJob, Rendered } from '../../guide/figures/jobs';
 import { PIC_W, PIC_H, PreviewPictures, diceInfo, freeSpot, placeSpot, placingInfo, previewJob, turnOf, type Box } from '../placePreview';
+import { playersOverHandLimit } from '../../../engine/rules/handLimit';
 
 function apply(s: GameState, a: Action): GameState {
   const r = applyAction(s, a);
@@ -247,7 +248,7 @@ describe('the dice of the turn\'s roll', () => {
       expect(theirs.who).toBe(`P${player} rolled`);
       expect(theirs.label).toMatch(new RegExp(`, rolled by P${player}$`));
       // Next move: decisions first (skip), then end the step / place the meeple.
-      const actor = s.pendingFactoryOps[0]?.ownerId ?? player;
+      const actor = (playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? player;
       const legal = legalActions(s, actor);
       const pick = legal.find(a => a.type === 'SKIP_FACTORY_ROLL') ?? legal.find(a => a.type === 'END_ACTIONS')
         ?? legal.find(a => a.type === 'PLACE_MEEPLE') ?? legal.find(a => a.type === 'END_TURN') ?? legal[0]!;

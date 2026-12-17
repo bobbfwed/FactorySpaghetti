@@ -808,7 +808,8 @@ function rotateTurnOrder(order: ReadonlyArray<PlayerId>): PlayerId[] {
 // current turnOrder; in every other phase it is turnOrder with the first player moved to
 // the end. For the interface, which must not re-implement the rotation.
 export function upcomingTurnOrder(state: GameState): PlayerId[] {
-  return state.phase === 'roundEnd' ? [...state.turnOrder] : rotateTurnOrder(state.turnOrder);
+  // Between the round end and the next round (the free cards, #63) the order is already the next one.
+  return state.phase === 'roundEnd' || state.phase === 'cardDeal' ? [...state.turnOrder] : rotateTurnOrder(state.turnOrder);
 }
 
 // Why the active player may not end their turn now, or null when they may: only in the
@@ -853,8 +854,14 @@ export function applyEndTurn(state: GameState): ActionResult {
     };
   }
 
-  // Round end: collect meeple benefits, then enter roundEnd phase for free upgrades
-  const afterBenefits = collectMeepleBenefits(state);
+  // Round end: collect meeple benefits, then enter roundEnd phase for free upgrades. First the
+  // material of the player ending the round moves along on their own part of the board: a Leverage
+  // card they played after Done with actions (a teleporter, a claim) can have left it unsettled, and
+  // every round end must start from a settled board, in both round-end procedures alike (#61). With
+  // a free Leverage card every round (#63) such plays in the meeple step became common.
+  const endingId = state.turnOrder[state.activePlayerIndex];
+  const settledEnd = endingId === undefined ? state : resolveDirectAdjacency(state, endingId);
+  const afterBenefits = collectMeepleBenefits(settledEnd);
 
   // Keep meepleOnPieceId/meepleSlotIndex alive into roundEnd so each player can
   // manually load inputs and operate their factory during their roundEnd turn.

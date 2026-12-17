@@ -13,6 +13,7 @@ import { STAND_IN_BOT, activeSeat } from '../room';
 import { packLink, toSave, unpackLink } from '../save';
 import { driveHumans, join, newLobby, rejoin, settle } from './helpers';
 import type { Joined, Lobby } from './helpers';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const QUIET: Partial<RoomSettings> = { factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, botDelayMs: 0 };
 const BEA = 'tok-bea-0123456789';
@@ -33,7 +34,7 @@ async function table(playerCount: 3 | 4, settings: Partial<RoomSettings> = {}): 
 /** Who decides next, as the host sees it: a bot that owes a choice first, else the first owed choice, else the active player. */
 function nextDecider(seats: readonly Seat[], g: GameState): number | null {
   const bot = g.pendingFactoryOps.find(e => seats[e.ownerId]?.kind === 'bot');
-  return bot?.ownerId ?? g.pendingFactoryOps[0]?.ownerId ?? activeSeat(g);
+  return bot?.ownerId ?? (playersOverHandLimit(g)[0] ?? g.pendingFactoryOps[0]?.ownerId) ?? activeSeat(g);
 }
 
 /** Spies on the move functions of the three levels (the real functions still run). */

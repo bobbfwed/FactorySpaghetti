@@ -47,7 +47,7 @@ import { bonusMeasures, checkTesseractVictory, postActionChecks, postRoundChecks
 import { resolveDirectAdjacency } from './flow';
 import { endRound } from './production';
 import { settleLostClaims } from './ownership';
-import { skipEmptyPlacePiece } from './pieces';
+import { startNextRound } from './cardDeal';
 
 type Result = { ok: true; state: GameState } | { ok: false; error: RulesError };
 
@@ -227,7 +227,8 @@ function advance(state: GameState): GameState {
     if (k >= s.turnOrder.length - 1) {
       // The last player has finished: the whole board once, as today's last Done, and the round ends.
       const ended = postActionChecks(settleLostClaims(endRound(resolveDirectAdjacency(s))));
-      return skipEmptyPlacePiece(postRoundChecks(ended));
+      // Then the free Leverage cards (#63), as after the last round-end Done one at a time.
+      return startNextRound(postRoundChecks(ended));
     }
     s = checkTesseractVictory(recomputeBonuses({ ...s, activePlayerIndex: k + 1 }));
     if (s.gameOver) return withoutRoundEndRecord(s);

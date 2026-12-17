@@ -216,6 +216,8 @@ function decide(state: GameState, me: PlayerId, style: Style): Action {
       case 'setupClaimPP': a = decideSetup(ctx); break;
       case 'placePiece': a = decidePlacePiece(ctx); break;
       case 'actions': a = decideActions(ctx); break;
+      // Between the rounds (#63): the pieces of a free Overstock Supplies, as in the actions step.
+      case 'cardDeal': a = decideActions(ctx); break;
       case 'placeMeeple': a = decideMeeple(ctx); break;
       case 'roundEnd': a = decideRoundEnd(ctx); break;
       default: break;

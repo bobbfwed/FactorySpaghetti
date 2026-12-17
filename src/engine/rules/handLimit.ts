@@ -27,6 +27,15 @@ export function playersOverHandLimit(state: GameState): PlayerId[] {
   return state.turnOrder.filter(id => overHandLimit(state, id));
 }
 
+/**
+ * Who has a move to make first, for code that plays a game one player at a time (simulator, bot
+ * games, tests): a player over the hand limit (#62), else the owner of a pending factory decision,
+ * else the active player (the round end's pointer). In a round end taken together others may act too.
+ */
+export function whoseMove(state: GameState): PlayerId | undefined {
+  return playersOverHandLimit(state)[0] ?? state.pendingFactoryOps[0]?.ownerId ?? state.turnOrder[state.activePlayerIndex];
+}
+
 /** The player a DISCARD_CARD is made by: its `by`, else the active player. */
 export function discardActor(state: GameState, action: DiscardCardAction): PlayerId | undefined {
   return action.by ?? state.turnOrder[state.activePlayerIndex];

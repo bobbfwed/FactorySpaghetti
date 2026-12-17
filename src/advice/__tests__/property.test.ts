@@ -13,6 +13,7 @@ import { PlayController } from '../../play';
 import { advise, hasDecision, hasMarks, marksFor } from '..';
 import type { Advice } from '..';
 import { checkBonus, checkDice } from './truth';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 /** Words that must never reach the player: action types, phase names, piece and card ids. */
 const INTERNAL = new RegExp([
@@ -48,7 +49,7 @@ function play(seed: number, players: 2 | 3 | 4, maxActions: number, visit: (s: G
   let rng = diceRngFromSeed(seed);
   for (let n = 0; n < maxActions && !s.gameOver; n++) {
     visit(s);
-    const who = s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!;
+    const who = (playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex]!;
     let a: Action = smartBot(s, who);
     if (a.type === 'ROLL_DICE') { const [d, next] = rollDice(rng, s.mineCount); rng = next; a = { type: 'ROLL_DICE', rolls: d }; }
     const r = applyAction(s, a);

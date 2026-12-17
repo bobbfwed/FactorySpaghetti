@@ -17,6 +17,7 @@ import { makeSmartBot } from '../smart/smartBot';
 import { diceStream, playGame } from '../../sim/tournament';
 import type { PlayerCount } from '../../sim/tournament';
 import { nextIntBelow } from '../../engine/rng';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const ids = ['greedy', 'medium', 'easy', 'random'] as const;
 const entrants = new Map<string, BotFn>(ids.map(id => [id, botById(id).fn]));
@@ -26,7 +27,7 @@ function play(seed: number, seats: readonly BotFn[], check: (s: GameState, me: P
   let s = createGame(seed, seats.length as PlayerCount);
   let dice = diceStream(seed);
   for (let n = 0; !s.gameOver && n < maxMoves; n++) {
-    const me = (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex])!;
+    const me = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex])!;
     let a: Action;
     if (s.phase === 'roll' && s.pendingFactoryOps.length === 0) {
       const rolls: number[] = [];

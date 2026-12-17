@@ -25,6 +25,7 @@ import { diceRngFromSeed, rollDice } from '../../session/dice';
 import type { LogEntry, Room, Seat } from '../../session/room';
 import { SEAT_COLORS, appendLog, defaultSettings, newLobbyRoom, openSeat } from '../../session/room';
 import { pieceCells } from '../../table/layout';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 export const NAMES = ['Ann', 'Bea', 'Cy', 'Dee'] as const;
 export const names = (seat: number): string => NAMES[seat] ?? `Seat ${seat + 1}`;
@@ -73,7 +74,7 @@ export interface Stats {
 
 export interface Built { readonly room: Room; readonly stats: Stats; readonly recipe: Recipe }
 
-const actorOf = (g: GameState): PlayerId => g.pendingFactoryOps[0]?.ownerId ?? g.turnOrder[g.activePlayerIndex]!;
+const actorOf = (g: GameState): PlayerId => (playersOverHandLimit(g)[0] ?? g.pendingFactoryOps[0]?.ownerId) ?? g.turnOrder[g.activePlayerIndex]!;
 const piecesInStacks = (g: GameState): number => g.stacks.reduce((n, s) => n + s.pieces.length, 0);
 const quiet = (g: GameState): boolean => g.phase === 'actions' && g.pendingFactoryOps.length === 0 && g.overstockPieces.length === 0 && !g.gameOver;
 

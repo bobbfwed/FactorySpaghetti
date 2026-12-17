@@ -137,6 +137,21 @@ export const MAX_CARDS_PLAYED_PER_TURN = 2;  // Leverage cards played per turn (
 // then discards one of their cards, the new one included (rules/handLimit.ts). An object so a
 // simulator variant (`npm run sim -- --import`) can change it for one run; read it at call time.
 export const LEVERAGE_HAND: { limit: number } = { limit: 5 };
+
+// The free Leverage card at the end of each round (RULES_CHANGES.md #63; rules/cardDeal.ts): after
+// every player has finished the round-end steps (and the game has not ended), each player in the
+// new round's turn order takes the top card of the deck. An object so a simulator variant
+// (`npm run sim -- --import`) can change it for one run; read it at call time.
+export const ROUND_END_CARD: {
+  /** Every player gets a free Leverage card at the end of each round (rules v0.71). Off: as in v0.70. */
+  enabled: boolean;
+  /**
+   * Playtest variant, simulator only (never offered to players): a player may decline the free card
+   * with their round-end Done and take Ore instead. 'none' = no choice (the rule as shipped);
+   * 'one' = 1 Ore; 'perMine' = 1 Ore per Mine in play.
+   */
+  oreInstead: 'none' | 'one' | 'perMine';
+} = { enabled: true, oreInstead: 'none' };
 export const MAX_CLAIMS_PER_BUILDING = 3;   // Control Modules on one building (all of its one owner's, #57)
 export const TESSERACTS_TO_WIN = 4;          // Tesseracts (bonus cards count) shown on your own turn
 

@@ -14,6 +14,7 @@ import type { Action } from '../actions';
 import type { Belt, BoardPiece, GameState, PlayerId } from '../state';
 import { nextIntBelow, createRng, type RngState } from '../rng';
 import { chooseAction as randomBot } from '../../bots/randomBot';
+import { playersOverHandLimit } from '../rules/handLimit';
 
 type Claims = BoardPiece['claims'];
 const P0: Claims = [{ ownerId: 0, controlModule: 5 }];
@@ -213,7 +214,7 @@ describe('seeded random games: at every meeple step, going back gives the state 
       let s = createGame(seed, pc);
       let dice: RngState = createRng(seed);
       for (let n = 0; n < 2500 && !s.gameOver; n++) {
-        const me = (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]) as PlayerId;
+        const me = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex]) as PlayerId;
         let a = randomBot(s, me);
         expect(a.type).not.toBe('UNDO_END_ACTIONS');
         if (a.type === 'ROLL_DICE') {

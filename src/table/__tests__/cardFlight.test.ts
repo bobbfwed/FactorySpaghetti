@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, legalActions } from '../../engine';
 import type { GameState } from '../../engine/state';
 import { planTransition } from '../transition';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 function actionsStep(): GameState {
   let s = createGame(7, 2);
   for (let i = 0; i < 400 && s.phase !== 'actions'; i++) {
-    const p = s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!;
+    const p = (playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex]!;
     const a = s.phase === 'roll' ? { type: 'ROLL_DICE' as const, rolls: Array.from({ length: s.mineCount }, () => 3) } : legalActions(s, p)[0]!;
     const r = applyAction(s, a);
     if (!r.ok) throw new Error(r.error.code);

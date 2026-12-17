@@ -14,6 +14,7 @@ import { applyAction, createGame, legalActions } from '../../engine';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
 import { nextIntBelow, createRng } from '../../engine/rng';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const ALL = [...BOT_TYPES, ...SIM_ONLY_BOTS];
 const LIMIT = 12_000;
@@ -24,7 +25,7 @@ function play(bot: BotFn, seed: number, pc: 2 | 3 | 4): { moves: number; offered
   let dice = createRng(seed);
   let moves = 0, offered = 0;
   while (!s.gameOver && moves < LIMIT) {
-    const me = (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]) as PlayerId;
+    const me = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex]) as PlayerId;
     if (legalActions(s, me).some(a => a.type === 'UNDO_END_ACTIONS')) offered++;
     let a = bot(s, me);
     expect(a.type, `seed ${seed}, move ${moves}`).not.toBe('UNDO_END_ACTIONS');
@@ -47,7 +48,7 @@ function meepleStepWithGoBack(seed: number, pc: 2 | 3 | 4): { s: GameState; me: 
   let s = createGame(seed, pc);
   let dice = createRng(seed);
   for (let n = 0; n < LIMIT && !s.gameOver; n++) {
-    const me = (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]) as PlayerId;
+    const me = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex]) as PlayerId;
     if (legalActions(s, me).some(a => a.type === 'UNDO_END_ACTIONS')) return { s, me };
     let a = hard(s, me);
     if (a.type === 'ROLL_DICE') {

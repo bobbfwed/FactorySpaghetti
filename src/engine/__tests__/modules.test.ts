@@ -13,6 +13,7 @@ import { CARD_COUNTS, CONTROL_MODULE_MAX, LEVERAGE_HAND } from '../config';
 import type { CardType } from '../config';
 import type { Action } from '../actions';
 import type { GameState, PlayerId } from '../state';
+import { playersOverHandLimit } from '../rules/handLimit';
 
 describe('moduleBelowFloor', () => {
   it('is below the number of Mines in play', () => {
@@ -49,7 +50,7 @@ describe('moduleBelowFloor agrees with legalActions', () => {
       let s = createGame(seed, pc);
       for (let step = 0; step < 500 && !s.gameOver; step++) {
         const active = s.turnOrder[s.activePlayerIndex]!;
-        const who = (s.pendingFactoryOps[0]?.ownerId ?? active) as PlayerId;
+        const who = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? active) as PlayerId;
 
         // Every player's own listed moves, and the active player's in a state where a Production
         // Increase is running and every Leverage card is in hand, so claims, upgrades and moves are listed.

@@ -14,6 +14,7 @@ import type { MemoryConn } from '../memoryConn';
 import { memoryPair } from '../memoryConn';
 import { diceRngFromSeed, rollDice } from '../dice';
 import type { SaveStore } from '../store';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 /** Let every in-flight message and reply be delivered. */
 export async function settle(): Promise<void> {
@@ -141,7 +142,7 @@ export function findState(playerCount: 2 | 3 | 4, pred: (s: GameState) => boolea
     let dice = diceRngFromSeed(seed);
     for (let n = 0; n < 4000 && !s.gameOver; n++) {
       if (pred(s)) return s;
-      const actor = (s.pendingFactoryOps[0]?.ownerId ?? activeSeat(s)) as PlayerId;
+      const actor = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? activeSeat(s)) as PlayerId;
       let action = greedy(s, actor);
       if (action.type === 'ROLL_DICE') {
         const [rolls, next] = rollDice(dice, s.mineCount);

@@ -189,7 +189,8 @@ export function applyPlaceOverstockPiece(
   state: GameState,
   action: PlaceOverstockPieceAction,
 ): ActionResult {
-  if (state.phase !== 'actions') {
+  // In the actions step, or after the free cards of a round end (a free Overstock Supplies, #63).
+  if (state.phase !== 'actions' && state.phase !== 'cardDeal') {
     return err('WRONG_PHASE', `Expected actions phase, got ${state.phase}`);
   }
   if (state.overstockPieces.length === 0) {
@@ -231,7 +232,9 @@ export function applyPlaceOverstockPiece(
 
 // ── Play-on-draw resolution ───────────────────────────────────────────────────
 
-function resolvePlayOnDraw(state: GameState, card: CardType, activeId: PlayerId): ActionResult {
+// Also used for a play-on-draw card handed out free at the end of a round (rules/cardDeal.ts), with
+// its player as `activeId` (Overstock Supplies only draws: its pieces are placed by `activeId`).
+export function resolvePlayOnDraw(state: GameState, card: CardType, activeId: PlayerId): ActionResult {
   switch (card) {
     case 'mineInspection':    return resolveMineInspection(state, activeId);
     case 'solarFlare':        return resolveSolarFlare(state);

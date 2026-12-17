@@ -150,6 +150,14 @@ export const W = {
     : `${andList(names)} are choosing Leverage cards to discard.`),
   /** Beside my own discard: the others who are choosing too. */
   alsoDiscarding: (names: readonly string[]): string => `Also choosing a card to discard: ${andList(names)}.`,
+  // The free Leverage card at the end of a round (#63)
+  /** My free Overstock Supplies between the rounds: placing its pieces. */
+  freeOverstockPlace: (left: number, what: string): string =>
+    `Your free card is Overstock Supplies: place ${left === 1 ? 'the last piece' : `${left} pieces`} (next: a ${what}) next to the board.`,
+  /** Someone else's free Overstock Supplies between the rounds. */
+  waitingFreeOverstock: (name: string, left: number): string => (name
+    ? `${name} drew Overstock Supplies and is placing ${left === 1 ? '1 piece' : `${left} pieces`}.`
+    : 'The free Leverage cards are being dealt with.'),
   /** The hand limit in one sentence, for the rules reference and the guide. */
   handLimitRule: (keep: number, seconds: number): string =>
     `You may hold at most ${keep} Leverage cards. Given one more, you see it, then discard one of your cards (the new one included) within ${seconds} seconds, or one is discarded at random; the game waits meanwhile.`,

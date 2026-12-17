@@ -19,6 +19,7 @@ import { applyAction, createGame } from '../../engine';
 import { chooseAction as greedy } from '../../bots/classic/greedyClassic'; // fixtures were found with the classic Smart Bot
 import { SEAT_COLORS, activeSeat } from '../../session/room';
 import { diceRngFromSeed, rollDice } from '../../session/dice';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const OLD_REPLAY = fixture('before-draw-step.fsreplay');
@@ -33,7 +34,7 @@ function greedyGame(seed: number): Action[] {
   let dice = diceRngFromSeed(seed);
   const moves: Action[] = [];
   for (let n = 0; n < 6000 && !s.gameOver; n++) {
-    const actor = (s.pendingFactoryOps[0]?.ownerId ?? activeSeat(s)) as PlayerId;
+    const actor = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? activeSeat(s)) as PlayerId;
     let a = greedy(s, actor);
     if (a.type === 'ROLL_DICE') { const [rolls, next] = rollDice(dice, s.mineCount); dice = next; a = { type: 'ROLL_DICE', rolls }; }
     const res = applyAction(s, a);

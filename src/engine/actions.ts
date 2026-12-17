@@ -49,6 +49,9 @@ export interface RoundEndActor {
 // end: the player has finished their round-end steps.
 export interface EndActionsAction extends RoundEndActor {
   readonly type: 'END_ACTIONS';
+  // Simulator variant only (ROUND_END_CARD.oreInstead, RULES_CHANGES.md #63): with the round-end
+  // Done, the free Leverage card ('card', the same as absent) or Ore instead ('ore'), chosen blind.
+  readonly take?: 'card' | 'ore';
 }
 
 // Step 4: place the active player's meeple on an owned building or mine.
@@ -370,6 +373,8 @@ export function canonicalAction(a: Action): Action {
   const rec = { ...(a as unknown as Record<string, unknown>) };
   let changed = false;
   const drop = (k: string): void => { if (k in rec) { delete rec[k]; changed = true; } };
+  // The round-end Done taking the free card is the plain Done (#63).
+  if (a.type === 'END_ACTIONS' && rec.take === 'card') drop('take');
   if (a.type === 'PLAY_CARD') {
     const keep = new Set(['type', 'cardType', ...(CARD_CHOICES[a.cardType] ?? [])]);
     for (const k of Object.keys(rec)) if (!keep.has(k)) drop(k);

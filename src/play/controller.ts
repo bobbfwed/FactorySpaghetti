@@ -628,6 +628,7 @@ export class PlayController {
       case 'actions': return this.buildActions(b, g, me, player, legal);
       case 'placeMeeple': return this.buildMeeple(b, g, me, player, legal);
       case 'roundEnd': return this.buildRoundEnd(b, g, me, player, legal);
+      case 'cardDeal': return this.buildCardDeal(b, g, legal);
     }
   }
 
@@ -642,7 +643,7 @@ export class PlayController {
       const stacks = [...new Set(ofType(legal, 'PLACE_PIECE').map(a => a.stackIndex))];
       if (stacks.length === 1) return { k: 'place', src: { kind: 'stack', stack: stacks[0]! }, coord: null, rotation: 0, auto: true };
     }
-    if (g.phase === 'actions') {
+    if (g.phase === 'actions' || g.phase === 'cardDeal') {
       if (ofType(legal, 'PLACE_OVERSTOCK_PIECE').length > 0) {
         return { k: 'place', src: { kind: 'overstock' }, coord: null, rotation: 0, auto: true };
       }
@@ -848,8 +849,26 @@ export class PlayController {
         } else v.instruction = W.waitingRoundEnd(name);
         break;
       }
+      // Between the rounds (#63): someone places the pieces of their free Overstock Supplies.
+      case 'cardDeal': v.instruction = W.waitingFreeOverstock(name, g.overstockPieces.length); break;
     }
     return this.mode.k === 'idle';
+  }
+
+  // ── Between the rounds: a free Overstock Supplies (#63) ─────────────────────
+
+  /** My free Overstock Supplies at the end of a round: its pieces are placed as in the actions step. */
+  private buildCardDeal(b: Builder, g: GameState, legal: readonly Action[]): boolean {
+    const v = b.view;
+    v.step = 'place';
+    const cands = ofType(legal, 'PLACE_OVERSTOCK_PIECE');
+    const next = g.overstockPieces[0];
+    if (!next || cands.length === 0) { v.instruction = W.waitingFreeOverstock('', 0); return this.mode.k === 'idle'; }
+    const m = this.mode;
+    if (m.k !== 'place' || m.src.kind !== 'overstock') return false;
+    const what = pieceName(next.type);
+    v.instruction = W.freeOverstockPlace(g.overstockPieces.length, what);
+    return this.placement(b, m, cands, next.type, selectionLabel.overstock(what), 'overstock', W.placeTurnConfirm(what));
   }
 
   // ── Setup claims ────────────────────────────────────────────────────────────

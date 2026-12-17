@@ -37,6 +37,8 @@ import { legalActions as computeLegalActions } from './rules/legalActions';
 import { applyTogether, togetherActive, withRoundEndRecord } from './rules/roundEndTogether';
 import { isRoundEndAction } from './actions';
 import { applyDiscardCard, handLimitGate } from './rules/handLimit';
+import { oreChoiceOffered, settleCardDeal, startNextRound } from './rules/cardDeal';
+import { actorOf } from './rules/roundEndTogether';
 
 export type ApplyResult =
   | { ok: true; state: GameState }
@@ -101,7 +103,9 @@ export function applyAction(incoming: GameState, action: Action): ApplyResult {
   const settledState = settleLostClaims(incoming);
   // A hand over the limit (#62): only discards, by the players over it, until none is.
   const discard = handLimitGate(settledState, action);
-  if (discard) return discard;
+  // After the free cards of a round end (#63), the last discard lets the deal go on.
+  if (discard) return discard.ok && discard.state.phase === 'cardDeal' ? { ok: true, state: settleCardDeal(discard.state) } : discard;
+  if (settledState.phase === 'cardDeal') return applyCardDealMove(settledState, action);
   const pending = decisionPending(settledState, action);
   if (pending) return pending;
 
@@ -111,7 +115,10 @@ export function applyAction(incoming: GameState, action: Action): ApplyResult {
     return refused ? { ok: false, error: refused } : { ok: true, state: restoreActions(settledState) };
   }
   // Every other move drops the record: one step back only (an END_ACTIONS below makes a new one).
-  const state = withoutGoBack(settledState);
+  // A round-end Done that chose Ore instead of the free card (simulator variant) is remembered.
+  const chose = withOreChoice(withoutGoBack(settledState), action);
+  if (!chose.ok) return chose;
+  const state = chose.state;
   // The round end taken together (#61): every player who has not finished may act; the procedure
   // makes its own checks after the move (rules/roundEndTogether.ts).
   if (togetherActive(state)) return applyTogether(state, action, dispatch);
@@ -190,8 +197,34 @@ function applyAfterChecks(state: GameState, action: Action): ApplyResult {
   const after = postActionChecks(settleLostClaims(result.state));
   // The last round-end turn ends the round: if every board piece has been played, the game ends
   // now, on points (postRoundChecks; RULES_CHANGES.md #44).
+  // Then the free Leverage cards (#63; startNextRound starts the next round when nothing is open).
   const roundOver = state.phase === 'roundEnd' && after.phase === 'placePiece';
-  return { ok: true, state: skipEmptyPlacePiece(roundOver ? postRoundChecks(after) : after) };
+  return { ok: true, state: roundOver ? startNextRound(postRoundChecks(after)) : skipEmptyPlacePiece(after) };
+}
+
+// A move after the free cards of a round end (phase cardDeal, #63): only placing a free Overstock
+// Supplies piece, by the player whose pieces they are (discards are the hand limit's, above).
+// Bonuses are worked out again; nobody can win here. Then whatever is open is played out.
+function applyCardDealMove(state: GameState, action: Action): ApplyResult {
+  if (action.type !== 'PLACE_OVERSTOCK_PIECE') {
+    return { ok: false, error: { code: 'WRONG_PHASE', message: 'Between the rounds only the free cards are dealt with' } };
+  }
+  const result = dispatch(state, action);
+  if (!result.ok) return result;
+  return { ok: true, state: settleCardDeal(recomputeBonuses(settleLostClaims(result.state))) };
+}
+
+// The round-end Done may carry the simulator variant's choice of Ore instead of the free card
+// (#63, ROUND_END_CARD.oreInstead): remembered for the hand-out. `take: 'card'` is the plain Done.
+function withOreChoice(state: GameState, action: Action): ApplyResult {
+  if (action.type !== 'END_ACTIONS' || action.take === undefined || action.take === 'card') return { ok: true, state };
+  if (action.take !== 'ore' || !oreChoiceOffered() || state.phase !== 'roundEnd') {
+    return { ok: false, error: { code: 'NO_ORE_CHOICE', message: 'Ore instead of the free Leverage card is not offered' } };
+  }
+  const actor = togetherActive(state) ? actorOf(withRoundEndRecord(state), action) : state.turnOrder[state.activePlayerIndex];
+  if (actor === undefined) return { ok: false, error: { code: 'INTERNAL', message: 'No active player' } };
+  const chosen = state.oreInstead ?? [];
+  return { ok: true, state: chosen.includes(actor) ? state : { ...state, oreInstead: [...chosen, actor] } };
 }
 
 // Returns every legal action for the given player in the current state.

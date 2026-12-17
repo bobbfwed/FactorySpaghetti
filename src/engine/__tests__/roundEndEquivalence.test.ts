@@ -13,7 +13,7 @@ import { applyAction, legalActions } from '../reducer';
 import { createGame } from '../rules/setup';
 import { ROUND_END_PROCEDURE, BONUS_THRESHOLDS, FACTORY_RECIPES } from '../config';
 import type { Action } from '../actions';
-import { sameMove } from '../actions';
+import { isRoundEndAction, sameMove } from '../actions';
 import type { BonusMeasures, GameState, PlayerId } from '../state';
 import { createRng, nextIntBelow, type RngState } from '../rng';
 import { resolveDirectAdjacency, fillInputsFromAdjacentMines } from '../rules/flow';
@@ -45,7 +45,8 @@ function canon(x: unknown): string {
   });
 }
 const sameState = (a: GameState, b: GameState): boolean => canon(withoutRoundEndRecord(a)) === canon(withoutRoundEndRecord(b));
-const withoutBy = (a: Action): Action => ({ ...a, by: undefined }) as unknown as Action;
+// Only a round-end move loses its player; a discard (#62) always names who makes it.
+const withoutBy = (a: Action): Action => (isRoundEndAction(a) ? ({ ...a, by: undefined }) as unknown as Action : a);
 
 function withMode<T>(together: boolean, f: () => T): T {
   const was = ROUND_END_PROCEDURE.together;

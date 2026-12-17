@@ -15,6 +15,7 @@ import type { Action } from '../actions';
 import { sameMove } from '../actions';
 import type { Belt, BoardPiece, GameState, Player, PlayerId } from '../state';
 import { expectOk } from './helpers';
+import { playersOverHandLimit } from '../rules/handLimit';
 
 type Claims = BoardPiece['claims'];
 
@@ -122,7 +123,7 @@ describe('one owner per building: every claiming route refuses another player\'s
           expect(owner === null ? b.claims.length === 0 : b.claims.every(c => c.ownerId === owner)).toBe(true);
           for (const p of [0, 1, 2] as const) expect(mayAddClaim(b, p)).toBe(owner === null || owner === p);
         }
-        const who = s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!;
+        const who = (playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex]!;
         const moves = legalActions(s, who);
         const a: Action = moves.length > 0
           ? moves[(seed * 7 + step * 13) % moves.length]!

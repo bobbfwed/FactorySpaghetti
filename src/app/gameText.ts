@@ -26,6 +26,7 @@ export function phaseWords(game: GameState): string {
     case 'actions': return 'Step 3: actions';
     case 'placeMeeple': return 'Step 4: place your meeple';
     case 'roundEnd': return 'Round end: operate and upgrade';
+    case 'cardDeal': return 'Between rounds: the free Leverage cards';
   }
 }
 

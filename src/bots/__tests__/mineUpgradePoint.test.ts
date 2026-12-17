@@ -17,6 +17,7 @@ import { advise } from '../../advice';
 import { activeSeat } from '../../session/room';
 import { diceRngFromSeed, rollDice } from '../../session/dice';
 import type { BotFn } from '../botInterface';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const credits = (s: GameState, a: Action): number | null => {
   if (a.type !== 'PLACE_MEEPLE' || a.slotIndex !== 1) return null;
@@ -33,7 +34,7 @@ function meepleSteps(mines: 2 | 3, want: number): Array<{ s: GameState; me: Play
       let s = createGame(seed, pc);
       let dice = diceRngFromSeed(seed);
       for (let n = 0; n < 6000 && !s.gameOver && out.length < want; n++) {
-        const me = (s.pendingFactoryOps[0]?.ownerId ?? activeSeat(s)) as PlayerId;
+        const me = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? activeSeat(s)) as PlayerId;
         if (s.phase === 'placeMeeple' && s.mineCount === mines && upgradePoints(s, me).length >= 2) out.push({ s, me });
         let a = hardBot(s, me);
         if (a.type === 'ROLL_DICE') { const [rolls, next] = rollDice(dice, s.mineCount); dice = next; a = { type: 'ROLL_DICE', rolls }; }

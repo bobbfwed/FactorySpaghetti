@@ -145,7 +145,26 @@ export type TurnPhase =
   | 'roll'          // step 2: roll dice (N dice = N mines), resolve production
   | 'actions'       // step 3: buy/place belts, cards, mines, teleporters, exchange
   | 'placeMeeple'   // step 4: place meeple on owned building or mine upgrade point
-  | 'roundEnd';     // end-of-round: free upgrades, rotate start player
+  | 'roundEnd'      // end-of-round: free upgrades, rotate start player
+  | 'cardDeal';     // after the round end, before the next round: the free Leverage cards are out
+                    // and a discard or a free Overstock Supplies is still open (#63, rules/cardDeal.ts)
+
+/** One player's share of the free Leverage cards at the end of a round (#63). */
+export interface FreeCard {
+  readonly player: PlayerId;
+  /** The card taken (into the hand, or played at once when it is played as soon as drawn); null: none (deck and discard pile empty, or Ore taken instead). */
+  readonly card: CardType | null;
+  /** Ore received instead of the card (simulator variant ROUND_END_CARD.oreInstead); 0 otherwise. */
+  readonly ore: number;
+}
+
+/** The last hand-out of free Leverage cards (#63): kept until the next one. */
+export interface FreeCardDeal {
+  /** The round that began after it (GameState.round at the hand-out). */
+  readonly round: number;
+  /** In dealing order (the new round's turn order). */
+  readonly dealt: ReadonlyArray<FreeCard>;
+}
 
 export interface GameState {
   readonly seed: number;
@@ -209,6 +228,16 @@ export interface GameState {
   // state from an older save or with the procedure off: then the players before the pointer count
   // as finished and the base measures are read from the board as it is (rules/roundEndTogether.ts).
   readonly roundEnd?: RoundEndTogether | null;
+  // ── The free Leverage card at the end of a round (RULES_CHANGES.md #63, rules/cardDeal.ts) ──
+  // Phase cardDeal only: the players whose free Overstock Supplies is still to be drawn and placed,
+  // in turn order (the one placing now has left the list; `activePlayerIndex` names them while
+  // `overstockPieces` holds their pieces).
+  readonly cardDeal?: { readonly overstock: ReadonlyArray<PlayerId> };
+  // The last hand-out (who got which card, or Ore): set by it, kept until the next one.
+  readonly freeCards?: FreeCardDeal;
+  // Simulator variant only (ROUND_END_CARD.oreInstead): the players who chose Ore instead of the
+  // free card with their round-end Done (END_ACTIONS take 'ore'); cleared by the hand-out.
+  readonly oreInstead?: ReadonlyArray<PlayerId>;
   // ── End-game ──────────────────────────────────────────────────────────────────
   // gameOver: true once the game has ended (either win condition).
   // winner: set to the winning PlayerId on an outright win; null if tied or ongoing.

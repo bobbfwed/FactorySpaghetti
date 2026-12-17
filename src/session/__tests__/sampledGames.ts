@@ -11,8 +11,9 @@ import type { Room } from '../room';
 import { diceRngFromSeed, rollDice } from '../dice';
 import type { JournalData } from '../journal';
 import { playingRoom } from './helpers';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
-const actorOf = (s: GameState): PlayerId => (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!) as PlayerId;
+const actorOf = (s: GameState): PlayerId => ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex]!) as PlayerId;
 
 /** A state `n` moves into a game; `moves` holds (at least) the moves that led there. */
 export interface Sample { s: GameState; n: number; why: string; moves: readonly Action[] }

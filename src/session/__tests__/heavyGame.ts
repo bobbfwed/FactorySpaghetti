@@ -10,8 +10,9 @@ import { INVENTORY_CAP, LEVERAGE_HAND, POWER_TOKEN_CAP, STACK_COMPOSITION, TELEP
 import { createGame } from '../../engine/rules/setup';
 import { createRng, nextIntBelow, type RngState } from '../../engine/rng';
 import type { Belt, BoardPiece, GameState, Material, PlayerId, UnplacedPiece } from '../../engine/state';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
-const actorOf = (s: GameState): PlayerId => (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!) as PlayerId;
+const actorOf = (s: GameState): PlayerId => ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex]!) as PlayerId;
 const stackLeft = (s: GameState): number => s.stacks.reduce((n, st) => n + st.pieces.length, 0);
 
 /** Seeded random legal play (dice from the same generator) until few pieces are left in the stacks. */

@@ -8,6 +8,7 @@ import type { GameState, PlayerId } from '../../engine/state';
 import type { Action } from '../../engine/actions';
 import { createRng, nextIntBelow } from '../../engine/rng';
 import { SHOW_ROUTE, beltRunLengths, showBot } from '../showcase/showBot';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 /** Most moves the active player makes in one turn of a Show Bot game (the Hard Bot's own turns stay under ~35). */
 const TURN_BOUND = 60;
@@ -23,9 +24,10 @@ function playShowGame(seed: number, playerCount: 2 | 3 | 4, cap: number): Played
   let longestTurnRoute = 0;
   while (!s.gameOver && moves < cap) {
     const pending = s.pendingFactoryOps[0];
-    const seat = (pending ? pending.ownerId : s.turnOrder[s.activePlayerIndex]) as PlayerId;
+    const over = playersOverHandLimit(s)[0];
+    const seat = (over ?? (pending ? pending.ownerId : s.turnOrder[s.activePlayerIndex])) as PlayerId;
     let a: Action;
-    if (s.phase === 'roll' && !pending) {
+    if (s.phase === 'roll' && !pending && over === undefined) {
       const rolls: number[] = [];
       for (let i = 0; i < s.mineCount; i++) { const [v, n] = nextIntBelow(rng, 6); rng = n; rolls.push(v + 1); }
       a = { type: 'ROLL_DICE', rolls };
@@ -66,7 +68,7 @@ describe('Show Bot', () => {
   it('is deterministic: the same state gives the same move', () => {
     const g = playShowGame(9, 2, 120);
     const s = g.state;
-    const seat = (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]) as PlayerId;
+    const seat = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex]) as PlayerId;
     expect(showBot(s, seat)).toEqual(showBot(s, seat));
     expect(playShowGame(9, 2, 120).state).toEqual(s);
   });
