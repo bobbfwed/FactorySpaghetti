@@ -195,6 +195,7 @@ export const roundEnd: Topic = {
         'Meeples on a Mine\'s resource point collect their reward.',
         'Everyone gets **free upgrades**, one per Mine. Meeples on an upgrade point earn **Mine credits**.',
         'All players take their **round-end steps** **at the same time**. The turn queue shows who is still busy and who has finished.',
+        'When everyone is done, every player takes a **free Leverage card** from the deck, in the next round\'s turn order. A player who then holds too many discards one, and a free Overstock Supplies is placed by its player. Then the next round begins. See [[cards#free-card|A free card at the end of each round]].',
       ],
     },
     { k: 'p', t: 'The results are settled as if the players had gone one after another, in the new turn order (the next round\'s first player first). In practice that means two short waits. A claim with Mine credits waits until every player before you who could still claim has claimed or finished: **Claim with your free claim** shows the reason until then and becomes available by itself. And you can break down a Tesseract only once the players before you have finished.' },

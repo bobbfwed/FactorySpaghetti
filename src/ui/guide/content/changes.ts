@@ -48,6 +48,12 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
             now: `A hand holds at most ${LEVERAGE_HAND.limit} Leverage cards. A player who receives one more looks at it and then discards one of their cards, the new one included; the card goes face up on the discard pile. The game waits until they have discarded, for at most the round-end time limit (normally ${Math.round(ROUND_END_TIMEOUT_MS / 1000)} seconds); then one of their cards is discarded at random. A card played as soon as it is drawn never enters a hand, so it never causes a discard.`,
             see: 'cards#hand-limit',
           },
+          {
+            title: 'A free Leverage card at the end of each round',
+            before: 'Leverage cards came only from buying them in the actions step.',
+            now: 'When every player has finished the round-end steps, each player in the next round\'s turn order takes the top card of the deck, before the next round begins. A card played as soon as it is drawn takes effect at once; a free Overstock Supplies is placed by its player before the next round. If the game ends with the round, no card is handed out.',
+            see: 'cards#free-card',
+          },
         ],
       },
       {
