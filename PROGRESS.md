@@ -20,8 +20,13 @@ Done:
   place-a-piece step (`BEFORE_THE_ROLL`), `cardViewFor` for tests; discard/Ore/cardWorth use `cardValueFor`.
 - Simulator: per-card "worth held" (valued at each free-card hand-out), table sorted by it.
 - Tests: src/bots/__tests__/cardValue.test.ts.
+- Style bots use `cardSenseFor` (smartBot.ts) for all card decisions. Easy Bot: `cardValuation: 'table'`.
+- Fingerprint hashes updated (greedy-table pinned to the old ones); determinism test with the rule on/off.
+- Ablations (h2h vs greedy-table, seeds 3000000/3100000/3200000): all variants within noise; table *play* worst;
+  full vs no-buy-no-pre-roll direct 52.5% (600 games, 2p) → all four decisions kept on the new valuation.
+- FINAL strength (seeds 4000000, 150/pc): 2p 58.0% (52.3–63.4, 300 g), 3p 56.0% (52.7–59.2, 900 g),
+  4p 53.3% (50.5–56.1, 1200 g). Results in scratch final-h2h.txt.
 Next:
-- Ablations vs greedy-table (scratch cands.ts: c-nobuy, c-nopre, c-tableplay), then final h2h 2/3/4 (+6 info),
-  mirror card tables 2/4/6 × 50 seeds, timing, Medium/Easy order, update fingerprint hashes (+ greedy-table
-  hashes), style bots, SMART_BOT_LOG entry.
+- 6p info, level order (scratch lv-*.txt), mirror card tables 2/4/6 × 50 seeds (greedy and greedy-table),
+  timing (one process, --timing), SMART_BOT_LOG entry, the four checks, report.
 - Scratch/results: .claude/reports/2026-12-16-rules-071/bot-card-valuation/
