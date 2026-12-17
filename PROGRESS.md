@@ -31,6 +31,12 @@
   theme 'players' (two entries); player-pieces figure shows six meeples.
 - Script for browser checks: reports/.../six-players/sixPlayerLinks.ts (writes six-*.fsgame and six-links.txt).
 - Screenshots (headless Edge): reports/.../six-players/lobby-360-6p-*.png, game-360-6p.png, game-1280-6p.png.
-## Stage 4 (documents): pending
+## Stage 4 (documents): DONE, committed, checks pass (252 files, 2422 tests)
+- README line 3, RULES.md (Players, Board pieces & stacks with the stack table, Setup), RULES_CHANGES.md #64,
+  docs/PLAN.md (player count, colours, link layout 4, 6-player link bound).
+- CLAUDE.md NOT changed (left for the conductor/owner): line 2 "2–4" -> "2–6", the save-link sentence
+  (add the 6-player end-of-game link), and "Old saves ... (today 0.1.0)" -> 0.1.14.
+
+All four stages done.
 
 Scratch files: `c:\Apps\Factory Spaghetti\.claude\reports\2026-12-16-rules-071\six-players\`.

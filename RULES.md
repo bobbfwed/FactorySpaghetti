@@ -4,8 +4,21 @@
 - 18 **Control Modules** (numbered 1–18) — *formerly "Number Tiles."*
 - 1 meeple, 3 Power Tokens, 5 belts, **4 teleporters**.
 
+## Players
+A game has **2 to 6 players** (`RULES_CHANGES.md` #64; the printed game is for 2 to 4). Every player has the same components, the setup is the same for every number of players, and there are always 3 Mines (so at most 3 dice).
+
 ## Board pieces & stacks
-99 pieces: 3 Mines (double-size), 19 Plate factories, 13 Sphere factories, 9 Tesseract factories, 12 Power Plants, 43 blank/belt pieces. Split into three face-down stacks; stacks 2 and 3 sit under mines 2 and 3 and are unavailable until that mine is in play. **Stack composition is a tunable config table** (the v0.61 numbers are the starting point; see `RULES_CHANGES.md` #13).
+The pool is what the largest game uses, 129 pieces: 3 Mines (double-size), 25 Plate factories, 17 Sphere factories, 12 Tesseract factories, 16 Power Plants, 56 blank/belt pieces (the printed set of 2 to 4 players has 99: 19 / 13 / 9 / 12 / 43). A game uses three face-down stacks of equal size, made for its number of players; stacks 2 and 3 sit under mines 2 and 3 and are unavailable until that mine is in play. **Stack composition is a tunable config table** (the v0.61 numbers are the starting point; see `RULES_CHANGES.md` #13 and #64):
+
+| Players | Pieces per stack | Stack 1 (Plate / Sphere / Tesseract / Power Plant / blank) | Stack 2 | Stack 3 |
+|---|---|---|---|---|
+| 2 | 21 | 6 / 3 / 0 / 3 / 9 | 4 / 3 / 3 / 3 / 8 | 3 / 3 / 3 / 2 / 10 |
+| 3 | 27 | 8 / 3 / 0 / 4 / 12 | 5 / 4 / 3 / 3 / 12 | 3 / 3 / 4 / 3 / 14 |
+| 4 | 32 | 9 / 4 / 0 / 5 / 14 | 6 / 5 / 4 / 4 / 13 | 4 / 4 / 5 / 3 / 16 |
+| 5 | 37 | 11 / 5 / 0 / 6 / 15 | 7 / 6 / 4 / 5 / 15 | 4 / 5 / 6 / 4 / 18 |
+| 6 | 42 | 12 / 6 / 0 / 7 / 17 | 8 / 6 / 5 / 5 / 18 | 5 / 5 / 7 / 4 / 21 |
+
+The 5- and 6-player stacks are **provisional**: they continue the pattern of the smaller games and are to be tuned by playtests.
 
 ## Materials & values
 Ore 1 · Plate 3 · Sphere 7 · Tesseract 23. Inventory cap: 6 per material; Power Tokens cap 10.
@@ -119,7 +132,7 @@ Each grants 1 Tesseract **toward winning only** (not tradable/usable as a resour
 
 ## Setup (runs once before Turn 1)
 
-All randomness uses the seeded RNG so `createGame(seed, playerCount)` is fully deterministic.
+All randomness uses the seeded RNG so `createGame(seed, playerCount)` is fully deterministic. `playerCount` is 2 to 6.
 
 **S1 — Components.** Each player receives: 18 Control Modules (1–18, all in tray), 1 meeple, 3 Power Tokens, 5 belts, 4 teleporters.
 
@@ -129,7 +142,7 @@ All randomness uses the seeded RNG so `createGame(seed, playerCount)` is fully d
 
 **S4 — Place Mine 1.** Board origin, rotation 0, fixed deterministically.
 
-**S5 — Starting pieces.** Pull from stack 1 per player: 1 Power Plant + 1 Plate Factory + 2 blanks (= 4 × playerCount pieces total). Shuffle together (seeded), assign random rotations (seeded), then place them clockwise around the mine footprint. Remainder of stack 1 becomes the active draw pile.
+**S5 — Starting pieces.** Pull from stack 1 per player: 1 Power Plant + 1 Plate Factory + 2 blanks (= 4 × playerCount pieces total: 8 to 24). Shuffle together (seeded), assign random rotations (seeded), then place them clockwise around the mine footprint (with 6 players the spiral reaches the third ring). Remainder of stack 1 becomes the active draw pile.
 
 **S6 — Starting player.** Determined by a seeded roll.
 
