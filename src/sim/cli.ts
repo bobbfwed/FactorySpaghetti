@@ -15,7 +15,7 @@
 //   --timing             record the time of every decision; report median / 95th / worst
 //   --bots a,b,c         bot ids (default: every registry bot except Random Bot)
 //   --baseline id        the field's bot (default greedy = Smart Bot)
-//   --players 2,3,4      player counts (default 2,3,4)
+//   --players 2,3,4      player counts, any of 2 to 6 (default 2,3,4)
 //   --seeds N            seeds per challenger (field) or per table (all); default 10
 //   --start S            first seed (default 1)
 //   --max-actions N      action limit per game (default 12000)
@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { BOT_TYPES, SIM_ONLY_BOTS } from '../bots/registry';
 import { STYLES } from '../bots/styles/profiles';
 import type { BotFn } from '../bots/botInterface';
+import { PLAYER_COUNTS, isPlayerCount } from '../engine/config';
 import type { Entrant, GameRecord, GameSpec, PlayerCount } from './tournament';
 import { aggregate, fieldSchedule, formatReport, mirrorSchedule, playGame, roundRobinSchedule } from './tournament';
 import {
@@ -88,7 +89,13 @@ function parse(argv: readonly string[]): Opts {
       case '--timing': o.timing = true; break;
       case '--bots': o.bots = v().split(',').filter(Boolean); break;
       case '--baseline': o.baseline = v(); break;
-      case '--players': o.players = v().split(',').map(Number).filter((n): n is PlayerCount => n === 2 || n === 3 || n === 4); break;
+      case '--players': {
+        const counts = v().split(',').filter(Boolean).map(Number);
+        const wrong = counts.filter(n => !isPlayerCount(n));
+        if (wrong.length > 0) throw new Error(`--players takes ${PLAYER_COUNTS.join(',')} (not ${wrong.join(',')})`);
+        o.players = counts as PlayerCount[];
+        break;
+      }
       case '--seeds': o.seeds = Number(v()); break;
       case '--start': o.start = Number(v()); break;
       case '--max-actions': o.maxActions = Number(v()); break;
@@ -121,6 +128,9 @@ function schedule(o: Opts): GameSpec[] {
   const ids = o.bots.length > 0 ? o.bots : BOT_TYPES.map(b => b.id).filter(id => id !== 'random');
   const specs: GameSpec[] = [];
   for (const pc of o.players) {
+    // Tables of distinct bots need as many bots as seats; say so instead of playing nothing.
+    const need = o.mode === 'all' ? ids.length : o.mode === 'gauntlet' ? fieldOf(o).length + 1 : o.mode === 'takeover' ? fieldOf(o).length : pc;
+    if (need < pc) process.stderr.write(`--mode ${o.mode} plays no ${pc}-player games: it needs at least ${pc} different bots${o.mode === 'all' ? '' : ' in the field'}.\n`);
     if (o.mode === 'all') specs.push(...roundRobinSchedule(ids, pc, o.seeds, o.start));
     else if (o.mode === 'mirror') specs.push(...mirrorSchedule(ids, pc, o.seeds, o.start));
     else if (o.mode === 'gauntlet') for (const id of ids) specs.push(...gauntletSchedule(id, fieldOf(o), pc, o.seeds, o.start));

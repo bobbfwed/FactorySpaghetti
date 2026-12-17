@@ -1,13 +1,13 @@
 // GameState and all supporting types.
 // All interfaces use readonly fields — applyAction() returns new state, never mutates.
 
-import type { PieceType, Material, CardType } from './config';
+import type { PieceType, Material, CardType, PlayerCount } from './config';
 import type { RngState } from './rng';
 import type { ActionsUndo } from './rules/goBack';
 
-export type { PieceType, Material, CardType, RngState };
+export type { PieceType, Material, CardType, PlayerCount, RngState };
 
-export type PlayerId = 0 | 1 | 2 | 3;
+export type PlayerId = 0 | 1 | 2 | 3 | 4 | 5;
 
 // Axial hex coordinates (flat-top or pointy-top — renderer decides orientation).
 export interface HexCoord {
@@ -152,7 +152,7 @@ export interface GameState {
   // The seeded RNG as setup left it; advanced only when the discard pile is shuffled into a new
   // Leverage deck (cards.ts withDrawableDeck, RULES_CHANGES.md #48). Dice are not drawn from it.
   readonly rng: RngState;
-  readonly playerCount: 2 | 3 | 4;
+  readonly playerCount: PlayerCount;
   readonly players: ReadonlyArray<Player>;
   readonly board: ReadonlyArray<BoardPiece>;
   readonly stacks: readonly [PieceStack, PieceStack, PieceStack];

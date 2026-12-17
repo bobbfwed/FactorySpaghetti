@@ -13,6 +13,7 @@
 import type { Action } from '../engine/actions';
 import type { GameState } from '../engine/state';
 import { applyAction, createGame } from '../engine';
+import { isPlayerCount, type PlayerCount } from '../engine/config';
 import type { ActionsUndo } from '../engine/rules/goBack';
 import { withoutGoBack } from '../engine/rules/goBack';
 import { withoutRoundEndRecord } from '../engine/rules/roundEndTogether';
@@ -20,7 +21,7 @@ import { asGameState } from './save';
 
 /** Where a journal (or a replay) begins: a new game from its seed, or a snapshot at move `seq`. */
 export type ReplayStart =
-  | { seed: number; playerCount: 2 | 3 | 4 }
+  | { seed: number; playerCount: PlayerCount }
   | { state: GameState; seq: number };
 
 export interface JournalData {
@@ -57,7 +58,7 @@ export function startSeed(start: ReplayStart): number {
   return 'seed' in start ? start.seed : start.state.seed;
 }
 
-export function startPlayerCount(start: ReplayStart): 2 | 3 | 4 {
+export function startPlayerCount(start: ReplayStart): PlayerCount {
   return 'seed' in start ? start.playerCount : start.state.playerCount;
 }
 
@@ -85,7 +86,7 @@ export function isPartial(j: { start: ReplayStart }): boolean {
 
 // ── Building a journal ──────────────────────────────────────────────────────────
 
-export function fullJournal(seed: number, playerCount: 2 | 3 | 4): JournalData {
+export function fullJournal(seed: number, playerCount: PlayerCount): JournalData {
   return { start: { seed, playerCount }, moves: [] };
 }
 
@@ -218,7 +219,7 @@ export function parseStart(x: unknown): ReplayStart | null {
   if (!isObj(x)) return null;
   if ('seed' in x) {
     const pc = x.playerCount;
-    return isInt(x.seed) && x.seed >= 0 && x.seed <= 0xffffffff && (pc === 2 || pc === 3 || pc === 4)
+    return isInt(x.seed) && x.seed >= 0 && x.seed <= 0xffffffff && isPlayerCount(pc)
       ? { seed: x.seed, playerCount: pc } : null;
   }
   if (!isInt(x.seq) || x.seq < 0) return null;

@@ -325,7 +325,9 @@ describe('journal pieces', () => {
   });
 
   it('refuses damaged journals and moves', () => {
-    expect(parseJournal({ start: { seed: 1, playerCount: 5 }, moves: [] })).toBeNull();
+    expect(parseJournal({ start: { seed: 1, playerCount: 7 }, moves: [] })).toBeNull();
+    expect(parseJournal({ start: { seed: 1, playerCount: 1 }, moves: [] })).toBeNull();
+    expect(parseJournal({ start: { seed: 1, playerCount: 6 }, moves: [] })).not.toBeNull();
     expect(parseJournal({ start: { seed: 1, playerCount: 2 }, moves: [{ type: 'NOT_A_MOVE' }] })).toBeNull();
     expect(parseJournal({ start: { seed: 1, playerCount: 2 }, moves: [{ type: 'ROLL_DICE', rolls: 'six' }] })).toBeNull();
     expect(parseJournal({ start: { seed: 1, playerCount: 2 }, moves: [{ type: 'END_TURN', x: 'y'.repeat(100) }] })).toBeNull();
