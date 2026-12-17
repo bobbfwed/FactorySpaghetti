@@ -6,7 +6,7 @@
 
 import { createGame } from '../engine/rules/setup';
 import { applyAction } from '../engine/reducer';
-import type { GameState, PlayerId } from '../engine/state';
+import type { GameState, PlayerCount, PlayerId } from '../engine/state';
 import type { BotFn } from '../bots/botInterface';
 import { nextIntBelow } from '../engine/rng';
 import { diceStream } from './tournament';
@@ -34,7 +34,7 @@ export interface SimStats {
 
 export function runGame(
   seed: number,
-  playerCount: 2 | 3 | 4,
+  playerCount: PlayerCount,
   bots: ReadonlyArray<BotFn>,
   maxActions = 10_000,
 ): GameResult {
@@ -101,7 +101,7 @@ export function runGame(
 export function runGames(
   startSeed: number,
   count: number,
-  playerCount: 2 | 3 | 4,
+  playerCount: PlayerCount,
   bots: ReadonlyArray<BotFn>,
   maxActionsPerGame = 10_000,
 ): SimStats {

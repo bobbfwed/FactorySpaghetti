@@ -165,6 +165,29 @@ export function seatChips(ctx: Ctx): HTMLElement {
   }));
 }
 
+/** The turn each scrolling chip row last brought into view (by element, so a redraw keeps it). */
+const turnShown = new WeakMap<HTMLElement, string>();
+
+/**
+ * With four or five opponents on a phone the chips scroll sideways (game.css). When the turn passes,
+ * the chip of the player whose turn it is is brought into view; a scroll by the player stays as it
+ * is until the next change of turn.
+ */
+export function keepTurnChipInView(root: ParentNode): void {
+  const row = root.querySelector<HTMLElement>('.tg-chips');
+  if (!row || row.scrollWidth <= row.clientWidth + 1) return;
+  const chip = row.querySelector<HTMLElement>('.tg-chip.turn');
+  const key = chip?.dataset.seat ?? '';
+  if (turnShown.get(row) === key) return;
+  turnShown.set(row, key);
+  const item = chip?.parentElement;
+  if (!item) return;
+  const r = row.getBoundingClientRect();
+  const c = item.getBoundingClientRect();
+  if (c.left < r.left) row.scrollLeft -= r.left - c.left + 4;
+  else if (c.right > r.right) row.scrollLeft += c.right - r.right + 4;
+}
+
 /** Everything about one player: the full tray as a list. */
 export function seatDetails(ctx: Ctx): HTMLElement | null {
   const i = ctx.ui.seat;

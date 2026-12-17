@@ -1,16 +1,17 @@
 // The compact save link (v2): every save of a real game reads back as exactly the same save, to
 // the same JSON text (key order included: game states are compared as JSON text), at every kind
-// of moment of 2-, 3- and 4-player games; and a damaged, cut-off or made-up link gives a SaveError
+// of moment of games of 2 to 6 players; and a damaged, cut-off or made-up link gives a SaveError
 // of a known kind, never another exception or a hang.
 
 import { describe, it, expect } from 'vitest';
 import type { GameState } from '../../engine/state';
 import { newLobbyRoom, type Room } from '../room';
-import { ROOM_FORMAT, SaveError, packLink, packLinkV1, toSave, unpackLink, type SaveEnvelope } from '../save';
+import { ROOM_FORMAT, SaveError, oldSavesText, packLink, packLinkV1, toSave, unpackLink, type SaveEnvelope } from '../save';
+import { PLAYER_COUNTS } from '../../engine/config';
 import { LAYOUT_REVISION, decodeSave, encodeSave } from '../linkCodec';
 import { randomGame, greedyGame, roomAt } from './sampledGames';
 
-const META = { savedAt: 1_764_000_000_000, app: '0.1.6+abc1234' };
+const META = { savedAt: 1_764_000_000_000, app: '0.2.0+abc1234' };
 
 async function expectExact(save: SaveEnvelope, what: string): Promise<number> {
   const bytes = encodeSave(save);
@@ -23,7 +24,7 @@ async function expectExact(save: SaveEnvelope, what: string): Promise<number> {
 }
 
 describe('the compact save link (v2) round-trips exactly', () => {
-  for (const pc of [2, 3, 4] as const) {
+  for (const pc of PLAYER_COUNTS) {
     it(`over seeded random and Smart Bot games of ${pc} players, at every kind of moment`, async () => {
       const samples = [
         ...[11, 12, 13].flatMap(seed => randomGame(pc, seed * pc, 1500, 40)),
@@ -152,8 +153,9 @@ describe('a damaged v2 link', () => {
       expect(ALLOWED.has(await kindOf(`v2.${junk}`)), junk).toBe(true);
       const body = Uint8Array.from({ length: rand() % 1200 }, () => rand() % 256);
       const kind = await kindOf(container(body));
-      // (A random first field above the layout revision reads as a link of a newer version.)
-      expect(['invalid', 'corrupt', 'truncated', 'unsupported-version'], `random body ${t}`).toContain(kind);
+      // (A random first field above the layout revision reads as a link of a newer version, one
+      // below it as a link of an old version, whose saves no longer load.)
+      expect(['invalid', 'corrupt', 'truncated', 'unsupported-version', 'old-version'], `random body ${t}`).toContain(kind);
     }
   });
 
@@ -204,7 +206,7 @@ describe('the v2 layout', () => {
 
   it('carries its revision; a newer revision or room format is "made by a newer version", never misread', async () => {
     const bytes = encodeSave(save())!;
-    expect(LAYOUT_REVISION).toBe(3);
+    expect(LAYOUT_REVISION).toBe(4);
     expect(bytes[0]! >> 3).toBe(LAYOUT_REVISION << 1); // the first field: the revision, no "more" bit
     expect(await kindOf(container(bytes))).toBe('opened');
     expect(await kindOf(container(withRevision(bytes, LAYOUT_REVISION + 1)))).toBe('unsupported-version');
@@ -215,46 +217,61 @@ describe('the v2 layout', () => {
     expect(await kindOf(container(newerRoom))).toBe('unsupported-version');
   });
 
-  it('is pinned: a link written by app 0.1.6 (layout revision 1, kept as text) reads back to the same save, with no chat', async () => {
-    const back = await unpackLink(V2_LINK_FROM_0_1_6);
-    expect(back.room.chat).toEqual([]);
-    // The whole save, through a hash of its JSON text (so a change of engine rules does not touch
-    // this test), without the empty chat a link of revision 1 reads with (the room's last field).
-    const room: Partial<Room> = { ...back.room };
-    delete room.chat;
-    const text = JSON.stringify({ ...back, room });
-    let h = 0x811c9dc5;
-    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-    expect(h.toString(16)).toBe('a3c856e7');
-    expect(back.room.code).toBe('PINV2');
-    expect(back.room.seats.map(s => s.name)).toEqual(['Ann', 'Zoë Ølstrøm', '工場スパゲッティ', 'Dee']);
-    expect(back.room.game!.board.length).toBe(93);
-    expect(back.room.game!.belts.length).toBe(24);
-    expect(back.room.game!.globalTeleporterCount).toBe(16);
-    expect(back.room.seq).toBe(777);
-    // Today's writer writes it in revision 2 (with its empty chat), which reads back the same.
-    const again = await packLink(back);
-    expect(again).not.toBe(V2_LINK_FROM_0_1_6);
-    expect(JSON.stringify(await unpackLink(again))).toBe(JSON.stringify(back));
+  it('an older revision (made by app 0.1.14 or older) is refused with the old-saves statement, never misread', async () => {
+    const bytes = encodeSave(save())!;
+    for (const rev of [1, 2, 3]) {
+      await expect(unpackLink(container(withRevision(bytes, rev)))).rejects.toMatchObject({ kind: 'old-version', message: oldSavesText() });
+    }
   });
 
-  it('is pinned: a link written by app 0.1.10 (layout revision 2, with chat) reads back to the same save', async () => {
-    const back = await unpackLink(V2_LINK_FROM_0_1_10);
-    expect(back.app).toBe('0.1.10+abc1234');
-    expect(back.room.code).toBe('PINV2');
-    expect(back.room.game!.board.length).toBe(93);
-    expect(back.room.chat).toEqual([
-      { id: 41, seat: 0, name: 'Ann', text: 'Good game, see you tomorrow!', at: 1_763_999_880_000 },
-      { id: 42, seat: null, name: 'Guest', text: 'Zoë says: ça va? 工場', at: 1_763_999_939_000 },
-      { id: 44, seat: 3, name: 'Dee', text: `Rematch at 8 ${String.fromCodePoint(0x1f3ed)}`, at: 1_763_999_999_000 },
-    ]);
-    // Today's writer writes revision 3 (a round end taken together, #61: nothing to add here), which
-    // reads back the same.
-    const again = await packLink(back);
-    expect(again).not.toBe(V2_LINK_FROM_0_1_10);
-    expect(JSON.stringify(await unpackLink(again))).toBe(JSON.stringify(back));
+  it('links written by app 0.1.6 and 0.1.10 (layout revisions 1 and 2, kept as text) are refused with the old-saves statement', async () => {
+    for (const link of [V2_LINK_FROM_0_1_6, V2_LINK_FROM_0_1_10]) {
+      await expect(unpackLink(link)).rejects.toMatchObject({ kind: 'old-version', message: oldSavesText() });
+    }
+  });
+
+  it('is pinned: a link of a 6-player game written in layout revision 4 (kept as text) reads back to the same save', async () => {
+    const back = await unpackLink(V2_LINK_REVISION_4);
+    // The whole save, through a hash of its JSON text.
+    const text = JSON.stringify(back);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    expect(h.toString(16)).toBe('350e57ca');
+    expect(back.app).toBe('0.2.0+abc1234');
+    expect(back.room.code).toBe('PINVF');
+    expect(back.room.seats.map(s => s.name)).toEqual(['Ann', 'Zoë Ølstrøm', '工場スパゲッティ', 'Dee', 'Eve', 'Fin']);
+    expect(back.room.seats.map(s => s.color)).toEqual(['blue', 'red', 'orange', 'green', 'purple', 'teal']);
+    const g = back.room.game!;
+    expect(g.playerCount).toBe(6);
+    expect(g.board.length).toBe(129);
+    expect(g.belts.length).toBe(58);
+    expect(g.globalTeleporterCount).toBe(9);
+    expect(g.board.some(p => p.claims.some(c => c.ownerId === 5))).toBe(true);
+    expect(g.belts.some(b => b.ownerId === 5)).toBe(true);
+    expect(back.room.seq).toBe(999);
+    // Today's writer writes it the same way.
+    expect(await packLink(back)).toBe(V2_LINK_REVISION_4);
   });
 });
+
+// A 6-player game of Hard Bots (seed 606, round 19, room PINVF) saved as a link by the v2 writer of
+// app 0.2.0 (layout revision 4: 3-bit player ids and colours). Kept as text: if this stops opening,
+// links already sent stop opening too. Change the layout only with a new LAYOUT_REVISION.
+const V2_LINK_REVISION_4 = [
+  'v2.sdYHBcF_UFMFAAfw79vvPba58WMMmPS2wBYCN0AEO48eP8QBkxs_JCH0EIfuCBKUUru6e44hIDi3EJgG-RC5IjhvYOcRZx2_hAGVxK8mpx4',
+  'hN6Ius-7qOv7q86G5Gz-Pzv3Qy3mhfcF5oNyTEPB6gkEVEurucg2HKbLFb855PBKYlb514mDJ2ckBatJVdb7u3ORI9f6Eb-KHhw9eFrV0PO_ss',
+  'C7ZyS277LCdnLfLdtllYXbyGmadIcXHW18aBwevU4zn3vdu0ti6-KzqzLmKCvMl6IkdqjSV8PvPNCy--cujbkOujsWRK8RkoKovMLvAMRTcw70',
+  'nDRX1qu6Hbk3EyycM_k0n5QBPBJQX220lfwWajeIxiLgcDg-o1SkTH9vMcbQDsOpB0Qgvi37vtshTrikzgqFVIjkFmXomLd7CFsIGiiengOayo',
+  'cc2c7zYpCU4-iaI5BA2-l0SwcIQAblERZeBDYimhWduyGlTyp_U--FLel6cUniizD-RVpcs6NuvurDZnbcOkVPnAVb-KHIorffzK4HGyiwae6V',
+  'Ng5f7q_MyJPNrJIZPpWYYrZ0DvOoakXKTLFgTUtB-QPKAWyl35OBkXby5AOHoXD0Q7Adwc83AyWkGAuPUIk3EftrsQZQ_A_9lOrydKbqA1JLlY',
+  'xTnw2P8olf8uf5CB-czhtfrFc27g9rYPbfpjKSp1dSdxAg3SEekRouSARqB22xouAX8_BGxxR0Qw4YrC8V-MDDsy9P5BsBRgOkOQCcbi73rgLB',
+  'o1DmGN6R0-tRyK9G1DOi_ZkBGyhWZ68SBXwmfjJOj5ndGF27iCR8r0ys0-FYvcD0Iz79S0BCcDj1aBmV_Mh3f74AkyXQL2Ltf3S4BvhOMgZqdE',
+  'FD_-hZpYL6FVAPJI1NGEKI1Rrz5KkhFqTfXGoBPrpERwPkV5vck4ng2EHd0IgromwnnCh7oaMjaHLtdbHIFbfEwXG-V4NCRQhbcUh5C5vszAD-',
+  'LA8TDjzj_PGUgzd6Hkidu7NpxhKWzsVcMIPAFsT3M9an5M98C6sb1t4voC4nMs8PERjY362MEb6wDpx7aSCBle2y8HtJY1xB9Ynr3mOKs1uLzS',
+  'tc-X631wvtIcyfPv6HGyf4mkchXmdpIo9CLNA8_0hajrxp0Jip-SktjcyTi1IbXWthtS_O4v0ozGxFX02BvFo-HHeCZKMcN2aI1kI2_66ckdF9',
+  'G9VgXTOW5Qb3jEa5kxaE-XV27tLj-b71Gy-meuDiiyZx1qbRLkrbKmBiqp-Xpvq1MZ9VklTfiXUmD7UeTxBcZl55jeEcTVMr1vAU5UCfH_20_S',
+  'sE',
+].join('');
 
 // The same game as V2_LINK_FROM_0_1_6 with three chat messages, saved as a link by the v2 writer of
 // app 0.1.10 (layout revision 2). Kept as text, for the same reason.
@@ -295,14 +312,8 @@ describe('old links', () => {
     expect(await unpackLink(`https://x.test/fs/#save=${v1}`)).toEqual(save);
   });
 
-  it('a v1 link made by app 0.1.5 (kept as text) still opens', async () => {
-    const save = await unpackLink(V1_LINK_FROM_0_1_5);
-    expect(save.room.code).toBe('OLDV1');
-    expect(save.room.seats.map(s => s.name)).toEqual(['Ann', 'Bea']);
-    expect(save.room.game?.playerCount).toBe(2);
-    expect(save.room.game?.phase).toBe('setupClaimPF');
-    // And it fits the compact form now.
-    expect((await packLink(save)).startsWith('v2.')).toBe(true);
+  it('a v1 link made by app 0.1.5 (kept as text) is refused with the old-saves statement', async () => {
+    await expect(unpackLink(V1_LINK_FROM_0_1_5)).rejects.toMatchObject({ kind: 'old-version', message: oldSavesText() });
   });
 });
 

@@ -21,6 +21,7 @@ import { piecesExhausted } from '../src/engine/rules/pieces';
 import { diceRngFromSeed, rollDice } from '../src/session/dice';
 import type { Room, Seat } from '../src/session/room';
 import { SEAT_COLORS, defaultSettings, newLobbyRoom, openSeat } from '../src/session/room';
+import type { PlayerCount } from '../src/engine/config';
 
 export type Case = 'mixed' | 'bonus' | 'made' | 'last' | 'held';
 type Key = 'investor' | 'beltWeaver' | 'factoryEmpire';
@@ -38,7 +39,7 @@ export interface Found {
 const holder = (g: GameState, k: Key): number | null => g.players.find(p => p.bonusTesseracts[k])?.id ?? null;
 const actorOf = (g: GameState): PlayerId | undefined => g.pendingFactoryOps[0]?.ownerId ?? g.turnOrder[g.activePlayerIndex];
 
-function* states(seed: number, players: 2 | 3 | 4, maxMoves = 3000): Generator<GameState> {
+function* states(seed: number, players: PlayerCount, maxMoves = 3000): Generator<GameState> {
   let s = createGame(seed, players);
   let dice = diceRngFromSeed(seed);
   for (let n = 0; n < maxMoves && !s.gameOver; n++) {
@@ -77,7 +78,7 @@ function mixed(g: GameState): boolean {
   return held.length >= 2 && new Set(held).size >= 2 && real >= 1 && g.players.every(p => tesseractCount(g, p.id) < 4);
 }
 
-export function find(kind: Case, players: 2 | 3 | 4 = 4, firstSeed = 1): Found | null {
+export function find(kind: Case, players: PlayerCount = 4, firstSeed = 1): Found | null {
   for (let seed = firstSeed; seed < firstSeed + 40; seed++) {
     for (const s of states(seed, kind === 'mixed' ? 4 : players)) {
       if (kind === 'mixed') {
@@ -131,7 +132,7 @@ export function parseHeld(text: string, players: number): Map<Key, number> {
  * act in the actions step (nothing moves until you do: the bots wait), with the Bonus Tesseracts
  * handed out as `held` says (by hand, not earned: the next move may recompute them).
  */
-export function findHeld(players: 2 | 3 | 4, held: Map<Key, number>, firstSeed = 1, round = 5): Found | null {
+export function findHeld(players: PlayerCount, held: Map<Key, number>, firstSeed = 1, round = 5): Found | null {
   for (let seed = firstSeed; seed < firstSeed + 40; seed++) {
     for (const s of states(seed, players)) {
       if (s.round < round || s.phase !== 'actions' || s.pendingFactoryOps.length > 0 || actorOf(s) !== 0) continue;

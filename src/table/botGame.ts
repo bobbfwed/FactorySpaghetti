@@ -4,7 +4,7 @@
 
 import { createGame } from '../engine/rules/setup';
 import { applyAction, legalActions } from '../engine/reducer';
-import type { GameState, PlayerId } from '../engine/state';
+import type { GameState, PlayerCount, PlayerId } from '../engine/state';
 import type { Action } from '../engine/actions';
 import { nextIntBelow, createRng, type RngState } from '../engine/rng';
 import { chooseAction as greedyBot } from '../bots/greedyBot';
@@ -18,7 +18,7 @@ export interface BotGame {
   readonly actions: number;
 }
 
-export function createBotGame(seed: number, playerCount: 2 | 3 | 4, kind: BotKind = 'greedy'): BotGame {
+export function createBotGame(seed: number, playerCount: PlayerCount, kind: BotKind = 'greedy'): BotGame {
   let state = createGame(seed, playerCount);
   let rng: RngState = createRng(seed ^ 0x5eed);
   let actions = 0;

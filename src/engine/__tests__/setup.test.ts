@@ -8,6 +8,8 @@ import {
   TELEPORTER_COUNT,
   CONTROL_MODULE_MAX,
   STARTING_PIECES_PER_PLAYER,
+  PLAYER_COUNTS,
+  MAX_PLAYERS,
 } from '../config';
 
 describe('createGame', () => {
@@ -24,8 +26,8 @@ describe('createGame', () => {
     expect(turnOrders.size).toBeGreaterThan(1);
   });
 
-  it('total piece count across board + unplacedMines + stacks equals TOTAL_PIECES', () => {
-    const state = createGame(1, 4);
+  it('total piece count across board + unplacedMines + stacks equals TOTAL_PIECES (the largest game)', () => {
+    const state = createGame(1, MAX_PLAYERS);
     const inStacks =
       state.stacks[0].pieces.length +
       state.stacks[1].pieces.length +
@@ -91,7 +93,7 @@ describe('createGame', () => {
   });
 
   it('turn order is a valid permutation of [0 .. playerCount-1]', () => {
-    for (const count of [2, 3, 4] as const) {
+    for (const count of PLAYER_COUNTS) {
       const state = createGame(7, count);
       expect([...state.turnOrder].sort((a, b) => a - b)).toEqual(
         Array.from({ length: count }, (_, i) => i),
@@ -125,14 +127,14 @@ describe('createGame', () => {
   });
 
   it('no board pieces are claimed at game start (S7 interactive claims pending)', () => {
-    for (const count of [2, 3, 4] as const) {
+    for (const count of PLAYER_COUNTS) {
       const state = createGame(42, count);
       expect(state.board.every(p => p.claims.length === 0)).toBe(true);
     }
   });
 
   it('board has 1 mine + 4 * playerCount starting pieces after setup', () => {
-    for (const count of [2, 3, 4] as const) {
+    for (const count of PLAYER_COUNTS) {
       const state = createGame(7, count);
       expect(state.board).toHaveLength(1 + 4 * count);
       expect(state.board.filter(p => p.type === 'mine')).toHaveLength(1);
@@ -155,7 +157,7 @@ describe('createGame', () => {
   });
 
   it('initialises with the correct player count', () => {
-    for (const count of [2, 3, 4] as const) {
+    for (const count of PLAYER_COUNTS) {
       expect(createGame(1, count).players).toHaveLength(count);
     }
   });

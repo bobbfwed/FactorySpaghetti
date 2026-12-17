@@ -87,7 +87,7 @@ async function main(): Promise<void> {
   const bea = new AppController(deps('Bea'));
   window.__app = bea;
   mountApp(root, bea, 'dev');
-  await bea.loadSaveText(serializeSaveFile(toSave(roomOf(game()), { savedAt: Date.now(), app: '0.1.11' })), 'file');
+  await bea.loadSaveText(serializeSaveFile(toSave(roomOf(game()), { savedAt: Date.now(), app: '0.2.0' })), 'file');
   bea.chooseResumeSeat(1);
   await bea.hostResume();
   const code = bea.state.online?.code ?? bea.room?.code ?? 'LOADS';

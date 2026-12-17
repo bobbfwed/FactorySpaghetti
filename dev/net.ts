@@ -14,6 +14,7 @@ import { activeSeat } from '../src/session/room';
 import { packLink, toSave } from '../src/session/save';
 import { localStorageStore } from '../src/session/store';
 import { randomId } from '../src/session/scheduler';
+import type { PlayerCount } from '../src/engine/config';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -120,7 +121,7 @@ $('host').onclick = (): void => {
     message = 'Opening a room...';
     render();
     const r = await OnlineRoom.host(options());
-    await r.client.configure({ playerCount: Number(playersSel.value) as 2 | 3 | 4 });
+    await r.client.configure({ playerCount: Number(playersSel.value) as PlayerCount });
     attach(r);
   });
 };

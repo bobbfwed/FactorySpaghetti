@@ -1,4 +1,4 @@
-// Headless bot tournament: seeded games for 2, 3 and 4 players with every bot sitting in every
+// Headless bot tournament: seeded games for 2 to 6 players with every bot sitting in every
 // seat equally, and per-bot statistics (wins with a 95% confidence interval, rounds, how games
 // ended, final points, Bonus Tesseracts, win rate by turn position).
 //
@@ -15,9 +15,10 @@ import { applyAction } from '../engine/reducer';
 import { createRng, nextIntBelow } from '../engine/rng';
 import type { RngState } from '../engine/rng';
 import { resourcePoints } from '../engine/rules/scoring';
-import { POWER_TOKEN_CAP } from '../engine/config';
+import { PLAYER_COUNTS, POWER_TOKEN_CAP } from '../engine/config';
+import type { PlayerCount } from '../engine/config';
 
-export type PlayerCount = 2 | 3 | 4;
+export type { PlayerCount };
 
 export interface Entrant {
   readonly id: string;
@@ -548,7 +549,7 @@ function table(head: readonly string[], rows: readonly string[][]): string[] {
 /** A plain-text report: one table per player count, then turn positions and the Bonus Tesseracts. */
 export function formatReport(agg: Summary, label: (id: string) => string = id => id): string {
   const lines: string[] = [];
-  for (const pc of [2, 3, 4] as const) {
+  for (const pc of PLAYER_COUNTS) {
     const rows = agg.bots.filter(b => b.playerCount === pc);
     if (rows.length === 0) continue;
     lines.push(`\n${pc} players (even share ${pct(1 / pc)})`);

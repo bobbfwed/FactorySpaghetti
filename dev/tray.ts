@@ -29,6 +29,7 @@ import { momentRoom, type Moment } from '../src/advice/moments';
 import { packLink, serializeSaveFile, toSave } from '../src/session/save';
 import type { Room } from '../src/session/room';
 import type { GameDebug } from '../src/ui/game/tableGameView';
+import type { PlayerCount } from '../src/engine/config';
 
 type Case = 'claim' | 'upgrade' | 'upgrade2';
 const CASES: readonly Case[] = ['claim', 'upgrade', 'upgrade2'];
@@ -46,7 +47,7 @@ const params = new URLSearchParams(location.search);
 const root = document.getElementById('app')!;
 
 /** Smart Bots in every seat from `seed` until seat 0's actions step in round 3 or later. */
-function seat0Actions(seed: number, players: 2 | 3 | 4): { state: GameState; diceRng: RngState; moves: number } | null {
+function seat0Actions(seed: number, players: PlayerCount): { state: GameState; diceRng: RngState; moves: number } | null {
   let s = createGame(seed, players);
   let rng = diceRngFromSeed(seed);
   for (let n = 0; n < 3000 && !s.gameOver; n++) {
@@ -66,7 +67,7 @@ function seat0Actions(seed: number, players: 2 | 3 | 4): { state: GameState; dic
 interface Prepared { room: Room; pieceId: string; item: string; text: string }
 
 /** The position for `c`, or why there is none. */
-function prepare(c: Case, seed: number, players: 2 | 3 | 4): Prepared | string {
+function prepare(c: Case, seed: number, players: PlayerCount): Prepared | string {
   const found = seat0Actions(seed, players);
   if (!found) return `No actions step of seat 0 found for seed ${seed} with ${players} players.`;
   const me = 0 as PlayerId;
@@ -100,11 +101,11 @@ function prepare(c: Case, seed: number, players: 2 | 3 | 4): Prepared | string {
   return { room, pieceId, item: c === 'claim' ? 'menu:claim:pi' : 'menu:upgrade:pi', text: `round ${g.round}, ${piece.type} ${pieceId}` };
 }
 
-const SAVE_META = { savedAt: Date.now(), app: '0.1.10' };
+const SAVE_META = { savedAt: Date.now(), app: '0.2.0' };
 
-function settings(): { players: 2 | 3 | 4; seed: number } {
+function settings(): { players: PlayerCount; seed: number } {
   return {
-    players: Math.min(4, Math.max(2, Number(params.get('players') ?? 3))) as 2 | 3 | 4,
+    players: Math.min(6, Math.max(2, Number(params.get('players') ?? 3))) as PlayerCount,
     seed: Number(params.get('seed') ?? 7) || 7,
   };
 }

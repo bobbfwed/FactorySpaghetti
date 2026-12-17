@@ -16,6 +16,7 @@ import { createChatDock, type ChatSource } from '../src/ui/chat/chatDock';
 import { botSpeedOf, type BotSpeed } from '../src/session/pacing';
 import { lobbyView } from '../src/ui/lobbyView';
 import { h } from '../src/ui/dom';
+import type { PlayerCount } from '../src/engine/config';
 
 declare global {
   interface Window { __lobby?: unknown }
@@ -27,7 +28,8 @@ let viewer: Viewer = (['host', 'guest', 'visitor'] as const).find(v => v === par
 let resuming = params.get('resume') === '1';
 const hold = params.get('hold') !== '0';
 
-const base = newLobbyRoom('DEVLB', 'Ann', { ...newLobbyRoom('X', 'X').settings, playerCount: 4 });
+// ?players=2..6 (default 4).
+const base = newLobbyRoom('DEVLB', 'Ann', { ...newLobbyRoom('X', 'X').settings, playerCount: Math.min(6, Math.max(2, Number(params.get('players') ?? 4))) as PlayerCount });
 let room: Room = {
   ...base,
   seats: base.seats.map((s, i) => i === 0 ? { ...s, connected: true, ready: true }

@@ -9,6 +9,7 @@
 
 import type { GameRecord, GameSpec, PlayerCount } from './tournament';
 import { combinations, seatRotations, wilson } from './tournament';
+import { PLAYER_COUNTS } from '../engine/config';
 
 // ── Schedules ─────────────────────────────────────────────────────────────────
 
@@ -29,7 +30,7 @@ export function gauntletSchedule(hero: string, field: readonly string[], playerC
 }
 
 /**
- * Head-to-head between `a` and `b`: at 2 players both seat orders; at 3 and 4 players each bot
+ * Head-to-head between `a` and `b`: at 2 players both seat orders; at 3 to 6 players each bot
  * alone against a table of the other, in every seat. Over the schedule each bot fills the same
  * number of seats, so a bot as strong as the other wins half of the games.
  */
@@ -138,7 +139,7 @@ export function pairedCompare(records: readonly GameRecord[], a: string, b: stri
       diff: iv.mean, low: iv.low, high: iv.high,
     };
   };
-  for (const pc of [2, 3, 4] as const) {
+  for (const pc of PLAYER_COUNTS) {
     const ps = pairs.filter(p => p.pc === pc);
     if (ps.length > 0) rows.push(row(pc, ps));
   }
@@ -149,7 +150,7 @@ export function pairedCompare(records: readonly GameRecord[], a: string, b: stri
 /** Head-to-head summary: share of the games won by each bot's seats, per player count. */
 export function headToHead(records: readonly GameRecord[], a: string, b: string): Array<{ playerCount: PlayerCount; games: number; winsA: number; winsB: number; rateA: number; ci: { low: number; high: number } }> {
   const out = [];
-  for (const pc of [2, 3, 4] as const) {
+  for (const pc of PLAYER_COUNTS) {
     const rs = records.filter(r => r.playerCount === pc && r.seats.includes(a) && r.seats.includes(b) && r.seats.every(s => s === a || s === b));
     if (rs.length === 0) continue;
     let wa = 0;

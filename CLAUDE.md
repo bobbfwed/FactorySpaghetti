@@ -1,5 +1,5 @@
 ## What we're building
-**Factory Spaghetti Online**: an online, isometric 3D version of the physical board game **Factory Spaghetti** (2–4 players) that looks and plays like the printed game, runs from GitHub Pages with no server of our own, and installs on an Android phone. The full plan is in `docs/PLAN.md`; read it before starting any milestone.
+**Factory Spaghetti Online**: an online, isometric 3D version of the physical board game **Factory Spaghetti** (2–6 players) that looks and plays like the printed game, runs from GitHub Pages with no server of our own, and installs on an Android phone. The full plan is in `docs/PLAN.md`; read it before starting any milestone.
 
 Priorities, in order:
 1. **Correct, rule-enforced gameplay** — players physically cannot make illegal moves. The existing engine and its tests are the source of truth.
@@ -32,7 +32,7 @@ applyAction(state: GameState, action: Action): { ok: true; state: GameState } | 
 - **The room is one plain JSON object** (`Room` in `docs/PLAN.md` §4.1): seats, settings, the engine's `GameState`, a move counter, and the dice seed. Anything that must survive a host change or a save goes in it; nothing that must survive lives only in memory.
 - **Online, the host rolls the dice.** A client's roll request carries no dice; the host fills them in from the seeded dice stream stored in the room.
 - **The interface gets its options from `legalActions`.** It never decides on its own what is allowed.
-- **A save is a snapshot of the room**, compressed into a link (`#save=…`) or a file. Keep the room small and versioned; a 4-player save link must stay under 6,000 characters.
+- **A save is a snapshot of the room**, compressed into a link (`#save=…`) or a file. Keep the room small and versioned; a 4-player save link must stay under 6,000 characters, and so must the end-of-game link of a 6-player game.
 
 ## Layout (target for `main`)
 ```
@@ -121,7 +121,7 @@ The printed game is the visual reference. The designer's files are outside the r
 - **Version number:** see the section "Version number" below, and "Release tags" after it. The owner usually pushes by hand, so before saying whether something has been pushed, run `git fetch origin` and compare `main` with `origin/main` instead of assuming.
 - **Rules version:** the rules version is `RULES_VERSION` in `src/engine/config.ts` (today 0.71; the printed rulebook is 0.61). It is shown on the start menu and in the guide. Treat a rule the owner describes as a clarification of the current rules version unless the owner says it is a new rule, and raise `RULES_VERSION` only then (updating `RULES.md` line 1, the "Rule versions" section of `RULES_CHANGES.md` and `README.md` in the same commit). The app version in `package.json` tracks the digital game and follows its own bullet.
 - **Guide change log:** the guide's "What changed" topic is a change log of the rules by rules version (newest first; the oldest section compares with the printed rulebook). It lists only differences in how the game is played; changes of the digital version and corrections that make the digital game follow the rules do not go there. When a rule changes, update the section of the current rules version in the same commit, or add a new section when the owner raises the rules version.
-- **Old saves:** `SAVES_BROKEN_THROUGH` in `src/session/save.ts` is the newest app version whose saves no longer load (today 0.1.0); the start menu states it. Raise it in the same commit as any change that makes older saves unusable; refused saves are not listed, and no other explanation is shown.
+- **Old saves:** `SAVES_BROKEN_THROUGH` in `src/session/save.ts` is the newest app version whose saves no longer load (today 0.1.14); the start menu states it. Raise it in the same commit as any change that makes older saves unusable; refused saves are not listed, and no other explanation is shown.
 - Branches: `main` is the online version and is what GitHub Pages serves. `vite-prototype` is the frozen 2D prototype. Work directly on `main` (one developer, no pull requests). Every push to `main` redeploys the live site. Commit locally after each round of changes; the owner pushes, with a plain push, when a round is finished and checked, or asks Claude to push (see "Pushing" below).
 - Git: there is no GitHub CLI on this machine; use plain `git` over HTTPS.
 

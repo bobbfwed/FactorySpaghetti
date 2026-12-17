@@ -3,7 +3,7 @@
 // player's device.
 
 import * as config from '../engine/config';
-import type { GameState, PieceType } from '../engine/state';
+import type { GameState, PieceType, PlayerCount } from '../engine/state';
 import { makeBuffers } from '../engine/rules/pieces';
 import { settleLostClaims } from '../engine/rules/ownership';
 import { HIDDEN as GO_BACK_HIDDEN, restoreActions, withoutGoBack } from '../engine/rules/goBack';
@@ -16,7 +16,7 @@ import { shownRound } from './rounds';
 import type { JournalData } from './journal';
 import { parseJournal } from './journal';
 import { versionDisplay } from './versionText';
-import { BadLinkData, NewerLinkLayout, decodeSave, encodeSave } from './linkCodec';
+import { BadLinkData, NewerLinkLayout, OldLinkLayout, decodeSave, encodeSave } from './linkCodec';
 import { chatLength, normalizeChat } from './chat';
 import { normalizeCardPlays } from './cardPlays';
 
@@ -40,9 +40,11 @@ export interface SaveEnvelope {
  * The newest app version whose saves no longer load. Saves, links, files, replays and reports
  * recorded by this app version or an older one are refused, with one sentence and no other
  * explanation. Raise it whenever a change makes older saves unusable (and update CLAUDE.md,
- * "Old saves"). 0.1.0 and older can hold a building shared by two players (RULES_CHANGES.md #57).
+ * "Old saves"). 0.1.0 and older can hold a building shared by two players (RULES_CHANGES.md #57);
+ * 0.1.14 and older wrote save links with 2-bit player ids and colours (linkCodec.ts layout
+ * revision 3 and older), before games of 5 and 6 players (#64, app 0.2.0).
  */
-export const SAVES_BROKEN_THROUGH = '0.1.0';
+export const SAVES_BROKEN_THROUGH = '0.1.14';
 
 /** major, minor, patch of an app version such as "0.1.1+abc1234", or null when it is not one ("dev", "test", ""). */
 export function parseAppVersion(app: unknown): [number, number, number] | null {
@@ -427,6 +429,7 @@ async function unpackCompact(text: string): Promise<SaveEnvelope> {
     decoded = decodeSave(payload, ROOM_FORMAT);
   } catch (e) {
     if (e instanceof NewerLinkLayout) fail('unsupported-version', e.message);
+    if (e instanceof OldLinkLayout) fail('old-version');
     fail('invalid', e instanceof BadLinkData ? e.message : 'unreadable');
   }
   return validateSave(decoded);
@@ -676,7 +679,7 @@ function withoutIntro(room: Room): Room {
 }
 
 /**
- * The wait for the introduction as a room may hold it (Room.introWait): 1 to 4 different seat
+ * The wait for the introduction as a room may hold it (Room.introWait): 1 to 6 different seat
  * indexes of this game, in seat order; anything else is no wait at all (undefined).
  */
 function checkedIntroWait(x: unknown, pc: number): number[] | undefined {
@@ -696,7 +699,7 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   check(isInt(room.seq) && room.seq >= 0 && isNum(room.diceRng), 'move counter');
   check(room.opDeadline === null || isNum(room.opDeadline), 'deadline');
   check(room.roundEndDeadline === null || isNum(room.roundEndDeadline), 'deadline');
-  check(room.roundEndDeadlines === undefined || (Array.isArray(room.roundEndDeadlines) && room.roundEndDeadlines.length <= 4
+  check(room.roundEndDeadlines === undefined || (Array.isArray(room.roundEndDeadlines) && room.roundEndDeadlines.length <= config.MAX_PLAYERS
     && room.roundEndDeadlines.every(d => d === null || isNum(d))), 'deadline');
   checkList(room.waiting, LIST_LIMITS.waiting, 'waiting list', w => isObj(w) && isStr(w.id, MAX_ID) && isStr(w.name, MAX_NAME));
   checkList(room.recent, LIST_LIMITS.recent, 'recent moves', r => isObj(r) && isInt(r.seat) && isStr(r.id, MAX_ID));
@@ -706,12 +709,12 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   const settings = room.settings;
   check(isObj(settings), 'settings');
   const pc = settings.playerCount;
-  check(pc === 2 || pc === 3 || pc === 4, 'player count');
+  check(config.isPlayerCount(pc), 'player count');
   check(isNum(settings.factoryOpTimeoutMs) && isNum(settings.roundEndTimeoutMs)
     && isNum(settings.awayGraceMs) && isNum(settings.botDelayMs)
     && (settings.awayPolicy === 'bot' || settings.awayPolicy === 'wait'), 'settings values');
 
-  const seats = checkList(room.seats, 4, 'seats', s => isObj(s));
+  const seats = checkList(room.seats, config.MAX_PLAYERS, 'seats', s => isObj(s));
   check(seats.length === pc, 'seat count');
   const colors = new Set<unknown>();
   seats.forEach((raw, i) => {
@@ -809,7 +812,7 @@ const isCanonicalBuffer = (b: unknown): boolean => {
  * fields; board pieces and players of this game in their shapes) and putting it back must give a
  * game that passes the save checks, in its actions step.
  */
-function goBackChecked(g: Obj, keep: boolean, pc: 2 | 3 | 4): Obj {
+function goBackChecked(g: Obj, keep: boolean, pc: PlayerCount): Obj {
   const rec = g.actionsUndo;
   if (rec === undefined) return g;
   return keep && goBackWellFormed(g, rec, pc) ? g : withoutGoBack(g as unknown as GameState) as unknown as Obj;
@@ -822,7 +825,7 @@ function goBackFields(): ReadonlySet<string> {
   return recordFields;
 }
 
-function goBackWellFormed(g: Obj, rec: unknown, pc: 2 | 3 | 4): boolean {
+function goBackWellFormed(g: Obj, rec: unknown, pc: PlayerCount): boolean {
   if (!isObj(rec) || !Object.keys(rec).every(k => k === 'fields' || k === 'added' || k === 'pieces' || k === 'players')) return false;
   const known = goBackFields();
   const { fields, added, pieces, players } = rec;
@@ -860,12 +863,12 @@ export function validateRoom(x: unknown, keepGoBack = false): Room {
 /**
  * A room as sent by the host, made safe to show, or null when its shape is wrong. A host is
  * another person's browser, so nothing in it is trusted: a seat colour that is not one of the
- * four printed colours (or repeats another seat's) becomes that seat's own default colour, and
+ * player colours (or repeats another seat's) becomes that seat's own default colour, and
  * names are cleaned and clipped to 1 to 20 characters, as `hello` names are. Then the whole
  * room gets the checks a save gets (seat count against the game, pieces adding up, ...).
  */
 export function acceptHostRoom(x: unknown): Room | null {
-  if (!isObj(x) || !Array.isArray(x.seats) || x.seats.length > 4) return null;
+  if (!isObj(x) || !Array.isArray(x.seats) || x.seats.length > config.MAX_PLAYERS) return null;
   const used = new Set<SeatColor>();
   const seats = x.seats.map((raw, i) => {
     if (!isObj(raw)) return raw;
@@ -932,7 +935,7 @@ export function isTableEvent(e: unknown, playerCount: number): boolean {
     case 'timeout':
       return seat(e.seat) && (e.what === 'factory-op' || e.what === 'round-end');
     case 'gameOver':
-      return (e.winner === null || seat(e.winner)) && Array.isArray(e.tied) && e.tied.length <= 4 && e.tied.every(seat)
+      return (e.winner === null || seat(e.winner)) && Array.isArray(e.tied) && e.tied.length <= config.MAX_PLAYERS && e.tied.every(seat)
         && (e.reason === null || e.reason === 'tesseracts' || e.reason === 'boardExhausted');
     default:
       return false;
@@ -959,7 +962,7 @@ export function asGameState(x: unknown): GameState | null {
   try {
     if (!isObj(x)) return null;
     const pc = x.playerCount;
-    if (pc !== 2 && pc !== 3 && pc !== 4) return null;
+    if (!config.isPlayerCount(pc)) return null;
     checkGame(x, pc, hasOldBuffers(x));
     return withCheckedRoundEnd(settled(withTeleporterSlots(x)), pc) as unknown as GameState;
   } catch {
@@ -1030,7 +1033,7 @@ function isBuffer(b: unknown, pid: (p: unknown) => boolean): boolean {
  * from the game: the players before the active one have finished). Returns `g` itself when nothing
  * changes.
  */
-export function withCheckedRoundEnd(g: Obj, pc: 2 | 3 | 4): Obj {
+export function withCheckedRoundEnd(g: Obj, pc: PlayerCount): Obj {
   if (!('roundEnd' in g)) return g;
   const rec = g.roundEnd;
   if (rec === undefined) return g;
@@ -1082,8 +1085,14 @@ function withUsableDraw(g: Obj): Obj {
   return usable ? g : { ...g, drawnStackIndex: null };
 }
 
+/**
+ * The most belts a save may hold: more than a full board of the largest game can carry (half the belt
+ * points of every piece: 575 at 6 players, 439 at 4; belts in the bank are unlimited, #54).
+ */
+const MAX_BELTS = 1000;
+
 /** `old`: a game saved in room format 1 (before #55), which may also be from before #37. */
-function checkGame(g: Obj, pc: 2 | 3 | 4, old = false): void {
+function checkGame(g: Obj, pc: PlayerCount, old = false): void {
   const pid = isPlayerId(pc);
   check(g.playerCount === pc, 'game player count does not match the seats');
   check(PHASES.has(g.phase as string) && isInt(g.round) && g.round >= 1 && isNum(g.rng) && isNum(g.seed), 'game phase');
@@ -1113,9 +1122,9 @@ function checkGame(g: Obj, pc: 2 | 3 | 4, old = false): void {
   checkList(g.overstockPieces, 10, 'overstock pieces', isPiece);
   checkList(g.cardDeck, 200, 'card deck', c => CARD_TYPES.has(c as string));
   checkList(g.cardDiscard, 200, 'discard pile', c => CARD_TYPES.has(c as string));
-  checkList(g.belts, 500, 'belts', b => isObj(b) && isStr(b.id, MAX_ID) && pid(b.ownerId) && isStr(b.pieceId, MAX_ID)
+  checkList(g.belts, MAX_BELTS, 'belts', b => isObj(b) && isStr(b.id, MAX_ID) && pid(b.ownerId) && isStr(b.pieceId, MAX_ID)
     && isInt(b.fromPoint) && isInt(b.toPoint));
-  checkList(g.beltsPlacedThisTurn, 500, 'belts this turn', id => isStr(id, MAX_ID));
+  checkList(g.beltsPlacedThisTurn, MAX_BELTS, 'belts this turn', id => isStr(id, MAX_ID));
   checkList(g.pendingFactoryOps, 200, 'pending operations', e => isObj(e) && isStr(e.pieceId, MAX_ID) && pid(e.ownerId));
 
   // The pieces add up: ids are unique, three mines exist, no more pieces than the game has.
@@ -1160,7 +1169,7 @@ function checkGame(g: Obj, pc: 2 | 3 | 4, old = false): void {
  * settled() gives it back on loading. Every other check (still never on a Mine or a blank tile,
  * the totals, the price count, the slot counts) holds for every format.
  */
-function checkBuffersAndTeleporters(g: Obj, pc: 2 | 3 | 4, old = false): void {
+function checkBuffersAndTeleporters(g: Obj, pc: PlayerCount, old = false): void {
   const onBoard = new Array<number>(pc).fill(0);
   for (const p of g.board as Obj[]) {
     const want = makeBuffers(p.type as PieceType);

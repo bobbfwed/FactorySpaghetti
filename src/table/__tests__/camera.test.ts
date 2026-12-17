@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { CameraRig, TURN_STEP } from '../camera';
 import type { Bounds } from '../layout';
 import { seatAzimuth } from '../seat';
+import { PLAYER_COUNTS } from '../../engine/config';
 
 const board: Bounds = { minX: -200, maxX: 200, minZ: -150, maxZ: 150 };
 const corners = (b: Bounds): [number, number][] => [[b.minX, b.minZ], [b.maxX, b.minZ], [b.minX, b.maxZ], [b.maxX, b.maxZ]];
@@ -206,7 +207,7 @@ describe('the two turn buttons: 30 degrees a press', () => {
   it('the twelve views hold every seat\'s own view and every view square to the rows of hexes', () => {
     const views = Array.from({ length: 12 }, (_, k) => norm(-k * TURN_STEP));
     const has = (az: number): boolean => views.some(v => apart(v, az) < 1e-9);
-    for (const n of [2, 3, 4]) for (let s = 0; s < n; s++) expect(has(seatAzimuth(s, n)), `seat ${s} of ${n}`).toBe(true);
+    for (const n of PLAYER_COUNTS) for (let s = 0; s < n; s++) expect(has(seatAzimuth(s, n)), `seat ${s} of ${n}`).toBe(true);
     for (let k = 0; k < 6; k++) expect(has(k * Math.PI / 3), `hex view ${k}`).toBe(true);
   });
 

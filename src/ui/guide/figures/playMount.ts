@@ -33,10 +33,11 @@ import { Coordinator, Player, type Clock, type Motion, type PlayStage, type Play
 import { markTone } from './render';
 import { PILE_CAP, held, pileKinds, pilePiece, placePoint, travelFrames, usedUpFrames, wellEl, type PileKind } from './piles';
 import type { Callout, CalloutAt, FigColor, PlayExample } from './types';
+import { PLAYER_COLOR_NAME } from '../../../session/playerColors';
 
 const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
 const MAT_WORD: Record<Material, string> = { ore: 'Ore', plate: 'Plate', sphere: 'Sphere', tesseract: 'Tesseract' };
-const COLOR_WORD: Record<FigColor, string> = { blue: 'Blue', red: 'Red', orange: 'Orange', green: 'Green' };
+const COLOR_WORD: Readonly<Record<FigColor, string>> = PLAYER_COLOR_NAME;
 const MAT_ICON = { ore: 'ore', plate: 'plate', sphere: 'sphere', tesseract: 'tess' } as const;
 /** The four steps of a turn, as the game's turn bar names them (turnBar.ts). */
 const TURN_STEPS = ['Place a piece', 'Roll', 'Actions', 'Place meeple'] as const;

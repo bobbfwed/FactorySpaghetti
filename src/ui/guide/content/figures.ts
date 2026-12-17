@@ -9,6 +9,7 @@ import {
 import { hexNeighbours, mineSecondaryCoord } from '../../../engine/rules/pieces';
 import type { FigureBlock, LineupItem, ScenePiece, SceneSpec } from '../figures/types';
 import { recipesInOrder } from '../../../play/recipes';
+import { PLAYER_COLORS } from '../../../session/playerColors';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME, MINE_RESOURCE_REWARD, MINE_UPGRADE_REWARD, amount, count, exchangeDown } from './facts';
 
 const MATERIALS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
@@ -81,14 +82,11 @@ const BELT_ON_TILE: SceneSpec = { pieces: [{ id: 't', type: 'blank', q: 0, r: 0 
 
 export const PLAYER_PIECES_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: 'Each player\'s pieces: a meeple in each of the four colours, a Control Module, a belt, a teleporter, a Power Token, and the starting player marker.',
+  alt: `Each player's pieces: a meeple in each player colour (${PLAYER_COLORS.map(c => c.name.toLowerCase()).join(', ')}), a Control Module, a belt, a teleporter, a Power Token, and the starting player marker.`,
   caption: 'Each player\'s pieces, in their colour, and the starting player marker.',
   show: {
     kind: 'lineup', items: [
-      { pic: { model: 'meeple', color: 'blue' }, label: 'Meeple', value: 'Blue' },
-      { pic: { model: 'meeple', color: 'red' }, label: 'Meeple', value: 'Red' },
-      { pic: { model: 'meeple', color: 'orange' }, label: 'Meeple', value: 'Orange' },
-      { pic: { model: 'meeple', color: 'green' }, label: 'Meeple', value: 'Green' },
+      ...PLAYER_COLORS.map(c => ({ pic: { model: 'meeple' as const, color: c.id }, label: 'Meeple', value: c.name })),
       { pic: { model: 'control-module', color: 'blue', numeral: 7 }, label: 'Control Module', value: 'Numbered 1 to 18' },
       { pic: { scene: BELT_ON_TILE, icon: 'belt' }, label: 'Belt', value: 'On a blank tile' },
       { pic: { model: 'teleporter', color: 'blue', yaw: TELEPORTER_YAW }, label: 'Teleporter', big: true },

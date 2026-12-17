@@ -15,6 +15,7 @@ import { legalActions } from '../src/engine/reducer';
 import type { BoardPiece, Buffer, GameState, Material, PlayerId } from '../src/engine/state';
 import { teleporterOn, withTeleporter } from '../src/engine/rules/teleporters';
 import type { Action } from '../src/engine/actions';
+import type { PlayerCount } from '../src/engine/config';
 
 declare global {
   interface Window {
@@ -175,7 +176,7 @@ function refresh(): void {
 }
 
 function newGame(): void {
-  const players = Number(($<HTMLSelectElement>('players')).value) as 2 | 3 | 4;
+  const players = Number(($<HTMLSelectElement>('players')).value) as PlayerCount;
   const seed = Number(($<HTMLInputElement>('seed')).value) || 1;
   const bot = ($<HTMLSelectElement>('bot')).value as BotKind;
   game = createBotGame(seed, players, bot);

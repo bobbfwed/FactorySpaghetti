@@ -46,25 +46,40 @@ export type CardType =
   | 'rdTaxWriteOff'
   | 'solarFlare';
 
+// ── Player counts ─────────────────────────────────────────────────────────────
+
+// A game has 2 to 6 players (RULES_CHANGES.md #64; the printed game is for 2 to 4).
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 6;
+export const PLAYER_COUNTS = [2, 3, 4, 5, 6] as const;
+export type PlayerCount = typeof PLAYER_COUNTS[number];
+
+/** True for a supported number of players (2 to 6). */
+export function isPlayerCount(n: unknown): n is PlayerCount {
+  return (PLAYER_COUNTS as readonly unknown[]).includes(n);
+}
+
 // ── Board piece counts ────────────────────────────────────────────────────────
 
-export const TOTAL_PIECES = 99;
+// The whole pool: what the largest game (6 players) uses, plus the 3 Mines.
+export const TOTAL_PIECES = 129;
 export const MINE_COUNT = 3;
 
 export const PIECE_COUNTS: Record<PieceType, number> = {
   mine: 3,
-  plateFact: 19,
-  sphereFact: 13,
-  tesseractFact: 9,
-  powerPlant: 12,
-  blank: 43,
+  plateFact: 25,
+  sphereFact: 17,
+  tesseractFact: 12,
+  powerPlant: 16,
+  blank: 56,
 };
 
-// Non-mine pieces distributed across 3 stacks, per player count (rulebook tables).
+// Non-mine pieces distributed across 3 stacks, per player count (rulebook tables for 2 to 4).
 // Stacks 1 and 2 (indices 1, 2) are blocked until their respective mine drops.
 // The pool scales with player count — fewer players use fewer pieces (2p: 63, 3p: 81,
-// 4p: 96) — which keeps games from running too long at low counts while naturally
-// shortening them at high counts.
+// 4p: 96, 5p: 111, 6p: 126) — which keeps games from running too long at low counts while
+// naturally shortening them at high counts. The 5- and 6-player stacks continue the pattern
+// (37 and 42 pieces per stack) and are provisional, to be tuned by playtests (#64).
 export interface StackComposition {
   plateFact: number;
   sphereFact: number;
@@ -73,7 +88,7 @@ export interface StackComposition {
   blank: number;
 }
 
-export const STACK_COMPOSITION: Record<2 | 3 | 4, [StackComposition, StackComposition, StackComposition]> = {
+export const STACK_COMPOSITION: Record<PlayerCount, [StackComposition, StackComposition, StackComposition]> = {
   2: [
     { plateFact: 6, sphereFact: 3, tesseractFact: 0, powerPlant: 3, blank: 9 },  // 21 pieces
     { plateFact: 4, sphereFact: 3, tesseractFact: 3, powerPlant: 3, blank: 8 },  // 21
@@ -88,6 +103,16 @@ export const STACK_COMPOSITION: Record<2 | 3 | 4, [StackComposition, StackCompos
     { plateFact: 9, sphereFact: 4, tesseractFact: 0, powerPlant: 5, blank: 14 }, // 32 pieces
     { plateFact: 6, sphereFact: 5, tesseractFact: 4, powerPlant: 4, blank: 13 }, // 32
     { plateFact: 4, sphereFact: 4, tesseractFact: 5, powerPlant: 3, blank: 16 }, // 32
+  ],
+  5: [
+    { plateFact: 11, sphereFact: 5, tesseractFact: 0, powerPlant: 6, blank: 15 }, // 37 pieces
+    { plateFact: 7, sphereFact: 6, tesseractFact: 4, powerPlant: 5, blank: 15 },  // 37
+    { plateFact: 4, sphereFact: 5, tesseractFact: 6, powerPlant: 4, blank: 18 },  // 37
+  ],
+  6: [
+    { plateFact: 12, sphereFact: 6, tesseractFact: 0, powerPlant: 7, blank: 17 }, // 42 pieces
+    { plateFact: 8, sphereFact: 6, tesseractFact: 5, powerPlant: 5, blank: 18 },  // 42
+    { plateFact: 5, sphereFact: 5, tesseractFact: 7, powerPlant: 4, blank: 21 },  // 42
   ],
 };
 

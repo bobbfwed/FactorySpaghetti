@@ -25,6 +25,7 @@ import { momentRoom, type Moment } from '../src/advice/moments';
 import { packLink, serializeSaveFile, toSave } from '../src/session/save';
 import type { Room } from '../src/session/room';
 import type { GameDebug } from '../src/ui/game/tableGameView';
+import type { PlayerCount } from '../src/engine/config';
 
 type Case = 'free' | 'taken';
 const CASES: readonly Case[] = ['free', 'taken'];
@@ -49,7 +50,7 @@ function freeMine(s: GameState): string | null {
 }
 
 /** Smart Bots in every seat from `seed` until seat 0's meeple step with a free Mine (round 2 or later). */
-function seat0Meeple(seed: number, players: 2 | 3 | 4): { state: GameState; diceRng: RngState; moves: number; mineId: string } | null {
+function seat0Meeple(seed: number, players: PlayerCount): { state: GameState; diceRng: RngState; moves: number; mineId: string } | null {
   let s = createGame(seed, players);
   let rng = diceRngFromSeed(seed);
   for (let n = 0; n < 4000 && !s.gameOver; n++) {
@@ -69,7 +70,7 @@ function seat0Meeple(seed: number, players: 2 | 3 | 4): { state: GameState; dice
 
 interface Prepared { room: Room; mineId: string; text: string }
 
-function prepare(c: Case, seed: number, players: 2 | 3 | 4): Prepared | string {
+function prepare(c: Case, seed: number, players: PlayerCount): Prepared | string {
   const found = seat0Meeple(seed, players);
   if (!found) return `No meeple step of seat 0 with a free Mine found for seed ${seed} with ${players} players.`;
   let g = found.state;
@@ -84,11 +85,11 @@ function prepare(c: Case, seed: number, players: 2 | 3 | 4): Prepared | string {
   return { room: momentRoom(moment), mineId: found.mineId, text: `round ${g.round}, ${found.mineId}` };
 }
 
-const SAVE_META = { savedAt: Date.now(), app: '0.1.11' };
+const SAVE_META = { savedAt: Date.now(), app: '0.2.0' };
 
-function settings(): { players: 2 | 3 | 4; seed: number } {
+function settings(): { players: PlayerCount; seed: number } {
   return {
-    players: Math.min(4, Math.max(2, Number(params.get('players') ?? 3))) as 2 | 3 | 4,
+    players: Math.min(6, Math.max(2, Number(params.get('players') ?? 3))) as PlayerCount,
     seed: Number(params.get('seed') ?? 7) || 7,
   };
 }

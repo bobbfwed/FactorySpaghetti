@@ -4,6 +4,7 @@
 // cut-off, oversized or made-up file gives a SaveError of a known kind, never another exception.
 
 import { describe, it, expect } from 'vitest';
+import { PLAYER_COUNTS } from '../../engine/config';
 import { readFileSync } from 'node:fs';
 import { LOG_CAP, LOG_TEXT_MAX, newLobbyRoom, type LogEntry, type Room } from '../room';
 import {
@@ -13,7 +14,7 @@ import {
 import { greedyGame, journalOf, randomGame, roomAt, type Sample } from './sampledGames';
 import { heaviestGame } from './heavyGame';
 
-const META = { savedAt: 1_764_000_000_000, app: '0.1.6+abc1234' };
+const META = { savedAt: 1_764_000_000_000, app: '0.2.0+abc1234' };
 
 /** A log of `n` lines as the host writes them (some by a seat, some for the table). */
 const logOf = (seq: number, n: number): LogEntry[] => Array.from({ length: n }, (_, i) => ({
@@ -37,7 +38,7 @@ async function expectExact(save: SaveEnvelope, what: string): Promise<{ plain: n
 }
 
 describe('the compressed save file round-trips exactly, log and journal included', () => {
-  for (const pc of [2, 3, 4] as const) {
+  for (const pc of PLAYER_COUNTS) {
     it(`over seeded random and Smart Bot games of ${pc} players, at every kind of moment`, async () => {
       const samples = [
         ...[11, 12, 13].flatMap(seed => randomGame(pc, seed * pc, 1500, 100)),
@@ -62,11 +63,15 @@ describe('the compressed save file round-trips exactly, log and journal included
 });
 
 describe('reading save files of both forms', () => {
-  it('a plain JSON file made by app 0.1.5 (kept as a file) still opens, as before', async () => {
-    const text = readFileSync(new URL('./fixtures/save-0.1.5.fsgame', import.meta.url), 'utf8');
-    expect(text.startsWith('{"format":"factory-spaghetti-save"')).toBe(true);
+  it('a plain JSON file made by app 0.1.5 (kept as a file) is refused by its version; without it, the plain form still opens', async () => {
+    const recorded = readFileSync(new URL('./fixtures/save-0.1.5.fsgame', import.meta.url), 'utf8');
+    expect(recorded.startsWith('{"format":"factory-spaghetti-save"')).toBe(true);
+    // Made by 0.1.14 or older (SAVES_BROKEN_THROUGH): refused with the old-saves statement.
+    await expect(readSaveFile(recorded)).rejects.toMatchObject({ kind: 'old-version' });
+    // The plain JSON form itself is still read (stored saves hold it): the same file with no released version.
+    const text = recorded.replace('"app":"0.1.5+abcdef0"', '"app":"dev"');
     const save = await readSaveFile(text);
-    expect(save.app).toBe('0.1.5+abcdef0');
+    expect(save.app).toBe('dev');
     expect(save.room.code).toBe('OLDFL');
     expect(save.room.log.map(e => e.text)).toEqual(['Ann placed a belt', 'Round 3 begins']);
     expect(save.journal?.moves.length).toBe(40);

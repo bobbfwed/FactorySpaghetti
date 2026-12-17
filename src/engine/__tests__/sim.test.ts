@@ -36,6 +36,14 @@ describe('randomBot single game', () => {
     expect(result.didNotFinish).toBe(false);
   });
 
+  it('completes 5- and 6-player games (RULES_CHANGES.md #64)', () => {
+    for (const [seed, pc] of [[5, 5], [6, 6], [15, 5], [16, 6]] as const) {
+      const result = runGame(seed, pc, [randomBotFn]);
+      expect(result.didNotFinish, `${pc} players, seed ${seed}`).toBe(false);
+      expect(result.gameOverReason).not.toBeNull();
+    }
+  });
+
   it('greedyBot completes a 2-player game', () => {
     const result = runGame(4, 2, [greedyBotFn, greedyBotFn]);
     expect(result.didNotFinish).toBe(false);

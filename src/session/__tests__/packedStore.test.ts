@@ -4,6 +4,7 @@
 // keeps the previous entry; a damaged packed entry is an unreadable save, never an exception.
 
 import { afterEach, describe, expect, it } from 'vitest';
+import { PLAYER_COUNTS } from '../../engine/config';
 import {
   findJournals, isJournalKey, journalKey, listSaves, localStorageStore, memoryStore, packStats, packedStore, pruneJournals, readJournal,
   oldJournalKey, saveKey, writeJournal, writeSave, type SaveStore, type StoreCodec,
@@ -14,7 +15,7 @@ import type { Room } from '../room';
 import { journalSeed, type JournalData } from '../journal';
 import { greedyGame, journalOf, randomGame, roomAt, type Sample } from './sampledGames';
 
-const meta = (savedAt: number): { savedAt: number; app: string } => ({ savedAt, app: '0.1.6+test' });
+const meta = (savedAt: number): { savedAt: number; app: string } => ({ savedAt, app: '0.2.0+test' });
 const logged = (room: Room): Room => ({
   ...room,
   log: Array.from({ length: Math.min(200, room.seq) }, (_, i) => ({ seq: i, seat: i % 4, text: `Ann placed a belt from the Power Plant (${i})` })),
@@ -55,7 +56,7 @@ afterEach(() => {
 });
 
 describe('new entries are packed and read back exactly as written', () => {
-  for (const pc of [2, 3, 4] as const) {
+  for (const pc of PLAYER_COUNTS) {
     it(`over seeded games of ${pc} players, with the verify counter at 0`, () => {
       const before = { ...packStats };
       const inner = memoryStore();

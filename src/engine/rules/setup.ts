@@ -6,6 +6,10 @@ import {
   TELEPORTER_COUNT,
   CONTROL_MODULE_MAX,
   STARTING_PIECES_PER_PLAYER,
+  MIN_PLAYERS,
+  MAX_PLAYERS,
+  isPlayerCount,
+  type PlayerCount,
   type PieceType,
   type CardType,
   type Material,
@@ -42,7 +46,7 @@ function makeBuffers(type: PieceType): { input: Buffer | null; output: Buffer | 
   }
 }
 
-function buildStack(index: 0 | 1 | 2, playerCount: 2 | 3 | 4, rng: number): [PieceStack, number] {
+function buildStack(index: 0 | 1 | 2, playerCount: PlayerCount, rng: number): [PieceStack, number] {
   const comp = STACK_COMPOSITION[playerCount][index];
   const types: PieceType[] = [];
 
@@ -251,7 +255,10 @@ function placeStartingPieces(
 
 // ── createGame ────────────────────────────────────────────────────────────────
 
-export function createGame(seed: number, playerCount: 2 | 3 | 4): GameState {
+export function createGame(seed: number, playerCount: PlayerCount): GameState {
+  if (!isPlayerCount(playerCount)) {
+    throw new RangeError(`createGame: a game has ${MIN_PLAYERS} to ${MAX_PLAYERS} players, not ${String(playerCount)}`);
+  }
   let rng = createRng(seed);
 
   const [cardDeck, rng1] = buildCardDeck(rng);   rng = rng1;

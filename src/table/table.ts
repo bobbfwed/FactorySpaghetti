@@ -22,9 +22,10 @@ import { seatAzimuth } from './seat';
 import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, rayBox, resolvePick, sideBoxes, targetAnchor, targetKey, type SideHeights } from './pick';
 import { PORTAL_STILL_TIME, portalsRun } from './portal';
 import { pileFadeAt, startPileFade, type PileFade } from './pileFade';
+import { PLAYER_COLOR_IDS } from '../session/playerColors';
 import { PLAYER_COLOR_HEX, type Ghost, type PlayerColor, type Table, type TableOptions, type TableStats, type Target } from './types';
 
-const DEFAULT_COLORS: readonly PlayerColor[] = ['blue', 'red', 'orange', 'green'];
+const DEFAULT_COLORS: readonly PlayerColor[] = PLAYER_COLOR_IDS;
 const TAP_SLOP_PX = 7;
 /** Share of vertices kept in the far level of detail, per material (or model/material). */
 const FAR_KEEP: Readonly<Record<string, number>> = { 'body': 0.3, 'mine-1/body': 0.35, 'belt/player': 0.35 };

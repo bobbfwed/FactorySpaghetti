@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { applyAction, legalActions } from '../../engine/reducer';
 import { createGame } from '../../engine/rules/setup';
+import { PLAYER_COUNTS } from '../../engine/config';
 import type { GameState, PlayerId } from '../../engine/state';
 import { Animator } from '../animator';
 import {
@@ -15,7 +16,7 @@ import { sideAnchor } from '../framing';
 import { SETUP_TIMES, beforeSetup, isSetupPhase, planSetup, startingPieceCount, startingPieces } from '../setup';
 import type { AnimStep } from '../transition';
 
-const COUNTS = [2, 3, 4] as const;
+const COUNTS = PLAYER_COUNTS;
 const SEEDS = [1, 7, 42, 1234, 99991];
 
 /** Make the first `n` setup claims with the first legal claim each time. */
@@ -107,18 +108,21 @@ describe('the plan of the setup', () => {
         }
         // Phase 1 is quick, the pile is complete (and rests) before the first piece goes.
         const liftEnd = Math.max(...lifts.map(s => s.at + s.dur));
-        expect(liftEnd).toBeLessThanOrEqual(n === 2 ? 1500 : 2500);
+        // (20 and 24 pieces at 5 and 6 players take longer to lift.)
+        expect(liftEnd).toBeLessThanOrEqual(n === 2 ? 1500 : n <= 4 ? 2500 : 3300);
         const gaps = lifts.slice(1).map((s, i) => s.at - lifts[i]!.at);
         for (const d of gaps) { expect(d).toBeGreaterThanOrEqual(100); expect(d).toBeLessThanOrEqual(150); }
         const firstPlace = Math.min(...places.map(s => s.at));
         expect(firstPlace - liftEnd).toBeGreaterThanOrEqual(250);
         expect(firstPlace - liftEnd).toBeLessThanOrEqual(400);
         const placeGaps = [...places].sort((a, b) => a.at - b.at).map(s => s.at).slice(1).map((t, i, arr) => t - (i === 0 ? firstPlace : arr[i - 1]!));
-        for (const d of placeGaps) { expect(d).toBeGreaterThanOrEqual(300); expect(d).toBeLessThanOrEqual(400); }
+        // 5 and 6 players place faster, so the whole setup stays close to the 4-player one.
+        for (const d of placeGaps) { expect(d).toBeGreaterThanOrEqual(n <= 4 ? 300 : 180); expect(d).toBeLessThanOrEqual(n <= 4 ? 400 : 260); }
         for (const s of places) expect(s.dur).toBeGreaterThan(SETUP_TIMES.placeGap[n]!); // a small overlap
         // Total at Normal speed.
         if (n === 2) { expect(plan.baseMs).toBeGreaterThanOrEqual(4000); expect(plan.baseMs).toBeLessThanOrEqual(5500); }
-        expect(plan.baseMs).toBeLessThanOrEqual(8000);
+        expect(plan.baseMs).toBeLessThanOrEqual(n <= 4 ? 8000 : 8600);
+        if (n >= 5) expect(plan.baseMs - planSetup(createGame(seed, 4))!.baseMs).toBeLessThanOrEqual(1000);
         expect(plan.baseMs).toBe(Math.max(...plan.steps.map(s => s.at + s.dur)));
         expect(plan.roll).toBeNull();
         expect(ofKind(plan.steps, 'module')).toHaveLength(0);

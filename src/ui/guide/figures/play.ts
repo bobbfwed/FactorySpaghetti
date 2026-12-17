@@ -6,6 +6,7 @@
 // guide's tests replay every example; the page falls back to the step list).
 
 import { createGame } from '../../../engine/rules/setup';
+import { MAX_PLAYERS, type PlayerCount } from '../../../engine/config';
 import { applyAction } from '../../../engine/reducer';
 import { legalActions } from '../../../engine/rules/legalActions';
 import type { Action } from '../../../engine/actions';
@@ -70,8 +71,8 @@ export function startState(start: PlayStart): GameState {
     return withHoldings(s, start);
   }
   const scene = start.scene ?? {};
-  const players = Math.max(scenePlayers(scene), start.players?.length ?? 0, (start.turn?.seat ?? 0) + 1, start.turn?.order?.length ?? 0, 2) as 2 | 3 | 4;
-  const base = createGame(1, Math.min(4, players) as 2 | 3 | 4);
+  const players = Math.max(scenePlayers(scene), start.players?.length ?? 0, (start.turn?.seat ?? 0) + 1, start.turn?.order?.length ?? 0, 2) as PlayerCount;
+  const base = createGame(1, Math.min(MAX_PLAYERS, players) as PlayerCount);
   const board = scenePieces(scene);
   const belts = sceneBelts(scene);
   const mines = board.filter(p => p.type === 'mine').length;

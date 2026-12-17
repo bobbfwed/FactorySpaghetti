@@ -38,7 +38,7 @@ import { playingRoom } from './helpers';
 import { beltsOf, buffered, heavyGame, heaviestGame, maxBelts, teleportersOf } from './heavyGame';
 
 const LIMIT = 6000;
-const META = { savedAt: 1_700_000_000_000, app: '0.1.5+abcdef0' };
+const META = { savedAt: 1_700_000_000_000, app: '0.2.0+abcdef0' };
 const NAMES = ['Alexandria Montague', 'Bartholomew Kingsle', 'Christabel Fairweat', 'Dominic Ashcroft-Ve'].map(n => n.padEnd(NAME_MAX, 'x').slice(0, NAME_MAX));
 
 function linkSave(game: GameState, room: Partial<Room> = {}, names = NAMES, meta = META): SaveEnvelope {
@@ -49,8 +49,9 @@ function linkSave(game: GameState, room: Partial<Room> = {}, names = NAMES, meta
 describe('heavy 4-player late games from legal play', () => {
   // The lengths move by a character or two when the rules fingerprint in the save changes
   // (RULES_REVISION 5: 5523, 6077, 7134 before), and grew by 5 to 7 with the empty chat of app 0.1.10
-  // (5522, 6075, 7133 before).
-  for (const [beltsEach, v1Length] of [[30, 5527], [40, 6082], [60, 7139]] as const) {
+  // (5522, 6075, 7133 before), and moved again with the larger piece pool of 5- and 6-player games
+  // in the fingerprint (5527, 6082, 7139 before).
+  for (const [beltsEach, v1Length] of [[30, 5526], [40, 6079], [60, 7138]] as const) {
     it(`${beltsEach} belts per player: the link is far under ${LIMIT} characters, and it round-trips`, async () => {
       const s = heavyGame(beltsEach);
       // The room's timers as they were when these lengths were measured (8 s and 20 s then).
@@ -141,6 +142,45 @@ describe('the heaviest 4-player game', () => {
     expect(recordLink.startsWith('v2.')).toBe(true);
     expect(JSON.stringify(await unpackLink(recordLink))).toBe(JSON.stringify(withRecord));
     expect(recordLink.length).toBeLessThan(LIMIT / 2);
+    expect(costly.length).toBeLessThan(LIMIT);
+  }, 60_000);
+});
+
+// --- The heaviest 6-player game (RULES_CHANGES.md #64) ----------------------------------------
+// The same upper bound for the largest game: all 129 pieces on the board in one line, belts on every
+// belt point (575), every building claimed three times, all 24 Teleporters, every card in a hand,
+// six names at the limit in 3-byte characters. The same 6,000-character limit.
+
+describe('the heaviest 6-player game', () => {
+  it(`makes a save link under ${LIMIT} characters, also with the belts of this turn listed one by one, and it round-trips`, async () => {
+    const s = heaviestGame(6);
+    expect(s.board.length).toBe(129);
+    expect(s.belts.length).toBe(maxBelts(6));
+    expect(s.belts.length).toBe(575);
+    expect(s.players.map((_, p) => teleportersOf(s, p as PlayerId))).toEqual([4, 4, 4, 4, 4, 4]);
+    const names = ['工場スパゲッティ', 'ベルトとテレポーター', '鉱山の工場長', 'テッセラクト製造', '発電所と工場', '球体工場の長'].map(n => n.padEnd(NAME_MAX, '場').slice(0, NAME_MAX));
+    const base = playingRoom(s, names.map((name, i) => ({ kind: i === 0 ? 'human' as const : 'bot' as const, name })), 0);
+    const room: Room = {
+      ...base,
+      code: 'WWWWW',
+      seats: base.seats.map(seat => (seat.kind === 'bot' ? { ...seat, botId: 'a-bot-id-of-thirty-two-letters--' } : seat)),
+      seq: 10_000_000,
+      diceRng: 0xffffffff,
+    };
+    const save = toSave(room, { savedAt: 4_102_444_800_000, app: '0.99.99+0123456789ab' }, { forLink: true });
+    expect(validateSave(save)).toEqual(save);
+    const link = await packLink(save);
+    const g = save.room.game!;
+    const listed = { ...save, room: { ...save.room, game: { ...g, beltsPlacedThisTurn: [...g.beltsPlacedThisTurn].reverse() } } };
+    expect(validateSave(listed)).toEqual(listed);
+    const costly = await packLink(listed);
+    // eslint-disable-next-line no-console
+    console.log(`heaviest 6-player game: v2 link ${link.length} characters, ${costly.length} with the belts of this turn listed one by one (limit ${LIMIT}, margin ${LIMIT - costly.length})`);
+    expect(link.startsWith('v2.')).toBe(true);
+    expect(JSON.stringify(await unpackLink(link))).toBe(JSON.stringify(save));
+    expect(JSON.stringify(await unpackLink(costly))).toBe(JSON.stringify(listed));
+    // Measured: 3,942 and 4,889 characters (the 4-player bound: 2,842 and 3,515).
+    expect(link.length).toBeLessThan(LIMIT * 0.7);
     expect(costly.length).toBeLessThan(LIMIT);
   }, 60_000);
 });

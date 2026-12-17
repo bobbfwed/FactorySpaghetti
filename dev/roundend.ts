@@ -71,7 +71,7 @@ function roomOf(c: Case): Room {
   };
 }
 
-const SAVE_META = { savedAt: Date.now(), app: '0.1.10' };
+const SAVE_META = { savedAt: Date.now(), app: '0.2.0' };
 
 async function index(): Promise<void> {
   document.body.style.cssText = 'background:#141416;color:#f3f1ec;font:15px/1.5 system-ui,sans-serif;padding:16px';
