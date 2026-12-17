@@ -1,6 +1,7 @@
 // The notice when the free Leverage cards of a round end are handed out (RULES_CHANGES.md #63): the
 // card I received, with its effect (unless my hand is now over the limit: the discard prompt shows
-// it, marked "New"), and every free card that was played as soon as it was drawn, with whose it was.
+// it, marked "New") or the Ore I took instead (#68), and every free card that was played as soon as
+// it was drawn, with whose it was.
 // A card that went into another player's hand is never named. Shown in the notice strip over the
 // table, which closes by itself (no tap needed).
 
@@ -24,6 +25,11 @@ export function freeCardNotice(room: Room, me: number | null): { seat: number; t
   const mine = me === null ? undefined : g.freeCards.dealt.find(d => d.player === me);
   if (mine?.card && !PLAY_ON_DRAW_CARDS.has(mine.card) && !playersOverHandLimit(g).includes(mine.player)) {
     parts.push(`Your free Leverage card: ${CARD_NAME[mine.card]}. ${CARD_TEXT[mine.card]}`);
+    seat = mine.player;
+  }
+  // Ore instead of the free card (#68).
+  if (mine && mine.card === null && mine.ore > 0) {
+    parts.push(`You took ${mine.ore} Ore instead of a Leverage card.`);
     seat = mine.player;
   }
   for (const d of g.freeCards.dealt) {
