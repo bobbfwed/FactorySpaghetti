@@ -13,6 +13,18 @@ import type { TableEvent } from './room';
 const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
 
 export function moveEvents(before: GameState, after: GameState, action: Action, seat: number): TableEvent[] {
+  // The free Leverage cards of a round end (#63), after whatever the move itself caused.
+  const free = after.freeCards && after.freeCards.round !== before.freeCards?.round
+    ? after.freeCards.dealt.map((d): TableEvent => ({
+      kind: 'freeCard', seat: d.player, playedOnDraw: d.card !== null && PLAY_ON_DRAW_CARDS.has(d.card),
+      // A card that went into a hand is not named (it is hidden information).
+      card: d.card !== null && PLAY_ON_DRAW_CARDS.has(d.card) ? d.card : null, ore: d.ore, got: d.card !== null,
+    }))
+    : [];
+  return [...ownEvents(before, after, action, seat), ...free];
+}
+
+function ownEvents(before: GameState, after: GameState, action: Action, seat: number): TableEvent[] {
   switch (action.type) {
     case 'ROLL_DICE':
       return rollEvents(before, after, action.rolls, seat);

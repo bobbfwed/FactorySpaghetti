@@ -75,6 +75,11 @@ export type TableEvent =
   | { kind: 'cardPlayed'; seat: number; card: CardType }
   /** A card discarded from a hand over the limit (#62): it travels face up to the discard pile. */
   | { kind: 'cardDiscarded'; seat: number; card: CardType }
+  /**
+   * A player's free Leverage card at the end of a round (#63): `got` whether a card was taken;
+   * `card` named only when it is played as soon as it is drawn; `ore` taken instead (simulator variant).
+   */
+  | { kind: 'freeCard'; seat: number; card: CardType | null; playedOnDraw: boolean; got: boolean; ore: number }
   | { kind: 'timeout'; seat: number; what: 'factory-op' | 'round-end' | 'discard' }
   | { kind: 'gameOver'; winner: number | null; tied: number[]; reason: 'tesseracts' | 'boardExhausted' | null };
 

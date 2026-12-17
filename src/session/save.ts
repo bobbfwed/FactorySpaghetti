@@ -934,6 +934,9 @@ export function isTableEvent(e: unknown, playerCount: number): boolean {
       return seat(e.seat) && id(e.pieceId) && Array.isArray(e.materials) && e.materials.length <= 12 && e.materials.every(m => MATERIALS.has(m as string));
     case 'cardBought':
       return seat(e.seat) && (e.card === null || CARD_TYPES.has(e.card as string)) && typeof e.playedOnDraw === 'boolean';
+    case 'freeCard':
+      return seat(e.seat) && (e.card === null || CARD_TYPES.has(e.card as string)) && typeof e.playedOnDraw === 'boolean'
+        && typeof e.got === 'boolean' && isInt(e.ore) && e.ore >= 0 && e.ore <= 100;
     case 'cardPlayed': case 'cardDiscarded':
       return seat(e.seat) && CARD_TYPES.has(e.card as string);
     case 'timeout':

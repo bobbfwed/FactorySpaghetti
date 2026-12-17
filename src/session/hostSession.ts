@@ -147,6 +147,10 @@ export class HostSession {
   // A hand over the Leverage limit (#62): the time limit of each person who must discard, with the
   // hand size it was armed for (a further discard that leaves them over the limit arms a new one).
   private readonly discardTimers = new Map<number, { handle: unknown; held: number; deadline: number }>();
+  // What was left of a round-end time limit paused while a discard was due (#62): the single timer
+  // (its turn key) and, in a round end taken together, each seat's.
+  private roundEndPaused: { key: string; left: number } | null = null;
+  private readonly seatPausedLeft = new Map<number, number>();
   private botTimer: unknown = null;
   private readonly awayTimers = new Map<number, unknown>();
   /**
@@ -770,7 +774,7 @@ export class HostSession {
     // A card onto the discard pile, or a later move that carries one out: the record of card plays.
     const cardPlays = nextCardPlays(r.cardPlays, game, action, after, seq, seat, names);
     // The end of a round and the start of the next get lines of their own.
-    for (const text of roundLines(game, after)) log.push({ seq, seat: null, text });
+    for (const text of roundLines(game, after, names)) log.push({ seq, seat: null, text });
     const events = moveEvents(game, after, action, seat);
     let phase = r.phase;
     if (after.gameOver) {
@@ -802,7 +806,8 @@ export class HostSession {
       // A round end taken together: only this seat's own limit restarts (#61).
       this.seatMovedRound.set(seat, game.round);
       this.clearSeatTimer(seat);
-    } else if (source === 'human' && game.phase === 'roundEnd' && activeSeat(game) === seat) {
+    } else if (source === 'human' && (game.phase === 'roundEnd' || game.phase === 'cardDeal') && activeSeat(game) === seat) {
+      // (Also a piece of a free Overstock Supplies placed between the rounds, #63.)
       this.roundEndMovedKey = roundEndTurnKey(game);
       this.clearTimer('roundEnd');
     }
@@ -1363,13 +1368,24 @@ export class HostSession {
     } else {
       for (const seat of [...this.seatTimers.keys()]) this.clearSeatTimer(seat);
     }
-    const key = !roundEndDeadlines && live && g!.phase === 'roundEnd' && active !== null && isHumanControlled(r.seats[active]) && reMs > 0
+    // While a discard over the hand limit (#62) is due nothing else can be done: the round-end time
+    // limit pauses (what was left is kept) and goes on afterwards.
+    const discardDue = live && playersOverHandLimit(g!).length > 0;
+    const key = !roundEndDeadlines && live && timedTurnOf(g!) && active !== null && isHumanControlled(r.seats[active]) && reMs > 0
       ? roundEndTurnKey(g!) : null;
-    if (key !== null) {
+    if (key !== null && discardDue) {
+      if (this.roundEndTimer !== null && this.roundEndKey === key && r.roundEndDeadline !== null) {
+        this.roundEndPaused = { key, left: Math.max(1, r.roundEndDeadline - now) };
+      }
+      this.clearTimer('roundEnd');
+      roundEndDeadline = null;
+    } else if (key !== null) {
       if (this.roundEndTimer === null || this.roundEndKey !== key) {
         this.clearTimer('roundEnd');
         this.roundEndKey = key;
-        const ms = this.roundEndMovedKey === key ? roundEndFollowUpMs(reMs) : reMs;
+        const paused = this.roundEndPaused?.key === key ? this.roundEndPaused.left : null;
+        this.roundEndPaused = null;
+        const ms = paused ?? (this.roundEndMovedKey === key ? roundEndFollowUpMs(reMs) : reMs);
         roundEndDeadline = now + ms;
         this.roundEndTimer = this.timer(() => this.onRoundEndTimeout(), ms);
       }
@@ -1473,9 +1489,17 @@ export class HostSession {
         if (s && !s.finished) this.seatMovedRound.delete(seat.index);
         continue;
       }
+      // A discard over the hand limit (#62) is due: the limit pauses, keeping what was left.
+      if (playersOverHandLimit(g).length > 0) {
+        if (t && t.round === g.round) this.seatPausedLeft.set(seat.index, Math.max(1, t.deadline - now));
+        this.clearSeatTimer(seat.index);
+        continue;
+      }
       if (t && t.round === g.round) { out[seat.index] = t.deadline; continue; }
       this.clearSeatTimer(seat.index);
-      const ms = this.seatMovedRound.get(seat.index) === g.round ? roundEndFollowUpMs(reMs) : reMs;
+      const left = this.seatPausedLeft.get(seat.index);
+      this.seatPausedLeft.delete(seat.index);
+      const ms = left ?? (this.seatMovedRound.get(seat.index) === g.round ? roundEndFollowUpMs(reMs) : reMs);
       const index = seat.index;
       const handle = this.timer(() => this.onSeatRoundEndTimeout(index), ms);
       this.seatTimers.set(index, { handle, round: g.round, deadline: now + ms });
@@ -1538,7 +1562,17 @@ export class HostSession {
     const r = this.room;
     const g = r.game;
     const active = activeSeat(g);
-    if (r.phase === 'playing' && !r.hold && g && !g.gameOver && g.phase === 'roundEnd'
+    // A free Overstock Supplies between the rounds (#63): the piece goes where the stand-in bot
+    // would put it, as on autopilot; the next piece gets the time again.
+    if (r.phase === 'playing' && !r.hold && g && !g.gameOver && g.phase === 'cardDeal' && timedTurnOf(g)
+      && active !== null && isHumanControlled(r.seats[active])) {
+      let move: Action | null = null;
+      try { move = botById(STAND_IN_BOT).fn(g, active); } catch { move = null; }
+      if (move?.type !== 'PLACE_OVERSTOCK_PIECE') move = legalActions(g, active).find(a => a.type === 'PLACE_OVERSTOCK_PIECE') ?? null;
+      if (move && this.applyMove(active, move, null, 'auto', `${this.seatName(active)} did not place their Overstock piece in time.`).ok) {
+        this.room = { ...this.room, lastEvents: this.mergeEvents([{ kind: 'timeout', seat: active, what: 'round-end' }]) };
+      }
+    } else if (r.phase === 'playing' && !r.hold && g && !g.gameOver && g.phase === 'roundEnd'
       && active !== null && isHumanControlled(r.seats[active])) {
       if (this.applyMove(active, { type: 'END_ACTIONS' }, null, 'auto', `${this.seatName(active)}'s round-end turn timed out.`).ok) {
         this.room = { ...this.room, lastEvents: this.mergeEvents([{ kind: 'timeout', seat: active, what: 'round-end' }]) };
@@ -1652,7 +1686,17 @@ export function firstPlayerText(game: GameState, seats: readonly Seat[]): string
 
 /** Names one round-end turn: the round and the player whose turn it is. */
 function roundEndTurnKey(game: GameState): string {
-  return `${game.round}:${game.activePlayerIndex}`;
+  return `${game.phase}:${game.round}:${game.activePlayerIndex}`;
+}
+
+/**
+ * Whether a person's round-end time limit runs for the active seat now (one at a time): their
+ * round-end turn, or placing the pieces of their free Overstock Supplies between the rounds (#63)
+ * while no discard is due.
+ */
+function timedTurnOf(game: GameState): boolean {
+  if (game.phase === 'roundEnd') return true;
+  return game.phase === 'cardDeal' && game.overstockPieces.length > 0 && playersOverHandLimit(game).length === 0;
 }
 
 /** Apply a partial settings change, clamped to sensible ranges; null if a value is not usable. */

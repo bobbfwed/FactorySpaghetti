@@ -199,11 +199,14 @@ describe('the log marks the end and the start of each round', () => {
       expect(t.host.room.game!.round).toBe(round + 1); // the engine already counts the next round
 
       // The last round-end turn ends: the next round begins.
-      await driveHumans(t.host, t.clients, r => r.game!.phase !== 'roundEnd');
+      // (After the free Leverage cards, #63, and what they leave open.)
+      await driveHumans(t.host, t.clients, r => r.game!.phase !== 'roundEnd' && r.game!.phase !== 'cardDeal');
       const lines = lastNew(t.host.room, seq);
       expect(lines.at(-1)).toBe(`Round ${round + 1} begins.`);
-      expect(lines.at(-2)).toMatch(/ (ended their round-end turn|finished their round-end steps)$/);
-      expect(lines.filter(l => /^End of round|begins\.$/.test(l))).toEqual([`Round ${round + 1} begins.`]);
+      const done = lines.map(l => / (ended their round-end turn|finished their round-end steps)$/.test(l)).lastIndexOf(true);
+      expect(done).toBeGreaterThanOrEqual(0);
+      expect(lines[done + 1]).toBe(`End of round ${round}: every player takes a free Leverage card.`);
+      expect(lines.filter(l => /^End of round \d+: (all|the)|begins\.$/.test(l))).toEqual([`Round ${round + 1} begins.`]);
     }
   }, 60_000);
 

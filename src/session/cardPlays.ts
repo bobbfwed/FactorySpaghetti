@@ -273,9 +273,11 @@ export function followUp(before: GameState, action: Action, after: GameState, br
  * changed. Keeps the newest CARD_PLAYS_CAP entries.
  */
 export function nextCardPlays(
-  plays: CardPlay[] | undefined, before: GameState, action: Action, after: GameState,
+  plays0: CardPlay[] | undefined, before: GameState, action: Action, after: GameState,
   seq: number, seat: number, names: (seat: number) => string,
 ): CardPlay[] | undefined {
+  // The free cards of a round end (#63) that were played as soon as they were drawn, as bought ones.
+  const plays = freeCardPlays(plays0, before, after, seq, names);
   // A card discarded from a hand over the limit (#62): face up on the pile, so it is recorded too,
   // marked as discarded (never as played).
   if (action.type === 'DISCARD_CARD') {
@@ -326,6 +328,23 @@ export function playedWords(lead: string, how: string, room: number): string {
   if (length(full) <= room) return full;
   const first = /^.*?\.(?=\s|$)/.exec(how)?.[0]?.replace(/\.$/, '');
   return first && first !== body ? line(first) : full;
+}
+
+/** `plays` with an entry for each free card of a hand-out in this move (#63) played as soon as drawn. */
+function freeCardPlays(plays: CardPlay[] | undefined, before: GameState, after: GameState, seq: number, names: (seat: number) => string): CardPlay[] | undefined {
+  const deal = after.freeCards;
+  if (!deal || deal.round === before.freeCards?.round) return plays;
+  const HOW: Partial<Record<CardType, string>> = {
+    solarFlare: 'A free card at the end of the round: every player received 2 Power Tokens (up to the limit).',
+    mineInspection: 'A free card at the end of the round: took 1 Plate from the bank for each Mine in play (up to the limit).',
+    overstockSupplies: 'A free card at the end of the round: drew 3 board pieces to place before the next round.',
+  };
+  const added = deal.dealt.flatMap(d => (d.card !== null && PLAY_ON_DRAW_CARDS.has(d.card)
+    ? [{ seq, seat: d.player, card: d.card, how: clipHow(`${HOW[d.card] ?? 'A free card at the end of the round.'} (${names(d.player)})`) }]
+    : []));
+  if (added.length === 0) return plays;
+  const next = [...(plays ?? []), ...added];
+  return next.length > CARD_PLAYS_CAP ? next.slice(next.length - CARD_PLAYS_CAP) : next;
 }
 
 /**
