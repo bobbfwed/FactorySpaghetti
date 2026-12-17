@@ -395,7 +395,7 @@ export interface BotStats {
   readonly vsShare: number;
   readonly avgRounds: number;
   readonly endings: Record<Ending, number>;
-  /** Of its wins, how many came by four Tesseracts / board exhaustion. */
+  /** Of its wins, how many came by the Tesseracts to win (4, or 3 with 5 or 6 players) / board exhaustion. */
   readonly winsBy: { readonly tesseracts: number; readonly boardExhausted: number };
   readonly avgPoints: number;
   readonly avgTesseracts: number;
