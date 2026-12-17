@@ -1,7 +1,9 @@
 // Files made before the draw step and reserved belt points (RULES_REVISION 2): a replay and a
 // report recorded by the live game at that time (fixtures/), and the save and save link inside
 // the report. Each must open with the "different rules" warning, never crash, and a replay must
-// step through as far as this version's engine accepts it.
+// step through as far as this version's engine accepts it. The files were made by an app version
+// whose saves no longer load (SAVES_BROKEN_THROUGH): as recorded they are refused with the old-saves
+// statement, so the rest of these checks open them with no released version ('dev').
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -9,7 +11,7 @@ import type { MemoryHub } from '../../net/memory';
 import { createMemoryHub } from '../../net/memory';
 import { memoryStore } from '../../session/store';
 import type { SaveEnvelope } from '../../session/save';
-import { packLink, rulesFingerprint } from '../../session/save';
+import { oldSavesText, packLink, rulesFingerprint } from '../../session/save';
 import { VirtualClock, pump, settled } from '../../online/__tests__/helpers';
 import type { AppDeps } from '../controller';
 import { AppController } from '../controller';
@@ -21,8 +23,18 @@ import { SEAT_COLORS, activeSeat } from '../../session/room';
 import { diceRngFromSeed, rollDice } from '../../session/dice';
 
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
-const OLD_REPLAY = fixture('before-draw-step.fsreplay');
-const OLD_REPORT = fixture('before-draw-step.fsreport');
+const RECORDED_REPLAY = fixture('before-draw-step.fsreplay');
+const RECORDED_REPORT = fixture('before-draw-step.fsreport');
+/** A recorded file with its app version (and its save's) taken out, so the version check lets it through. */
+function undated(text: string): string {
+  const o = JSON.parse(text) as { app?: string; room?: { app?: string }; replay?: { app?: string } };
+  o.app = 'dev';
+  if (o.room && typeof o.room === 'object' && 'app' in o.room) o.room.app = 'dev';
+  if (o.replay && typeof o.replay === 'object' && 'app' in o.replay) o.replay.app = 'dev';
+  return JSON.stringify(o);
+}
+const OLD_REPLAY = undated(RECORDED_REPLAY);
+const OLD_REPORT = undated(RECORDED_REPORT);
 const OLD_RULES = '6d2b5fa0';
 /** With this seed, greedy bots open a second stack while the first still has pieces (so they draw). */
 const SEED_WITH_DRAWS = 2;
@@ -68,6 +80,15 @@ function device(w: World): AppController {
 }
 
 describe('files made before the draw step', () => {
+  it('as recorded, are refused by their version with the old-saves statement', async () => {
+    for (const [text, noun] of [[RECORDED_REPLAY, 'Replays'], [RECORDED_REPORT, 'Replays']] as const) {
+      const w = world();
+      const ctrl = device(w);
+      await settled(w, ctrl.openReplayText(text, 'file'));
+      expect(ctrl.state.error).toBe(oldSavesText(noun));
+    }
+  }, 30_000);
+
   it('were made with other rules than this version', () => {
     expect(rulesFingerprint()).not.toBe(OLD_RULES);
     expect((JSON.parse(OLD_REPLAY) as { rules: string }).rules).toBe(OLD_RULES);

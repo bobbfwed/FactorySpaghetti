@@ -4,6 +4,7 @@
 
 import type { Material } from '../engine/config';
 import type { SeatColor } from '../session/room';
+import { PLAYER_COLOR_HEX, PLAYER_COLOR_NAME } from '../session/playerColors';
 import { MATERIAL_COLOR, MATERIAL_EDGE, mixHex } from '../table/materialColors';
 
 /**
@@ -15,8 +16,9 @@ export const TESSERACT_PIP_FILL = mixHex(MATERIAL_COLOR.sphere, MATERIAL_COLOR.p
 /** The gold of the pip's edge (the game's gold). */
 export const PIP_GOLD = '#e8b730';
 
-export const COLORS: Record<SeatColor, string> = { blue: '#2f6fd6', red: '#e0454f', orange: '#f08a24', green: '#2e9e5b' };
-export const COLOR_NAME: Record<SeatColor, string> = { blue: 'Blue', red: 'Red', orange: 'Orange', green: 'Green' };
+/** The player colours and their names (defined once, in session/playerColors.ts). */
+export const COLORS: Readonly<Record<SeatColor, string>> = PLAYER_COLOR_HEX;
+export const COLOR_NAME: Readonly<Record<SeatColor, string>> = PLAYER_COLOR_NAME;
 
 /** Fill and edge of a material icon (colours from table/materialColors.ts). */
 const mat = (m: Material): string => `fill="${MATERIAL_COLOR[m]}" stroke="${MATERIAL_EDGE[m]}" stroke-width="1.2" stroke-linejoin="round"`;

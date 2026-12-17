@@ -3,11 +3,13 @@
 // (Leverage cards, dice, the Control Module tray) by the game screen's own HTML code. Nothing here
 // is an image file, so the pictures always match the current pieces.
 
-import type { CardType, Material, PieceType } from '../../../engine/config';
+import type { CardType, Material, PieceType, PlayerCount } from '../../../engine/config';
+import type { PlayerColor } from '../../../session/playerColors';
 import type { Action } from '../../../engine/actions';
 import type { TurnPhase } from '../../../engine/state';
 
-export type FigColor = 'blue' | 'red' | 'orange' | 'green';
+/** A player colour (session/playerColors.ts). */
+export type FigColor = PlayerColor;
 
 /** Icons a figure may fall back on (a subset of src/ui/icons.ts, same as GuideIcon). */
 export type FigIcon = 'ore' | 'plate' | 'sphere' | 'tess' | 'power' | 'card' | 'mine' | 'belt' | 'teleporter' | 'meeple' | 'dice' | 'exchange' | 'book';
@@ -77,7 +79,7 @@ export interface SceneSpec {
   readonly belts?: readonly SceneBelt[];
   readonly meeples?: readonly SceneMeeple[];
   /** The board the game sets up for this seed and number of players; `claims`: after the first claims. */
-  readonly setup?: { readonly seed: number; readonly players: 2 | 3 | 4; readonly claims?: boolean };
+  readonly setup?: { readonly seed: number; readonly players: PlayerCount; readonly claims?: boolean };
   /** Player colours, index = player number. Default blue, red, orange, green. */
   readonly colors?: readonly FigColor[];
   /** Turn the view by 60-degree steps, as the table's turn buttons turn it (each press is half a step). */
@@ -171,7 +173,7 @@ export interface PlayHoldings {
 /** Where an example starts: the real starting board for a seed, or a staged board. */
 export interface PlayStart {
   /** The board the game deals for this seed; `claims`: after every player's first claims. */
-  readonly setup?: { readonly seed: number; readonly players: 2 | 3 | 4; readonly claims?: boolean };
+  readonly setup?: { readonly seed: number; readonly players: PlayerCount; readonly claims?: boolean };
   /** A staged board (pieces, belts, meeples), as for a still scene. Player Control Modules on it leave the trays. */
   readonly scene?: Pick<SceneSpec, 'pieces' | 'belts' | 'meeples'>;
   /**

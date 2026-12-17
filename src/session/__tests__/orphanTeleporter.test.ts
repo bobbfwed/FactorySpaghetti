@@ -4,6 +4,8 @@
 // settles every state), with the counts right; the same for a journal or replay starting from such
 // a state. A save of today's format with a Teleporter on a building its owner does not hold is
 // still refused as damaged, and the other Teleporter checks hold for every format.
+// Saves made by 0.1.14 or older are now refused by their version (SAVES_BROKEN_THROUGH), so the
+// room-format-1 reading is checked here with a save that names no released version ('dev').
 
 import { describe, it, expect } from 'vitest';
 import type { BoardPiece, GameState, PlayerId } from '../../engine/state';
@@ -42,7 +44,7 @@ function stateWith(shape: Shape, teleOwner: PlayerId, claimsOnTarget: BoardPiece
 }
 
 const NAMES = [{ kind: 'human' as const, name: 'Ann' }, { kind: 'human' as const, name: 'Bea' }];
-const envelope = (v: 1 | 2, game: unknown, app = '0.1.1+abc1234'): unknown =>
+const envelope = (v: 1 | 2, game: unknown, app = 'dev'): unknown =>
   ({ format: 'factory-spaghetti-save', v: 1, savedAt: 1, app, rules: 'old', room: { ...playingRoom(g, NAMES, 0), v, game } });
 const kindOf = (f: () => unknown): string | null => { try { f(); return null; } catch (e) { return e instanceof SaveError ? e.kind : 'other'; } };
 const onTarget = (s: GameState): BoardPiece => s.board.find(p => p.id === target.id)!;
@@ -77,8 +79,8 @@ describe('a 0.1.1 save with a Teleporter left on a building its player no longer
 
 describe('the Teleporter checks still hold', () => {
   it('a save of today\'s format with a Teleporter on a building its owner does not hold is refused as damaged', () => {
-    expect(kindOf(() => validateSave(envelope(2, stateWith('current', me), '0.1.5')))).toBe('invalid');
-    expect(kindOf(() => validateSave(envelope(2, stateWith('current', me, [{ ownerId: them, controlModule: 6 }]), '0.1.5')))).toBe('invalid');
+    expect(kindOf(() => validateSave(envelope(2, stateWith('current', me), '0.2.0')))).toBe('invalid');
+    expect(kindOf(() => validateSave(envelope(2, stateWith('current', me, [{ ownerId: them, controlModule: 6 }]), '0.2.0')))).toBe('invalid');
     expect(asGameState(stateWith('current', me))).toBeNull();
     expect(parseStart({ seq: 7, state: stateWith('current', me) })).toBeNull();
   });

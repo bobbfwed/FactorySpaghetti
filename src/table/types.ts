@@ -3,14 +3,9 @@
 import type { GameState, PieceType } from '../engine/state';
 import type { AnimStep } from './transition';
 
-export type PlayerColor = 'blue' | 'red' | 'orange' | 'green';
-
-export const PLAYER_COLOR_HEX: Readonly<Record<PlayerColor, string>> = {
-  blue: '#2f6fd6',
-  red: '#e0454f',
-  orange: '#f08a24',
-  green: '#2e9e5b',
-};
+// The player colours are defined once, in session/playerColors.ts.
+import type { PlayerColor } from '../session/playerColors';
+export { PLAYER_COLOR_HEX, type PlayerColor } from '../session/playerColors';
 
 export type Target =
   | { kind: 'cell'; q: number; r: number }                          // an empty board space

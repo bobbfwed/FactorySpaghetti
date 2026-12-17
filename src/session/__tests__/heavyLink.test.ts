@@ -38,7 +38,7 @@ import { playingRoom } from './helpers';
 import { beltsOf, buffered, heavyGame, heaviestGame, maxBelts, teleportersOf } from './heavyGame';
 
 const LIMIT = 6000;
-const META = { savedAt: 1_700_000_000_000, app: '0.1.5+abcdef0' };
+const META = { savedAt: 1_700_000_000_000, app: '0.2.0+abcdef0' };
 const NAMES = ['Alexandria Montague', 'Bartholomew Kingsle', 'Christabel Fairweat', 'Dominic Ashcroft-Ve'].map(n => n.padEnd(NAME_MAX, 'x').slice(0, NAME_MAX));
 
 function linkSave(game: GameState, room: Partial<Room> = {}, names = NAMES, meta = META): SaveEnvelope {

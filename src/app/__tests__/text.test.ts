@@ -128,6 +128,6 @@ describe('lobby helpers', () => {
     const r = newLobbyRoom('ABCDE', 'Ann');
     const room: Room = { ...r, seats: r.seats.map((s, i) => (i === 1 ? { ...s, kind: 'human', name: 'Bea', connected: true } : i === 2 ? { ...s, kind: 'bot', name: 'Bot' } : s)) };
     const c = colorChoices(room, 0);
-    expect(c.map(x => [x.color, x.free, x.mine])).toEqual([['blue', true, true], ['red', false, false], ['orange', true, false], ['green', true, false]]);
+    expect(c.map(x => [x.color, x.free, x.mine])).toEqual([['blue', true, true], ['red', false, false], ['orange', true, false], ['green', true, false], ['purple', true, false], ['teal', true, false]]);
   });
 });

@@ -1,11 +1,11 @@
-// Seeded 2-, 3- and 4-player games sampled at every kind of moment, for the save tests (the
+// Seeded games of 2 to 6 players sampled at every kind of moment, for the save tests (the
 // compact link, linkCodec.test.ts; the compressed file, saveFile.test.ts). Each sample keeps the
 // moves that led to it, so a save can carry a real journal.
 
 import type { Action } from '../../engine/actions';
 import { applyAction, createGame, legalActions } from '../../engine';
 import { createRng, nextIntBelow, type RngState } from '../../engine/rng';
-import type { GameState, PlayerId } from '../../engine/state';
+import type { GameState, PlayerCount, PlayerId } from '../../engine/state';
 import { chooseAction as greedy } from '../../bots/classic/greedyClassic';
 import type { Room } from '../room';
 import { diceRngFromSeed, rollDice } from '../dice';
@@ -23,7 +23,7 @@ export function journalOf(x: Sample): JournalData {
 }
 
 /** Seeded random legal play; the states at every `every` moves and at each kind of moment worth checking. */
-export function randomGame(pc: 2 | 3 | 4, seed: number, maxMoves: number, every: number): Sample[] {
+export function randomGame(pc: PlayerCount, seed: number, maxMoves: number, every: number): Sample[] {
   let rng: RngState = createRng(seed * 7919);
   const pick = (n: number): number => { const [i, next] = nextIntBelow(rng, n); rng = next; return i; };
   return play(createGame(seed, pc), maxMoves, every, (st) => {
@@ -38,7 +38,7 @@ export function randomGame(pc: 2 | 3 | 4, seed: number, maxMoves: number, every:
 }
 
 /** A whole game of the classic Smart Bot with host-style dice, sampled the same way. */
-export function greedyGame(pc: 2 | 3 | 4, seed: number, every: number): Sample[] {
+export function greedyGame(pc: PlayerCount, seed: number, every: number): Sample[] {
   let dice = diceRngFromSeed(seed);
   return play(createGame(seed, pc), 6000, every, (st) => {
     const a = greedy(st, actorOf(st));
@@ -84,7 +84,7 @@ const NAMES = ['Ann', 'Bartholomew Kingsley', 'Zoë Ølstrøm-Łukasz', '工場�
 
 /** A room around a sample, with seats, settings and counters varied by `variant`. */
 export function roomAt({ s, n }: Sample, variant: number): Room {
-  const seats = NAMES.slice(0, s.playerCount).map((name, i) => ({ kind: (i + variant) % 3 === 2 ? 'bot' as const : 'human' as const, name }));
+  const seats = [...NAMES, 'Eve', 'Fernando Alvarez-Ruiz'].slice(0, s.playerCount).map((name, i) => ({ kind: (i + variant) % 3 === 2 ? 'bot' as const : 'human' as const, name }));
   const room = playingRoom(s, seats, variant % s.playerCount, variant % 2 ? { botSpeed: 'instant', awayPolicy: 'wait' } : {});
   return {
     ...room,

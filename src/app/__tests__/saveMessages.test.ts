@@ -7,7 +7,7 @@ import { packLink, parseSaveFile, serializeSaveFile, toSave, unpackLink } from '
 import { saveErrorMessage } from '../controller';
 import { findState, playingRoom } from '../../session/__tests__/helpers';
 
-const MESSAGE = 'Saves from 0.1.00 or older will not load in this version of the game.';
+const MESSAGE = 'Saves from 0.1.14 or older will not load in this version of the game.';
 
 describe('a saved game with a building shared by two players (#57)', () => {
   const game = findState(2, s => s.phase === 'actions' && s.round >= 2);

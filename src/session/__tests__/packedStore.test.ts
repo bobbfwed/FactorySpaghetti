@@ -14,7 +14,7 @@ import type { Room } from '../room';
 import { journalSeed, type JournalData } from '../journal';
 import { greedyGame, journalOf, randomGame, roomAt, type Sample } from './sampledGames';
 
-const meta = (savedAt: number): { savedAt: number; app: string } => ({ savedAt, app: '0.1.6+test' });
+const meta = (savedAt: number): { savedAt: number; app: string } => ({ savedAt, app: '0.2.0+test' });
 const logged = (room: Room): Room => ({
   ...room,
   log: Array.from({ length: Math.min(200, room.seq) }, (_, i) => ({ seq: i, seat: i % 4, text: `Ann placed a belt from the Power Plant (${i})` })),

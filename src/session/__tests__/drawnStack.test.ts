@@ -109,9 +109,13 @@ describe('the drawn stack in received rooms and loaded saves', () => {
     next.dispose();
   });
 
-  it('a save from before the draw step (no field) still loads as it is', () => {
+  it('a save from before the draw step (no field) is refused by its version; without one it loads as it is', () => {
     const text = readFileSync(new URL('../../app/__tests__/fixtures/before-draw-step.fsreport', import.meta.url), 'utf8');
-    const old = (JSON.parse(text) as { room: SaveEnvelope }).room;
+    const recorded = (JSON.parse(text) as { room: SaveEnvelope }).room;
+    // Made by 0.1.14 or older (SAVES_BROKEN_THROUGH): refused with the old-saves statement.
+    expect(() => validateSave(recorded)).toThrow(/or older will not load/);
+    // The same room with no released version still reads (the shape without the field).
+    const old = { ...recorded, app: 'dev' };
     const save = validateSave(old);
     expect(save.room.game).not.toHaveProperty('drawnStackIndex');
     // As it is, but for the teleporter shape of #55 (room format 1 to 2: no teleporters there).

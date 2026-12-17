@@ -341,7 +341,8 @@ describe('preview messages', () => {
     expect(parseClientMsg({ t: 'peek', seq: 3, p: null })).toEqual({ t: 'peek', seq: 3, p: null });
     expect(parseClientMsg({ t: 'peek', seq: 3, p: PIECE, junk: 'y'.repeat(PREVIEW_MAX_BYTES) })).toBeNull();
     expect(parseHostMsg({ t: 'peek', seat: 2, seq: 3, p: PIECE })).toEqual({ t: 'peek', seat: 2, seq: 3, p: PIECE });
-    expect(parseHostMsg({ t: 'peek', seat: 4, seq: 3, p: PIECE })).toBeNull();
+    expect(parseHostMsg({ t: 'peek', seat: 6, seq: 3, p: PIECE })).toBeNull();
+    expect(parseHostMsg({ t: 'peek', seat: 5, seq: 3, p: PIECE })).not.toBeNull(); // six players: seats 0 to 5
     expect(parseHostMsg({ t: 'peek', seat: 1, seq: 3, p: { k: 'piece' } })).toBeNull();
   });
 });

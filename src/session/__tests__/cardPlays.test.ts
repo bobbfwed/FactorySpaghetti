@@ -22,7 +22,7 @@ import { ManualScheduler, findState, join, playingRoom, settle } from './helpers
 
 const NAMES = ['Ann', 'Bea', 'Cy', 'Dee'];
 const names = (seat: number): string => NAMES[seat] ?? `Seat ${seat + 1}`;
-const META = { savedAt: 1_700_000_000_000, app: '0.1.11' };
+const META = { savedAt: 1_700_000_000_000, app: '0.2.0' };
 
 function run(g: GameState, action: Action): GameState {
   const res = applyAction(g, action);

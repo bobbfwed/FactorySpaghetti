@@ -6,6 +6,7 @@ import type { Conn } from '../net/conn';
 import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { applyAction, createGame, isListedMove, isRoundEndAction, legalActions } from '../engine';
+import { isPlayerCount } from '../engine/config';
 import { roundEndSeats, togetherRoundEnd } from './roundEndSeats';
 import { withoutGoBack } from '../engine/rules/goBack';
 import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, articled, botById } from '../bots/registry';
@@ -1553,7 +1554,7 @@ function roundEndTurnKey(game: GameState): string {
 function mergeSettings(cur: RoomSettings, patch: Partial<RoomSettings>): RoomSettings | null {
   const next: RoomSettings = { ...cur };
   if (patch.playerCount !== undefined) {
-    if (patch.playerCount !== 2 && patch.playerCount !== 3 && patch.playerCount !== 4) return null;
+    if (!isPlayerCount(patch.playerCount)) return null;
     next.playerCount = patch.playerCount;
   }
   for (const k of Object.keys(SETTING_RANGES) as (keyof typeof SETTING_RANGES)[]) {

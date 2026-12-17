@@ -106,7 +106,7 @@ describe('the setting "Start with the introduction"', () => {
   });
 
   it('the two new messages are understood; the protocol version went up', () => {
-    expect(PROTOCOL).toBe(4);
+    expect(PROTOCOL).toBeGreaterThanOrEqual(4); // 4 brought the introduction (5: six players)
     expect(parseClientMsg({ t: 'introDone' })).toEqual({ t: 'introDone' });
     expect(parseClientMsg({ t: 'introSkipAll', id: 'x' })).toEqual({ t: 'introSkipAll', id: 'x' });
     expect(parseClientMsg({ t: 'introDone', id: 5 })).toBeNull();
@@ -351,8 +351,8 @@ describe('saves never carry the introduction', () => {
     expect('intro' in loaded.room.settings).toBe(false);
   });
 
-  it('an old save (app 0.1.5) still loads, and its game has the setting off', async () => {
-    const text = readFileSync(new URL('./fixtures/save-0.1.5.fsgame', import.meta.url), 'utf8');
+  it('a save without the setting (the 0.1.5 file, its version taken out: 0.1.14 and older are refused) loads, and its game has the setting off', async () => {
+    const text = readFileSync(new URL('./fixtures/save-0.1.5.fsgame', import.meta.url), 'utf8').replace('"app":"0.1.5+abcdef0"', '"app":"dev"');
     const save = await readSaveFile(text);
     expect(save.room.introWait).toBeUndefined();
     expect(normalizeSettings(save.room.settings).intro).toBe(false);

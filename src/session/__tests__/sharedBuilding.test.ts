@@ -14,7 +14,7 @@ import type { Room } from '../room';
 import { findState, playingRoom } from './helpers';
 
 const META = { savedAt: 1, app: 'test' };
-const MESSAGE = 'Saves from 0.1.00 or older will not load in this version of the game.';
+const MESSAGE = 'Saves from 0.1.14 or older will not load in this version of the game.';
 
 const game = findState(2, s => s.phase === 'actions' && s.pendingFactoryOps.length === 0 && s.round >= 2);
 const owned = game.board.find(p => p.type !== 'mine' && p.claims.length > 0)!;
@@ -59,7 +59,7 @@ describe('a building shared by two players is refused everywhere a game is loade
     expect(kindOf(() => openPlaytestText(serializeSaveFile(toSave(room(shared), META))))).toBe('shared-building');
     const report = makeReport({ room: room(shared), journal: null, seat: 0, note: '', lastRefused: null, now: 1, app: 'test' });
     expect(kindOf(() => openPlaytestText(serializeReport(report)))).toBe('shared-building');
-    try { openPlaytestText(serializeReplay(replay)); } catch (e) { expect((e as Error).message).toBe('Replays from 0.1.00 or older will not load in this version of the game.'); }
+    try { openPlaytestText(serializeReplay(replay)); } catch (e) { expect((e as Error).message).toBe('Replays from 0.1.14 or older will not load in this version of the game.'); }
     // The same position without the shared building opens.
     expect(kindOf(() => openPlaytestText(serializeReplay(makeReplay(room(game), partialJournal(game, 40), META))))).toBeNull();
   });

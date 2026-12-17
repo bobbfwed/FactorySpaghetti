@@ -12,9 +12,11 @@ import {
 import type { BotSpeed } from './pacing';
 import type { CardPlay } from './cardPlays';
 import { DEFAULT_BOT_SPEED } from './pacing';
+import { PLAYER_COLOR_IDS, type PlayerColor } from './playerColors';
 
-export type SeatColor = 'blue' | 'red' | 'orange' | 'green';
-export const SEAT_COLORS: readonly SeatColor[] = ['blue', 'red', 'orange', 'green'];
+/** A seat's colour (playerColors.ts holds the colours, their names and shades). */
+export type SeatColor = PlayerColor;
+export const SEAT_COLORS: readonly SeatColor[] = PLAYER_COLOR_IDS;
 
 export interface Seat {
   index: number;             // equals the engine PlayerId of this seat

@@ -9,7 +9,7 @@ import { MAX_SAVE_BYTES, serializeSaveFile, toSave } from '../save';
 import type { LogEntry } from '../room';
 import { greedyGame, journalOf, randomGame, roomAt, type Sample } from './sampledGames';
 
-const META = { savedAt: 1_764_000_000_000, app: '0.1.6+abc1234' };
+const META = { savedAt: 1_764_000_000_000, app: '0.2.0+abc1234' };
 const LIMIT = MAX_SAVE_BYTES * 2;
 
 /** A small seeded generator (mulberry32), for the random texts. */

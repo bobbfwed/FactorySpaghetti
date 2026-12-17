@@ -104,7 +104,7 @@ describe('the prepared states load as saves (the browser check page opens them)'
       caseSymbols, caseClaimNow, caseTeleporterOut, caseLoadFirst]) {
       const g = make();
       const room = playingRoom(g, seats.slice(0, g.playerCount), 0);
-      expect(() => parseSaveFile(serializeSaveFile(toSave(room, { savedAt: 1, app: '0.1.10' }))), make.name).not.toThrow();
+      expect(() => parseSaveFile(serializeSaveFile(toSave(room, { savedAt: 1, app: '0.2.0' }))), make.name).not.toThrow();
     }
   });
 });
