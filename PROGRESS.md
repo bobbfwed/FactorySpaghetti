@@ -16,9 +16,10 @@ Briefs: `c:\Apps\Factory Spaghetti\.claude\reports\2026-12-16-rules-071\brief-co
 3. cardDeal in the interface: turn bar chip/whose/primary (turnBar.ts cardDealWait), queue (play/queue.ts),
    seat plates (seats.ts cardDealState), tutor waitingFor, text view header (gameView.ts), card reason
    (controller.ts handItems), helper play/roundEnd.ts cardDealFacts. Test: src/play/__tests__/cardDealView.test.ts.
+4. Discard while a Back-to-actions record exists: handLimit.ts withDiscard also writes the card into the record's
+   discard pile / whole players list when present (latent: END_ACTIONS never records them today). Tests in goBack.test.ts.
 
 ## Next
-4. Back-to-actions record and a discard.
 5. Card flight timing at 2/4/6 players.
 6. RULES.md free-card text.
 7. Missing tests.
