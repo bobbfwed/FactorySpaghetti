@@ -309,7 +309,7 @@ export function versionHeading(log: RulesVersionLog): string {
 function changeBlocks(): Block[] {
   const out: Block[] = [
     { k: 'p', t: `This is a log of the rules by **rules version**, newest first. Each section lists every difference in how the game is played: how the rule was, and how it is now. The first section compares the rules this game plays, **rules v${RULES_VERSION}**, with the version before it; the last section compares **rules v0.70** with the printed rulebook, **rules v${PRINTED_RULES_VERSION}**: the version is printed in the footer of the rulebook, so you can check your copy. Where the printed rulebook says nothing and the rules had to decide, the entry says so.` },
-    { k: 'p', t: 'The rules version is not the version of the digital game (0.1.x, shown under the title). That one follows the app itself and moves without the rules changing; the rules version moves only when a rule is new, not when one is merely clarified.' },
+    { k: 'p', t: 'The rules version is not the version of the digital game (the number after **Version** under the title on the start menu). That one follows the app itself and moves without the rules changing; the rules version moves only when a rule is new, not when one is merely clarified.' },
   ];
   RULES_LOG.forEach((log, i) => {
     const anchor = `v${log.version}`;
