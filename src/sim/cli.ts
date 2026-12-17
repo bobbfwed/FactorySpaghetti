@@ -29,7 +29,9 @@
 // process only (arrays and tables such as MINE_COSTS, CARD_COUNTS, STACK_COMPOSITION,
 // BONUS_THRESHOLDS); plain numbers and functions exported from config cannot be changed this way.
 // ROUND_END_PROCEDURE.together (the round end taken together, RULES_CHANGES.md #61) is one too:
-// docs/bot-study/scripts/variant-roundend-one-at-a-time.ts switches it off.
+// docs/bot-study/scripts/variant-roundend-one-at-a-time.ts switches it off. So are LEVERAGE_HAND.limit
+// (#62) and ROUND_END_CARD.enabled / .oreInstead (#63): variant-no-free-card.ts,
+// variant-ore-instead-one.ts and variant-ore-instead-per-mine.ts.
 
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -42,6 +44,7 @@ import type { BotFn } from '../bots/botInterface';
 import { PLAYER_COUNTS, isPlayerCount } from '../engine/config';
 import type { Entrant, GameRecord, GameSpec, PlayerCount } from './tournament';
 import { aggregate, fieldSchedule, formatReport, mirrorSchedule, playGame, roundRobinSchedule } from './tournament';
+import { cardSummary, formatCardReport } from './cardStats';
 import {
   formatHeadToHead, formatPaired, formatSpeed, gauntletSchedule, headToHead, headToHeadSchedule, pairedCompare,
   speedTable, takeoverSchedule,
@@ -167,6 +170,9 @@ function report(records: readonly GameRecord[], o: Opts): void {
   }
   if (o.mode === 'h2h' && heroes.length >= 2) write(formatHeadToHead(headToHead(records, heroes[0]!, heroes[1]!), heroes[0]!, heroes[1]!));
   if (records.some(r => r.moves)) write(formatSpeed(speedTable(records)));
+  // Leverage cards per bot and player count (#62, #63), least valued at a discard first.
+  const cards = cardSummary(records);
+  if (cards.length > 0) write(formatCardReport(cards, label));
   const errors = records.filter(r => r.ending === 'error');
   for (const r of errors.slice(0, 20)) write(`ERROR seed ${r.seed} ${r.playerCount}p [${r.seats.join(', ')}]: ${r.error ?? ''}`);
   const timed = records.filter(r => r.ms !== undefined);
@@ -177,7 +183,7 @@ function report(records: readonly GameRecord[], o: Opts): void {
 }
 
 function save(file: string, o: Opts | null, records: readonly GameRecord[]): void {
-  writeFileSync(file, JSON.stringify({ options: o, summary: aggregate(records), games: records }, null, 1));
+  writeFileSync(file, JSON.stringify({ options: o, summary: aggregate(records), cards: cardSummary(records), games: records }, null, 1));
 }
 
 async function runChildren(o: Opts, argv: readonly string[]): Promise<GameRecord[]> {

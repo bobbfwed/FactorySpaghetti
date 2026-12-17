@@ -17,7 +17,7 @@ import type { BotFn } from '../botInterface';
 import { applyAction, legalActions } from '../../engine/reducer';
 import { actingAs } from '../../engine/rules/roundEndTogether';
 import { botMay, botMoves } from '../botInterface';
-import { cardGain, leastWorthDiscard } from '../handLimit';
+import { cardGain, leastWorthDiscard, withRoundEndTake } from '../handLimit';
 import { overHandLimit } from '../../engine/rules/handLimit';
 import {
   BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, MATERIAL_VALUES, MINE_COSTS, POWER_TOKEN_CAP,
@@ -188,7 +188,10 @@ function pickBest<T>(items: readonly T[], score: (t: T) => number): { item: T; s
 // ── Entry point ───────────────────────────────────────────────────────────────
 
 export function makeStyleBot(style: Style): BotFn {
-  return (state: GameState, me: PlayerId): Action => decide(state, me, style);
+  const fn: BotFn = (state: GameState, me: PlayerId): Action => decide(state, me, style);
+  // Its card valuation, for the simulator's per-card statistics.
+  fn.cardWorth = (state, me) => { const ctx = makeCtx(state, me, style); return (c: CardType): number => cardWorth(ctx, c); };
+  return fn;
 }
 
 /** What a teleporter on `pieceId`'s input `inputIndex` (or output) is worth to the bot (for tests). */
@@ -225,8 +228,9 @@ function decide(state: GameState, me: PlayerId, style: Style): Action {
   }
   // In a round end taken together a move the bot built itself names the bot (#61).
   const move = a && actingAs(state, me, a);
-  if (move && legal(state, move)) return move;
-  return fallback(state, me);
+  const chosen = move && legal(state, move) ? move : fallback(state, me);
+  // Simulator variant (#63): the free card or Ore with the round-end Done.
+  return withRoundEndTake(state, me, chosen, style.roundEndTake, () => c => cardWorth(ctx, c), () => worth(ctx, 'ore'));
 }
 
 /**
