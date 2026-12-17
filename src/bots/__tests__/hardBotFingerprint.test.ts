@@ -18,6 +18,7 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ROUND_END_CARD } from '../../engine/config';
+import { useV070Stacks } from '../../engine/__tests__/v070Stacks';
 import type { BotFn } from '../botInterface';
 import { botById } from '../registry';
 import { createGame } from '../../engine/rules/setup';
@@ -76,10 +77,13 @@ const TABLE_GAMES: ReadonlyArray<{ seed: number; seats: string[]; freeCard: bool
 ];
 
 describe('the Hard Bot plays its fixed games move for move', () => {
-  // Under the rules the hashes were taken with: no free Leverage card at the round end (#63).
+  // Under the rules the hashes were taken with: no free Leverage card at the round end (#63), and the
+  // stacks of v0.70 for 2 and 4 players (before #67; 3 players kept theirs). The Hard Bot plays 2 to 4
+  // players as before the rules of 5 and 6 players (#66) were followed.
   const was = ROUND_END_CARD.enabled;
-  beforeAll(() => { ROUND_END_CARD.enabled = false; });
-  afterAll(() => { ROUND_END_CARD.enabled = was; });
+  let todaysStacks = (): void => undefined;
+  beforeAll(() => { ROUND_END_CARD.enabled = false; todaysStacks = useV070Stacks(); });
+  afterAll(() => { ROUND_END_CARD.enabled = was; todaysStacks(); });
   for (const g of GAMES) {
     it(`seed ${g.seed} [${g.seats.join(', ')}]`, () => {
       const f = gameFingerprint(g.seed, g.seats);
@@ -90,11 +94,36 @@ describe('the Hard Bot plays its fixed games move for move', () => {
 });
 
 describe("'greedy-table' plays exactly as the Hard Bot did before its card valuation from the position", () => {
+  // With the stacks of v0.70 for 2 and 4 players, as the hashes were taken (before #67).
   const was = ROUND_END_CARD.enabled;
-  afterAll(() => { ROUND_END_CARD.enabled = was; });
+  let todaysStacks = (): void => undefined;
+  beforeAll(() => { todaysStacks = useV070Stacks(); });
+  afterAll(() => { ROUND_END_CARD.enabled = was; todaysStacks(); });
   for (const g of TABLE_GAMES) {
     it(`seed ${g.seed}, ${g.seats.length} players, free card ${g.freeCard ? 'on' : 'off'}`, () => {
       ROUND_END_CARD.enabled = g.freeCard;
+      const f = gameFingerprint(g.seed, g.seats);
+      expect(f.over).toBe(true);
+      expect(f.hash).toBe(g.hash);
+    }, 120_000);
+  }
+});
+
+/**
+ * Games of 5 and 6 players under today's rules (free card on, the stacks of #67, 3 Tesseracts to win
+ * and no Belt Weaver, #66): hashes taken when the Hard Bot began to follow those rules (2026-12-17).
+ */
+const FIVE_SIX_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
+  { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: 'd33b69a4f96812a2' },
+  { seed: 18, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: 'd2637a5cee649cde' },
+];
+
+describe('the Hard Bot plays its fixed 5- and 6-player games move for move', () => {
+  const was = ROUND_END_CARD.enabled;
+  beforeAll(() => { ROUND_END_CARD.enabled = true; });
+  afterAll(() => { ROUND_END_CARD.enabled = was; });
+  for (const g of FIVE_SIX_GAMES) {
+    it(`seed ${g.seed}, ${g.seats.length} players`, () => {
       const f = gameFingerprint(g.seed, g.seats);
       expect(f.over).toBe(true);
       expect(f.hash).toBe(g.hash);

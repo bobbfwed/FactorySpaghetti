@@ -138,9 +138,10 @@ describe('each card kind: high where the position offers a use, low where it off
   });
 
   it('Sink Hole: worth something only in some positions of a real game (a rival\'s route, a building that would feed them)', () => {
-    // A seeded game of two Hard Bots: the worth of Sink Hole to the first player at each of their actions steps.
-    let s = createGame(25, 2);
-    let dice = diceStream(25);
+    // A seeded game of two Hard Bots: the worth of Sink Hole to the first player at each of their actions steps
+    // (seed 30; seed 25 until the 2-player stacks of RULES_CHANGES.md #67).
+    let s = createGame(30, 2);
+    let dice = diceStream(30);
     const seen: number[] = [];
     for (let n = 0; n < 12_000 && !s.gameOver; n++) {
       const who = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex])!;

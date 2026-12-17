@@ -120,7 +120,8 @@ describe('moves', () => {
   });
 
   it('acknowledges a repeated move id without applying it twice', async () => {
-    const game = findState(2, s => s.phase === 'placePiece');
+    // Bea (seat 1) is the one to move: the host plays Ann's seat.
+    const game = findState(2, s => s.phase === 'placePiece' && activeSeat(s) === 1);
     const active = activeSeat(game)!;
     const sched = new ManualScheduler();
     const room = playingRoom(game, [{ kind: 'human', name: 'Ann' }, { kind: 'human', name: 'Bea' }], 1 - active, NO_TIMERS);
@@ -199,9 +200,12 @@ describe('recorded moves and stale re-sends', () => {
   });
 
   it('does not refuse a first send for an older seq (off-turn answers race with other moves)', async () => {
-    const game = findState(2, s => s.phase === 'actions' && s.pendingFactoryOps.some(e => e.ownerId !== activeSeat(s)));
+    // An off-turn decision a player may skip: a factory's (a Power Plant always runs).
+    const skippable = (s: GameState, e: GameState['pendingFactoryOps'][number]): boolean =>
+      e.ownerId !== activeSeat(s) && s.board.find(b => b.id === e.pieceId)?.type !== 'powerPlant';
+    const game = findState(2, s => s.phase === 'actions' && s.pendingFactoryOps.some(e => skippable(s, e)));
     const active = activeSeat(game)!;
-    const entry = game.pendingFactoryOps.find(e => e.ownerId !== active)!;
+    const entry = game.pendingFactoryOps.find(e => skippable(game, e))!;
     const { host } = await twoHumans(game, active);
     const [hostEnd, raw] = memoryPair();
     host.accept(hostEnd);

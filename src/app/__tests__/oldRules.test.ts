@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ROUND_END_CARD } from '../../engine/config';
+import { useV070Stacks } from '../../engine/__tests__/v070Stacks';
 import type { MemoryHub } from '../../net/memory';
 import { createMemoryHub } from '../../net/memory';
 import { memoryStore } from '../../session/store';
@@ -84,9 +85,12 @@ function device(w: World): AppController {
 describe('files made before the draw step', () => {
   // These games were recorded, and their fixtures found, without the free Leverage card at the
   // round end (#63); it is off here so their moves play as they did.
+  // They were also set up with the stacks of then (before #67), which a replay needs to start from
+  // the same board: those of 2 and 4 players are set back for these checks.
   const deal = ROUND_END_CARD.enabled;
-  beforeAll(() => { ROUND_END_CARD.enabled = false; });
-  afterAll(() => { ROUND_END_CARD.enabled = deal; });
+  let todaysStacks = (): void => undefined;
+  beforeAll(() => { ROUND_END_CARD.enabled = false; todaysStacks = useV070Stacks([2, 4]); });
+  afterAll(() => { ROUND_END_CARD.enabled = deal; todaysStacks(); });
   it('as recorded, are refused by their version with the old-saves statement', async () => {
     for (const [text, noun] of [[RECORDED_REPLAY, 'Replays'], [RECORDED_REPORT, 'Replays']] as const) {
       const w = world();
