@@ -18,6 +18,7 @@ import { activeSeat } from '../../session/room';
 import { diceRngFromSeed, rollDice } from '../../session/dice';
 import type { BotFn } from '../botInterface';
 import { playersOverHandLimit } from '../../engine/rules/handLimit';
+import { ROUND_END_CARD } from '../../engine/config';
 
 const credits = (s: GameState, a: Action): number | null => {
   if (a.type !== 'PLACE_MEEPLE' || a.slotIndex !== 1) return null;
@@ -28,6 +29,13 @@ const upgradePoints = (s: GameState, me: PlayerId): Action[] => legalActions(s, 
 
 /** Meeple steps of Hard Bot games where two or more Mine upgrade points are free, with `mines` Mines in play. */
 function meepleSteps(mines: 2 | 3, want: number): Array<{ s: GameState; me: PlayerId }> {
+  // The fixture games are played as before Ore instead of the free card (#68), so they keep their steps.
+  const ore = ROUND_END_CARD.oreInstead;
+  ROUND_END_CARD.oreInstead = 'none';
+  try { return meepleStepsUnder(mines, want); } finally { ROUND_END_CARD.oreInstead = ore; }
+}
+
+function meepleStepsUnder(mines: 2 | 3, want: number): Array<{ s: GameState; me: PlayerId }> {
   const out: Array<{ s: GameState; me: PlayerId }> = [];
   for (let seed = 1; seed <= 12 && out.length < want; seed++) {
     for (const pc of [2, 3] as const) {

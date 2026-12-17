@@ -28,6 +28,9 @@ const settled = (s: GameState): boolean => canon(resolveDirectAdjacency(s)) === 
  */
 function lastTurnWithCard(): { before: GameState; moves: Action[] } {
   ROUND_END_PROCEDURE.together = false;
+  // Found before Ore instead of the free card (#68): the search game is played without that choice.
+  const ore = ROUND_END_CARD.oreInstead;
+  ROUND_END_CARD.oreInstead = 'none';
   let before: GameState | null = null;
   let collecting = false;
   const moves: Action[] = [];
@@ -41,6 +44,7 @@ function lastTurnWithCard(): { before: GameState; moves: Action[] } {
     if (st.action.type === 'END_TURN') collecting = false;
   }, 4000);
   ROUND_END_PROCEDURE.together = PROCEDURE;
+  ROUND_END_CARD.oreInstead = ore;
   expect(before).not.toBeNull();
   return { before: before!, moves };
 }

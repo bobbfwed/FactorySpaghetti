@@ -55,8 +55,9 @@ describe('heavy 4-player late games from legal play', () => {
   // round end (#63; different games, the last hand-out in the state): 5526, 6079, 7138 before.
   // RULES_REVISION 6 and a fingerprint over every rule tunable of the config: 5567, 6130, 7262 before.
   // The stacks of #67 (34 a stack with 4 players, a different game) and 3 Tesseracts to win with 5 or 6
-  // players (in the fingerprint): 5565, 6129, 7261 before.
-  for (const [beltsEach, v1Length] of [[30, 5647], [40, 6222], [60, 7314]] as const) {
+  // players (in the fingerprint): 5565, 6129, 7261 before. Ore instead of the free Leverage card (#68;
+  // a different game, the choice in the fingerprint): 5647, 6222, 7314 before.
+  for (const [beltsEach, v1Length] of [[30, 5625], [40, 6134], [60, 7314]] as const) {
     it(`${beltsEach} belts per player: the link is far under ${LIMIT} characters, and it round-trips`, async () => {
       const s = heavyGame(beltsEach);
       // The room's timers as they were when these lengths were measured (8 s and 20 s then).
@@ -133,11 +134,13 @@ describe('the heaviest 4-player game', () => {
     expect(costly.length).toBeGreaterThan(link.length + 500);
 
     // The same game in a round end taken together (RULES_CHANGES.md #61), with its record at its
-    // largest: the first player finished, every base measure large.
+    // largest: the first player finished, every base measure large; both finished players took Ore
+    // instead of the free Leverage card (#68).
     const order = g.turnOrder;
     const roundEndGame = {
       ...g, phase: 'roundEnd' as const, activePlayerIndex: 1, beltsPlacedThisTurn: [], mineBeltPlacedThisTurn: false,
       roundEnd: { done: [order[0]!, order[3]!], base: g.players.map(() => ({ investor: 18, empire: 40, chain: 475 })) },
+      oreInstead: [order[0]!, order[3]!],
     };
     const withRecord = { ...save, room: { ...save.room, game: roundEndGame } };
     expect(validateSave(withRecord)).toEqual(withRecord);

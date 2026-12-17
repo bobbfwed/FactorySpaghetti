@@ -28,13 +28,14 @@ import { nextIntBelow } from '../../engine/rng';
 import type { PlayerCount } from '../../sim/tournament';
 import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
-/** Plays one game and returns the sha256 of every move (dice included), with how it ended. */
-function gameFingerprint(seed: number, seats: readonly string[], maxActions = 12_000): { hash: string; actions: number; over: boolean } {
+/** Plays one game and returns the sha256 of every move (dice included), with how it ended and how often Ore was taken instead of the free card. */
+function gameFingerprint(seed: number, seats: readonly string[], maxActions = 12_000): { hash: string; actions: number; over: boolean; oreTaken: number } {
   const fns: BotFn[] = seats.map(id => botById(id).fn);
   let s = createGame(seed, seats.length as PlayerCount);
   let dice = diceStream(seed);
   const h = createHash('sha256');
   let n = 0;
+  let oreTaken = 0;
   while (!s.gameOver && n < maxActions) {
     const who = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex])!;
     let a;
@@ -46,12 +47,13 @@ function gameFingerprint(seed: number, seats: readonly string[], maxActions = 12
     // A round-end move names its player (`by`, RULES_CHANGES.md #61) when the round end is taken
     // together; here that is always the player the runner acts for, so the hash leaves it out.
     h.update(JSON.stringify({ ...a, by: undefined }));
+    if (a.type === 'END_ACTIONS' && a.take === 'ore') oreTaken++;
     const r = applyAction(s, a);
     if (!r.ok) throw new Error(`refused ${r.error.code}: ${JSON.stringify(a)}`);
     s = r.state;
     n++;
   }
-  return { hash: h.digest('hex').slice(0, 16), actions: n, over: s.gameOver };
+  return { hash: h.digest('hex').slice(0, 16), actions: n, over: s.gameOver, oreTaken };
 }
 
 const GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
@@ -94,11 +96,12 @@ describe('the Hard Bot plays its fixed games move for move', () => {
 });
 
 describe("'greedy-table' plays exactly as the Hard Bot did before its card valuation from the position", () => {
-  // With the stacks of v0.70 for 2 and 4 players, as the hashes were taken (before #67).
-  const was = ROUND_END_CARD.enabled;
+  // With the stacks of v0.70 for 2 and 4 players, as the hashes were taken (before #67), and the
+  // free card without the choice of Ore instead (before #68).
+  const was = { ...ROUND_END_CARD };
   let todaysStacks = (): void => undefined;
-  beforeAll(() => { todaysStacks = useV070Stacks(); });
-  afterAll(() => { ROUND_END_CARD.enabled = was; todaysStacks(); });
+  beforeAll(() => { todaysStacks = useV070Stacks(); ROUND_END_CARD.oreInstead = 'none'; });
+  afterAll(() => { Object.assign(ROUND_END_CARD, was); todaysStacks(); });
   for (const g of TABLE_GAMES) {
     it(`seed ${g.seed}, ${g.seats.length} players, free card ${g.freeCard ? 'on' : 'off'}`, () => {
       ROUND_END_CARD.enabled = g.freeCard;
@@ -110,8 +113,9 @@ describe("'greedy-table' plays exactly as the Hard Bot did before its card valua
 });
 
 /**
- * Games of 5 and 6 players under today's rules (free card on, the stacks of #67, 3 Tesseracts to win
- * and no Belt Weaver, #66): hashes taken when the Hard Bot began to follow those rules (2026-12-17).
+ * Games of 5 and 6 players under the rules of #66 and #67 (free card on, the stacks of #67, 3
+ * Tesseracts to win and no Belt Weaver), without the choice of Ore instead of the free card (#68):
+ * hashes taken when the Hard Bot began to follow those rules (2026-12-17).
  */
 const FIVE_SIX_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
   { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: 'd33b69a4f96812a2' },
@@ -119,13 +123,37 @@ const FIVE_SIX_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: strin
 ];
 
 describe('the Hard Bot plays its fixed 5- and 6-player games move for move', () => {
-  const was = ROUND_END_CARD.enabled;
-  beforeAll(() => { ROUND_END_CARD.enabled = true; });
-  afterAll(() => { ROUND_END_CARD.enabled = was; });
+  const was = { ...ROUND_END_CARD };
+  beforeAll(() => { ROUND_END_CARD.enabled = true; ROUND_END_CARD.oreInstead = 'none'; });
+  afterAll(() => { Object.assign(ROUND_END_CARD, was); });
   for (const g of FIVE_SIX_GAMES) {
     it(`seed ${g.seed}, ${g.seats.length} players`, () => {
       const f = gameFingerprint(g.seed, g.seats);
       expect(f.over).toBe(true);
+      expect(f.hash).toBe(g.hash);
+    }, 120_000);
+  }
+});
+
+/**
+ * Games under today's rules, Ore instead of the free card included (#68, the shipped config): hashes
+ * taken when the choice became a rule of the live game (2026-12-17). Each game has Ore taken.
+ */
+const TODAY_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
+  { seed: 15, seats: ['greedy', 'greedy'], hash: '4b5965da586a747e' },
+  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: '4271882abc002b63' },
+  { seed: 14, seats: ['greedy', 'medium', 'easy', 'greedy'], hash: '504dc12bdfa585b0' },
+  { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: 'c712afa45f73b3a6' },
+  { seed: 18, seats: ['greedy', 'medium', 'easy', 'greedy', 'medium', 'easy'], hash: 'ca52989a560e9845' },
+];
+
+describe('the bots play their fixed games under today\'s rules move for move (Ore instead of the free card, #68)', () => {
+  for (const g of TODAY_GAMES) {
+    it(`seed ${g.seed} [${g.seats.join(', ')}]`, () => {
+      expect(ROUND_END_CARD).toEqual({ enabled: true, oreInstead: 'minesPlusOne' });
+      const f = gameFingerprint(g.seed, g.seats);
+      expect(f.over).toBe(true);
+      expect(f.oreTaken).toBeGreaterThan(0);
       expect(f.hash).toBe(g.hash);
     }, 120_000);
   }

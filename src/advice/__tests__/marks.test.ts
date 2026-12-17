@@ -23,7 +23,7 @@ function follow(s: GameState, me: PlayerId, a: Action): { sent: Action | null; s
     const v = c.view;
     for (const t of m.targets) expect(v.targets.some(x => targetKey(x) === targetKey(t))).toBe(true);
     for (const id of m.items) {
-      const all = [...v.bank, ...v.inventory, ...v.hand, ...(v.menu?.items ?? []), ...(v.choices?.items ?? []), ...v.prompts.flatMap(p => p.options)];
+      const all = [...v.bank, ...v.inventory, ...v.hand, ...(v.menu?.items ?? []), ...(v.choices?.items ?? []), ...v.prompts.flatMap(p => p.options), ...(v.oreInstead ? [v.oreInstead] : [])];
       expect(all.some(i => i.id === id && i.enabled), id).toBe(true);
     }
     for (const n of m.modules) expect(v.tray.some(t => t.module === n && t.state === 'lit')).toBe(true);
