@@ -83,6 +83,7 @@ import { hoverFor, liveOther, ownWireStep, resendAfter } from './previewSync';
 import { chatSlot } from '../chat/chatDock';
 import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
 import { discardPrompt, syncDiscardFocus } from './discardPrompt';
+import { freeCardNotice } from './freeCardNotice';
 import { rowAt, rowBoxes, symbolPills } from './symbolPills';
 import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
 import { aboutPanel, aboutTap, askAbout, phoneCardHalf, syncAboutFocus } from './aboutCard';
@@ -505,6 +506,9 @@ export function tableGameView(ctrl: AppController): View {
       // After the move's own animation (the Tesseract flying out of its factory), at most 2.5 s.
       fanfare.play(celebrations(prev, info.room), Math.min(2500, (info.plan?.baseMs ?? 0) * info.scale));
       announcePlayOnDraw(info.room, prev.game ? reshuffledBy(prev.game, info.room.lastEvents) : 0);
+      // The free Leverage cards of a round end (#63): mine, and any played as soon as drawn.
+      const free = freeCardNotice(info.room, ctrl.mySeat);
+      if (free) setAnnounce({ seq: info.room.seq, ...free });
       // Another player played a Leverage card: say which and how (cardPlaysPanel.ts), once.
       const played = playNotice(prev, info.room, ctrl.mySeat, lastPlayNotice);
       if (played) { lastPlayNotice = played.seq; setAnnounce(played); }
