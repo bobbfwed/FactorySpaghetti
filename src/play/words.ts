@@ -207,10 +207,10 @@ export const W = {
   /** The big button at a round end taken together. */
   roundEndDoneTogether: 'Finish round-end steps',
   // Ore instead of the free Leverage card (#68), when the engine lists the choice for me.
-  /** The big button: finish and take the free card (the default). */
-  roundEndDoneCard: 'Finish · take a Leverage card',
+  /** The big button: finish and take the free card (the default), drawn without seeing it first. */
+  roundEndDoneCard: 'Finish · unseen Leverage card',
   /** The second button: finish and take `n` Ore instead (the Ore symbol follows the number). */
-  roundEndDoneOre: (n: number): { before: string; after: string } => ({ before: `Finish · take ${n}`, after: 'Ore instead' }),
+  roundEndDoneOre: (n: number): { before: string; after: string } => ({ before: `Finish · ${n}`, after: 'Ore instead' }),
   /** Its full words, for its title and screen readers. */
   roundEndDoneOreLabel: (n: number): string => `Finish and take ${n} Ore instead of the free Leverage card`,
   /**

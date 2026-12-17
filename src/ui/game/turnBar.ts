@@ -258,7 +258,7 @@ export function oreInsteadButton(ctx: Ctx): HTMLElement | null {
   return h('button', {
     class: 'btn btn-dark tg-undo tg-ore', title: it.label,
     attrs: { 'data-act': it.id, 'aria-label': it.label }, onclick: () => ctx.play.choose(it.id),
-  }, h('span', { text: words.before }), icon('ore'), h('span', { text: words.after }));
+  }, h('span', { class: 'lbl' }, `${words.before} `, icon('ore', undefined, 'ic small'), ` ${words.after}`));
 }
 
 /** âœ• âŸ³ âœ“ beside the ghost (or the last touched piece); docked when there is nothing to point at. */
