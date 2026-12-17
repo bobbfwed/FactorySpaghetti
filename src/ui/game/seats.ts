@@ -20,7 +20,8 @@ import { botDescription, botLevelPicker, seatLevel } from '../botLevel';
 import { articled } from '../../bots/registry';
 import { botRoleOf, introPending } from '../../session/room';
 import { marqueeText } from './marquee';
-import { claimWaitingFor, roundEndFacts, seatDeadline } from '../../play/roundEnd';
+import { cardDealFacts, claimWaitingFor, roundEndFacts, seatDeadline } from '../../play/roundEnd';
+import type { PlayerId } from '../../engine/state';
 
 /** The seats shown as opponents: everyone but me. */
 export function opponents(ctx: Ctx): Seat[] {
@@ -39,9 +40,24 @@ export function roundEndState(ctx: Pick<Ctx, 'game'>, seat: number): 'finished' 
   return claimWaitingFor(ctx.game, seat) !== null ? 'waiting' : 'busy';
 }
 
-/** The plate or chip is marked as playing now: the active seat, or at a round end taken together every seat still busy. */
+/**
+ * A seat between the rounds (#63): choosing a card to discard, placing the pieces of a free
+ * Overstock Supplies, or neither ('idle'); null outside that step.
+ */
+export function cardDealState(ctx: Pick<Ctx, 'game'>, seat: number): 'discarding' | 'placing' | 'idle' | null {
+  const f = cardDealFacts(ctx.game);
+  if (!f) return null;
+  return f.discarding.includes(seat as PlayerId) ? 'discarding' : f.placing === seat ? 'placing' : 'idle';
+}
+
+/**
+ * The plate or chip is marked as playing now: the active seat, at a round end taken together every
+ * seat still busy, and between the rounds whoever the table waits for.
+ */
 function playingNow(ctx: Ctx, seat: number): boolean {
   if (ctx.game.gameOver) return false;
+  const deal = cardDealState(ctx, seat);
+  if (deal) return deal !== 'idle';
   const st = roundEndState(ctx, seat);
   return st ? st !== 'finished' : seat === activePlayer(ctx.game);
 }
@@ -58,7 +74,9 @@ export function status(ctx: Ctx, s: Seat, short = false): { text: Child[]; warn:
   let online: boolean | null = null;
   // A round end taken together (#61): each player's own state (finished, waiting to claim, busy).
   const together = roundEndState(ctx, s.index);
-  const busy = !g.gameOver && (g.pendingFactoryOps.some(e => e.ownerId === s.index) || (together ? together !== 'finished' : s.index === activePlayer(g) || s.index === nextSeat(ctx)));
+  const deal = cardDealState(ctx, s.index);
+  const busy = !g.gameOver && (g.pendingFactoryOps.some(e => e.ownerId === s.index)
+    || (deal ? deal !== 'idle' : together ? together !== 'finished' : s.index === activePlayer(g) || s.index === nextSeat(ctx)));
   // A bot seat is never "away" (bots are not connected): on a crowded chip its "bot" word just
   // gives way to "next" or "their turn".
   if (s.kind === 'bot') { if (!(short && busy)) out.push('bot'); }
@@ -75,6 +93,16 @@ export function status(ctx: Ctx, s: Seat, short = false): { text: Child[]; warn:
     if (owes) {
       out.push(out.length ? ' · deciding' : 'deciding');
       if (s.index !== a && room.opDeadline !== null) out.push(' ', countdownText(ctx.ctrl, room.opDeadline, '', 'tg-cd-inline'));
+    } else if (deal) {
+      // Between the rounds: nobody's turn; the players the table waits for, with their own time.
+      if (deal === 'discarding') {
+        out.push(out.length ? ' · discarding' : 'discarding');
+        const d = room.discardDeadlines?.[s.index] ?? null;
+        if (d !== null) out.push(' ', countdownText(ctx.ctrl, d, '', 'tg-cd-inline'));
+      } else if (deal === 'placing') {
+        out.push(out.length ? ' · placing pieces' : 'placing pieces');
+        if (room.roundEndDeadline !== null) out.push(' ', countdownText(ctx.ctrl, room.roundEndDeadline, '', 'tg-cd-inline'));
+      }
     } else if (together) {
       // Short words: the plate's status line is narrow (the turn order says it in full).
       const word = together === 'finished' ? 'finished' : together === 'waiting' ? 'claim waits' : 'busy';

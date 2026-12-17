@@ -26,6 +26,7 @@ import { MATERIAL_ICON } from './pieces';
 import { openPlays } from './cardPlaysPanel';
 import { chooserOpen } from './moduleChooser';
 import { W } from '../../play/words';
+import { cardDealFacts } from '../../play/roundEnd';
 
 /** The notice the first time the cards are turned off. */
 export const CARDS_OFF_NOTE = 'Information cards are off for this game. Turn them back on in the game menu (Information cards).';
@@ -102,10 +103,26 @@ export function setCardsOn(ui: UiState, game: Pick<GameState, 'seed'>, on: boole
   ui.aboutOffSeed = on ? null : game.seed;
 }
 
+/**
+ * Between the rounds (#63) while my own time limit runs: placing the pieces of my free Overstock
+ * Supplies (the round-end time limit) or choosing a card to discard. Nothing opens over the board
+ * then on its own (no information card from a tap, no tip of the tutorial mode), so the time is
+ * not lost behind a card (browser check E14).
+ */
+export function hurriedBetweenRounds(ctx: Pick<Ctx, 'game' | 'room' | 'me'>): boolean {
+  const f = cardDealFacts(ctx.game);
+  if (!f || ctx.me === null) return false;
+  const placing = f.placing === ctx.me && ctx.room.roundEndDeadline !== null;
+  const discarding = (ctx.room.discardDeadlines?.[ctx.me] ?? null) !== null;
+  return placing || discarding;
+}
+
 /** What the card shows now, or null (none open, or hidden while a decision or the chooser is up). */
 export function shownAbout(ctx: Pick<Ctx, 'ui' | 'game' | 'room' | 'me' | 'view'>): AboutCard | null {
   const a = ctx.ui.about;
   if (!a || chooserOpen(ctx.view) || (!a.asked && ctx.view.prompts.length > 0)) return null;
+  // A card from a tap waits while my time runs between the rounds (one asked for from a menu shows).
+  if (!a.asked && hurriedBetweenRounds(ctx)) return null;
   return aboutFor(ctx.game, a.target, { names: (id: PlayerId) => seatName(ctx.room, id), me: ctx.me as PlayerId | null, reason: a.reason });
 }
 

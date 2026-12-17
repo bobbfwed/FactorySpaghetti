@@ -107,8 +107,9 @@ export interface Room {
   roundEndDeadlines?: Array<number | null>;
   // A hand over the Leverage limit (RULES_CHANGES.md #62): each seat's time to choose the card to
   // discard, indexed by seat (host clock ms; null: none running). Present only while a person must
-  // discard; on expiry the host discards a card of theirs drawn from the seeded dice stream. A
-  // timer, like the other deadlines: never in a save, a link or a room another host takes over.
+  // discard; on expiry the host discards a card of theirs drawn at random (discard.ts randomDiscard:
+  // a seeded stream of its own, never the dice stream). A timer, like the other deadlines: never in
+  // a save, a link or a room another host takes over.
   discardDeadlines?: Array<number | null>;
   chat: ChatEntry[];            // the last CHAT_CAP chat messages (see chat.ts); never part of the game
   // The last CARD_PLAYS_CAP Leverage cards played and how each was used (cardPlays.ts), built by the

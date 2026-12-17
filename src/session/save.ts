@@ -175,7 +175,12 @@ export function toSave(
 // --- Rules fingerprint -----------------------------------------------------------
 
 function stable(x: unknown): unknown {
+  // A Set as its sorted members, a Map as its [key, value] pairs sorted by key (JSON gives {} for both).
   if (x instanceof Set) return [...x].map(stable).sort();
+  if (x instanceof Map) {
+    return [...x.entries()].map(([k, v]) => [stable(k), stable(v)])
+      .sort((a, b) => (JSON.stringify(a[0]) < JSON.stringify(b[0]) ? -1 : JSON.stringify(a[0]) > JSON.stringify(b[0]) ? 1 : 0));
+  }
   if (Array.isArray(x)) return x.map(stable);
   if (x && typeof x === 'object') {
     const out: Record<string, unknown> = {};
@@ -215,52 +220,64 @@ function stable(x: unknown): unknown {
  *      Mine or an output of the player's to an input of the player's, a chain passes through the
  *      player's buildings (and buildings of theirs that touch directly), loose belts count nothing,
  *      a Teleporter breaks the chain at the input or output it sits on, and a run counts only into
- *      a building whose recipes can take its material. Not released yet.
+ *      a building whose recipes can take its material. Released in 0.1.x (rules v0.70).
+ *   6: rules v0.71: a hand of at most 5 Leverage cards with a discard over it (#62), a free Leverage
+ *      card for every player at the end of each round, with play-on-draw cards and a free Overstock
+ *      Supplies resolved before the next round (#63), games of up to 6 players (#64), and the whole
+ *      board settled as the round's last turn ends (#65). Released with 0.2.0.
  */
-export const RULES_REVISION = 5;
+export const RULES_REVISION = 6;
+
+/**
+ * Exports of engine/config.ts that are not rules, left out of the fingerprint on purpose. Every
+ * other export is in it (fingerprintInput), so a rule tunable added to config can never be dropped
+ * silently (session/__tests__/rulesFingerprint.test.ts checks the list).
+ */
+export const FINGERPRINT_EXCLUDED: Readonly<Record<string, string>> = {
+  RULES_VERSION: 'the name of the rules version, shown to players; the rules themselves are below',
+  PRINTED_RULES_VERSION: 'the printed rulebook\'s version, shown in the guide',
+  FACTORY_OP_TIMEOUT_MS: 'a time limit of the online game (also a host setting), not a rule',
+  ROUND_END_TIMEOUT_MS: 'a time limit of the online game (also a host setting), not a rule',
+  ROUND_END_FOLLOW_UP_MS: 'a time limit of the online game, not a rule',
+  BOT_WEIGHTS: 'how the bots play, not what is allowed',
+  isPlayerCount: 'a type check (PLAYER_COUNTS is in the fingerprint)',
+  pieceTemplate: 'a lookup into PIECE_TEMPLATES and MINE_TEMPLATES (both in the fingerprint)',
+};
+
+/** Config exports that are functions of a number: put in the fingerprint as their values at these arguments. */
+const SAMPLED: Readonly<Record<string, readonly number[]>> = {
+  cardCost: [1, 2, 3],
+  teleporterCost: [0, 1, 2, 3],
+};
+
+/**
+ * Everything the fingerprint is made from: RULES_REVISION and every export of engine/config.ts not
+ * on FINGERPRINT_EXCLUDED, by its export name (functions of a number by their values at SAMPLED).
+ * Read when the fingerprint is first made; a simulator variant that changes a switch later does not
+ * change it.
+ */
+export function fingerprintInput(): Record<string, unknown> {
+  const c = config as unknown as Record<string, unknown>;
+  const out: Record<string, unknown> = { revision: RULES_REVISION };
+  for (const key of Object.keys(c).sort()) {
+    if (key in FINGERPRINT_EXCLUDED) continue;
+    const v = c[key];
+    out[key] = typeof v === 'function' ? (SAMPLED[key] ?? []).map(n => (v as (n: number) => unknown)(n)) : v;
+  }
+  return out;
+}
+
+/** The text the fingerprint hashes: fingerprintInput as JSON, objects with sorted keys, Sets and Maps as sorted lists. */
+export function fingerprintText(): string {
+  return JSON.stringify(stable(fingerprintInput()));
+}
 
 let fingerprint: string | null = null;
 
-/** A short hash of every rules input: the config values that define the rules (not timers or bot weights) and RULES_REVISION. */
+/** A short hash of every rules input (fingerprintInput): the config values that define the rules and RULES_REVISION. */
 export function rulesFingerprint(): string {
   if (fingerprint) return fingerprint;
-  const rules = {
-    revision: RULES_REVISION,
-    mines: config.MINE_COUNT,
-    cardsPerTurn: config.MAX_CARDS_PLAYED_PER_TURN,
-    handLimit: config.LEVERAGE_HAND.limit,
-    claimsPerBuilding: config.MAX_CLAIMS_PER_BUILDING,
-    tesseractsToWin: config.TESSERACTS_TO_WIN,
-    teleporterCost: [0, 1, 2, 3].map(n => config.teleporterCost(n)),
-    pieceCounts: config.PIECE_COUNTS,
-    stacks: config.STACK_COMPOSITION,
-    values: config.MATERIAL_VALUES,
-    inventoryCap: config.INVENTORY_CAP,
-    powerCap: config.POWER_TOKEN_CAP,
-    startPower: config.STARTING_POWER_TOKENS,
-    belts: config.BELT_COUNT,
-    teleporters: config.TELEPORTER_COUNT,
-    modules: config.CONTROL_MODULE_MAX,
-    startPieces: config.STARTING_PIECES_PER_PLAYER,
-    mineCosts: config.MINE_COSTS,
-    beltCost: config.BELT_COST,
-    cardCost: [1, 2, 3].map(n => config.cardCost(n)),
-    piBudget: config.PRODUCTION_INCREASE_BUDGET,
-    playOnDraw: config.PLAY_ON_DRAW_CARDS,
-    playOnDrawCounts: config.PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
-    cards: config.CARD_COUNTS,
-    ppBase: config.POWER_PLANT_BASE_YIELD,
-    ppYield: config.POWER_PLANT_MATERIAL_YIELD,
-    factoryPower: config.FACTORY_POWER_COST,
-    recipes: config.FACTORY_RECIPES,
-    ppInputs: config.POWER_PLANT_INPUTS,
-    bonuses: config.bonusesEnabled,
-    bonusThresholds: config.BONUS_THRESHOLDS,
-    templates: config.PIECE_TEMPLATES,
-    mineTemplates: config.MINE_TEMPLATES,
-    mineLeanOre: config.MINE_LEAN_ORE_OUTPUTS,
-  };
-  const text = JSON.stringify(stable(rules));
+  const text = fingerprintText();
   let h = 0x811c9dc5; // FNV-1a, 32 bit
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);

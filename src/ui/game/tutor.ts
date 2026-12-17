@@ -16,7 +16,8 @@ import { setTutorCardFolded, setTutorMode, tutorCardFolded, tutorMode } from '..
 import type { Ctx } from './context';
 import { activePlayer, seatName } from './context';
 import { freeSpot, markBoxes, panelBoxes, placeSpot, type Box } from './placePreview';
-import { busyAtRoundEnd, namesOf, roundEndFacts } from '../../play/roundEnd';
+import { busyAtRoundEnd, cardDealFacts, namesOf, roundEndFacts } from '../../play/roundEnd';
+import { hurriedBetweenRounds } from './aboutCard';
 
 export interface TutorNow {
   /** Tutorial mode is on and this device has a seat in a running game. */
@@ -46,6 +47,8 @@ export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>): TutorNow {
   // While the picture catches up with the newest state, or the game waits for the introduction
   // (nobody may move yet), the tip waits.
   if (ctx.busy || introPending(ctx.room)) return { on: true, advice: null, marks: null, waitingFor: null };
+  // Between the rounds while my own time runs (free Overstock pieces, a discard): no tip over the board.
+  if (hurriedBetweenRounds(ctx)) return { on: true, advice: null, marks: null, waitingFor: null };
   const names = ctx.room.seats.map((s, i) => seatName(ctx.room, i) || s.name);
   const key = names.join('\u0001');
   if (memo && memo.game === ctx.game && memo.me === me && memo.names === key && memo.view === ctx.view && memo.gesture === gesture) return memo.out;
@@ -57,7 +60,11 @@ export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>): TutorNow {
   // finished, everyone still busy.
   const f = roundEndFacts(ctx.game, me);
   const busyOthers = f ? f.busy.filter(p => p !== me) : [];
+  // Between the rounds (#63): the players choosing a discard, else the one placing free Overstock pieces.
+  const deal = cardDealFacts(ctx.game);
+  const dealOthers = deal ? (deal.discarding.length > 0 ? deal.discarding : deal.placing !== null ? [deal.placing] : []).filter(p => p !== me) : [];
   const waitingFor = advice ? null
+    : deal ? (dealOthers.length === 0 ? null : namesOf(dealOthers, p => seatName(ctx.room, p)))
     : f ? (busyAtRoundEnd(ctx.game, me) || busyOthers.length === 0 ? null : namesOf(busyOthers, p => seatName(ctx.room, p)))
       : active === null || active === me ? null : seatName(ctx.room, active);
   const out: TutorNow = { on: true, advice, marks, waitingFor };

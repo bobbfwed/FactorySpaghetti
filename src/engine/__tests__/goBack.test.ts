@@ -246,3 +246,42 @@ describe('the inventory cap does not change the round trip', () => {
     expect(find(after, 'F').output!.slots).toEqual(['plate']);
   });
 });
+
+describe('a discard while the record exists (#62)', () => {
+  const SIX = ['sinkHole', 'shortSale', 'embezzlement', 'scoutingDrone', 'rdTaxWriteOff', 'solarFlare'] as const;
+
+  /** Player 0 after Done with actions (material moved), with player 1 holding six cards (a hand-made state). */
+  function afterDoneWithSix(): GameState {
+    const after = ok(actionsState([MINE, F(), C, piece('G', 'sphereFact', 5, 0, P0b)], [beltC]), END);
+    expect(after.actionsUndo).toBeDefined();
+    return { ...after, players: after.players.map(p => (p.id === 1 ? { ...p, hand: [...SIX] } : p)) };
+  }
+
+  it('going back keeps the discard: the card stays on the discard pile and out of the hand', () => {
+    const s = afterDoneWithSix();
+    const d = ok(s, { type: 'DISCARD_CARD', cardType: 'shortSale', by: 1 });
+    expect(d.actionsUndo).toBeDefined(); // a discard keeps the record
+    const back = ok(d, BACK);
+    expect(back.phase).toBe('actions');
+    expect(back.cardDiscard.at(-1)).toBe('shortSale');
+    expect(back.cardDiscard.length).toBe(s.cardDiscard.length + 1);
+    expect(back.players[1]!.hand).toEqual(SIX.filter(c => c !== 'shortSale'));
+    expect(find(back, 'F').output!.slots).toEqual(['plate']); // the actions step came back
+  });
+
+  it('also when the record holds the discard pile and the players whole (a hand-made record)', () => {
+    const s = afterDoneWithSix();
+    const rec = s.actionsUndo!;
+    const before = withoutGoBack(s);
+    const handMade: GameState = {
+      ...s,
+      cardDiscard: [...s.cardDiscard, 'sinkHole'],
+      actionsUndo: { ...rec, fields: { ...rec.fields, cardDiscard: [...s.cardDiscard], players: before.players }, players: [] },
+    };
+    const d = ok(handMade, { type: 'DISCARD_CARD', cardType: 'rdTaxWriteOff', by: 1 });
+    const back = ok(d, BACK);
+    // The record's pile gets the card on top; its players get the new hand.
+    expect(back.cardDiscard).toEqual([...s.cardDiscard, 'rdTaxWriteOff']);
+    expect(back.players[1]!.hand).toEqual(SIX.filter(c => c !== 'rdTaxWriteOff'));
+  });
+});

@@ -30,7 +30,7 @@ import { INTRO_PENDING_TEXT } from '../session/hostSession';
 import { chatSlot } from './chat/chatDock';
 import { textFeelItems } from './reminder/textMenu';
 import { cardPlaysBlock } from './game/cardPlaysPanel';
-import { busyAtRoundEnd, claimWaitingFor, namesOf, roundEndFacts, roundEndNotes, seatDeadline, waitingLine } from '../play/roundEnd';
+import { busyAtRoundEnd, cardDealFacts, claimWaitingFor, namesOf, roundEndFacts, roundEndNotes, seatDeadline, waitingLine } from '../play/roundEnd';
 
 const LOG_LINES = 15;
 
@@ -65,10 +65,18 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
   const myTurn = live && !g.gameOver && (together ? busyMe : turn !== null && turn === me);
   const turnName = turn === null ? '' : room.seats[turn]?.name ?? '';
   const nameOf = (p: number): string => room.seats[p]?.name ?? `Player ${p + 1}`;
+  // Between the rounds (#63): nobody's turn; whom the table waits for.
+  const deal = cardDealFacts(g);
+  const dealText = !deal ? null
+    : deal.discarding.length > 0 ? (me !== null && deal.discarding.includes(me as PlayerId) ? W.discardPick : W.waitingDiscard(deal.discarding.map(nameOf)))
+      : deal.placing === null ? null
+        : deal.placing === me ? W.freeOverstockMine : W.waitingFreeOverstock(nameOf(deal.placing), g.overstockPieces.length);
   const turnText = g.gameOver ? 'Game over'
+    : dealText !== null ? dealText
     : together ? (busyMe ? 'Your round-end steps' : `Round-end steps: ${namesOf(together.busy, nameOf)}`)
       : myTurn ? 'Your turn' : `${turnName}'s turn`;
-  const swatch = together ? (busyMe ? me : null) : turn;
+  const swatch = deal ? (deal.discarding.length === 1 ? deal.discarding[0]! : deal.discarding.length > 1 ? null : deal.placing)
+    : together ? (busyMe ? me : null) : turn;
 
   const menuItems = ui.menuOpen ? h('div', { class: 'game-menu tray', attrs: { role: 'menu' } },
     actionButton([icon('link'), 'Copy save link'], 'menu-item', () => ctrl.copySaveLink()),

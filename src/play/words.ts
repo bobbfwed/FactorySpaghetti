@@ -154,6 +154,8 @@ export const W = {
   /** My free Overstock Supplies between the rounds: placing its pieces. */
   freeOverstockPlace: (left: number, what: string): string =>
     `Your free card is Overstock Supplies: place ${left === 1 ? 'the last piece' : `${left} pieces`} (next: a ${what}) next to the board.`,
+  /** The turn bar between the rounds while I place the pieces of my free Overstock Supplies. */
+  freeOverstockMine: 'Your free Overstock Supplies',
   /** Someone else's free Overstock Supplies between the rounds. */
   waitingFreeOverstock: (name: string, left: number): string => (name
     ? `${name} drew Overstock Supplies and is placing ${left === 1 ? '1 piece' : `${left} pieces`}.`
@@ -503,7 +505,7 @@ export const W = {
   // Cards
   playCard: (name: string): string => `Play ${name}?`,
   cardsMaxed: `You have already played ${MAX_CARDS_PLAYED_PER_TURN} Leverage cards this turn.`,
-  cardOwnTurnOnly: 'Leverage cards are played in the four steps of your own turn, not in the setup or the round-end steps.',
+  cardOwnTurnOnly: 'Leverage cards are played in the four steps of your own turn, not in the setup, the round-end steps or between the rounds.',
   droneBeforeDraw: 'In step 1, Scouting Drone can be played only before you draw a piece.',
   cardNoModule: (floor: number): string => `You have no Control Module of ${floor} or more left.`,
   cardNoTarget: 'There is nothing this card can be used on right now.',

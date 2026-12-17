@@ -147,6 +147,10 @@ export const DUR = {
   overlap: 80,
   /** A phase with many items spreads them over at most this long. */
   spread: 700,
+  /** The free Leverage cards of a round end (#63): between one player's card leaving the deck and the next one's... */
+  freeGap: 160,
+  /** ...and from the first to the last card leaving the deck at most this long (6 players: 120 ms apart). */
+  freeSpread: 600,
 } as const;
 
 const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
@@ -160,16 +164,17 @@ interface Slot { pieceId: string; buffer: Buf; slot: number; material: Material 
  *   REMOVE: pieces and belts leaving the board (Sink Hole, a belt picked up).
  *   SUPPLY: materials flying from a player's area to the portal of their input Teleporter.
  *   EMERGE: those materials coming out of the portal into the input.
+ *   DEAL: the free Leverage cards of a round end (#63), last, at their own offsets (freeCardFlights).
  */
 const PHASE = {
-  P_DICE: 0, P_PULSE: 1, P_REMOVE: 2, P_PLACE: 3, P_BUILD: 4, P_SUPPLY: 5, P_EMERGE: 6, P_OPERATE: 7, P_FLOW: 8, P_PLAYER: 9,
+  P_DICE: 0, P_PULSE: 1, P_REMOVE: 2, P_PLACE: 3, P_BUILD: 4, P_SUPPLY: 5, P_EMERGE: 6, P_OPERATE: 7, P_FLOW: 8, P_PLAYER: 9, P_DEAL: 10,
 } as const;
-const PHASES = 10;
+const PHASES = 11;
 
 /** Plan the animation of one accepted move (or a burst of them) from `prev` to `next`. */
 export function planTransition(prev: GameState, next: GameState, events: readonly TableEvent[]): TransitionPlan {
   const phases: StepBody[][] = Array.from({ length: PHASES }, () => []);
-  const { P_DICE, P_PULSE, P_REMOVE, P_PLACE, P_BUILD, P_SUPPLY, P_EMERGE, P_OPERATE, P_FLOW, P_PLAYER } = PHASE;
+  const { P_DICE, P_PULSE, P_REMOVE, P_PLACE, P_BUILD, P_SUPPLY, P_EMERGE, P_OPERATE, P_FLOW, P_PLAYER, P_DEAL } = PHASE;
 
   // ── Dice and activation ──
   let roll: number[] | null = null;
@@ -451,15 +456,18 @@ export function planTransition(prev: GameState, next: GameState, events: readonl
   const played = new Map<number, CardType[]>();
   // A card discarded over the hand limit (#62) travels the same way as a played one.
   for (const e of events) if (e.kind === 'cardPlayed' || e.kind === 'cardDiscarded') played.set(e.seat, [...(played.get(e.seat) ?? []), e.card]);
-  // A free card of a round end played as soon as it is drawn (#63): to its player, then on the pile.
-  // (A free card into a hand travels from the deck as any card gained, below.)
-  for (const e of events) if (e.kind === 'freeCard' && e.playedOnDraw && e.card) played.set(e.seat, [...(played.get(e.seat) ?? []), e.card]);
+  // The free cards of a round end (#63) fly last, one player after another in dealing order (the
+  // next round's turn order): from the deck to the player, and a card played as soon as it is drawn
+  // then on to the discard pile (freeCardFlights). They are not counted again below.
+  const free = freeCardFlights(events);
+  const freeIntoHand = new Map<number, number>();
+  for (const e of events) if (e.kind === 'freeCard' && e.got && !e.playedOnDraw) freeIntoHand.set(e.seat, (freeIntoHand.get(e.seat) ?? 0) + 1);
   const bought = new Map<number, (CardType | null)[]>();
   for (const e of events) if (e.kind === 'cardBought') bought.set(e.seat, [...(bought.get(e.seat) ?? []), e.card]);
   for (const pl of next.players) {
     const was = prev.players[pl.id];
     const b = bought.get(pl.id) ?? [];
-    const gained = Math.max(b.length, pl.hand.length - (was?.hand.length ?? 0));
+    const gained = Math.max(b.length, pl.hand.length - (was?.hand.length ?? 0) - (freeIntoHand.get(pl.id) ?? 0));
     if (gained > 0) {
       phases[P_PLACE]!.push({ kind: 'toPlayer', player: pl.id, item: 'card', count: gained, from: { kind: 'deck' }, card: b[0] ?? null });
     }
@@ -467,8 +475,35 @@ export function planTransition(prev: GameState, next: GameState, events: readonl
     // A played card lands on the discard pile, where it then lies.
     for (const c of p) phases[P_PULSE]!.push({ kind: 'fromPlayer', player: pl.id, item: 'card', count: 1, to: { kind: 'discard' }, card: c });
   }
+  phases[P_DEAL]!.push(...free.steps);
 
-  return schedule(phases, roll);
+  return schedule(phases, roll, free.offsets);
+}
+
+/**
+ * The flights of the free Leverage cards of a round end (#63), in dealing order (the order of the
+ * events, the next round's turn order): each player's card leaves the deck FREE_GAP after the one
+ * before (closer together at larger tables, so the hand-out stays short), and a card played as soon
+ * as it is drawn flies on from its player to the discard pile as it arrives. `offsets`: each step's
+ * start from the start of the hand-out.
+ */
+function freeCardFlights(events: readonly TableEvent[]): { steps: StepBody[]; offsets: Map<StepBody, number> } {
+  const dealt = events.filter((e): e is Extract<TableEvent, { kind: 'freeCard' }> => e.kind === 'freeCard' && e.got);
+  const steps: StepBody[] = [];
+  const offsets = new Map<StepBody, number>();
+  const gap = dealt.length > 1 ? Math.min(DUR.freeGap, DUR.freeSpread / (dealt.length - 1)) : 0;
+  dealt.forEach((e, i) => {
+    const card = e.playedOnDraw ? e.card : null;
+    const to: StepBody = { kind: 'toPlayer', player: e.seat, item: 'card', count: 1, from: { kind: 'deck' }, card };
+    steps.push(to);
+    offsets.set(to, i * gap);
+    if (e.playedOnDraw && e.card) {
+      const off: StepBody = { kind: 'fromPlayer', player: e.seat, item: 'card', count: 1, to: { kind: 'discard' }, card: e.card };
+      steps.push(off);
+      offsets.set(off, i * gap + DUR.flight - DUR.overlap);
+    }
+  });
+  return { steps, offsets };
 }
 
 /**
@@ -608,19 +643,25 @@ function gapOf(s: StepBody): number {
   }
 }
 
-/** Lay the phases out one after another (overlapping a little); items in a phase are staggered. */
-function schedule(phases: StepBody[][], roll: number[] | null): TransitionPlan {
+/**
+ * Lay the phases out one after another (overlapping a little); items in a phase are staggered, or
+ * start at their own offset from the phase's start when `offsets` has one.
+ */
+function schedule(phases: StepBody[][], roll: number[] | null, offsets?: ReadonlyMap<StepBody, number>): TransitionPlan {
   const steps: AnimStep[] = [];
   let end = 0;
   let flowStart = -1;
+  let playerStart = -1;
   phases.forEach((list, pi) => {
     if (list.length === 0) return;
     // Pulses start as the dice land; things going to the players travel at the same time as
-    // material flows along the belts.
+    // material flows along the belts; the free cards of a round end are dealt while those travel.
     const start = pi === PHASE.P_PULSE && roll ? Math.max(0, DUR.dice - 120)
       : pi === PHASE.P_PLAYER && flowStart >= 0 ? flowStart
-        : steps.length > 0 ? Math.max(0, end - DUR.overlap) : 0;
+        : pi === PHASE.P_DEAL && playerStart >= 0 ? playerStart
+          : steps.length > 0 ? Math.max(0, end - DUR.overlap) : 0;
     if (pi === PHASE.P_FLOW) flowStart = start;
+    if (pi === PHASE.P_PLAYER) playerStart = start;
     const n = list.length;
     let at = start;
     let phaseEnd = start;
@@ -628,8 +669,10 @@ function schedule(phases: StepBody[][], roll: number[] | null): TransitionPlan {
       const s = list[i]!;
       const gap = Math.min(gapOf(s), n > 1 ? DUR.spread / (n - 1) : 0);
       const dur = durationOf(s);
-      steps.push({ ...s, at: Math.round(at), dur: Math.round(dur) } as AnimStep);
-      phaseEnd = Math.max(phaseEnd, at + dur);
+      const own = offsets?.get(s);
+      const t = own === undefined ? at : start + own;
+      steps.push({ ...s, at: Math.round(t), dur: Math.round(dur) } as AnimStep);
+      phaseEnd = Math.max(phaseEnd, t + dur);
       at += gap;
     }
     end = Math.max(end, phaseEnd);

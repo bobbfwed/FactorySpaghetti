@@ -11,7 +11,7 @@ import { countdownText } from './pieces';
 import { chooserOpen } from './moduleChooser';
 import { piecesExhausted } from '../../engine';
 import { W } from '../../play/words';
-import { busyAtRoundEnd, namesOf, roundEndFacts, seatDeadline } from '../../play/roundEnd';
+import { busyAtRoundEnd, cardDealFacts, namesOf, roundEndFacts, seatDeadline } from '../../play/roundEnd';
 import { shownRound } from '../../session/rounds';
 import { introPending } from '../../session/room';
 import { INTRO_WAIT_LABEL } from './lockedView';
@@ -40,9 +40,29 @@ function stateChip(ctx: Ctx): string | null {
   const v = ctx.view;
   if (ctx.game.gameOver) return 'Game over';
   if (ctx.game.phase === 'setupClaimPF' || ctx.game.phase === 'setupClaimPP') return 'Setup';
-  if (ctx.game.phase === 'roundEnd') return 'End of round';
+  // Between the rounds (the free Leverage cards, #63): still the end of the round.
+  if (ctx.game.phase === 'roundEnd' || ctx.game.phase === 'cardDeal') return 'End of round';
   if (v.stepIndex === null) return null;
   return null;
+}
+
+/**
+ * Between the rounds (#63): whom the table waits for. First the players choosing a Leverage card to
+ * discard, then the player placing the pieces of a free Overstock Supplies. Null outside that step.
+ */
+export function cardDealWait(ctx: Pick<Ctx, 'game' | 'room' | 'me'>): { seat: number | null; mine: boolean; text: string } | null {
+  const f = cardDealFacts(ctx.game);
+  if (!f) return null;
+  const name = (p: number): string => seatName(ctx.room, p);
+  const over: number[] = f.discarding;
+  if (over.length > 0) {
+    if (ctx.me !== null && over.includes(ctx.me)) return { seat: ctx.me, mine: true, text: W.discardPick };
+    return { seat: over.length === 1 ? over[0]! : null, mine: false, text: W.waitingDiscard(over.map(name)) };
+  }
+  const a = f.placing;
+  if (a === null) return null;
+  if (a === ctx.me) return { seat: a, mine: true, text: W.freeOverstockMine };
+  return { seat: a, mine: false, text: W.waitingFreeOverstock(name(a), ctx.game.overstockPieces.length) };
 }
 
 function whose(ctx: Ctx): HTMLElement | null {
@@ -50,6 +70,13 @@ function whose(ctx: Ctx): HTMLElement | null {
   if (g.gameOver) return null;
   // The game waits for the introduction: nobody's turn yet.
   if (introPending(ctx.room)) return h('span', { class: 'tg-whose', attrs: { 'data-intro-whose': '1' } }, INTRO_WAIT_LABEL);
+  // Between the rounds: not the next round's first player's turn yet; whom the table waits for.
+  if (g.phase === 'cardDeal') {
+    const w = cardDealWait(ctx);
+    if (!w) return null;
+    return h('span', { class: `tg-whose${w.mine ? ' mine' : ''}`, style: `--seat:${seatHex(ctx.room, w.seat)}`, attrs: { 'data-card-deal': '1' } },
+      w.seat === null ? null : h('span', { class: 'sw' }), w.text);
+  }
   // A round end taken together: no one player's turn. My own steps, or nothing (the instruction
   // names who is still busy).
   const f = roundEndFacts(g, ctx.me);
@@ -68,7 +95,9 @@ function steps(ctx: Ctx, compact: boolean): HTMLElement {
   const chip = stateChip(ctx);
   // A round end taken together: the chip is mine while I take my steps.
   const mineNow = busyAtRoundEnd(ctx.game, ctx.me);
-  const a = mineNow ? ctx.me : activePlayer(ctx.game);
+  // Between the rounds: the colour of whom the table waits for (not the next round's first player).
+  const deal = ctx.game.phase === 'cardDeal' ? cardDealWait(ctx) : undefined;
+  const a = deal !== undefined ? (deal?.seat ?? null) : mineNow ? ctx.me : activePlayer(ctx.game);
   const other = a !== ctx.me && !ctx.game.gameOver;
   const color = seatHex(ctx.room, a);
   if (chip) {
@@ -186,8 +215,11 @@ export function primaryButton(ctx: Ctx, cls = ''): HTMLElement | null {
   // A round end taken together: waiting for everyone still busy (not the engine's pointer alone).
   const f = roundEndFacts(ctx.game, ctx.me);
   const others = f ? f.busy.filter(p => p !== ctx.me) : [];
+  const dealWait = cardDealWait(ctx);
   const text = introPending(ctx.room) ? INTRO_WAIT_LABEL
     : ctx.me === null ? 'Watching'
+    // Between the rounds: the discards or the free Overstock Supplies the table waits for.
+    : dealWait ? (dealWait.mine ? (v.selection ? v.selection.label : dealWait.text) : dealWait.text)
     : f ? (busyAtRoundEnd(ctx.game, ctx.me) ? (v.selection ? v.selection.label : 'Your round-end steps')
       : others.length ? `Waiting for ${namesOf(others, p => seatName(ctx.room, p))}` : W.roundEndFinished)
       : a !== ctx.me ? `Waiting for ${seatName(ctx.room, a)}` : v.selection ? v.selection.label : 'Your turn';

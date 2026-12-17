@@ -53,7 +53,8 @@ describe('heavy 4-player late games from legal play', () => {
   // in the fingerprint (5527, 6082, 7139 before). With the hand of at most 5 Leverage cards (#62;
   // one card fewer each, the limit in the rules fingerprint) and the free Leverage card at every
   // round end (#63; different games, the last hand-out in the state): 5526, 6079, 7138 before.
-  for (const [beltsEach, v1Length] of [[30, 5567], [40, 6130], [60, 7262]] as const) {
+  // RULES_REVISION 6 and a fingerprint over every rule tunable of the config: 5567, 6130, 7262 before.
+  for (const [beltsEach, v1Length] of [[30, 5565], [40, 6129], [60, 7261]] as const) {
     it(`${beltsEach} belts per player: the link is far under ${LIMIT} characters, and it round-trips`, async () => {
       const s = heavyGame(beltsEach);
       // The room's timers as they were when these lengths were measured (8 s and 20 s then).

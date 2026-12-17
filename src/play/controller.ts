@@ -2157,6 +2157,8 @@ export class PlayController {
       let reason: string | undefined;
       if (!enabled) {
         if (pending) reason = W.decideFirst;
+        // Between the rounds (#63) nobody plays a card, the player placing a free Overstock Supplies included.
+        else if (g.phase === 'cardDeal') reason = W.cardOwnTurnOnly;
         else if (!myTurn) reason = this.offTurn(g, player.id);
         else if (g.phase === 'roundEnd' || g.phase === 'setupClaimPF' || g.phase === 'setupClaimPP') reason = W.cardOwnTurnOnly;
         else if (g.cardsPlayedThisTurn >= MAX_CARDS_PLAYED_PER_TURN) reason = W.cardsMaxed;

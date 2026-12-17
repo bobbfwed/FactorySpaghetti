@@ -1453,19 +1453,17 @@ export class HostSession {
   }
 
   /**
-   * Discard for `seat` one card of its hand drawn from the room's seeded dice stream (randomDiscard):
-   * the same card on every device, on a replay and after a host change. False when nothing was due.
+   * Discard for `seat` one card of its hand drawn at random (randomDiscard: a seeded stream of its
+   * own from the game's seed, the move counter and the seat; never the dice stream): the same card
+   * on every device, after a save and after a host change; the move carries the card for a replay.
+   * False when nothing was due.
    */
   private discardAtRandom(seat: number, preface?: string): boolean {
     const g = this.room.game;
     if (!g) return false;
-    const drawn = randomDiscard(g, seat as PlayerId, this.room.diceRng);
+    const drawn = randomDiscard(g, seat as PlayerId, this.room.seq);
     if (!drawn) return false;
-    const before = this.room;
-    this.room = { ...before, diceRng: drawn.rng };
-    if (this.applyMove(seat, drawn.action, null, 'auto', preface).ok) return true;
-    this.room = { ...this.room, diceRng: before.diceRng };
-    return false;
+    return this.applyMove(seat, drawn, null, 'auto', preface).ok;
   }
 
   /**

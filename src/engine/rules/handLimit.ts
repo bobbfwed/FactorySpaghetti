@@ -7,8 +7,9 @@
 // changes nothing but the hand and the discard pile: no step ends, no material moves, it is not one
 // of the turn's card plays, and the record for going back to the actions stays (goBack.ts).
 
-import type { GameState, PlayerId } from '../state';
+import type { GameState, Player, PlayerId } from '../state';
 import type { Action, DiscardCardAction, RulesError } from '../actions';
+import type { CardType } from '../config';
 import { LEVERAGE_HAND } from '../config';
 
 type Result = { ok: true; state: GameState } | { ok: false; error: RulesError };
@@ -84,13 +85,24 @@ export function applyDiscardCard(state: GameState, action: DiscardCardAction): R
       ...state,
       players,
       cardDiscard: [...state.cardDiscard, action.cardType],
-      // The record for going back to the actions keeps this hand: going back never brings a discarded card back.
-      ...(state.actionsUndo ? { actionsUndo: withHand(state.actionsUndo, actor, newHand) } : {}),
+      // The record for going back to the actions keeps this discard: going back never brings a
+      // discarded card back into the hand nor takes it off the discard pile.
+      ...(state.actionsUndo ? { actionsUndo: withDiscard(state.actionsUndo, actor, newHand, action.cardType) } : {}),
     },
   };
 }
 
-function withHand(rec: NonNullable<GameState['actionsUndo']>, actor: PlayerId, hand: GameState['players'][number]['hand']): NonNullable<GameState['actionsUndo']> {
-  if (!rec.players.some(p => p.id === actor)) return rec;
-  return { ...rec, players: rec.players.map(p => (p.id === actor ? { ...p, hand } : p)) };
+/**
+ * The going-back record with a discard written into it: wherever the record holds the actor's player
+ * (piece by piece, or the whole list) it gets the new hand, and wherever it holds the discard pile
+ * the card is added on top. (END_ACTIONS never changes the discard pile or a hand today, so normally
+ * the record holds neither and going back keeps the state's own; this keeps it so if it ever does.)
+ */
+function withDiscard(rec: NonNullable<GameState['actionsUndo']>, actor: PlayerId, hand: GameState['players'][number]['hand'], card: CardType): NonNullable<GameState['actionsUndo']> {
+  const setHand = (list: readonly Player[]): Player[] => list.map(p => (p.id === actor ? { ...p, hand } : p));
+  let fields = rec.fields;
+  if (Array.isArray(fields.cardDiscard)) fields = { ...fields, cardDiscard: [...(fields.cardDiscard as CardType[]), card] };
+  if (Array.isArray(fields.players)) fields = { ...fields, players: setHand(fields.players as Player[]) };
+  const players = rec.players.some(p => p.id === actor) ? setHand(rec.players) : rec.players;
+  return { ...rec, fields, players };
 }

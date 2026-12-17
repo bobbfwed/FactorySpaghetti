@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { applyAction, legalActions } from '../reducer';
 import { createGame } from '../rules/setup';
-import { ROUND_END_PROCEDURE, BONUS_THRESHOLDS, FACTORY_RECIPES } from '../config';
+import { ROUND_END_CARD, ROUND_END_PROCEDURE, BONUS_THRESHOLDS, FACTORY_RECIPES } from '../config';
 import type { Action } from '../actions';
 import { isRoundEndAction, sameMove } from '../actions';
 import type { BonusMeasures, GameState, PlayerId } from '../state';
@@ -125,6 +125,23 @@ describe('one at a time, the round end taken together is the old round end', () 
     expect(stats.roundEndMoves).toBeGreaterThan(500);
     expect(stats.unsettledStarts).toBe(0);
     expect(stats.botAgreed).toBeGreaterThan(0);
+  });
+
+  it('with the free Leverage card off (rules v0.70): the same, and the board settled at every round-end start', { timeout: 300_000 }, () => {
+    const was = ROUND_END_CARD.enabled;
+    ROUND_END_CARD.enabled = false;
+    try {
+      const stats: Lockstep = { moves: 0, roundEndMoves: 0, starts: 0, unsettledStarts: 0, botAgreed: 0 };
+      for (const pc of [2, 3, 4] as const) {
+        for (let seed = 1; seed <= 3; seed++) lockstep(1000 + seed * 13 + pc, pc, randomBot, stats);
+      }
+      lockstep(21, 2, hardBot, stats);
+      lockstep(23, 4, hardBot, stats);
+      expect(stats.starts).toBeGreaterThan(50);
+      expect(stats.unsettledStarts).toBe(0);
+    } finally {
+      ROUND_END_CARD.enabled = was;
+    }
   });
 
   it('the Hard, Medium, Easy, classic and play-style bots: the same state after every move', { timeout: 300_000 }, () => {

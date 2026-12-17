@@ -27,10 +27,12 @@
 //     the end of the last turn checks only the player ending it).
 //   • When the last player finishes, the whole board is settled once and the round ends as today.
 //     The record (GameState.roundEnd) is dropped then, and when the game is won during the round end.
-//   • At the start of the round end, every player's part of the board except the first player's is
-//     settled (resolveDirectAdjacency for that owner): today the first player's Done settles the
-//     whole board before anyone after them acts. (Normally the board is already settled then: a
-//     claim by card in the last turn's meeple step can leave it unsettled.)
+//   • The round end starts from a settled board in both procedures: the end of the round's last
+//     turn moves the material on the whole board along (production.ts applyEndTurn, #65), so a
+//     Leverage card played after Done with actions (a Teleporter, a claim) leaves nothing unsettled.
+//     A state without its record (an older save, a hand-made state) still has the parts of the
+//     players after the pointer settled when the record is made (withRoundEndRecord), as the
+//     one-at-a-time round end's Done of the players before them would have.
 //
 // Why the results are the same as one at a time: a player's moves change only their own buildings,
 // inventory and measures (no material, card or supply passes between players at the round end);

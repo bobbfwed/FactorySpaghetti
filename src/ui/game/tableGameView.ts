@@ -86,7 +86,7 @@ import { discardPrompt, syncDiscardFocus } from './discardPrompt';
 import { freeCardNotice } from './freeCardNotice';
 import { rowAt, rowBoxes, symbolPills } from './symbolPills';
 import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
-import { aboutPanel, aboutTap, askAbout, phoneCardHalf, syncAboutFocus } from './aboutCard';
+import { aboutPanel, aboutTap, askAbout, hurriedBetweenRounds, phoneCardHalf, syncAboutFocus } from './aboutCard';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
 const PHONE_MAX_W = 760;
@@ -543,9 +543,11 @@ export function tableGameView(ctrl: AppController): View {
   function announceStrip(ctx: Ctx): HTMLElement | null {
     const a = ctx.ui.announce;
     if (!a) return null;
-    return h('div', { class: 'tg-announce', style: `--seat:${seatHex(ctx.room, a.seat)}`, attrs: { role: 'status', 'data-dismiss': 'close' } },
+    // A tap anywhere on it closes it early (its ✕ too, for a keyboard); it also goes by itself (setAnnounce).
+    const close = (): void => { ui.announce = null; schedule(); };
+    return h('div', { class: 'tg-announce', style: `--seat:${seatHex(ctx.room, a.seat)}`, title: 'Tap to close', attrs: { role: 'status', 'data-dismiss': 'close', 'data-announce': '1' }, onclick: close },
       icon('card'), h('span', { class: 'tx', text: a.text }),
-      h('button', { class: 'x round small', title: 'Close', attrs: { 'aria-label': 'Close' }, onclick: () => { ui.announce = null; schedule(); } }, icon('cross')));
+      h('button', { class: 'x round small', title: 'Close', attrs: { 'aria-label': 'Close' }, onclick: close }, icon('cross')));
   }
 
   /** What the last roll produced, for the roll chip and the log (from the room's events). */
@@ -1223,7 +1225,9 @@ export function tableGameView(ctrl: AppController): View {
     }
     // Information cards (aboutCard.ts): a tap on a part that offers no move opens its card, for
     // anyone at any time (not while the Control Module chooser waits); never a move.
-    if (!chooserOpen(play.view) && aboutTap(play, ui, room?.game ?? null, hit)) {
+    // Not while my time runs between the rounds (placing free Overstock pieces): the tap goes to the move.
+    const hurried = !!room?.game && hurriedBetweenRounds({ game: room.game, room, me: ctrl.mySeat });
+    if (!chooserOpen(play.view) && !hurried && aboutTap(play, ui, room?.game ?? null, hit)) {
       ui.menuOpen = false; ui.seat = null; ui.bonus = null; schedule(); return;
     }
     // A move in flight or a bot playing this seat: the table does not take moves.
