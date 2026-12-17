@@ -19,7 +19,9 @@ import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
 import { createRng, nextIntBelow, type RngState } from '../../engine/rng';
 import type { RoutePoint } from '../../engine/routing';
-import { chooseAction as greedy } from '../../bots/greedyBot';
+// The Hard Bot as it played when the recipe was chosen (its card valuation changed on 2026-12-16;
+// 'greedy-table' keeps the earlier play, so the board of the README picture stays the same).
+import { tableBot as greedy } from '../../bots/greedyBot';
 import { planRoute, reachableEnds, routeEnds, type Seg } from '../route';
 import { describeAction } from '../../session/describe';
 import { diceRngFromSeed, rollDice } from '../../session/dice';

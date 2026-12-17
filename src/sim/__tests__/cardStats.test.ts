@@ -34,10 +34,18 @@ describe('per player and per card', () => {
     const sum = cardSummary([r]);
     expect(sum.map(s => s.id).sort()).toEqual(['easy', 'greedy', 'medium']);
     for (const s of sum) {
-      const valued = s.cards.filter(x => x.avgDiscardWorth !== null).map(x => x.avgDiscardWorth!);
+      // Sorted by the worth while held (the hand-outs give many valuations), then at discards.
+      const valued = s.cards.filter(x => x.avgHeldWorth !== null).map(x => x.avgHeldWorth!);
+      expect(valued.length).toBeGreaterThan(0);
       expect(valued).toEqual([...valued].sort((a, b) => a - b));
+      expect(s.cards.slice(0, valued.length).every(x => x.avgHeldWorth !== null)).toBe(true);
+    }
+    // One valuation per card held at each hand-out.
+    for (let seat = 0; seat < 4; seat++) {
+      expect(CARD_KINDS.reduce((n, k) => n + c.byCard[k][seat]!.heldWorthN, 0)).toBeGreaterThan(0);
     }
     expect(formatCardReport(sum)).toContain('worth at discard');
+    expect(formatCardReport(sum)).toContain('worth held');
   });
 
   it('the rule off: no free cards at all', () => {

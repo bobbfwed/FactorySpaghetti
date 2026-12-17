@@ -5,6 +5,9 @@
 
 import type { BotFn } from './botInterface';
 import { makeSmartBot } from './smart/smartBot';
-import { SMART_STYLE } from './smart/config';
+import { SMART_STYLE, TABLE_STYLE } from './smart/config';
 
 export const chooseAction: BotFn = makeSmartBot(SMART_STYLE);
+
+/** The Hard Bot with its fixed Leverage card table of before 2026-12-16 (simulator id 'greedy-table'). */
+export const tableBot: BotFn = makeSmartBot(TABLE_STYLE);

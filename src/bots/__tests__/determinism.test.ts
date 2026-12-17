@@ -12,6 +12,7 @@ import { BOT_TYPES, SIM_ONLY_BOTS } from '../registry';
 import { playGame } from '../../sim/tournament';
 import type { GameRecord } from '../../sim/tournament';
 import { runGame } from '../../sim/runGames';
+import { ROUND_END_CARD } from '../../engine/config';
 
 const ALL = [...BOT_TYPES, ...SIM_ONLY_BOTS];
 const entrants = new Map<string, BotFn>(ALL.map(b => [b.id, b.fn]));
@@ -36,6 +37,21 @@ describe('the same seed gives the identical game twice', () => {
       expect(a.actions).toBeGreaterThan(100);
     }, 120_000);
   }
+
+  it('with the free Leverage card at each round end (#63) and without it, a game of the Hard Bot replays exactly', () => {
+    const was = ROUND_END_CARD.enabled;
+    try {
+      for (const on of [true, false]) {
+        ROUND_END_CARD.enabled = on;
+        const spec = { seed: 4343, playerCount: 4 as const, seats: ['greedy', 'greedy-table', 'greedy', 'medium'] };
+        const a = playGame(spec, entrants);
+        expect(strip(playGame(spec, entrants))).toEqual(strip(a));
+        expect(a.cards!.freeCards.reduce((x, y) => x + y, 0) > 0).toBe(on);
+      }
+    } finally {
+      ROUND_END_CARD.enabled = was;
+    }
+  }, 120_000);
 
   it('the headless runner (runGames) rolls its own seeded dice: a game replays exactly', () => {
     const fns = [entrants.get('greedy')!, entrants.get('random')!];

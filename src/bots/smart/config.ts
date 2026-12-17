@@ -30,6 +30,16 @@ export interface SmartConfig extends Style {
   readonly weaveBudget: number;
   /** Measurement only: turn one feature off to see what it is worth (never set in play). */
   readonly ablate?: { readonly dice?: boolean; readonly supply?: boolean; readonly power?: boolean };
+  /**
+   * How Leverage cards are judged (docs/SMART_BOT_LOG.md, "Leverage cards from the position").
+   * 'position': what a card does for the bot in this position, now and over its next turn or two,
+   * used for every card decision (play, buy, discard, and the simulator's card-or-Ore choice).
+   * 'table': a fixed worth per card kind and a play threshold (the Hard Bot until 2026-12-16; the
+   * simulator keeps it as 'greedy-table' to measure against).
+   */
+  readonly cardValuation: 'position' | 'table';
+  /** Measurement only: with 'position', take these card decisions the 'table' way (never set in play). */
+  readonly tableFor?: { readonly play?: boolean; readonly buy?: boolean; readonly discard?: boolean; readonly ore?: boolean; readonly preRoll?: boolean };
 
   // ── Level switches (Medium and Easy Bots; docs/SMART_BOT_LOG.md "Hard, Medium and Easy"). With
   // the Hard Bot's values (HARD_LEVEL below) they change nothing.
@@ -106,7 +116,16 @@ export const SMART_STYLE: SmartConfig = {
   closer: true, // attempt 4d (kept)
   lockBonus: 0,
   weaveBudget: 1500, // attempt 5e (kept for speed: no measurable loss, worst decision far lower)
+  cardValuation: 'position',
   ...HARD_LEVEL,
+};
+
+/** The Hard Bot with the fixed card table it used until 2026-12-16 (simulator only, 'greedy-table'). */
+export const TABLE_STYLE: SmartConfig = {
+  ...SMART_STYLE,
+  id: 'greedy-table',
+  label: 'Hard Bot (card table)',
+  cardValuation: 'table',
 };
 
 /**
@@ -140,8 +159,8 @@ export const MEDIUM_STYLE: SmartConfig = {
  * of the board (its starting buildings and the few near them), mostly ignores the Bonus
  * Tesseracts, lays only short belt routes, judges Control Modules by the dice only roughly,
  * does not plan its recipes or save up for the last Tesseract run, lets some rolls of its
- * factories pass, and often takes a worse-but-reasonable move or overlooks a Mine, a Teleporter,
- * a belt or a card.
+ * factories pass, often takes a worse-but-reasonable move or overlooks a Mine, a Teleporter,
+ * a belt or a card, and judges its Leverage cards by a fixed table, not by the position.
  */
 export const EASY_STYLE: SmartConfig = {
   ...SMART_STYLE,
@@ -160,4 +179,6 @@ export const EASY_STYLE: SmartConfig = {
   forgetRate: 0.2,
   saveForRecipes: false,
   missRunRate: 0.3,
+  // A casual player does not read the position for its Leverage cards: the fixed table (2026-12-16).
+  cardValuation: 'table',
 };

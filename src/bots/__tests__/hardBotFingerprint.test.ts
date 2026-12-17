@@ -8,6 +8,12 @@
 // upgrade point while a higher one's is free (mineUpgradePoint.test.ts); in these games 21 decisions
 // changed, every one of them that choice and nothing else (the previous hashes: 0ddab13aee052612,
 // 36c45f59a1826412, 7b5f06e0ec7cc1c9, 3d3d255591e78792, 7c8bdb4c5689239d, 633a6e42b96c63b5).
+// Updated again on purpose on 2026-12-16: the Hard Bot judges its Leverage cards from the position
+// (docs/SMART_BOT_LOG.md, "Leverage cards from the position"), and so do the play-style bots, after
+// the comparison with the bot before that change (kept as 'greedy-table') accepted it. The previous
+// hashes are now pinned for 'greedy-table' below, in the games without a play-style bot (those bots
+// changed too): f4310a21a145a524, c9eee6732d1a2789, dcc3ec580e7975bc, 5af2a0b69f79f7fb,
+// 28e77d6fe9ecaa81, a1db2dacf015119d.
 
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -48,21 +54,47 @@ function gameFingerprint(seed: number, seats: readonly string[], maxActions = 12
 }
 
 const GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
-  { seed: 11, seats: ['greedy', 'bonusHunter'], hash: 'f4310a21a145a524' },
-  { seed: 12, seats: ['planner', 'greedy', 'teleporter'], hash: 'c9eee6732d1a2789' },
-  { seed: 13, seats: ['cardShark', 'hoarder', 'mineRusher', 'greedy'], hash: 'dcc3ec580e7975bc' },
-  { seed: 14, seats: ['greedy', 'greedy', 'greedy', 'greedy'], hash: '5af2a0b69f79f7fb' },
-  { seed: 15, seats: ['greedy', 'greedy'], hash: '28e77d6fe9ecaa81' },
-  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: 'a1db2dacf015119d' },
+  { seed: 11, seats: ['greedy', 'bonusHunter'], hash: 'e0c9a0a1bd2aa011' },
+  { seed: 12, seats: ['planner', 'greedy', 'teleporter'], hash: '3c6b3e159a013d07' },
+  { seed: 13, seats: ['cardShark', 'hoarder', 'mineRusher', 'greedy'], hash: '7f54bc2db783b80e' },
+  { seed: 14, seats: ['greedy', 'greedy', 'greedy', 'greedy'], hash: '7ef0396fc40d8a97' },
+  { seed: 15, seats: ['greedy', 'greedy'], hash: '0f2fc4b3f37441c5' },
+  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: 'fc5414282a332fdf' },
 ];
 
-describe('the Hard Bot plays exactly as the Smart Bot did before the levels', () => {
+/**
+ * 'greedy-table' is the Hard Bot as it was before its card valuation from the position: the same
+ * games as the Hard Bot played then, without the free card (the old pins above) and with it (hashes
+ * taken from the Hard Bot at commit bc6dc81).
+ */
+const TABLE_GAMES: ReadonlyArray<{ seed: number; seats: string[]; freeCard: boolean; hash: string }> = [
+  { seed: 14, seats: ['greedy-table', 'greedy-table', 'greedy-table', 'greedy-table'], freeCard: false, hash: '5af2a0b69f79f7fb' },
+  { seed: 15, seats: ['greedy-table', 'greedy-table'], freeCard: false, hash: '28e77d6fe9ecaa81' },
+  { seed: 16, seats: ['greedy-table', 'greedy-table', 'greedy-table'], freeCard: false, hash: 'a1db2dacf015119d' },
+  { seed: 15, seats: ['greedy-table', 'greedy-table'], freeCard: true, hash: '85d13dd6b362e7f5' },
+  { seed: 16, seats: ['greedy-table', 'greedy-table', 'greedy-table'], freeCard: true, hash: '95461759f0eb21d1' },
+];
+
+describe('the Hard Bot plays its fixed games move for move', () => {
   // Under the rules the hashes were taken with: no free Leverage card at the round end (#63).
   const was = ROUND_END_CARD.enabled;
   beforeAll(() => { ROUND_END_CARD.enabled = false; });
   afterAll(() => { ROUND_END_CARD.enabled = was; });
   for (const g of GAMES) {
     it(`seed ${g.seed} [${g.seats.join(', ')}]`, () => {
+      const f = gameFingerprint(g.seed, g.seats);
+      expect(f.over).toBe(true);
+      expect(f.hash).toBe(g.hash);
+    }, 120_000);
+  }
+});
+
+describe("'greedy-table' plays exactly as the Hard Bot did before its card valuation from the position", () => {
+  const was = ROUND_END_CARD.enabled;
+  afterAll(() => { ROUND_END_CARD.enabled = was; });
+  for (const g of TABLE_GAMES) {
+    it(`seed ${g.seed}, ${g.seats.length} players, free card ${g.freeCard ? 'on' : 'off'}`, () => {
+      ROUND_END_CARD.enabled = g.freeCard;
       const f = gameFingerprint(g.seed, g.seats);
       expect(f.over).toBe(true);
       expect(f.hash).toBe(g.hash);

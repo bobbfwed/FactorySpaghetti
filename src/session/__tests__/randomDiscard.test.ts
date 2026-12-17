@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { CardType } from '../../engine/config';
 import type { GameState, Player, PlayerId } from '../../engine/state';
 import { playersOverHandLimit } from '../../engine';
-import { chooseAction as greedy } from '../../bots/greedyBot';
+import { tableBot as hoarder } from '../../bots/greedyBot';
 import { HostSession } from '../hostSession';
 import { ClientSession } from '../clientSession';
 import { activeSeat } from '../room';
@@ -57,51 +57,66 @@ async function replayChecksOut(host: HostSession, seed: number): Promise<void> {
   diceAfterRolls(seed, host.room, rolls);
 }
 
+// The games below are played by bots, so which seed leads to a discard depends on how the bots play
+// (they change over time). Each test therefore tries seeds in turn until the event it is about has
+// happened in a finished game, and checks that game.
+const SEEDS_TRIED = 80;
+
 describe('a random discard leaves the dice alone', () => {
   it('a seat on autopilot: the game replays cleanly from its seed, every roll as the seed gives it', async () => {
-    // Seed 5: the autopilot seat goes over the hand limit (found by trying seeds).
-    const { host, sched } = await lobbyGame(5, true);
-    sched.runUntil(() => host.room.phase === 'finished');
-    await settle();
-    const auto = host.journal!.moves.filter(m => m.type === 'DISCARD_CARD' && m.by === 0);
-    expect(auto.length).toBeGreaterThan(0);
-    await replayChecksOut(host, 5);
-    host.dispose();
-  }, 60_000);
+    let found = 0;
+    for (let seed = 1; seed <= SEEDS_TRIED && !found; seed++) {
+      const { host, sched } = await lobbyGame(seed, true);
+      sched.runUntil(() => host.room.phase === 'finished');
+      await settle();
+      // The autopilot seat went over the hand limit and the host discarded for it.
+      const auto = host.journal!.moves.filter(m => m.type === 'DISCARD_CARD' && m.by === 0);
+      if (auto.length > 0) {
+        await replayChecksOut(host, seed);
+        found = seed;
+      }
+      host.dispose();
+    }
+    expect(found).toBeGreaterThan(0);
+  }, 600_000);
 
   it('a person whose time runs out: the game replays cleanly from its seed', async () => {
-    // Seed 6: Ann, played by the Hard Bot's choices but never choosing a discard, goes over the
-    // hand limit once (found by trying seeds).
-    const seed = 6;
-    const { host, me, sched } = await lobbyGame(seed, false);
-    let timedOut = 0;
-    for (let n = 0; n < 5000; n++) {
-      await sched.flushDue();
-      const r = host.room;
-      if (r.phase === 'finished') break;
-      const g = r.game!;
-      if (playersOverHandLimit(g).includes(0 as PlayerId)) {
-        // Ann does not choose: her time runs out. The dice stream does not move.
-        const dice = r.diceRng;
-        const expected = randomDiscard(g, 0 as PlayerId, r.seq)!;
-        await sched.advance(LIMIT);
-        expect(host.journal!.moves[r.seq]).toEqual(expected);
-        expect(host.room.diceRng).toBe(dice);
-        expect(host.room.log.some(e => e.text === 'Ann did not choose in time: a Leverage card was discarded at random.')).toBe(true);
-        timedOut++;
-        continue;
+    // Ann is played by the choices of the bot that hoards weak cards (the fixed-table Hard Bot), but
+    // never chooses a discard: when she goes over the hand limit her time runs out.
+    let found = 0;
+    for (let seed = 1; seed <= SEEDS_TRIED && !found; seed++) {
+      const { host, me, sched } = await lobbyGame(seed, false);
+      let timedOut = 0;
+      for (let n = 0; n < 5000; n++) {
+        await sched.flushDue();
+        const r = host.room;
+        if (r.phase === 'finished') break;
+        const g = r.game!;
+        if (playersOverHandLimit(g).includes(0 as PlayerId)) {
+          // Ann does not choose: her time runs out. (That the dice stream is not moved by it is checked
+          // for the whole game by replayChecksOut: other players may roll while the time passes.)
+          const expected = randomDiscard(g, 0 as PlayerId, r.seq)!;
+          await sched.advance(LIMIT);
+          expect(host.journal!.moves[r.seq]).toEqual(expected);
+          expect(host.room.log.some(e => e.text === 'Ann did not choose in time: a Leverage card was discarded at random.')).toBe(true);
+          timedOut++;
+          continue;
+        }
+        if (playersOverHandLimit(g).length > 0) continue; // the bot discards on its own
+        const mine = g.pendingFactoryOps.some(e => e.ownerId === 0) || seatsMayAct(g).includes(0) || activeSeat(g) === 0;
+        if (!mine) continue;
+        const res = await me.act(hoarder(g, 0 as PlayerId));
+        if (!res.ok) throw new Error(`${res.error.code} ${res.error.message}`);
       }
-      if (playersOverHandLimit(g).length > 0) continue; // the bot discards on its own
-      const mine = g.pendingFactoryOps.some(e => e.ownerId === 0) || seatsMayAct(g).includes(0) || activeSeat(g) === 0;
-      if (!mine) continue;
-      const res = await me.act(greedy(g, 0 as PlayerId));
-      if (!res.ok) throw new Error(`${res.error.code} ${res.error.message}`);
+      expect(host.room.phase).toBe('finished');
+      if (timedOut > 0) {
+        await replayChecksOut(host, seed);
+        found = seed;
+      }
+      host.dispose();
     }
-    expect(host.room.phase).toBe('finished');
-    expect(timedOut).toBeGreaterThan(0);
-    await replayChecksOut(host, seed);
-    host.dispose();
-  }, 120_000);
+    expect(found).toBeGreaterThan(0);
+  }, 600_000);
 });
 
 const FIVE: CardType[] = ['shortSale', 'sinkHole', 'embezzlement', 'scoutingDrone', 'netSurplusSellOff'];
