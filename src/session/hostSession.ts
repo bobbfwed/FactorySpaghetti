@@ -7,7 +7,8 @@ import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { applyAction, createGame, isListedMove, isRoundEndAction, legalActions, playersOverHandLimit } from '../engine';
 import { roundEndSeats, togetherRoundEnd } from './roundEndSeats';
-import { defaultDiscard } from './discard';
+import { defaultDiscard, randomDiscard } from './discard';
+import { DISCARD_TIMEOUT_MS } from '../engine/config';
 import { withoutGoBack } from '../engine/rules/goBack';
 import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, articled, botById } from '../bots/registry';
 import type { ChatEntry, LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
@@ -143,6 +144,9 @@ export class HostSession {
   // (its next limit is then the shorter follow-up length).
   private readonly seatTimers = new Map<number, { handle: unknown; round: number; deadline: number }>();
   private readonly seatMovedRound = new Map<number, number>();
+  // A hand over the Leverage limit (#62): the time limit of each person who must discard, with the
+  // hand size it was armed for (a further discard that leaves them over the limit arms a new one).
+  private readonly discardTimers = new Map<number, { handle: unknown; held: number; deadline: number }>();
   private botTimer: unknown = null;
   private readonly awayTimers = new Map<number, unknown>();
   /**
@@ -309,6 +313,7 @@ export class HostSession {
     this.clearTimer('op');
     this.clearTimer('roundEnd');
     this.clearTimer('bot');
+    for (const seat of [...this.discardTimers.keys()]) this.clearDiscardTimer(seat);
     for (const h of this.awayTimers.values()) this.sched.clearTimeout(h);
     this.awayTimers.clear();
     this.clearIntroReturn('all');
@@ -1280,6 +1285,11 @@ export class HostSession {
   private botStep(turn: BotTurn): boolean {
     const g = this.room.game!;
     const seat = turn.seat;
+    // A person's seat on autopilot over the hand limit (#62) does not wait: a card drawn at random,
+    // as when a person's time runs out (never the stand-in bot's valuation of their cards).
+    if (this.room.seats[seat]?.kind === 'human' && playersOverHandLimit(g).includes(seat as PlayerId)) {
+      return this.discardAtRandom(seat);
+    }
     const bot = botById(this.room.seats[seat]?.botId ?? STAND_IN_BOT).fn;
     let action: Action | null = null;
     try { action = bot(g, seat as PlayerId); } catch { action = null; }
@@ -1368,11 +1378,75 @@ export class HostSession {
       roundEndDeadline = null;
     }
 
-    const deadlinesChanged = JSON.stringify(roundEndDeadlines ?? null) !== JSON.stringify(r.roundEndDeadlines ?? null);
+    // A hand over the Leverage limit (#62): each person who must discard has their own time.
+    const discardDeadlines = this.updateDiscardTimers(live ? g : null, now);
+
+    const deadlinesChanged = JSON.stringify(roundEndDeadlines ?? null) !== JSON.stringify(r.roundEndDeadlines ?? null)
+      || JSON.stringify(discardDeadlines ?? null) !== JSON.stringify(r.discardDeadlines ?? null);
     if (opDeadline !== r.opDeadline || roundEndDeadline !== r.roundEndDeadline || deadlinesChanged) {
       const next: Room = withoutSeatDeadlines({ ...r, opDeadline, roundEndDeadline });
-      this.room = roundEndDeadlines ? { ...next, roundEndDeadlines } : next;
+      this.room = { ...next, ...(roundEndDeadlines ? { roundEndDeadlines } : {}), ...(discardDeadlines ? { discardDeadlines } : {}) };
     }
+  }
+
+  /**
+   * The discard time limits (#62), armed or cleared to match the game (null: none may run); returns
+   * each seat's deadline, or undefined when none runs. A seat has one while it holds more Leverage
+   * cards than the limit and a person plays it (present or away, as the operate timer; a bot or a
+   * seat on autopilot discards at once, nextBotTurn). It runs DISCARD_TIMEOUT_MS from the moment the
+   * seat went over the limit; a discard that leaves the seat still over the limit starts a new one.
+   */
+  private updateDiscardTimers(g: GameState | null, now: number): Array<number | null> | undefined {
+    const r = this.room;
+    const over = new Set(g ? playersOverHandLimit(g) : []);
+    const out: Array<number | null> = r.seats.map(() => null);
+    for (const seat of r.seats) {
+      const i = seat.index;
+      const held = g?.players[i]?.hand.length ?? 0;
+      if (!over.has(i as PlayerId) || !isHumanControlled(seat)) { this.clearDiscardTimer(i); continue; }
+      const t = this.discardTimers.get(i);
+      if (t && t.held === held) { out[i] = t.deadline; continue; }
+      this.clearDiscardTimer(i);
+      const handle = this.timer(() => this.onDiscardTimeout(i), DISCARD_TIMEOUT_MS);
+      this.discardTimers.set(i, { handle, held, deadline: now + DISCARD_TIMEOUT_MS });
+      out[i] = now + DISCARD_TIMEOUT_MS;
+    }
+    return out.some(d => d !== null) ? out : undefined;
+  }
+
+  private clearDiscardTimer(seat: number): void {
+    const t = this.discardTimers.get(seat);
+    if (!t) return;
+    this.sched.clearTimeout(t.handle);
+    this.discardTimers.delete(seat);
+  }
+
+  /** A seat's discard time ran out (#62): one card of its hand, drawn at random, is discarded for it. */
+  private onDiscardTimeout(seat: number): void {
+    this.discardTimers.delete(seat);
+    const r = this.room;
+    const g = r.game;
+    if (r.phase === 'playing' && !r.hold && !introPending(r) && g && !g.gameOver && isHumanControlled(r.seats[seat])
+      && this.discardAtRandom(seat, `${this.seatName(seat)} did not choose in time: a Leverage card was discarded at random.`)) {
+      this.room = { ...this.room, lastEvents: this.mergeEvents([{ kind: 'timeout', seat, what: 'discard' }]) };
+    }
+    this.afterChange();
+  }
+
+  /**
+   * Discard for `seat` one card of its hand drawn from the room's seeded dice stream (randomDiscard):
+   * the same card on every device, on a replay and after a host change. False when nothing was due.
+   */
+  private discardAtRandom(seat: number, preface?: string): boolean {
+    const g = this.room.game;
+    if (!g) return false;
+    const drawn = randomDiscard(g, seat as PlayerId, this.room.diceRng);
+    if (!drawn) return false;
+    const before = this.room;
+    this.room = { ...before, diceRng: drawn.rng };
+    if (this.applyMove(seat, drawn.action, null, 'auto', preface).ok) return true;
+    this.room = { ...this.room, diceRng: before.diceRng };
+    return false;
   }
 
   /**
@@ -1544,11 +1618,14 @@ export class HostSession {
   }
 }
 
-/** The room without per-seat round-end deadlines (they belong to a running round end taken together, #61). */
+/**
+ * The room without per-seat round-end deadlines (they belong to a running round end taken together,
+ * #61) and without the discard deadlines (#62): timers of the host that set them.
+ */
 function withoutSeatDeadlines(room: Room): Room {
-  if (room.roundEndDeadlines === undefined) return room;
+  if (room.roundEndDeadlines === undefined && room.discardDeadlines === undefined) return room;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
-  const { roundEndDeadlines: _d, ...rest } = room;
+  const { roundEndDeadlines: _d, discardDeadlines: _x, ...rest } = room;
   return rest;
 }
 

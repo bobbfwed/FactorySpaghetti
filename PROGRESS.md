@@ -30,10 +30,20 @@ Branch `wp/hand-limit`. Commit messages end with `(0.2.00)` (owner's change; the
 - Browser-check script: `.claude/reports/2026-12-16-rules-071/hand-limit/makeSaves.ts`
   (run `npx vite-node "<that path>"` from a repo root; prints two #save= links, writes two .fsgame files).
 
+- Time limit (owner's change): `DISCARD_TIMEOUT_MS = 40_000` (config.ts, fixed: not a lobby
+  setting). hostSession `updateDiscardTimers` (one timer per person over the limit, present or away;
+  restarts when a further discard leaves them over), `onDiscardTimeout` -> `discardAtRandom` ->
+  session/discard.ts `randomDiscard` (card index drawn from room.diceRng, which advances). Autopilot
+  seats draw at random at once (botStep); bot seats use their own rule. `Room.discardDeadlines`
+  (per seat; dropped by toSave, by a host takeover/resume via withoutSeatDeadlines, refused by
+  linkCodec, checked in checkRoom). Timeout event `{ kind: 'timeout', what: 'discard' }`. Prompt shows a
+  countdown ring + "If you do not choose in time, a card is discarded at random." Docs and guide
+  (cards, changes, more.ts timers table, rules reference) say 40 seconds.
+
 ## Next (for the follow-up package "round-end card")
 - A free card at the round end puts several non-active players over the limit at once: the engine,
   bots, host (nextBotTurn), drivers and the controller already handle any player in any phase.
-- A time limit for a person's discard would use `defaultDiscard` (session/discard.ts).
+- The discard time limit already covers several players at once (each their own timer).
 - In a round end taken together, check the round-end seat timers while a discard is due
   (today a timer that fires then is refused with DISCARD_PENDING and re-armed).
 

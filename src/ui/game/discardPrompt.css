@@ -7,7 +7,9 @@
   padding: 14px; border-radius: 18px; background: rgba(20, 20, 22, 0.98); color: var(--text);
   box-shadow: 0 0 0 2px var(--seat, var(--gold)), 0 18px 40px rgba(0, 0, 0, 0.6); outline: none;
 }
-.tg-discard h2 { margin: 0; font-size: 19px; font-weight: 800; flex: none; }
+.tg-discard .hd { display: flex; align-items: center; gap: 10px; flex: none; }
+.tg-discard h2 { flex: 1; margin: 0; font-size: 19px; font-weight: 800; }
+.tg-discard .timeout { margin: 0; font-size: 13px; color: var(--text-2); flex: none; }
 .tg-discard .ask { margin: 0; font-size: 15px; line-height: 1.4; flex: none; }
 .tg-discard .also { margin: 0; font-size: 13px; color: var(--text-2); flex: none; }
 .tg-discard .cards {

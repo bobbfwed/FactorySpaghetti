@@ -138,8 +138,9 @@ export function toSave(
   // The introduction before the first move (Room.introWait, the setting `intro`) is never saved: a
   // game resumed from a save never waits for it, and the setting only matters in the lobby. Saves
   // keep the shape they had before it (old builds and the compact link form read them unchanged).
+  // The discard deadlines (#62) likewise: a resumed game starts the time again.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
-  const { chat, cardPlays, roundEndDeadlines: _deadlines, introWait: _intro, ...rest } = room;
+  const { chat, cardPlays, roundEndDeadlines: _deadlines, discardDeadlines: _discard, introWait: _intro, ...rest } = room;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
   const { intro: _introSetting, ...settings } = room.settings;
   const clean: Room = {
@@ -699,6 +700,8 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   check(room.roundEndDeadline === null || isNum(room.roundEndDeadline), 'deadline');
   check(room.roundEndDeadlines === undefined || (Array.isArray(room.roundEndDeadlines) && room.roundEndDeadlines.length <= 4
     && room.roundEndDeadlines.every(d => d === null || isNum(d))), 'deadline');
+  check(room.discardDeadlines === undefined || (Array.isArray(room.discardDeadlines) && room.discardDeadlines.length <= 4
+    && room.discardDeadlines.every(d => d === null || isNum(d))), 'deadline');
   checkList(room.waiting, LIST_LIMITS.waiting, 'waiting list', w => isObj(w) && isStr(w.id, MAX_ID) && isStr(w.name, MAX_NAME));
   checkList(room.recent, LIST_LIMITS.recent, 'recent moves', r => isObj(r) && isInt(r.seat) && isStr(r.id, MAX_ID));
   checkList(room.log, LIST_LIMITS.log, 'log', e => isObj(e) && isInt(e.seq) && (e.seat === null || isInt(e.seat)) && isStr(e.text, MAX_LOG_TEXT));
@@ -931,7 +934,7 @@ export function isTableEvent(e: unknown, playerCount: number): boolean {
     case 'cardPlayed': case 'cardDiscarded':
       return seat(e.seat) && CARD_TYPES.has(e.card as string);
     case 'timeout':
-      return seat(e.seat) && (e.what === 'factory-op' || e.what === 'round-end');
+      return seat(e.seat) && (e.what === 'factory-op' || e.what === 'round-end' || e.what === 'discard');
     case 'gameOver':
       return (e.winner === null || seat(e.winner)) && Array.isArray(e.tied) && e.tied.length <= 4 && e.tied.every(seat)
         && (e.reason === null || e.reason === 'tesseracts' || e.reason === 'boardExhausted');

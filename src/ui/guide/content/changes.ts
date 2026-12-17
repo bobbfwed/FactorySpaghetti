@@ -6,7 +6,7 @@
 // before it (the test checks the order and the versions).
 
 import {
-  CARD_COUNTS, FACTORY_RECIPES, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MAX_CLAIMS_PER_BUILDING, PLAY_ON_DRAW_CARDS,
+  CARD_COUNTS, DISCARD_TIMEOUT_MS, FACTORY_RECIPES, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MAX_CLAIMS_PER_BUILDING, PLAY_ON_DRAW_CARDS,
   PRINTED_RULES_VERSION, RULES_VERSION, TELEPORTER_COUNT, TESSERACTS_TO_WIN, teleporterCost,
 } from '../../../engine/config';
 import type { Block, RulesVersionLog, Topic } from '../types';
@@ -43,7 +43,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           {
             title: `A hand of at most ${LEVERAGE_HAND.limit} Leverage cards`,
             before: 'A hand could hold any number of Leverage cards.',
-            now: `A hand holds at most ${LEVERAGE_HAND.limit} Leverage cards. A player who receives one more looks at it and then discards one of their cards, the new one included; the card goes face up on the discard pile. The game waits until they have discarded. A card played as soon as it is drawn never enters a hand, so it never causes a discard.`,
+            now: `A hand holds at most ${LEVERAGE_HAND.limit} Leverage cards. A player who receives one more looks at it and then discards one of their cards, the new one included; the card goes face up on the discard pile. The game waits until they have discarded, for at most ${Math.round(DISCARD_TIMEOUT_MS / 1000)} seconds; then one of their cards is discarded at random. A card played as soon as it is drawn never enters a hand, so it never causes a discard.`,
             see: 'cards#hand-limit',
           },
         ],

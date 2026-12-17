@@ -2,7 +2,7 @@
 // over the table that cannot be dismissed (no close button, no tap on the veil, no Escape). It shows
 // every card of my hand with its name and effect, the card received last marked "New". A tap selects
 // a card; the button below ("Discard Sink Hole") confirms it: two steps, so a slip of the finger
-// throws nothing away. The cards are the discards the play controller offers (view.discard), which
+// throws nothing away. While the host's time limit runs, a countdown and what happens at zero. The cards are the discards the play controller offers (view.discard), which
 // come from legalActions. Phone first: three cards a row on a 360 px wide screen, the list scrolls
 // when the screen is short, every target at least 44 px.
 
@@ -11,20 +11,27 @@ import type { DiscardView } from '../../play';
 import { h } from '../dom';
 import type { Ctx } from './context';
 import { seatHex } from './context';
-import { cardFace } from './pieces';
+import { cardFace, countdownRing } from './pieces';
+import { DISCARD_TIMEOUT_MS } from '../../engine/config';
+import { W } from '../../play/words';
 
 /** The prompt, or null when I have nothing to discard. */
 export function discardPrompt(ctx: Ctx): HTMLElement | null {
   const d: DiscardView | null | undefined = ctx.view.discard;
   if (!d || ctx.me === null) return null;
+  // My time to choose (the host's timer, #62), shown as the operate prompt's countdown is.
+  const deadline = ctx.room.discardDeadlines?.[ctx.me] ?? null;
   const choose = (id: string): void => ctx.play.choose(id);
   return h('div', { class: 'tg-veil tg-discardveil', attrs: { 'data-veil': 'discard' } },
     h('div', {
       class: 'tg-discard', style: `--seat:${seatHex(ctx.room, ctx.me)}`,
       attrs: { role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'tg-discard-title', 'aria-describedby': 'tg-discard-text', tabindex: '-1' },
     },
-    h('h2', { id: 'tg-discard-title', text: d.title }),
+    h('div', { class: 'hd' },
+      h('h2', { id: 'tg-discard-title', text: d.title }),
+      deadline !== null ? countdownRing(ctx.ctrl, deadline, DISCARD_TIMEOUT_MS) : null),
     h('p', { id: 'tg-discard-text', class: 'ask', text: d.text }),
+    deadline !== null ? h('p', { class: 'timeout muted', text: W.discardTimeout }) : null,
     d.also ? h('p', { class: 'also muted', text: d.also }) : null,
     h('div', { class: 'cards', attrs: { role: 'radiogroup', 'aria-label': d.title } }, d.cards.map(c => h('button', {
       class: `tg-dcard${c.selected ? ' on' : ''}`,

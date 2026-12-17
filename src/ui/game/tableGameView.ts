@@ -692,6 +692,8 @@ export function tableGameView(ctrl: AppController): View {
       ...shown, seats: newest.seats, hostSeat: newest.hostSeat, waiting: newest.waiting, settings: newest.settings,
       opDeadline: newest.opDeadline, roundEndDeadline: newest.roundEndDeadline, hold: newest.hold,
       ...(perSeat ? { roundEndDeadlines: perSeat } : {}),
+      // The discard deadlines (#62), the newest room's too.
+      ...(newest.discardDeadlines ? { discardDeadlines: newest.discardDeadlines } : {}),
     };
     // Whether the game waits for the introduction is always the newest room's word.
     const r: Room = newest.introWait ? { ...r0, introWait: newest.introWait } : withoutIntroWait(r0);

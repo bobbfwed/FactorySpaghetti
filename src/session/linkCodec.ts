@@ -337,6 +337,8 @@ function writeRoom(w: BitWriter, room: Room): void {
   if (room.roundEndDeadline !== null) w.num(room.roundEndDeadline);
   // The per-seat round-end deadlines (#61) are timers that toSave drops from every save: none in a link.
   if (room.roundEndDeadlines !== undefined) cannot('round-end deadlines');
+  // So are the discard deadlines (#62).
+  if (room.discardDeadlines !== undefined) cannot('discard deadlines');
   w.bit(room.game !== null);
   if (room.game !== null) writeGame(w, room.game);
   // Revision 2: the chat (save.ts linkChat keeps a link's chat short). Ids go up by one as a rule

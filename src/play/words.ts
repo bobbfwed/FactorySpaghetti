@@ -142,6 +142,8 @@ export const W = {
   discardConfirm: (card: string): string => `Discard ${card}`,
   discardPick: 'Choose a card to discard',
   discardPickFirst: 'Tap a card first, then press its Discard button.',
+  /** Under the countdown of the discard prompt. */
+  discardTimeout: 'If you do not choose in time, a card is discarded at random.',
   /** Another player (or several) must discard before the game goes on. */
   waitingDiscard: (names: readonly string[]): string => (names.length === 1
     ? `${names[0]!} is choosing a Leverage card to discard.`
@@ -149,8 +151,8 @@ export const W = {
   /** Beside my own discard: the others who are choosing too. */
   alsoDiscarding: (names: readonly string[]): string => `Also choosing a card to discard: ${andList(names)}.`,
   /** The hand limit in one sentence, for the rules reference and the guide. */
-  handLimitRule: (keep: number): string =>
-    `You may hold at most ${keep} Leverage cards. Given one more, you see it, then discard one of your cards (the new one included); the game waits until you have.`,
+  handLimitRule: (keep: number, seconds: number): string =>
+    `You may hold at most ${keep} Leverage cards. Given one more, you see it, then discard one of your cards (the new one included) within ${seconds} seconds, or one is discarded at random; the game waits meanwhile.`,
 
   // Step 4
   meeplePlace: 'Place your meeple: tap one of your glowing buildings or a Mine point. Every turn ends with this step.',
