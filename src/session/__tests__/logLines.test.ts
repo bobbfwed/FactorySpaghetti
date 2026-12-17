@@ -203,7 +203,7 @@ describe('the log marks the end and the start of each round', () => {
       await driveHumans(t.host, t.clients, r => r.game!.phase !== 'roundEnd' && r.game!.phase !== 'cardDeal');
       const lines = lastNew(t.host.room, seq);
       expect(lines.at(-1)).toBe(`Round ${round + 1} begins.`);
-      const done = lines.map(l => / (ended their round-end turn|finished their round-end steps)$/.test(l)).lastIndexOf(true);
+      const done = lines.map(l => / (ended their round-end turn|finished their round-end steps)(, choosing Ore instead of a free Leverage card)?$/.test(l)).lastIndexOf(true);
       expect(done).toBeGreaterThanOrEqual(0);
       // (With "or Ore instead" when someone took Ore instead of the card, #68.)
       const g = t.host.room.game!;

@@ -226,9 +226,13 @@ function describeVerb(s: GameState, a: Action, after: GameState | null | undefin
       const total = a.rolls.reduce((x, y) => x + y, 0);
       return a.rolls.length === 1 ? `rolled ${total}` : `rolled ${a.rolls.join(' + ')} = ${total}`;
     }
-    case 'END_ACTIONS':
+    case 'END_ACTIONS': {
       // A round end taken together (#61) has round-end steps, not turns.
-      return s.phase === 'roundEnd' ? (togetherActive(s) ? 'finished their round-end steps' : 'ended their round-end turn') : 'finished their actions';
+      if (s.phase !== 'roundEnd') return 'finished their actions';
+      const done = togetherActive(s) ? 'finished their round-end steps' : 'ended their round-end turn';
+      // Ore instead of the free Leverage card (#68): said when chosen (the Ore comes with the hand-out).
+      return a.take === 'ore' ? `${done}, choosing Ore instead of a free Leverage card` : done;
+    }
     case 'PLACE_MEEPLE': {
       const piece = s.board.find(p => p.id === a.pieceId);
       if (piece?.type === 'mine') {

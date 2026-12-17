@@ -80,6 +80,8 @@ describe('a person takes Ore instead of the free card online', () => {
     const texts = t.host.room.log.map(e => e.text);
     expect(texts.some(x => /^End of round \d+: every player takes a free Leverage card or Ore instead\.$/.test(x))).toBe(true);
     expect(texts).toContain(`Ann takes ${n} Ore instead of a free Leverage card.`);
+    // Her Done said the choice when she made it (the replay viewer shows the same words).
+    expect(texts).toContain('Ann finished their round-end steps, choosing Ore instead of a free Leverage card');
     expect(t.host.room.lastEvents).toContainEqual({ kind: 'freeCard', seat: 0, card: null, playedOnDraw: false, got: false, ore: n });
     sameEverywhere(t);
   });
