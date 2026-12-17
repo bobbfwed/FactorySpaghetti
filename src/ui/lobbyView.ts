@@ -1,7 +1,7 @@
 // The room lobby (mock-up 05), and the same screen in "resuming" mode for a held saved game.
 // Rebuilt whole on every change: it has buttons only, no text fields.
 
-import { ROUND_END_FOLLOW_UP_MS } from '../engine/config';
+import { PLAYER_COUNTS, ROUND_END_FOLLOW_UP_MS, type PlayerCount } from '../engine/config';
 import type { BotSpeed } from '../session/pacing';
 import { BOT_SPEEDS, botSpeedOf } from '../session/pacing';
 import type { AppController } from '../app/controller';
@@ -303,7 +303,7 @@ function settingsBlock(ctrl: AppController, room: Room, isHost: boolean): HTMLEl
   return h('div', { class: 'settings' },
     h('div', { class: 'set' },
       h('div', { class: 'k' }, 'Players'),
-      h('div', { class: 'v' }, seg([2, 3, 4].map(n => ({ v: n as 2 | 3 | 4, label: String(n) })), st.playerCount, v => cfg({ playerCount: v }), 'Players'))),
+      h('div', { class: 'v' }, seg(PLAYER_COUNTS.map(n => ({ v: n as PlayerCount, label: String(n) })), st.playerCount, v => cfg({ playerCount: v }), 'Players'))),
     h('div', { class: 'set' },
       h('div', { class: 'k' }, 'Bot speed', h('small', { text: BOT_SPEED_HINT[botSpeedOf(st)] })),
       h('div', { class: 'v' }, seg(BOT_SPEEDS.map(v => ({ v, label: BOT_SPEED_LABEL[v] })), botSpeedOf(st), v => ctrl.setBotSpeed(v), 'Bot speed'))),
@@ -349,7 +349,7 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
       h('div', { class: 'settings' },
         h('div', { class: 'set' },
           h('div', { class: 'k' }, 'Players', h('small', { text: 'You and the bots' })),
-          h('div', { class: 'v' }, seg([2, 3, 4].map(n => ({ v: n as 2 | 3 | 4, label: String(n) })), st.playerCount, v => ctrl.configure({ playerCount: v }), 'Players'))),
+          h('div', { class: 'v' }, seg(PLAYER_COUNTS.map(n => ({ v: n as PlayerCount, label: String(n) })), st.playerCount, v => ctrl.configure({ playerCount: v }), 'Players'))),
         h('div', { class: 'set' },
           h('div', { class: 'k' }, 'Bot speed', h('small', { text: BOT_SPEED_HINT[botSpeedOf(st)] })),
           h('div', { class: 'v' }, seg([

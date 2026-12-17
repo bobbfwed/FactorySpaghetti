@@ -63,7 +63,8 @@ describe('the marks lead to any listed move', () => {
         seen.add(kind);
         checked++;
       });
-      expect(checked).toBeGreaterThan(150);
+      // (Games are a little shorter with a free Leverage card every round, #63: 147 checks at seed 3.)
+      expect(checked).toBeGreaterThan(120);
       expect(seen.size).toBeGreaterThan(10);
     }, 240_000);
   }

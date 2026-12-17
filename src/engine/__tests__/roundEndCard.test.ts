@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { applyAction, legalActions } from '../reducer';
 import { createGame } from '../rules/setup';
 import { playersOverHandLimit, whoseMove } from '../rules/handLimit';
-import type { GameState, PlayerId } from '../state';
+import type { GameState, PlayerCount, PlayerId } from '../state';
 import type { Action } from '../actions';
 import type { CardType } from '../config';
-import { INVENTORY_CAP, POWER_TOKEN_CAP, ROUND_END_CARD, ROUND_END_PROCEDURE } from '../config';
+import { INVENTORY_CAP, PLAYER_COUNTS, POWER_TOKEN_CAP, ROUND_END_CARD, ROUND_END_PROCEDURE } from '../config';
 import { chooseAction as randomBot } from '../../bots/randomBot';
 import { diceStream } from '../../sim/tournament';
 import { nextIntBelow } from '../rng';
@@ -19,7 +19,7 @@ const keepTogether = ROUND_END_PROCEDURE.together;
 afterEach(() => { Object.assign(ROUND_END_CARD, keep); ROUND_END_PROCEDURE.together = keepTogether; });
 
 /** Plays a seeded random-bot game until `stop` holds (or the game ends). */
-function playUntil(seed: number, pc: 2 | 3 | 4, stop: (s: GameState) => boolean): GameState {
+function playUntil(seed: number, pc: PlayerCount, stop: (s: GameState) => boolean): GameState {
   let s = createGame(seed, pc);
   let dice = diceStream(seed);
   for (let n = 0; n < 6000 && !s.gameOver && !stop(s); n++) {
@@ -32,7 +32,7 @@ function playUntil(seed: number, pc: 2 | 3 | 4, stop: (s: GameState) => boolean)
 }
 
 /** The first round end (round 2 or later) of a 3-player game, the board settled, nobody over the limit. */
-function roundEndOf(pc: 2 | 3 | 4 = 3, seed = 5): GameState {
+function roundEndOf(pc: PlayerCount = 3, seed = 5): GameState {
   const s = playUntil(seed, pc, x => x.phase === 'roundEnd' && x.round >= 3 && playersOverHandLimit(x).length === 0);
   expect(s.phase).toBe('roundEnd');
   return s;
@@ -64,6 +64,16 @@ describe('every player gets a free card at the end of the round', () => {
     expect(['placePiece', 'roll']).toContain(s.phase);
     expect(s.activePlayerIndex).toBe(0);
     expect(s.cardDeal).toBeUndefined();
+  });
+
+  it('at every table size: one card each, in turn order', () => {
+    for (const pc of PLAYER_COUNTS) {
+      const base = roundEndOf(pc, 11);
+      const empty = { ...base, players: base.players.map(p => ({ ...p, hand: [] })) };
+      const s = finishRoundEnd(empty);
+      expect(s.freeCards!.dealt.map(d => d.player), `${pc} players`).toEqual(base.turnOrder);
+      expect(s.players.filter(p => p.hand.length === 1).length + s.freeCards!.dealt.filter(d => d.card !== null && s.cardDiscard.includes(d.card) && !s.players[d.player]!.hand.length).length).toBe(pc);
+    }
   });
 
   it('none when the game ends with the round', () => {

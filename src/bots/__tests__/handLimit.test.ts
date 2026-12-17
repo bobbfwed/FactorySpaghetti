@@ -5,9 +5,9 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
-import type { GameState, Player, PlayerId } from '../../engine/state';
+import type { GameState, Player, PlayerCount, PlayerId } from '../../engine/state';
 import type { CardType } from '../../engine/config';
-import { LEVERAGE_HAND } from '../../engine/config';
+import { LEVERAGE_HAND, PLAYER_COUNTS } from '../../engine/config';
 import { applyAction } from '../../engine/reducer';
 import { createGame } from '../../engine/rules/setup';
 import { isListedMove } from '../../engine/rules/legalActions';
@@ -102,7 +102,7 @@ const moverOf = (s: GameState): PlayerId =>
  * A bot-only game. Checks after each move that no hand is above the limit unless the next move is
  * that player's discard, and that no hand ever holds more than one card above it.
  */
-function playChecked(seed: number, pc: 2 | 3 | 4, bots: readonly BotFn[], limit = LEVERAGE_HAND.limit): { state: GameState; discards: number } {
+function playChecked(seed: number, pc: PlayerCount, bots: readonly BotFn[], limit = LEVERAGE_HAND.limit): { state: GameState; discards: number } {
   let s = createGame(seed, pc);
   let d = seed >>> 0;
   let discards = 0;
@@ -131,7 +131,7 @@ describe('bot-only games and the hand limit', () => {
   const was = LEVERAGE_HAND.limit;
   afterEach(() => { LEVERAGE_HAND.limit = was; });
 
-  for (const pc of [2, 3, 4] as const) {
+  for (const pc of PLAYER_COUNTS) {
     it(`${pc} players, the lobby's bots: the game ends with no refused move and no hand above ${was}`, () => {
       const bots = BOT_TYPES.map(b => b.fn);
       const { state } = playChecked(900 + pc, pc, bots);
@@ -144,7 +144,7 @@ describe('bot-only games and the hand limit', () => {
     LEVERAGE_HAND.limit = 1;
     let total = 0;
     const kinds = ALL.map(b => b.fn);
-    for (const pc of [2, 3, 4] as const) {
+    for (const pc of PLAYER_COUNTS) {
       const bots = Array.from({ length: pc }, (_, i) => kinds[(i + pc) % kinds.length]!);
       const { state, discards } = playChecked(500 + pc, pc, bots, 1);
       expect(state.gameOver).toBe(true);

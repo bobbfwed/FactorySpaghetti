@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { chooseAction as greedy } from '../../bots/greedyBot';
 import type { PlayerId } from '../../engine/state';
+import { playersOverHandLimit } from '../../engine';
 import type { Room } from '../../session/room';
 import { STAND_IN_BOT, activeSeat, isHumanControlled } from '../../session/room';
 import { toSave } from '../../session/save';
@@ -30,7 +31,8 @@ async function driveTo(w: World, host: OnlineRoom, pred: (r: Room) => boolean): 
     const r = host.hostSession!.room;
     if (pred(r)) return;
     const g = r.game!;
-    const owner = g.pendingFactoryOps.find(e => isHumanControlled(r.seats[e.ownerId]))?.ownerId;
+    // A discard over the hand limit first (#62), then a pending decision's owner.
+    const owner = playersOverHandLimit(g)[0] ?? g.pendingFactoryOps.find(e => isHumanControlled(r.seats[e.ownerId]))?.ownerId;
     const seat = owner ?? activeSeat(g)!;
     const res = await settled(w, w.rooms[seat]!.client.act(greedy(g, seat as PlayerId)));
     if (!res.ok) throw new Error(`driveTo: ${res.error.code}`);

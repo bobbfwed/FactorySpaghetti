@@ -17,8 +17,12 @@ export const SETUP_TIMES = {
   pause: 300,
   /** One piece travelling from the pile to its space. */
   placeDur: 440,
-  /** Between the starts of two pieces placed, by number of players (they overlap a little). */
-  placeGap: { 2: 360, 3: 340, 4: 315 } as Readonly<Record<number, number>>,
+  /**
+   * Between the starts of two pieces placed, by number of players (they overlap a little). Five and
+   * six players lay 20 and 24 pieces: shorter gaps keep the whole setup within about a second of the
+   * 4-player one (about 7.7 and 8.0 s against 7.3 s, set-aside moves included).
+   */
+  placeGap: { 2: 360, 3: 340, 4: 315, 5: 245, 6: 195 } as Readonly<Record<number, number>>,
   /** Between two Control Modules of setup claims already made when the game was first shown. */
   moduleGap: 120,
 } as const;

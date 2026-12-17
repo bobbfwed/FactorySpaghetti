@@ -3,7 +3,7 @@
 // browser check page dev/roundend.ts.
 
 import type { Action } from '../../engine/actions';
-import type { BoardPiece, GameState, Material, PlayerId } from '../../engine/state';
+import type { BoardPiece, GameState, Material, PlayerCount, PlayerId } from '../../engine/state';
 import { applyAction, createGame } from '../../engine';
 import { recomputeBonuses } from '../../engine/rules/scoring';
 
@@ -46,7 +46,7 @@ export function loaded(piece: BoardPiece, input: (Material | null)[], teleporter
  * players before it count as finished), `mines` the number of Mines in play.
  */
 export function roundEndState(pieces: BoardPiece[], seats: Seat[], opts: { order?: PlayerId[]; pointer?: number; mines?: number } = {}): GameState {
-  const pc = seats.length as 2 | 3 | 4;
+  const pc = seats.length as PlayerCount;
   const g = createGame(1, pc);
   // More Mines in play: the unplaced ones go on the board, far from everything (a save checks that
   // the Mine count matches the Mines on the board).
@@ -88,7 +88,7 @@ export function play(s: GameState, ...moves: Action[]): GameState {
 
 export const by = <A extends Action>(a: A, p: PlayerId): A => ({ ...a, by: p });
 export const END: Action = { type: 'END_ACTIONS' };
-export const NAMES = ['Ann', 'Bea', 'Cy', 'Dee'] as const;
+export const NAMES: readonly string[] = ['Ann', 'Bea', 'Cy', 'Dee'];
 export const nameOf = (p: PlayerId): string => NAMES[p] ?? `Player ${p + 1}`;
 
 // ── The cases of the browser check (dev/roundend.ts) ─────────────────────────

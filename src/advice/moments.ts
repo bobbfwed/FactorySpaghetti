@@ -4,7 +4,7 @@
 // app imports it.
 
 import type { Action } from '../engine/actions';
-import type { GameState, PlayerId, RngState } from '../engine/state';
+import type { GameState, PlayerCount, PlayerId, RngState } from '../engine/state';
 import { applyAction, createGame, playersOverHandLimit } from '../engine';
 import { chooseAction as smartBot } from '../bots/greedyBot';
 import { diceRngFromSeed, rollDice } from '../session/dice';
@@ -50,7 +50,7 @@ export interface Moment {
 }
 
 /** Plays Smart Bots in every seat from `seed` until seat 0's `nth` moment of `kind` (1 = the first). */
-export function findMoment(kind: MomentKind, seed: number, players: 2 | 3 | 4, nth = 1, maxMoves = 3000): Moment | null {
+export function findMoment(kind: MomentKind, seed: number, players: PlayerCount, nth = 1, maxMoves = 3000): Moment | null {
   let s = createGame(seed, players);
   let rng = diceRngFromSeed(seed);
   let found = 0;
@@ -69,7 +69,7 @@ export function findMoment(kind: MomentKind, seed: number, players: 2 | 3 | 4, n
   return null;
 }
 
-const BOT_NAMES = ['Bea', 'Cy', 'Dee'];
+const BOT_NAMES = ['Bea', 'Cy', 'Dee', 'Eve', 'Flo'];
 
 /**
  * The room of a moment: seat 0 is the player ("You"), every other seat a Smart Bot; no timers, so

@@ -1,6 +1,9 @@
 // Saves and replays from before Belt Weaver counted chains the way material travels (RULES_CHANGES.md
 // #60, RULES_REVISION 5). Built from the reported game (engine fixture belt-weaver-round-5.json):
 // under 0.1.06 player 0 held Belt Weaver there with a "chain" of 9 belts; it is now 5.
+// Files made by 0.1.14 or older are now refused by their version (SAVES_BROKEN_THROUGH): the files
+// here carry the old rules fingerprint but no released version ('dev'), to keep checking how a
+// game under other rules loads.
 
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -38,7 +41,7 @@ function as0106(s: GameState, extra: Partial<GameState> = {}): GameState {
 
 function oldSave(g: GameState): string {
   const room = playingRoom(g, [{ kind: 'human', name: 'Ann' }, { kind: 'bot', name: 'Bot' }, { kind: 'bot', name: 'Bot 2' }], 0);
-  return serializeSaveFile({ ...toSave(room, { savedAt: 1, app: '0.1.6' }), rules: RULES_0_1_06 });
+  return serializeSaveFile({ ...toSave(room, { savedAt: 1, app: 'dev' }), rules: RULES_0_1_06 });
 }
 
 describe('Belt Weaver held under the old count (#60)', () => {
@@ -74,7 +77,7 @@ describe('Belt Weaver held under the old count (#60)', () => {
 
   it('an old replay opens as made under other rules and plays every move, with the new count', async () => {
     const replay = validateReplay({
-      kind: REPLAY_KIND, v: 1, rules: RULES_0_1_06, app: '0.1.6', savedAt: 1, code: 'ROOMA', start: game.start,
+      kind: REPLAY_KIND, v: 1, rules: RULES_0_1_06, app: 'dev', savedAt: 1, code: 'ROOMA', start: game.start,
       players: [0, 1, 2].map(seat => ({ seat, name: `Seat ${seat + 1}`, color: ['blue', 'red', 'orange'][seat], bot: null })),
       moves: game.moves,
     });

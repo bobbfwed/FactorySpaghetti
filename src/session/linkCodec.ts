@@ -24,7 +24,8 @@ import type { SaveEnvelope } from './save';
 import type { ChatEntry, LogEntry, Room, RoomSettings, Seat } from './room';
 import type { Belt, BoardPiece, Buffer, FreeCard, FreeCardDeal, GameState, PieceStack, Player, PlayerId, RoundEndTogether, UnplacedPiece } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
-import { MINE_COUNT, STACK_COMPOSITION } from '../engine/config';
+import { MAX_PLAYERS, MINE_COUNT, STACK_COMPOSITION, isPlayerCount } from '../engine/config';
+import { PLAYER_COLOR_IDS } from './playerColors';
 
 const STACK_TYPES = ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant', 'blank'] as const satisfies readonly PieceType[];
 const MATERIALS = ['ore', 'plate', 'sphere', 'tesseract'] as const satisfies readonly Material[];
@@ -35,7 +36,11 @@ const CARDS = [
 const PHASES = ['setupClaimPF', 'setupClaimPP', 'placePiece', 'roll', 'actions', 'placeMeeple', 'roundEnd', 'cardDeal'] as const satisfies readonly GameState['phase'][];
 const ROOM_PHASES = ['lobby', 'playing', 'finished'] as const satisfies readonly Room['phase'][];
 const SEAT_KINDS = ['human', 'bot', 'open'] as const satisfies readonly Seat['kind'][];
-const COLORS = ['blue', 'red', 'orange', 'green'] as const satisfies readonly Seat['color'][];
+/** Seat colours by their place in playerColors.ts (that list's order is part of this format). */
+const COLORS: readonly Seat['color'][] = PLAYER_COLOR_IDS;
+/** Bits of a seat colour, and of a player id (players 1 to 6, RULES_CHANGES.md #64). */
+const COLOR_BITS = 3;
+const PID_BITS = 3;
 const AWAY = ['bot', 'wait'] as const satisfies readonly RoomSettings['awayPolicy'][];
 const BOT_SPEEDS = [undefined, 'instant', 'fast', 'normal'] as const;
 const END_REASONS = [null, 'tesseracts', 'boardExhausted'] as const satisfies readonly GameState['gameOverReason'][];
@@ -51,25 +56,30 @@ class CannotPack extends Error {}
 export class BadLinkData extends Error {}
 /** Thrown while reading: the link was written by a newer build (save.ts: 'unsupported-version'). */
 export class NewerLinkLayout extends Error {}
+/** Thrown while reading: the link was written in an older layout, by a build whose saves no longer load (save.ts: 'old-version'). */
+export class OldLinkLayout extends Error {}
 
 /**
  * The revision of the bit layout below, the first field of every compact link. RAISE IT BY ONE
  * FOR ANY CHANGE to the order of the fields, a bit width, a count's grouping or the meaning of a
  * value in the lists above; keep the old reader for the links already sent. An older build then
- * says "made by a newer version" instead of misreading the bits. linkCodec.test.ts pins revision 1
- * with a link stored as text.
+ * says "made by a newer version" instead of misreading the bits. linkCodec.test.ts pins the
+ * revision with a link stored as text.
  *   1: the first layout (app 0.1.6).
- *   2: the room's chat after the game (app 0.1.10); a link of revision 1 reads with no chat.
+ *   2: the room's chat after the game (app 0.1.10).
  *   3: a round end taken together (RULES_CHANGES.md #61): the game's record (who has finished, in
- *      order, and each player's three base measures) after the game's last field. A link of revision
- *      1 or 2 reads without it (the engine makes the record again from the game). The per-seat
+ *      order, and each player's three base measures) after the game's last field. The per-seat
  *      round-end deadlines are not in a link (toSave drops them, like roundEndDeadline's value).
- *   4: the free Leverage cards of a round end (#63): the last hand-out (GameState.freeCards) and,
+ *   4: games of up to 6 players (#64, app 0.2.0): a player id and a seat colour take 3 bits (2
+ *      before). Links of revisions 1 to 3 were made by app 0.1.14 or older, whose saves no longer
+ *      load (save.ts SAVES_BROKEN_THROUGH): they are not read (OldLinkLayout).
+ *   5: the free Leverage cards of a round end (#63): the last hand-out (GameState.freeCards) and,
  *      between the round end and the next round, who still has a free Overstock Supplies to place
  *      (GameState.cardDeal); the phase list gained cardDeal. The simulator variant's Ore choices
- *      (GameState.oreInstead) are not in a link (such a save falls back to the v1 form).
+ *      (GameState.oreInstead) are not in a link (such a save falls back to the v1 form). Revision 4
+ *      links (app 0.2.0 before the release) are not read either: no released build made them.
  */
-export const LAYOUT_REVISION = 4;
+export const LAYOUT_REVISION = 5;
 
 const cannot = (what: string): never => { throw new CannotPack(what); };
 const bad = (what: string): never => { throw new BadLinkData(what); };
@@ -304,7 +314,7 @@ function writeRoom(w: BitWriter, room: Room): void {
     w.uint(s.index);
     w.pick(s.kind, SEAT_KINDS, 2);
     w.str(s.name);
-    w.pick(s.color, COLORS, 2);
+    w.pick(s.color, COLORS, COLOR_BITS);
     w.bit(s.botId !== null);
     if (s.botId !== null) w.str(s.botId);
     w.bool(s.connected);
@@ -360,7 +370,7 @@ function writeRoom(w: BitWriter, room: Room): void {
 }
 
 function writeGame(w: BitWriter, g: GameState): void {
-  if (g.playerCount !== 2 && g.playerCount !== 3 && g.playerCount !== 4) cannot('player count');
+  if (!isPlayerCount(g.playerCount)) cannot('player count');
   const counts = STACK_COMPOSITION[g.playerCount].map(c => STACK_TYPES.map(t => c[t]));
   const u = universe(MINE_COUNT, counts);
   w.uint(MINE_COUNT);
@@ -378,7 +388,7 @@ function writeGame(w: BitWriter, g: GameState): void {
     ref(p.id);
     if (u.types[u.byId.get(p.id)!] !== p.type) cannot('piece type');
   };
-  const pid = (p: unknown): void => w.bits(p as number, 2);
+  const pid = (p: unknown): void => w.bits(p as number, PID_BITS);
   const card = (c: CardType): void => w.pick(c, CARDS, 4);
 
   w.num(g.seed);
@@ -538,7 +548,7 @@ function writeBuffer(w: BitWriter, b: Buffer | null, slots: number | null): void
   for (const m of b!.slots) w.pick(m, [null, ...MATERIALS] as readonly unknown[], 3);
   w.list<PlayerId | null>(b!.teleporters, o => {
     w.bit(o !== null);
-    if (o !== null) w.bits(o, 2);
+    if (o !== null) w.bits(o, PID_BITS);
   }, 2);
 }
 
@@ -560,19 +570,20 @@ export function decodeSave(bytes: Uint8Array, roomFormat: number): unknown {
   const revision = r.uint();
   if (revision > LAYOUT_REVISION) throw new NewerLinkLayout(`link layout ${revision}`);
   if (revision < 1) bad('link layout');
+  if (revision < LAYOUT_REVISION) throw new OldLinkLayout(`link layout ${revision}`);
   const save = {
     format: SAVE_FORMAT,
     v: 1,
     savedAt: r.num(),
     app: r.str(),
     rules: r.str(),
-    room: readRoom(r, roomFormat, revision),
+    room: readRoom(r, roomFormat),
   };
   r.end();
   return save;
 }
 
-function readRoom(r: BitReader, roomFormat: number, revision: number): Room {
+function readRoom(r: BitReader, roomFormat: number): Room {
   const v = r.uint() as Room['v'];
   // A newer room format may be followed by fields this build cannot read: stop before misreading them.
   if (v > roomFormat) throw new NewerLinkLayout(`room format ${v}`);
@@ -584,7 +595,7 @@ function readRoom(r: BitReader, roomFormat: number, revision: number): Room {
     const index = r.uint();
     const kind = r.pick(SEAT_KINDS, 2);
     const name = r.str();
-    const color = r.pick(COLORS, 2);
+    const color = r.pick(COLORS, COLOR_BITS);
     const botId = r.bool() ? r.str() : null;
     const connected = r.bool();
     const ready = r.bool();
@@ -612,26 +623,24 @@ function readRoom(r: BitReader, roomFormat: number, revision: number): Room {
   });
   const opDeadline = r.bool() ? r.num() : null;
   const roundEndDeadline = r.bool() ? r.num() : null;
-  const game = r.bool() ? readGame(r, revision) : null;
+  const game = r.bool() ? readGame(r) : null;
   const chat: ChatEntry[] = [];
-  if (revision >= 2) {
-    const n = r.upTo(64);
-    for (let i = 0; i < n; i++) {
-      const prev = chat[i - 1];
-      const id = prev ? prev.id + 1 + r.uint() : r.uint();
-      const seat = r.bool() ? r.uint() : null;
-      const name = r.str();
-      const text = r.str();
-      const at = prev ? prev.at + r.sint() : r.num();
-      if (!Number.isSafeInteger(id) || !Number.isFinite(at)) bad('chat');
-      chat.push({ id, seat, name, text, at });
-    }
+  const n = r.upTo(64);
+  for (let i = 0; i < n; i++) {
+    const prev = chat[i - 1];
+    const id = prev ? prev.id + 1 + r.uint() : r.uint();
+    const seat = r.bool() ? r.uint() : null;
+    const name = r.str();
+    const text = r.str();
+    const at = prev ? prev.at + r.sint() : r.num();
+    if (!Number.isSafeInteger(id) || !Number.isFinite(at)) bad('chat');
+    chat.push({ id, seat, name, text, at });
   }
   const room: Room = { v, code, phase, hold, hostSeat, seats, waiting, settings, game, seq, diceRng, recent, log, lastEvents: [], opDeadline, roundEndDeadline, chat };
   return room;
 }
 
-function readGame(r: BitReader, revision: number): GameState {
+function readGame(r: BitReader): GameState {
   const mines = r.upTo(9);
   const counts = [0, 1, 2].map(() => STACK_TYPES.map(() => r.upTo(200)));
   if (counts.flat().reduce((a, b) => a + b, 0) > 400) bad('too many pieces');
@@ -651,13 +660,13 @@ function readGame(r: BitReader, revision: number): GameState {
   };
   const unplacedAt = (i: number): UnplacedPiece => ({ id: u.ids[i]!, type: u.types[i]! });
   const unplaced = (): UnplacedPiece => unplacedAt(refIndex());
-  const pid = (): PlayerId => r.bits(2) as PlayerId;
+  const pid = (): PlayerId => r.bits(PID_BITS) as PlayerId;
   const card = (): CardType => r.pick(CARDS, 4);
 
   const seed = r.num();
   const rng = r.num();
   const playerCount = r.uint() as GameState['playerCount'];
-  const players = r.list(4, () => readPlayer(r, nullableRef, card)).map((p, id) => ({ id: id as PlayerId, ...p }));
+  const players = r.list(MAX_PLAYERS, () => readPlayer(r, nullableRef, card)).map((p, id) => ({ id: id as PlayerId, ...p }));
 
   const boardLength = r.upTo(400);
   const qMin = r.sint();
@@ -699,7 +708,7 @@ function readGame(r: BitReader, revision: number): GameState {
   const globalTeleporterCount = r.uint();
   const cardDeck = r.list(200, card);
   const cardDiscard = r.list(200, card);
-  const turnOrder = r.list(4, pid);
+  const turnOrder = r.list(MAX_PLAYERS, pid);
   const activePlayerIndex = r.uint();
   const round = r.uint();
   const phase = r.pick(PHASES, 3);
@@ -735,7 +744,7 @@ function readGame(r: BitReader, revision: number): GameState {
   const productionIncreaseClaimedThisTurn = r.bool();
   const gameOver = r.bool();
   const winner = r.bool() ? pid() : null;
-  const tiedWinners = r.list(4, pid);
+  const tiedWinners = r.list(MAX_PLAYERS, pid);
   const gameOverReason = r.pick(END_REASONS, 2);
 
   // In the key order of createGame (rules/setup.ts): states are compared as JSON text.
@@ -745,22 +754,20 @@ function readGame(r: BitReader, revision: number): GameState {
   };
   // Revision 3: the record of a round end taken together (#61), the game's last field.
   let roundEnd: RoundEndTogether | undefined;
-  if (revision >= 3 && r.bool()) {
-    const done = r.list(4, pid);
+  if (r.bool()) {
+    const done = r.list(MAX_PLAYERS, pid);
     const base = players.map(() => ({ investor: r.uint(), empire: r.uint(), chain: r.uint() }));
     roundEnd = { done, base };
   }
-  // Revision 4: the free Leverage cards (#63).
+  // Revision 5: the free Leverage cards (#63).
   let freeCards: FreeCardDeal | undefined;
   let cardDeal: { overstock: PlayerId[] } | undefined;
-  if (revision >= 4) {
-    if (r.bool()) {
-      const round = r.uint();
-      const dealt = r.list(4, (): FreeCard => { const player = pid(); const c = r.bool() ? card() : null; return { player, card: c, ore: r.uint() }; });
-      freeCards = { round, dealt };
-    }
-    if (r.bool()) cardDeal = { overstock: r.list(4, pid) };
+  if (r.bool()) {
+    const round = r.uint();
+    const dealt = r.list(MAX_PLAYERS, (): FreeCard => { const player = pid(); const c = r.bool() ? card() : null; return { player, card: c, ore: r.uint() }; });
+    freeCards = { round, dealt };
   }
+  if (r.bool()) cardDeal = { overstock: r.list(MAX_PLAYERS, pid) };
   const tail = {
     pendingFactoryOps, cardsPlayedThisTurn, overstockPieces, productionIncreaseBudget, productionIncreaseClaimedThisTurn,
     gameOver, winner, tiedWinners, gameOverReason, ...(freeCards ? { freeCards } : {}), ...(cardDeal ? { cardDeal } : {}),
@@ -802,6 +809,6 @@ function readBuffer(r: BitReader, slots: number | null): Buffer | null {
   if (slots === null) return null;
   const s: Array<Material | null> = [];
   for (let i = 0; i < slots; i++) s.push(r.pick([null, ...MATERIALS] as const, 3));
-  const teleporters = r.list(8, () => (r.bool() ? r.bits(2) as PlayerId : null), 2);
+  const teleporters = r.list(8, () => (r.bool() ? r.bits(PID_BITS) as PlayerId : null), 2);
   return { slots: s, teleporters };
 }

@@ -8,11 +8,13 @@ import { makeBuffers } from '../../../engine/rules/pieces';
 import { teleporterCount, withTeleporter } from '../../../engine/rules/teleporters';
 import type { Belt, BoardPiece, Buffer, GameState, Material, PlayerId } from '../../../engine/state';
 import type { FigColor, SceneSpec } from './types';
+import { MAX_PLAYERS, type PlayerCount } from '../../../engine/config';
+import { PLAYER_COLOR_IDS } from '../../../session/playerColors';
 
-export const DEFAULT_COLORS: readonly FigColor[] = ['blue', 'red', 'orange', 'green'];
+export const DEFAULT_COLORS: readonly FigColor[] = PLAYER_COLOR_IDS;
 
 /** Number of players a scene needs: the highest player number it uses + 1, at least 2. */
-export function scenePlayers(spec: SceneSpec): 2 | 3 | 4 {
+export function scenePlayers(spec: SceneSpec): PlayerCount {
   if (spec.setup) return spec.setup.players;
   let top = 1;
   for (const p of spec.pieces ?? []) {
@@ -22,7 +24,7 @@ export function scenePlayers(spec: SceneSpec): 2 | 3 | 4 {
   }
   for (const b of spec.belts ?? []) top = Math.max(top, b.owner ?? 0);
   for (const m of spec.meeples ?? []) top = Math.max(top, m.player);
-  return Math.min(4, top + 1) as 2 | 3 | 4;
+  return Math.min(MAX_PLAYERS, top + 1) as PlayerCount;
 }
 
 /** A scene's teleporter owners per slot: a number is the first slot (input 1, or the output). */
@@ -63,9 +65,9 @@ export function sceneBelts(spec: SceneSpec): Belt[] {
 }
 
 /** The real starting board for a seed, optionally after every player's first two claims. */
-export function setupState(seed: number, players: 2 | 3 | 4, claims: boolean): GameState {
+export function setupState(seed: number, players: PlayerCount, claims: boolean): GameState {
   let s = createGame(seed, players);
-  for (let guard = 0; claims && (s.phase === 'setupClaimPF' || s.phase === 'setupClaimPP') && guard < 16; guard++) {
+  for (let guard = 0; claims && (s.phase === 'setupClaimPF' || s.phase === 'setupClaimPP') && guard < 2 * MAX_PLAYERS; guard++) {
     const active = s.turnOrder[s.activePlayerIndex]!;
     const move = legalActions(s, active).find(a => a.type === 'SETUP_CLAIM');
     if (!move) break;

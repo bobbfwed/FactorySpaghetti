@@ -10,7 +10,9 @@ import {
   PRINTED_RULES_VERSION, ROUND_END_TIMEOUT_MS, RULES_VERSION, TELEPORTER_COUNT, TESSERACTS_TO_WIN, teleporterCost,
 } from '../../../engine/config';
 import type { Block, RulesVersionLog, Topic } from '../types';
-import { CARD_NAME, CARD_TYPES, PLAYER_COUNTS, listWords, minePriceWords, piecePoints, recipeWords, stackSize } from './facts';
+import {
+  CARD_NAME, CARD_TYPES, PLAYER_COUNTS, PRINTED_PLAYER_COUNTS, listWords, minePriceWords, piecePoints, recipeWords, stackSize,
+} from './facts';
 
 const onDrawNames = listWords(CARD_TYPES.filter(c => PLAY_ON_DRAW_CARDS.has(c)).map(c => CARD_NAME[c]));
 
@@ -48,6 +50,24 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           },
         ],
       },
+      {
+        id: 'players',
+        subject: 'Players and stacks',
+        entries: [
+          {
+            title: 'Up to 6 players',
+            before: 'A game has 2, 3 or 4 players.',
+            now: `A game has ${listWords(PLAYER_COUNTS.map(String), 'or')} players. Every player has the same components as before, the setup is the same (4 starting pieces per player round the first Mine), and there are still 3 Mines.`,
+            see: 'starting',
+          },
+          {
+            title: 'Stacks for 5 and 6 players',
+            before: `Stacks for 2 to 4 players: ${listWords(PRINTED_PLAYER_COUNTS.map(n => `${stackSize(n, 0)} pieces with ${n} players`))}.`,
+            now: `With 5 players each stack has ${stackSize(5, 0)} pieces, with 6 players ${stackSize(6, 0)}. These two sizes may still change after playtests.`,
+            see: 'table#stacks',
+          },
+        ],
+      },
     ],
   },
   {
@@ -68,7 +88,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           {
             title: 'Smaller stacks with fewer players',
             before: 'Three stacks of 32 pieces. Smaller stacks for 2 or 3 players are optional.',
-            now: `The smaller stacks are always used: ${listWords(PLAYER_COUNTS.map(n => `${stackSize(n, 0)} pieces per stack with ${n} players`))}.`,
+            now: `The smaller stacks are always used: ${listWords(PRINTED_PLAYER_COUNTS.map(n => `${stackSize(n, 0)} pieces per stack with ${n} players`))}.`,
             see: 'table#stacks',
           },
           {

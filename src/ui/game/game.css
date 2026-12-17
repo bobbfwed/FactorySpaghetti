@@ -151,6 +151,13 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-plate .status.is-warn, .tg-chip .st.is-warn { color: var(--warn); }
 .tg-plate.turn, .tg-chip.turn { box-shadow: 0 0 0 2px var(--seat), 0 12px 32px rgba(0, 0, 0, 0.5); }
 .tg-plate.open { box-shadow: 0 0 0 2px var(--text-2), 0 12px 32px rgba(0, 0, 0, 0.5); }
+/* Five opponents (6 players; four in 5): the plates share the width with less padding and gap. */
+.tg-seats:has(> .tg-li:nth-child(4)) { gap: 6px; }
+.tg-seats:has(> .tg-li:nth-child(4)) .tg-plate .body { padding: 8px 8px 8px 9px; gap: 5px; }
+.tg-seats:has(> .tg-li:nth-child(4)) .tg-plate .row { gap: 5px; }
+.tg-seats:has(> .tg-li:nth-child(4)) .tg-plate .name { font-size: 14px; }
+.tg-seats:has(> .tg-li:nth-child(4)) .tg-plate .status { font-size: 11.5px; }
+.tg-seats:has(> .tg-li:nth-child(4)) .tg-plate .stripe { width: 6px; }
 .tg-cd-inline { font-variant-numeric: tabular-nums; font-weight: 800; color: #ffd27a; }
 
 .tg-seatpop { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 32px)); padding: 12px 14px; z-index: 25; }
@@ -481,6 +488,17 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-tcount { display: none; flex: none; align-items: center; gap: 1px; margin-left: auto; font-size: 12px; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--text); }
 .tg-tcount .tg-pip { width: 11px; height: 11px; }
 .tg-hud.phone .tg-chips:has(> .tg-li:nth-child(3)) .tg-chip .tg-tcount { display: inline-flex; }
+/* Four or five opponents (5- and 6-player games): every chip keeps a width where its name can be
+   read and stays a full touch target, and the row scrolls sideways (a swipe on the chips). The chip
+   of the player whose turn it is is scrolled into view when the turn passes (seats.ts
+   keepTurnChipInView). The padding below the chips keeps the bonus letters that hang under them
+   inside the scrolling box; it takes no taps (the row lets taps through, only the chips take them). */
+.tg-hud.phone .tg-chips:has(> .tg-li:nth-child(4)) {
+  overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain;
+  touch-action: pan-x; padding: 3px 3px 30px; margin: -3px -3px -30px; scroll-padding-inline: 3px;
+}
+.tg-hud.phone .tg-chips:has(> .tg-li:nth-child(4))::-webkit-scrollbar { display: none; }
+.tg-hud.phone .tg-chips:has(> .tg-li:nth-child(4)) > .tg-li { flex: 0 0 84px; scroll-snap-align: start; position: relative; }
 .tg-hud.phone .tg-menu { top: 64px; left: 8px; right: 8px; width: auto; }
 .tg-hud.phone .tg-menu .item { min-height: 48px; }
 .tg-hud.phone .tg-seatpop { top: 64px; left: 8px; right: 8px; width: auto; transform: none; max-height: calc(100% - 72px); overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }

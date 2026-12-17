@@ -3,6 +3,7 @@
 
 import type { PlayerId } from '../engine/state';
 import { botById } from '../bots/registry';
+import { playersOverHandLimit } from '../engine';
 import type { ClientSession } from '../session/clientSession';
 import type { Room } from '../session/room';
 import { activeSeat, introPending } from '../session/room';
@@ -27,6 +28,9 @@ export function seatMustAct(room: Room | null, seat: number | null): boolean {
   const s = room.seats[seat];
   if (!s || s.kind !== 'human' || s.autopilot) return false; // the host's bot plays an autopilot seat
   const g = room.game;
+  // A discard over the hand limit (#62) comes first, by whoever must make it.
+  const over = playersOverHandLimit(g);
+  if (over.length > 0) return over.includes(seat as PlayerId);
   if (g.pendingFactoryOps.some(e => e.ownerId === seat)) return true;
   // In a round end taken together (#61) every seat with a listed move may act, not only the active one.
   return g.pendingFactoryOps.length === 0 && seatMayAct(g, seat);

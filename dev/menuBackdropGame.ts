@@ -10,6 +10,7 @@ import type { GameState, PlayerId } from '../src/engine/state';
 import type { Action } from '../src/engine/actions';
 import { nextIntBelow, createRng, type RngState } from '../src/engine/rng';
 import type { BotFn } from '../src/bots/botInterface';
+import type { PlayerCount } from '../src/engine/config';
 
 export interface BackdropMove {
   readonly before: GameState;
@@ -32,7 +33,7 @@ export interface BackdropGame {
   restore(m: BackdropMark): void;
 }
 
-export function createBackdropGame(seed: number, playerCount: 2 | 3 | 4, bot: BotFn): BackdropGame {
+export function createBackdropGame(seed: number, playerCount: PlayerCount, bot: BotFn): BackdropGame {
   let state = createGame(seed, playerCount);
   let rng: RngState = createRng(seed ^ 0x5eed);
   let actions = 0;

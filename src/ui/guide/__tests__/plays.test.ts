@@ -17,8 +17,9 @@ import { renderFigure } from '../figures/render';
 import type { FigureBlock, PlayExample } from '../figures/types';
 import type { Block } from '../types';
 import { textOf, walk, type VNode } from '../vdom';
+import { PLAYER_COLOR_IDS, PLAYER_COLOR_NAME } from '../../../session/playerColors';
 
-const COLOR_WORD = { blue: 'Blue', red: 'Red', orange: 'Orange', green: 'Green' } as const;
+const COLOR_WORD = PLAYER_COLOR_NAME;
 
 function figuresIn(blocks: readonly Block[]): FigureBlock[] {
   return blocks.flatMap(b => (b.k === 'figure' ? [b] : b.k === 'details' ? figuresIn(b.blocks) : []));
@@ -110,7 +111,7 @@ describe('the animated examples in the guide', () => {
 
 // ── What the captions say, checked against the engine ──
 
-const colorOf = (ex: PlayExample, seat: number): string => COLOR_WORD[(ex.colors ?? ['blue', 'red', 'orange', 'green'])[seat]!];
+const colorOf = (ex: PlayExample, seat: number): string => COLOR_WORD[(ex.colors ?? PLAYER_COLOR_IDS)[seat]!];
 const claimsOf = (s: GameState, seat: number): string[] => s.board.flatMap(p => p.claims.filter(c => c.ownerId === seat).map(c => `${p.id}:${c.controlModule}`));
 
 describe('Your first claims', () => {

@@ -16,6 +16,8 @@ import { PROTOCOL } from '../protocol';
 import { ClientSession, promoteToHost } from '../clientSession';
 import { memoryPair } from '../memoryConn';
 import { normalizeAction } from '../normalize';
+import { seatsMayAct } from '../roundEndSeats';
+import { PLAYER_COUNTS } from '../../engine/config';
 import { acceptHostRoom, parseSaveFile, serializeSaveFile, toSave } from '../save';
 import type { SaveStore } from '../store';
 import { JOURNALS_KEPT, isJournalKey, journalKey, memoryStore, saveKey, writeSave } from '../store';
@@ -62,18 +64,22 @@ async function playUntil(host: HostSession, clients: ClientSession[], pred: (g: 
 }
 
 describe('moves from other browsers are rebuilt from their known fields (normalizeAction)', () => {
-  it('rebuilds every move the engine offers to itself, over many games of 2, 3 and 4 players', () => {
+  it('rebuilds every move the engine offers to itself, over many games of 2 to 6 players', () => {
     let checked = 0;
-    for (const pc of [2, 3, 4] as const) {
+    let highSeats = 0;
+    for (const pc of PLAYER_COUNTS) {
       for (const seed of [11, 12]) {
         let s = createGame(seed, pc);
         let dice = diceRngFromSeed(seed);
         for (let n = 0; n < 500 && !s.gameOver; n++) {
-          const seats = new Set<number>([activeSeat(s)!, ...s.pendingFactoryOps.map(e => e.ownerId)]);
+          // Every seat that may move: the active one, owners of pending decisions, and in a round end
+          // taken together (#61) every player who has not finished (their moves carry `by`).
+          const seats = new Set<number>([activeSeat(s)!, ...s.pendingFactoryOps.map(e => e.ownerId), ...seatsMayAct(s)]);
           for (const seat of seats) {
             for (const a of legalActions(s, seat as PlayerId)) {
               expect(normalizeAction(a)).toEqual(a);
               checked++;
+              if (seat >= 4) highSeats++;
             }
           }
           const actor = (playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? activeSeat(s)!;
@@ -87,6 +93,7 @@ describe('moves from other browsers are rebuilt from their known fields (normali
       }
     }
     expect(checked).toBeGreaterThan(10_000);
+    expect(highSeats, 'moves of players 5 and 6').toBeGreaterThan(100);
     expect(normalizeAction({ type: 'ROLL_DICE', rolls: [] })).toEqual({ type: 'ROLL_DICE', rolls: [] });
     expect(normalizeAction({ type: 'NOT_A_MOVE' })).toBeNull();
     expect(normalizeAction({ type: 'PLACE_PIECE', stackIndex: 0 })).toBeNull();

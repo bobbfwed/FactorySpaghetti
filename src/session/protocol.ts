@@ -2,6 +2,7 @@
 // The host sends the whole room after every change; clients send intents.
 
 import type { Action } from '../engine/actions';
+import { MAX_PLAYERS } from '../engine/config';
 import type { Room, RoomSettings, SeatColor } from './room';
 import { SEAT_COLORS } from './room';
 import type { ReplayStart } from './journal';
@@ -23,7 +24,10 @@ import { CHAT_RAW_MAX } from './chat';
 // room's `introWait` and the setting `intro`). An older client would never say it finished the
 // introduction, and an older host would refuse both messages, so the versions are kept apart at
 // `hello`, as for chat. Not stored in saves.
-export const PROTOCOL = 4;
+// 5: games of up to 6 players (RULES_CHANGES.md #64): rooms of 5 and 6 seats, player ids 4 and 5,
+// the colours purple and teal. An older build refuses such a room as damaged, so the versions are
+// kept apart at `hello`.
+export const PROTOCOL = 5;
 
 /** Error codes the host uses for refusals it makes itself (the engine adds its own codes). */
 export type SessionErrorCode =
@@ -205,7 +209,7 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
     case 'closed':
       return CLOSED_WHY.includes(raw.why as ClosedWhy) ? (raw as HostMsg) : null;
     case 'peek': {
-      if (jsonSize(raw) > previewMaxBytes(raw) || !isInt(raw.seat) || raw.seat < 0 || raw.seat > 3 || !isInt(raw.seq)) return null;
+      if (jsonSize(raw) > previewMaxBytes(raw) || !isInt(raw.seat) || raw.seat < 0 || raw.seat >= MAX_PLAYERS || !isInt(raw.seq)) return null;
       const p = raw.p === null ? null : normalizePreview(raw.p);
       return raw.p !== null && !p ? null : { t: 'peek', seat: raw.seat, seq: raw.seq, p };
     }

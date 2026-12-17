@@ -9,7 +9,7 @@
 
 import type { Action } from '../engine/actions';
 import type { CardType, Material } from '../engine/config';
-import { CARD_COUNTS, MATERIAL_VALUES } from '../engine/config';
+import { CARD_COUNTS, MATERIAL_VALUES, MAX_PLAYERS } from '../engine/config';
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -31,7 +31,7 @@ const stack = (x: unknown): 0 | 1 | 2 => int(x, 0, 2) as 0 | 1 | 2;
 const rotation = (x: unknown): number => int(x, 0, 5);
 const module = (x: unknown): number => int(x, 0, 99);
 const point = (x: unknown): number => int(x, 0, 99);
-const seat = (x: unknown): number => int(x, 0, 3);
+const seat = (x: unknown): number => int(x, 0, MAX_PLAYERS - 1);
 const buffer = (x: unknown): 'input' | 'output' => (x === 'input' || x === 'output' ? x : no());
 /** Which input of a building a teleporter goes on (#55): 0 to 2 (a Tesseract Factory has three). */
 const inputIndex = (x: unknown): number => int(x, 0, 2);

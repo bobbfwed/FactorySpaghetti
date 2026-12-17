@@ -4,6 +4,7 @@
 
 import { PROTOCOL } from '../protocol';
 import { describe, it, expect } from 'vitest';
+import { PLAYER_COUNTS, type PlayerCount } from '../../engine/config';
 import type { GameState } from '../../engine/state';
 import type { HostSession } from '../hostSession';
 import { HostSession as Host } from '../hostSession';
@@ -30,7 +31,7 @@ interface Table { host: HostSession; sched: ManualScheduler; me: ClientSession; 
  * a bot. With `bots`, the host also puts Bea's and Cy's seats on autopilot, so the host's bots
  * play the whole game while every device follows it.
  */
-async function table(playerCount: 2 | 3 | 4, seed = 4242, extra: Record<string, unknown> = {}, bots = true): Promise<Table> {
+async function table(playerCount: PlayerCount, seed = 4242, extra: Record<string, unknown> = {}, bots = true): Promise<Table> {
   const { host, sched, me } = await newLobby({ settings: { playerCount, ...QUIET, ...extra }, randomSeed: () => seed });
   const names = ['Bea', 'Cy'].slice(0, playerCount - 1);
   const others = names.map(n => join(host, n, `tok-${n.toLowerCase()}-0123456789`));
@@ -67,7 +68,7 @@ function expectReplays(j: JournalData | null, game: GameState | null, seq: numbe
 }
 
 describe('the move journal through a host and its clients', () => {
-  for (const pc of [2, 3, 4] as const) {
+  for (const pc of PLAYER_COUNTS) {
     it(`${pc} players: every device holds the host's journal, and it replays to the final state`, async () => {
       // 3 players: bots pause between moves, so every broadcast carries one move; otherwise
       // bots play in runs and a broadcast carries many.
@@ -325,7 +326,9 @@ describe('journal pieces', () => {
   });
 
   it('refuses damaged journals and moves', () => {
-    expect(parseJournal({ start: { seed: 1, playerCount: 5 }, moves: [] })).toBeNull();
+    expect(parseJournal({ start: { seed: 1, playerCount: 7 }, moves: [] })).toBeNull();
+    expect(parseJournal({ start: { seed: 1, playerCount: 1 }, moves: [] })).toBeNull();
+    expect(parseJournal({ start: { seed: 1, playerCount: 6 }, moves: [] })).not.toBeNull();
     expect(parseJournal({ start: { seed: 1, playerCount: 2 }, moves: [{ type: 'NOT_A_MOVE' }] })).toBeNull();
     expect(parseJournal({ start: { seed: 1, playerCount: 2 }, moves: [{ type: 'ROLL_DICE', rolls: 'six' }] })).toBeNull();
     expect(parseJournal({ start: { seed: 1, playerCount: 2 }, moves: [{ type: 'END_TURN', x: 'y'.repeat(100) }] })).toBeNull();

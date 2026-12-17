@@ -4,7 +4,7 @@
 // Host-private data (tokens, connections, timers) never goes in here.
 
 import type { GameState, PlayerId } from '../engine/state';
-import type { CardType, Material, PieceType } from '../engine/config';
+import type { CardType, Material, PieceType, PlayerCount } from '../engine/config';
 import type { RngState } from '../engine/rng';
 import {
   FACTORY_OP_TIMEOUT_MS, ROUND_END_FOLLOW_UP_MS, ROUND_END_TIMEOUT_MS,
@@ -12,9 +12,11 @@ import {
 import type { BotSpeed } from './pacing';
 import type { CardPlay } from './cardPlays';
 import { DEFAULT_BOT_SPEED } from './pacing';
+import { PLAYER_COLOR_IDS, type PlayerColor } from './playerColors';
 
-export type SeatColor = 'blue' | 'red' | 'orange' | 'green';
-export const SEAT_COLORS: readonly SeatColor[] = ['blue', 'red', 'orange', 'green'];
+/** A seat's colour (playerColors.ts holds the colours, their names and shades). */
+export type SeatColor = PlayerColor;
+export const SEAT_COLORS: readonly SeatColor[] = PLAYER_COLOR_IDS;
 
 export interface Seat {
   index: number;             // equals the engine PlayerId of this seat
@@ -29,7 +31,7 @@ export interface Seat {
 }
 
 export interface RoomSettings {
-  playerCount: 2 | 3 | 4;
+  playerCount: PlayerCount;
   factoryOpTimeoutMs: number;   // off-turn operate-or-skip default; <= 0 disables
   roundEndTimeoutMs: number;    // idle round-end turn auto-ends: time before the first move (see roundEndFollowUpMs); <= 0 disables
   awayPolicy: 'bot' | 'wait';   // what happens to a seat whose player dropped

@@ -15,7 +15,7 @@ import { HostSession } from '../hostSession';
 import { ClientSession } from '../clientSession';
 import { ManualScheduler, findState, playingRoom, settle } from './helpers';
 
-const META = { savedAt: 1_800_000_000_000, app: '0.1.10+abcdef0' };
+const META = { savedAt: 1_800_000_000_000, app: '0.2.0+abcdef0' };
 const game = findState(2, s => s.phase === 'actions' && s.round >= 2);
 const base = (): Room => playingRoom(game, [{ kind: 'human', name: 'Ann' }, { kind: 'human', name: 'Bea' }], 0);
 
@@ -63,8 +63,9 @@ describe('chat in saves', () => {
     expect(JSON.stringify(back)).toBe(JSON.stringify(forLink));
   });
 
-  it('a save from before chat (no chat field) loads with an empty chat, as a file and as a link', async () => {
-    const save = toSave(base(), { savedAt: 1, app: '0.1.9+abc1234' });
+  // Saves from before chat (0.1.9) no longer load (SAVES_BROKEN_THROUGH); a room without the field still reads.
+  it('a save without a chat field (the shape from before chat) loads with an empty chat', async () => {
+    const save = toSave(base(), { savedAt: 1, app: '0.2.0+abc1234' });
     const oldRoom: Partial<Room> = { ...save.room };
     delete oldRoom.chat;
     const old = { ...save, room: oldRoom };
@@ -72,14 +73,14 @@ describe('chat in saves', () => {
     expect(parseSaveFile(JSON.stringify(old)).room.chat).toEqual([]);
   });
 
-  it('a save from when the room kept only 40 loads unchanged, and the resumed room then keeps up to 100', async () => {
-    // The format did not change with the cap, so a 0.1.10 save with 40 messages is this.
+  it('a save with only 40 messages (as rooms kept before) loads unchanged, and the resumed room then keeps up to 100', async () => {
+    // The format did not change with the cap of 100 (app 0.1.10 kept 40).
     const old40 = chatOf(40, i => `old ${i}`);
-    const save = toSave({ ...base(), chat: old40 }, { savedAt: 1, app: '0.1.10+abc1234' });
+    const save = toSave({ ...base(), chat: old40 }, { savedAt: 1, app: '0.2.0+abc1234' });
     expect(validateSave(JSON.parse(JSON.stringify(save))).room.chat).toEqual(old40);
     expect(parseSaveFile(serializeSaveFile(save)).room.chat).toEqual(old40);
     expect((await readSaveFile(await packSaveFile(save))).room.chat).toEqual(old40);
-    const link = toSave({ ...base(), chat: old40 }, { savedAt: 1, app: '0.1.10+abc1234' }, { forLink: true });
+    const link = toSave({ ...base(), chat: old40 }, { savedAt: 1, app: '0.2.0+abc1234' }, { forLink: true });
     expect((await unpackLink(await packLink(link))).room.chat).toEqual(old40.slice(-LINK_CHAT_MAX));
 
     // Resumed by a host: the old 40 stay, new messages are added until the room holds CHAT_CAP.

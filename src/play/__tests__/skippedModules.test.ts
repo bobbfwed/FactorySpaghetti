@@ -152,7 +152,10 @@ describe('a skipped Control Module on a building, in words', () => {
 
   it('a building of mine with nothing to do: a tap says so', () => {
     const { s: s0, p } = withMines(2);
-    const { s, pieceId } = moduleOnMyBuilding(s0, p, 1);
+    const { s: s1, pieceId } = moduleOnMyBuilding(s0, p, 1);
+    // No Leverage card in hand and nothing to pay for a teleporter with (a free card, #63, can give
+    // either, and either lights the building).
+    const s = { ...s1, players: s1.players.map(x => (x.id === p ? { ...x, hand: [], inventory: { ore: 0, plate: 0, sphere: 0, tesseract: 0 } } : x)) };
     const { c } = harness(s, p);
     // Not lit (no Production Increase, not round end), so a tap explains instead of opening a menu.
     expect(c.view.targets.some(t => t.kind === 'piece' && t.pieceId === pieceId)).toBe(false);

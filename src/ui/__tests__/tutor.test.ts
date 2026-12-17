@@ -227,7 +227,7 @@ describe('nothing about tutorial mode is stored in the room or a save', () => {
       moves.push(move);
     }
     const room: Room = { ...d.room, game: g };
-    const file = serializeSaveFile(toSave(room, { savedAt: 1, app: '0.1.6' }));
+    const file = serializeSaveFile(toSave(room, { savedAt: 1, app: '0.2.0' }));
     for (const text of [JSON.stringify(room), file, JSON.stringify(moves), JSON.stringify(g)]) {
       expect(text).not.toMatch(/tutor|tutorial|advice|suggest/i);
     }

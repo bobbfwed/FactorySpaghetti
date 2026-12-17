@@ -3,6 +3,7 @@
 
 import type { Scheduler } from '../../session/scheduler';
 import type { RoomSettings } from '../../session/room';
+import type { PlayerCount } from '../../engine/config';
 import type { MemoryHub, MemoryHubOptions, MemoryTransport } from '../../net/memory';
 import { createMemoryHub } from '../../net/memory';
 import type { OnlineOptions } from '../onlineRoom';
@@ -67,7 +68,7 @@ export async function pump(hub: MemoryHub, clock: VirtualClock, cond: () => bool
 /** Settings that keep the host from acting on its own clock during play. */
 export const QUIET: Partial<RoomSettings> = { factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, botDelayMs: 0 };
 
-export const NAMES = ['Ann', 'Bea', 'Cy', 'Dee'] as const;
+export const NAMES = ['Ann', 'Bea', 'Cy', 'Dee', 'Eve', 'Fay'] as const;
 /** A device token of the required length (16-64 characters). */
 export const tokenFor = (name: string, device = 'one'): string => `token-${name.toLowerCase()}-${device}-0123456789`;
 
@@ -98,7 +99,7 @@ export function newWorld(hubOpts: MemoryHubOptions = {}, extra: Partial<OnlineOp
  * A playing table: seat 0 hosts, seats 1..n-1 join, everyone is ready, the host starts.
  * Returns once every client holds the started room.
  */
-export async function playingTable(players: 2 | 3 | 4, settings: Partial<RoomSettings> = {}, hubOpts: MemoryHubOptions = {}, extra: Partial<OnlineOptions> = {}): Promise<World> {
+export async function playingTable(players: PlayerCount, settings: Partial<RoomSettings> = {}, hubOpts: MemoryHubOptions = {}, extra: Partial<OnlineOptions> = {}): Promise<World> {
   const w = newWorld(hubOpts, extra);
   const host = await settled(w, OnlineRoom.host(w.opts(0)));
   const cfg = await settled(w, host.client.configure({ playerCount: players, ...QUIET, ...settings }));

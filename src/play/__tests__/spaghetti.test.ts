@@ -38,7 +38,7 @@ describe('the belt-spaghetti board', () => {
   });
 
   it('passes the checks of a save file and a stored game', () => {
-    const meta = { savedAt: 1, app: '0.1.11' };
+    const meta = { savedAt: 1, app: '0.2.0' };
     const save = toSave(built!.room, meta);
     const back = parseSaveFile(serializeSaveFile(save)).room;
     expect(back.game!.belts).toEqual(built!.room.game!.belts);

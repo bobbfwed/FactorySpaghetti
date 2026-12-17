@@ -14,6 +14,7 @@
 // step with nothing pending; Ann is then a person and the others stay Hard Bots.
 
 import { applyAction, createGame, legalActions } from '../../engine';
+import { ROUND_END_CARD } from '../../engine/config';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
 import { createRng, nextIntBelow, type RngState } from '../../engine/rng';
@@ -158,6 +159,13 @@ function statsOf(g: GameState, seed: number, seq: number, added: number, routes:
 
 /** Plays the recipe; null when the game ends (or goes wrong) before the late board is reached. */
 export function buildSpaghetti(recipe: Recipe = RECIPE): Built | null {
+  // The recipe was found under the rules without the free Leverage card at the round end (#63).
+  const deal = ROUND_END_CARD.enabled;
+  ROUND_END_CARD.enabled = false;
+  try { return buildSpaghettiUnder(recipe); } finally { ROUND_END_CARD.enabled = deal; }
+}
+
+function buildSpaghettiUnder(recipe: Recipe): Built | null {
   let g = createGame(recipe.seed, 4);
   let dice = diceRngFromSeed(recipe.seed);
   let rng = createRng(recipe.seed * 7919 + 17);

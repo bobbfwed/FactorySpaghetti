@@ -455,6 +455,10 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   NO_SEAT: 'You do not have a seat in this game.',
   NOT_YOUR_TURN: 'It is not your turn.',
   NOT_YOUR_MOVE: 'That move belongs to another player.',
+  // The hand of at most 5 Leverage cards (#62) and the free card of a round end (#63).
+  DISCARD_PENDING: 'First a player who holds too many Leverage cards must discard one.',
+  NO_DISCARD_DUE: 'You hold no more Leverage cards than you may keep.',
+  NO_ORE_CHOICE: 'Ore instead of the free Leverage card is not offered in this game.',
   // The round end taken together (RULES_CHANGES.md #61); the interface names the players itself.
   ROUND_END_FINISHED: 'You have finished your round-end steps.',
   CLAIM_WAITS: 'You can claim once the players before you who may still claim have claimed or finished.',

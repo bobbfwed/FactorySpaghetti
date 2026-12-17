@@ -7,6 +7,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { createGame } from '../../engine/rules/setup';
+import { PLAYER_COUNTS } from '../../engine/config';
 import type { GameState } from '../../engine/state';
 import { CameraRig } from '../camera';
 import { frameAll, framingTableOf, freshView, keepInView, shownGame, sideAnchor } from '../framing';
@@ -40,7 +41,7 @@ function view(rig: CameraRig): string {
 
 describe('the camera during the setup of the board', () => {
   for (const s of SCREENS) {
-    for (const n of [2, 3, 4] as const) {
+    for (const n of PLAYER_COUNTS) {
       it(`${s.name}, ${n} players: framed for the starting position from the first frame, still to the end, as a plain snap`, () => {
         for (const seed of [3, 7, 42]) {
           const start = createGame(seed, n);

@@ -174,7 +174,14 @@ describe('lobby', () => {
     expect((await me.configure({ playerCount: 3 })).ok).toBe(true);
     expect(host.room.seats.map(s => s.kind)).toEqual(['human', 'human', 'open']);
     expect(new Set(host.room.seats.map(s => s.color)).size).toBe(3);
-    expect(await me.configure({ playerCount: 5 as 4 })).toMatchObject({ ok: false, error: { code: 'BAD_SETTINGS' } });
+    expect(await me.configure({ playerCount: 7 as 4 })).toMatchObject({ ok: false, error: { code: 'BAD_SETTINGS' } });
+    expect(await me.configure({ playerCount: 1 as 4 })).toMatchObject({ ok: false, error: { code: 'BAD_SETTINGS' } });
+    // Up to six players: six seats, six different colours, then back to three.
+    expect((await me.configure({ playerCount: 6 })).ok).toBe(true);
+    expect(host.room.seats.map(s => s.kind)).toEqual(['human', 'human', 'open', 'open', 'open', 'open']);
+    expect(host.room.seats.map(s => s.color)).toEqual(['blue', 'red', 'orange', 'green', 'purple', 'teal']);
+    expect((await me.configure({ playerCount: 3 })).ok).toBe(true);
+    expect(host.room.seats).toHaveLength(3);
   });
 
   it('the host can leave the lobby and come back, still the host', async () => {
