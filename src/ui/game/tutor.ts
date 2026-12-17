@@ -17,6 +17,7 @@ import type { Ctx } from './context';
 import { activePlayer, seatName } from './context';
 import { freeSpot, markBoxes, panelBoxes, placeSpot, type Box } from './placePreview';
 import { busyAtRoundEnd, cardDealFacts, namesOf, roundEndFacts } from '../../play/roundEnd';
+import { hurriedBetweenRounds } from './aboutCard';
 
 export interface TutorNow {
   /** Tutorial mode is on and this device has a seat in a running game. */
@@ -46,6 +47,8 @@ export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>): TutorNow {
   // While the picture catches up with the newest state, or the game waits for the introduction
   // (nobody may move yet), the tip waits.
   if (ctx.busy || introPending(ctx.room)) return { on: true, advice: null, marks: null, waitingFor: null };
+  // Between the rounds while my own time runs (free Overstock pieces, a discard): no tip over the board.
+  if (hurriedBetweenRounds(ctx)) return { on: true, advice: null, marks: null, waitingFor: null };
   const names = ctx.room.seats.map((s, i) => seatName(ctx.room, i) || s.name);
   const key = names.join('\u0001');
   if (memo && memo.game === ctx.game && memo.me === me && memo.names === key && memo.view === ctx.view && memo.gesture === gesture) return memo.out;

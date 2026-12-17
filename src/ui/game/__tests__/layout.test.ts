@@ -236,3 +236,18 @@ describe('a won Tesseract pip', () => {
     expect(g).toBeGreaterThan(b + 40);
   });
 });
+
+describe('the notices at the top on a phone (a free Leverage card, a card played)', () => {
+  const g = css('game.css');
+  it('stop short of the column of round buttons on the right, and sideways short of its two columns', () => {
+    const cam = /\.tg-hud\.phone \.tg-cam \{ top: \d+px; right: (\d+)px;/.exec(g)!;
+    const notes = /\.tg-hud\.phone \.tg-notes \{ top: \d+px; left: (\d+)px; right: (\d+)px; width: auto; transform: none; \}/.exec(g)!;
+    expect(notes).not.toBeNull();
+    // The column: 44 px buttons at the camera column's right edge; the notices end 8 px before it.
+    expect(Number(notes[2])).toBeGreaterThanOrEqual(Number(cam[1]) + 44 + 8);
+    expect(Number(notes[1])).toBe(8);
+    // Sideways: as far from the panel as the turn order (8 + 96 + 12 px).
+    expect(g).toMatch(/\.tg\.landscape \.tg-hud\.phone \.tg-notes \{ right: calc\(var\(--side-w\) \+ 116px\); \}/);
+    expect(g).toMatch(/\.tg-announce \{ cursor: pointer; \}/);
+  });
+});

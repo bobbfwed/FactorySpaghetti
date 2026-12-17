@@ -3,8 +3,9 @@
 // every card of my hand with its name and effect, the card received last marked "New". A tap selects
 // a card; the button below ("Discard Sink Hole") confirms it: two steps, so a slip of the finger
 // throws nothing away. While the host's time limit runs, a countdown and what happens at zero. The cards are the discards the play controller offers (view.discard), which
-// come from legalActions. Phone first: three cards a row on a 360 px wide screen, the list scrolls
-// when the screen is short, every target at least 44 px.
+// come from legalActions. Phone first: one tile per kind of card, three a row on a 360 px wide screen
+// (never a sideways scroll), copies counted on a "×3" badge; the prompt scrolls up and down only
+// when the screen is too short, with the Discard button always in view; every target at least 44 px.
 
 import './discardPrompt.css';
 import type { DiscardView } from '../../play';
@@ -26,22 +27,26 @@ export function discardPrompt(ctx: Ctx): HTMLElement | null {
       class: 'tg-discard', style: `--seat:${seatHex(ctx.room, ctx.me)}`,
       attrs: { role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'tg-discard-title', 'aria-describedby': 'tg-discard-text', tabindex: '-1' },
     },
-    h('div', { class: 'hd' },
-      h('h2', { id: 'tg-discard-title', text: d.title }),
-      deadline !== null ? countdownRing(ctx.ctrl, deadline, ctx.room.settings.roundEndTimeoutMs) : null),
-    h('p', { id: 'tg-discard-text', class: 'ask', text: d.text }),
-    deadline !== null ? h('p', { class: 'timeout muted', text: W.discardTimeout }) : null,
-    d.also ? h('p', { class: 'also muted', text: d.also }) : null,
-    h('div', { class: 'cards', attrs: { role: 'radiogroup', 'aria-label': d.title } }, d.cards.map(c => h('button', {
-      class: `tg-dcard${c.selected ? ' on' : ''}`,
-      attrs: {
-        role: 'radio', 'aria-checked': String(c.selected), 'data-item': c.id, 'data-act': c.id,
-        'aria-label': `${c.label}${c.isNew ? ', new' : ''}${(c.count ?? 1) > 1 ? `, ${c.count} copies` : ''}. ${c.text}`,
+    // Everything but the button scrolls (vertically only) when the screen is too short; the button stays in view.
+    h('div', { class: 'body' },
+      h('div', { class: 'hd' },
+        h('h2', { id: 'tg-discard-title', text: d.title }),
+        deadline !== null ? countdownRing(ctx.ctrl, deadline, ctx.room.settings.roundEndTimeoutMs) : null),
+      h('p', { id: 'tg-discard-text', class: 'ask', text: d.text }),
+      deadline !== null ? h('p', { class: 'timeout muted', text: W.discardTimeout }) : null,
+      d.also ? h('p', { class: 'also muted', text: d.also }) : null,
+      // One tile per kind of card, three a row (two rows at most: 6 cards), copies counted on a badge.
+      h('div', { class: 'cards', attrs: { role: 'radiogroup', 'aria-label': d.title } }, d.cards.map(c => h('button', {
+        class: `tg-dcard${c.selected ? ' on' : ''}`,
+        attrs: {
+          role: 'radio', 'aria-checked': String(c.selected), 'data-item': c.id, 'data-act': c.id,
+          'aria-label': `${c.label}${c.isNew ? ', new' : ''}${(c.count ?? 1) > 1 ? `, ${c.count} copies` : ''}. ${c.text}`,
+        },
+        onclick: () => choose(c.id),
       },
-      onclick: () => choose(c.id),
-    },
-    cardFace(c.card, { count: c.count ?? 1 }),
-    c.isNew ? h('span', { class: 'new', text: 'New' }) : null))),
+      cardFace(c.card),
+      (c.count ?? 1) > 1 ? h('span', { class: 'count', attrs: { 'aria-hidden': 'true' }, text: `×${c.count}` }) : null,
+      c.isNew ? h('span', { class: 'new', text: 'New' }) : null)))),
     h('div', { class: 'tg-btnrow' },
       h('button', {
         class: `btn btn-gold btn-lg tg-dconfirm${d.confirm.enabled ? '' : ' is-disabled'}`,
