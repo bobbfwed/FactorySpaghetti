@@ -1,6 +1,7 @@
 # Progress: package "six-players" (games of 2 to 6 players)
 
-## Stage 1 (engine, bots, simulator): DONE, committed, checks pass
+## Stage 1 (engine, bots, simulator): DONE, committed (da9dda5), all four checks pass
+(full suite after the commit: 249 files, 2378 tests passed; typecheck, lint, build pass)
 - `src/engine/config.ts`: `MIN_PLAYERS`, `MAX_PLAYERS`, `PLAYER_COUNTS`, `PlayerCount`, `isPlayerCount`;
   pool 129 pieces; `STACK_COMPOSITION` for 5 and 6 (provisional numbers from the brief).
 - `PlayerId` is `0..5`; `GameState.playerCount` and `RoomSettings.playerCount` are `PlayerCount`.
