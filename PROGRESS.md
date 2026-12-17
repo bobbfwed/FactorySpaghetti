@@ -13,9 +13,11 @@ Briefs: `c:\Apps\Factory Spaghetti\.claude\reports\2026-12-16-rules-071\brief-co
    lockstep in roundEndEquivalence. Full suite passed (2503) with no hash re-pinned. Root cause: card played
    in the meeple step of the round's last turn leaves the ending player's part unsettled; 3 of 2097 starts
    with card on (seeds 1288 2p, 1496 2p, 1108 4p, random bots), 0 of 2899 with card off (same 120 games).
+3. cardDeal in the interface: turn bar chip/whose/primary (turnBar.ts cardDealWait), queue (play/queue.ts),
+   seat plates (seats.ts cardDealState), tutor waitingFor, text view header (gameView.ts), card reason
+   (controller.ts handItems), helper play/roundEnd.ts cardDealFacts. Test: src/play/__tests__/cardDealView.test.ts.
 
 ## Next
-3. Turn bar / card reasons in `cardDeal`.
 4. Back-to-actions record and a discard.
 5. Card flight timing at 2/4/6 players.
 6. RULES.md free-card text.

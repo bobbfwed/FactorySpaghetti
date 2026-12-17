@@ -7,6 +7,7 @@ import type { GameState, PlayerId } from '../engine/state';
 import { TESSERACTS_TO_WIN } from '../engine/config';
 import { roundEndStatus, type RoundEndPlayerStatus, type RoundEndStatus } from '../engine';
 import { tesseractCount } from '../engine/rules/scoring';
+import { playersOverHandLimit } from '../engine/rules/handLimit';
 import { actionKey, legalFor } from './info';
 import { W, andList } from './words';
 
@@ -18,6 +19,19 @@ export interface RoundEndFacts {
   readonly busy: PlayerId[];
   /** Players before the local player in round-end order who have not finished. */
   readonly before: PlayerId[];
+}
+
+/**
+ * Between the rounds (phase cardDeal, #63): whom the table waits for. First every player over the
+ * hand limit (choosing a card to discard, all at once), then the player placing the pieces of a free
+ * Overstock Supplies (the engine's active player then); `queued`: those whose free Overstock
+ * Supplies comes after. Null in every other phase.
+ */
+export function cardDealFacts(g: GameState): { discarding: PlayerId[]; placing: PlayerId | null; queued: PlayerId[] } | null {
+  if (g.gameOver || g.phase !== 'cardDeal') return null;
+  const discarding = playersOverHandLimit(g);
+  const placing = discarding.length === 0 && g.overstockPieces.length > 0 ? g.turnOrder[g.activePlayerIndex] ?? null : null;
+  return { discarding, placing, queued: [...(g.cardDeal?.overstock ?? [])] };
 }
 
 /**

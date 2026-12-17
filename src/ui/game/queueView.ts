@@ -35,7 +35,7 @@ function chip(ctx: Ctx, it: Extract<QueueItem, { kind: 'turn' }>, compact: boole
   const label = compact ? short : `${name}${you ? ' (you)' : ''}`;
   // At a round end taken together: busy (taking round-end steps), waiting (a claim that waits) or done (finished).
   const together = it.status === 'busy' || it.status === 'waiting';
-  const stateWord = it.status === 'done' ? (ctx.game.phase === 'roundEnd' ? 'finished' : 'done')
+  const stateWord = it.status === 'done' ? (ctx.game.phase === 'roundEnd' || ctx.game.phase === 'cardDeal' ? 'finished' : 'done')
     : it.status === 'active' ? `now: ${it.step ?? ''}` : together ? (it.step ?? '').toLowerCase() : it.status === 'next' ? 'next' : '';
   const words = [`${name}${you ? ', you' : ''}`, stateWord, it.first ? 'first this round' : '']
     .filter(Boolean).join(', ');
