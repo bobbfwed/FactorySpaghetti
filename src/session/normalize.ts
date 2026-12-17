@@ -92,6 +92,8 @@ export function normalizeAction(raw: unknown): Action | null {
             controlModule: module, bufferType: buffer, inputIndex,
           }),
         } as Action;
+      // A discard over the hand limit (#62); the host checks `by` against the sending seat.
+      case 'DISCARD_CARD': return { type: 'DISCARD_CARD', cardType: card(a.cardType), ...opt(a, { by: seat }) } as Action;
       case 'SKIP_FACTORY_ROLL': return { type: 'SKIP_FACTORY_ROLL', pieceId: str(a.pieceId), ...opt(a, { ownerId: seat }) } as Action;
       case 'OPERATE_BUILDING': return { type: 'OPERATE_BUILDING', pieceId: str(a.pieceId), ...opt(a, { ownerId: seat, supply, by: seat }) } as Action;
       case 'EXCHANGE_MATERIALS': return { type: 'EXCHANGE_MATERIALS', give: material(a.give), ...opt(a, { by: seat }) } as Action;

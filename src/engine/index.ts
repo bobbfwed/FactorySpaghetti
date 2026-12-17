@@ -5,6 +5,7 @@ export { applyAction, legalActions } from './reducer';
 export { revealedStack, piecesExhausted, OWN_TURN_STEPS } from './rules/pieces';
 export { upcomingTurnOrder, operateSupplies, isPowerPlantDecision } from './rules/production';
 export { cardsLeftToDraw, nextCardDrawn } from './rules/cards';
+export { playersOverHandLimit, overHandLimit, discardMoves } from './rules/handLimit';
 export { canonicalAction, sameMove } from './actions';
 export { beltDirections, type BeltDirection } from './rules/beltDirection';
 export {

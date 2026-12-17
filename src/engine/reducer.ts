@@ -36,6 +36,7 @@ import {
 import { legalActions as computeLegalActions } from './rules/legalActions';
 import { applyTogether, togetherActive, withRoundEndRecord } from './rules/roundEndTogether';
 import { isRoundEndAction } from './actions';
+import { applyDiscardCard, handLimitGate } from './rules/handLimit';
 
 export type ApplyResult =
   | { ok: true; state: GameState }
@@ -63,6 +64,8 @@ function dispatch(state: GameState, action: Action): ApplyResult {
     case 'PLACE_MINE':           return applyPlaceMine(state, action);
     case 'BUY_CARD':             return applyBuyCard(state, action);
     case 'PLAY_CARD':            return applyPlayCard(state, action);
+    // Handled in applyAction before any other move (rules/handLimit.ts).
+    case 'DISCARD_CARD':         return applyDiscardCard(state, action);
     case 'PLACE_OVERSTOCK_PIECE': return applyPlaceOverstockPiece(state, action);
     case 'BUY_BELT':             return applyBuyBelt(state);
     case 'LOAD_BUILDING_INPUT':  return applyLoadBuildingInput(state, action);
@@ -96,6 +99,9 @@ export function applyAction(incoming: GameState, action: Action): ApplyResult {
   // (#58). The same object comes back when nothing needs settling (every state the engine makes);
   // legalActions judges the same settled state, so the two agree.
   const settledState = settleLostClaims(incoming);
+  // A hand over the limit (#62): only discards, by the players over it, until none is.
+  const discard = handLimitGate(settledState, action);
+  if (discard) return discard;
   const pending = decisionPending(settledState, action);
   if (pending) return pending;
 

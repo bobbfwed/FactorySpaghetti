@@ -5,8 +5,9 @@
 import type { Conn } from '../net/conn';
 import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
-import { applyAction, createGame, isListedMove, isRoundEndAction, legalActions } from '../engine';
+import { applyAction, createGame, isListedMove, isRoundEndAction, legalActions, playersOverHandLimit } from '../engine';
 import { roundEndSeats, togetherRoundEnd } from './roundEndSeats';
+import { defaultDiscard } from './discard';
 import { withoutGoBack } from '../engine/rules/goBack';
 import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, articled, botById } from '../bots/registry';
 import type { ChatEntry, LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
@@ -662,6 +663,16 @@ export class HostSession {
       action = { ...action, by: seat as PlayerId };
     }
     let ownChoice = false;
+    // A discard over the hand limit (#62) is made by its player on anyone's turn, only for themselves:
+    // `by` is the sending seat (a move naming anyone else is refused). It must be listed for them.
+    if (action.type === 'DISCARD_CARD') {
+      if (action.by !== undefined && action.by !== seat) {
+        this.nope(conn, msg.id, err('NOT_YOUR_MOVE', 'That move is not yours to make.'));
+        return;
+      }
+      action = { ...action, by: seat as PlayerId };
+      ownChoice = true;
+    }
     if (action.type === 'OPERATE_BUILDING' || action.type === 'SKIP_FACTORY_ROLL') {
       if (game.phase === 'actions') {
         // An activated factory is answered by its owner, on anyone's turn, and only for themselves.
@@ -740,6 +751,10 @@ export class HostSession {
     // made for another player.
     if (source !== 'human' && togetherRoundEnd(game) && isRoundEndAction(action)
       && (action.by !== seat || !isListedMove(game, seat as PlayerId, action))) {
+      return { ok: false, error: err('NOT_LISTED', 'That move is not available right now.') };
+    }
+    // A bot's or a timer's discard (#62) likewise names the seat it is made for.
+    if (source !== 'human' && action.type === 'DISCARD_CARD' && (action.by !== seat || !isListedMove(game, seat as PlayerId, action))) {
       return { ok: false, error: err('NOT_LISTED', 'That move is not available right now.') };
     }
 
@@ -1203,6 +1218,13 @@ export class HostSession {
     const r = this.room;
     const g = r.game;
     if (r.phase !== 'playing' || r.hold || introPending(r) || !g || g.gameOver) return null;
+    // A hand over the limit (#62) comes first: a bot-played seat discards, on anyone's turn; while
+    // only people are choosing, nobody else moves.
+    const over = playersOverHandLimit(g);
+    if (over.length > 0) {
+      const seat = over.find(p => isBotControlled(r.seats[p]));
+      return seat === undefined ? null : { seat, pendingPieceId: null };
+    }
     for (const e of g.pendingFactoryOps) {
       if (isBotControlled(r.seats[e.ownerId])) return { seat: e.ownerId, pendingPieceId: e.pieceId };
     }
@@ -1270,6 +1292,9 @@ export class HostSession {
       return this.applyMove(seat, { type: 'SKIP_FACTORY_ROLL', pieceId, ownerId: seat as PlayerId }, null, 'bot').ok
         || this.applyMove(seat, { type: 'OPERATE_BUILDING', pieceId, ownerId: seat as PlayerId }, null, 'bot').ok;
     }
+    // A discard over the hand limit (#62): the card received last.
+    const discard = defaultDiscard(g, seat as PlayerId);
+    if (discard) return this.applyMove(seat, discard, null, 'bot').ok;
     if (g.phase === 'roll') return this.applyMove(seat, { type: 'ROLL_DICE', rolls: [] }, null, 'bot').ok;
     for (const a of legalActions(g, seat as PlayerId)) {
       if (this.applyMove(seat, a, null, 'bot').ok) return true;
@@ -1302,7 +1327,8 @@ export class HostSession {
     let { opDeadline, roundEndDeadline } = r;
 
     // Off-turn operate-or-skip: only decisions owed by people (present or away), not by the active player.
-    const offTurn = live && g!.pendingFactoryOps.some(e => e.ownerId !== active && isHumanControlled(r.seats[e.ownerId]));
+    // None runs while a discard over the hand limit (#62) holds everything up: the decision cannot be made then.
+    const offTurn = live && playersOverHandLimit(g!).length === 0 && g!.pendingFactoryOps.some(e => e.ownerId !== active && isHumanControlled(r.seats[e.ownerId]));
     const opMs = r.settings.factoryOpTimeoutMs;
     if (offTurn && opMs > 0) {
       if (this.opTimer === null) {

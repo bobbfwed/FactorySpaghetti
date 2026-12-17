@@ -6,7 +6,7 @@ import type { BoardPiece, GameState, PlayerId } from '../engine/state';
 import type { Material } from '../engine/config';
 import { BELT_COST, FACTORY_POWER_COST, FACTORY_RECIPES, MINE_COSTS, cardCost } from '../engine/config';
 import { recipesInOrder } from '../play/recipes';
-import { beltLaidThisTurn, legalActions, piecesExhausted, revealedStack, togetherActive } from '../engine';
+import { beltLaidThisTurn, legalActions, piecesExhausted, playersOverHandLimit, revealedStack, togetherActive } from '../engine';
 import { resourcePoints, tesseractCount } from '../engine/rules/scoring';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME, STACK_ORDINAL } from '../session/describe';
 import { whereLabel, whereWords } from '../session/where';
@@ -29,7 +29,7 @@ export function phaseWords(game: GameState): string {
   }
 }
 
-export type GroupId = 'setup' | 'roll' | 'place' | 'buildings' | 'belts' | 'buy' | 'cards' | 'meeple' | 'end';
+export type GroupId = 'discard' | 'setup' | 'roll' | 'place' | 'buildings' | 'belts' | 'buy' | 'cards' | 'meeple' | 'end';
 
 export interface GameOption {
   key: string;
@@ -50,6 +50,7 @@ export interface OptionGroup {
 }
 
 const GROUPS: { id: GroupId; title: string; noun: [string, string] }[] = [
+  { id: 'discard', title: 'Discard a Leverage card', noun: ['card', 'cards'] },
   { id: 'setup', title: 'Claim a starting building', noun: ['building', 'buildings'] },
   { id: 'roll', title: 'Roll', noun: ['roll', 'rolls'] },
   { id: 'place', title: 'Place a piece', noun: ['place', 'places'] },
@@ -169,6 +170,9 @@ function labelFor(game: GameState, a: Action, names: readonly string[], me: numb
       return { group: 'buy', label: `Break 1 ${MATERIAL_NAME[a.give]} down into smaller materials` };
     case 'PLAY_CARD':
       return { group: 'cards', sub: CARD_NAME[a.cardType], label: cardDetail(game, a, names, me) };
+    // A hand over the limit (#62): which card goes to the discard pile.
+    case 'DISCARD_CARD':
+      return { group: 'discard', label: `Discard ${CARD_NAME[a.cardType]}` };
   }
 }
 
@@ -214,8 +218,10 @@ export function optionGroups(room: Room, seat: number | null): OptionGroup[] {
   const actions: Action[] = legalActions(game, seat as PlayerId)
     .filter(a => a.type !== 'OPERATE_BUILDING' || game.phase === 'roundEnd')
     .filter(a => a.type !== 'SKIP_FACTORY_ROLL');
-  if (game.pendingFactoryOps.some(e => e.ownerId === seat)) return [];
-  if (game.phase === 'roll' && activeSeat(game) === seat && game.pendingFactoryOps.length === 0) {
+  // A discard that is due (#62) comes before everything, operate-or-skip decisions included.
+  const discardDue = playersOverHandLimit(game).length > 0;
+  if (!discardDue && game.pendingFactoryOps.some(e => e.ownerId === seat)) return [];
+  if (game.phase === 'roll' && activeSeat(game) === seat && game.pendingFactoryOps.length === 0 && !discardDue) {
     actions.unshift({ type: 'ROLL_DICE', rolls: [] });
   }
   const byGroup = new Map<GroupId, GameOption[]>();

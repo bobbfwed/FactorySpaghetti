@@ -16,6 +16,7 @@ import { MINE_COSTS, cardCost, pieceTemplate, BELT_COST, INVENTORY_CAP, MAX_CARD
 import type { Material } from '../config';
 import { GO_BACK_AFTER_ACTIONS } from '../config';
 import { goBackError } from './goBack';
+import { discardMoves, playersOverHandLimit } from './handLimit';
 import { actingAs, togetherActive, togetherMoves } from './roundEndTogether';
 import { canAfford, beltEndpointFacesOreExit, beltEndpointBlocked } from './flow';
 import { applyOperateBuilding, canLoadMaterial, meepleTargets, operateSupplies } from './production';
@@ -36,6 +37,10 @@ export function legalActions(incoming: GameState, playerId: PlayerId): Action[] 
   // Judged on the settled state, as applyAction judges a move (#58; the same object when nothing
   // needs settling).
   const state = settleLostClaims(incoming);
+
+  // A hand over the limit (#62) blocks everything else in the whole game: each player over it may
+  // only discard (one move per card kind they hold); everyone else has nothing to do meanwhile.
+  if (playersOverHandLimit(state).length > 0) return discardMoves(state, playerId);
 
   // Pending factory activations block everything else until resolved. ANY owner — including
   // a non-active player whose factory matched someone else's roll — may resolve THEIR own
@@ -113,7 +118,8 @@ export function listedForm(state: GameState, action: Action): Action {
 // when this holds (session/hostSession.ts).
 export function isListedMove(state: GameState, playerId: PlayerId, action: Action): boolean {
   if (action.type === 'ROLL_DICE') {
-    return !state.gameOver && state.phase === 'roll' && state.turnOrder[state.activePlayerIndex] === playerId;
+    return !state.gameOver && state.phase === 'roll' && state.turnOrder[state.activePlayerIndex] === playerId
+      && playersOverHandLimit(state).length === 0;
   }
   const form = listedForm(state, action);
   return legalActions(state, playerId).some(l => sameMove(l, form));

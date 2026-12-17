@@ -86,7 +86,7 @@ function mineOrdinal(state: GameState, mineId: string | null): string {
  * taken together, RULES_CHANGES.md #61), else the active player.
  */
 function activeOf(s: GameState, a?: Action): GameState['players'][number] | undefined {
-  const named = a && isRoundEndAction(a) ? a.by : undefined;
+  const named = a && (isRoundEndAction(a) || a.type === 'DISCARD_CARD') ? a.by : undefined;
   const id = named ?? s.turnOrder[s.activePlayerIndex];
   return id === undefined ? undefined : s.players[id];
 }
@@ -229,6 +229,8 @@ function describeVerb(s: GameState, a: Action, after: GameState | null | undefin
     }
     case 'PLAY_CARD':
       return cardLine(s, a, after, names, `played ${CARD_NAME[a.cardType]}`);
+    // A hand over the limit (#62): the card goes face up on the discard pile, so everyone may know it.
+    case 'DISCARD_CARD': return `discarded a Leverage card: ${CARD_NAME[a.cardType]}`;
     case 'PLACE_OVERSTOCK_PIECE': return 'placed an Overstock Supplies piece';
     case 'BUY_BELT': return 'bought a belt';
     case 'LOAD_BUILDING_INPUT': return `loaded 1 ${MATERIAL_NAME[a.material]} into ${pieceName(s, a.pieceId)}`;

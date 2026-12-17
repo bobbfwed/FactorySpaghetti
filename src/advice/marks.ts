@@ -245,6 +245,11 @@ export function marksFor(a: Action, g: Readonly<PlayGesture>, v: PlayView): Mark
 
     case 'PLAY_CARD':
       return cardMarks(a, g, v);
+
+    // A hand over the limit (#62): the card in the discard prompt, then its Discard button.
+    case 'DISCARD_CARD':
+      if (g.k === 'discard' && g.card === a.cardType) return item(v, 'discard:confirm');
+      return item(v, `discard:${a.cardType}`);
   }
 }
 

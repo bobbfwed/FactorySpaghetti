@@ -177,6 +177,16 @@ export interface PlayCardAction {
   readonly inputIndex?: number;
 }
 
+// Discard one Leverage card from a hand that holds more than LEVERAGE_HAND.limit (RULES_CHANGES.md
+// #62; rules/handLimit.ts). The player is `by`, or the active player when absent: any player over
+// the limit may discard, in any step, also when it is not their turn. While anyone is over the
+// limit these are the only moves of the game. The card goes face up on the discard pile.
+export interface DiscardCardAction {
+  readonly type: 'DISCARD_CARD';
+  readonly cardType: CardType;
+  readonly by?: PlayerId;
+}
+
 // Place one Overstock Supplies piece (valid in actions phase when overstockPieces is non-empty).
 export interface PlaceOverstockPieceAction {
   readonly type: 'PLACE_OVERSTOCK_PIECE';
@@ -291,6 +301,7 @@ export type Action =
   | PlaceMineAction
   | BuyCardAction
   | PlayCardAction
+  | DiscardCardAction
   | PlaceOverstockPieceAction
   | BuyBeltAction
   | LoadBuildingInputAction
