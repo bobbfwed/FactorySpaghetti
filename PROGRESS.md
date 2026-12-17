@@ -18,9 +18,13 @@ Briefs: `c:\Apps\Factory Spaghetti\.claude\reports\2026-12-16-rules-071\brief-co
    (controller.ts handItems), helper play/roundEnd.ts cardDealFacts. Test: src/play/__tests__/cardDealView.test.ts.
 4. Discard while a Back-to-actions record exists: handLimit.ts withDiscard also writes the card into the record's
    discard pile / whole players list when present (latent: END_ACTIONS never records them today). Tests in goBack.test.ts.
+5. Free card flights (table/transition.ts freeCardFlights, phase P_DEAL, DUR.freeGap 160 / freeSpread 600): dealing
+   order, deck->player then (play-on-draw) player->discard, dealt while the other player flights run.
+   Measured (Normal): all into hands 2p 720 / 4p 1040 / 6p 1160 ms; last card played at once 1200 / 1520 / 1640 ms.
+   Before: 650 / 830 / 1010 ms in seat order, play-on-draw only player->discard before the deal; with Solar Flare
+   last the whole move reached 2660 ms at 6p before the P_DEAL start fix. Test: src/table/__tests__/freeCardFlight.test.ts.
 
 ## Next
-5. Card flight timing at 2/4/6 players.
 6. RULES.md free-card text.
 7. Missing tests.
 
