@@ -3,7 +3,8 @@
 // under 0.1.06 player 0 held Belt Weaver there with a "chain" of 9 belts; it is now 5.
 
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ROUND_END_CARD } from '../../engine/config';
 import type { Action } from '../../engine/actions';
 import type { GameState } from '../../engine/state';
 import { applyAction, createGame, legalActions } from '../../engine';
@@ -41,6 +42,10 @@ function oldSave(g: GameState): string {
 }
 
 describe('Belt Weaver held under the old count (#60)', () => {
+  // The reported game was played under rules 0.70: no free Leverage card at the round end (#63).
+  const was = ROUND_END_CARD.enabled;
+  beforeAll(() => { ROUND_END_CARD.enabled = false; });
+  afterAll(() => { ROUND_END_CARD.enabled = was; });
   it('this version has other rules than 0.1.06', () => {
     expect(rulesFingerprint()).not.toBe(RULES_0_1_06);
   });

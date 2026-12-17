@@ -623,7 +623,7 @@ const isStr = (x: unknown, max: number): x is string => typeof x === 'string' &&
 const PIECE_TYPES = new Set(Object.keys(config.PIECE_COUNTS));
 const CARD_TYPES = new Set(Object.keys(config.CARD_COUNTS));
 const MATERIALS = new Set(Object.keys(config.MATERIAL_VALUES));
-const PHASES = new Set(['setupClaimPF', 'setupClaimPP', 'placePiece', 'roll', 'actions', 'placeMeeple', 'roundEnd']);
+const PHASES = new Set(['setupClaimPF', 'setupClaimPP', 'placePiece', 'roll', 'actions', 'placeMeeple', 'roundEnd', 'cardDeal']);
 
 const MAX_NAME = 40;
 const MAX_LOG_TEXT = LOG_TEXT_MAX;
@@ -1121,6 +1121,15 @@ function checkGame(g: Obj, pc: 2 | 3 | 4, old = false): void {
     && isInt(b.fromPoint) && isInt(b.toPoint));
   checkList(g.beltsPlacedThisTurn, 500, 'belts this turn', id => isStr(id, MAX_ID));
   checkList(g.pendingFactoryOps, 200, 'pending operations', e => isObj(e) && isStr(e.pieceId, MAX_ID) && pid(e.ownerId));
+  // The free Leverage cards of a round end (#63): the last hand-out, the free Overstock Supplies
+  // still to place (only between the round end and the next round), the variant's Ore choices.
+  if (g.freeCards !== undefined) {
+    check(isObj(g.freeCards) && isInt(g.freeCards.round), 'free cards');
+    checkList(g.freeCards.dealt, pc, 'free cards', d => isObj(d) && pid(d.player) && (d.card === null || CARD_TYPES.has(d.card as string)) && isInt(d.ore) && d.ore >= 0);
+  }
+  check(g.cardDeal === undefined ? g.phase !== 'cardDeal' : g.phase === 'cardDeal' && isObj(g.cardDeal), 'free card deal');
+  if (g.cardDeal !== undefined) checkList((g.cardDeal as Obj).overstock, pc, 'free card deal', pid);
+  if (g.oreInstead !== undefined) checkList(g.oreInstead, pc, 'ore choices', pid);
 
   // The pieces add up: ids are unique, three mines exist, no more pieces than the game has.
   const ids = new Set<string>();

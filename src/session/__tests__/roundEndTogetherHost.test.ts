@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
 import type { BoardPiece, GameState, Material, Player, PlayerId } from '../../engine/state';
 import { applyAction, createGame, legalActions } from '../../engine';
-import { ROUND_END_PROCEDURE } from '../../engine/config';
+import { ROUND_END_PROCEDURE, ROUND_END_CARD } from '../../engine/config';
 import { recomputeBonuses } from '../../engine/rules/scoring';
 import { withRoundEndRecord, withoutRoundEndRecord } from '../../engine/rules/roundEndTogether';
 import { HostSession } from '../hostSession';
@@ -31,8 +31,10 @@ const quickMove = (g: GameState, seat: number): Action => {
 };
 
 const DEFAULT = ROUND_END_PROCEDURE.together;
-beforeEach(() => { ROUND_END_PROCEDURE.together = true; });
-afterEach(() => { ROUND_END_PROCEDURE.together = DEFAULT; });
+// The round end itself (#61); the free Leverage card that follows it (#63) is tested on its own.
+const DEAL = ROUND_END_CARD.enabled;
+beforeEach(() => { ROUND_END_PROCEDURE.together = true; ROUND_END_CARD.enabled = false; });
+afterEach(() => { ROUND_END_PROCEDURE.together = DEFAULT; ROUND_END_CARD.enabled = DEAL; });
 
 const ANN = 0, BEA = 1, CAL = 2;
 const END: Action = { type: 'END_ACTIONS' };

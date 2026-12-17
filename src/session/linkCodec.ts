@@ -22,7 +22,7 @@
 
 import type { SaveEnvelope } from './save';
 import type { ChatEntry, LogEntry, Room, RoomSettings, Seat } from './room';
-import type { Belt, BoardPiece, Buffer, GameState, PieceStack, Player, PlayerId, RoundEndTogether, UnplacedPiece } from '../engine/state';
+import type { Belt, BoardPiece, Buffer, FreeCard, FreeCardDeal, GameState, PieceStack, Player, PlayerId, RoundEndTogether, UnplacedPiece } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
 import { MINE_COUNT, STACK_COMPOSITION } from '../engine/config';
 
@@ -32,7 +32,7 @@ const CARDS = [
   'scoutingDrone', 'shortSale', 'embezzlement', 'sinkHole', 'overstockSupplies', 'netSurplusSellOff', 'changingPriorities',
   'productionIncrease', 'mineInspection', 'personalJetPack', 'assetForfeiture', 'rdTaxWriteOff', 'solarFlare',
 ] as const satisfies readonly CardType[];
-const PHASES = ['setupClaimPF', 'setupClaimPP', 'placePiece', 'roll', 'actions', 'placeMeeple', 'roundEnd'] as const satisfies readonly GameState['phase'][];
+const PHASES = ['setupClaimPF', 'setupClaimPP', 'placePiece', 'roll', 'actions', 'placeMeeple', 'roundEnd', 'cardDeal'] as const satisfies readonly GameState['phase'][];
 const ROOM_PHASES = ['lobby', 'playing', 'finished'] as const satisfies readonly Room['phase'][];
 const SEAT_KINDS = ['human', 'bot', 'open'] as const satisfies readonly Seat['kind'][];
 const COLORS = ['blue', 'red', 'orange', 'green'] as const satisfies readonly Seat['color'][];
@@ -64,8 +64,12 @@ export class NewerLinkLayout extends Error {}
  *      order, and each player's three base measures) after the game's last field. A link of revision
  *      1 or 2 reads without it (the engine makes the record again from the game). The per-seat
  *      round-end deadlines are not in a link (toSave drops them, like roundEndDeadline's value).
+ *   4: the free Leverage cards of a round end (#63): the last hand-out (GameState.freeCards) and,
+ *      between the round end and the next round, who still has a free Overstock Supplies to place
+ *      (GameState.cardDeal); the phase list gained cardDeal. The simulator variant's Ore choices
+ *      (GameState.oreInstead) are not in a link (such a save falls back to the v1 form).
  */
-export const LAYOUT_REVISION = 3;
+export const LAYOUT_REVISION = 4;
 
 const cannot = (what: string): never => { throw new CannotPack(what); };
 const bad = (what: string): never => { throw new BadLinkData(what); };
@@ -480,6 +484,17 @@ function writeGame(w: BitWriter, g: GameState): void {
     if (rec.base.length !== g.players.length) cannot('round-end record');
     for (const b of rec.base) { w.uint(b.investor); w.uint(b.empire); w.uint(b.chain); }
   }
+  // Revision 4: the free Leverage cards (#63). Read back in the key order the engine makes:
+  // ..., gameOverReason, freeCards, cardDeal, roundEnd (packCompactLink checks it reads back exactly).
+  if (g.oreInstead !== undefined) cannot('ore choices');
+  const free = g.freeCards;
+  w.bit(free !== undefined);
+  if (free) {
+    w.uint(free.round);
+    w.list<FreeCard>(free.dealt, d => { pid(d.player); w.bit(d.card !== null); if (d.card !== null) card(d.card); w.uint(d.ore); });
+  }
+  w.bit(g.cardDeal !== undefined);
+  if (g.cardDeal) w.list<PlayerId>(g.cardDeal.overstock, pid);
 }
 
 function writePlayer(w: BitWriter, p: Player, index: number, nullableRef: (id: unknown) => void, card: (c: CardType) => void): void {
@@ -735,9 +750,21 @@ function readGame(r: BitReader, revision: number): GameState {
     const base = players.map(() => ({ investor: r.uint(), empire: r.uint(), chain: r.uint() }));
     roundEnd = { done, base };
   }
+  // Revision 4: the free Leverage cards (#63).
+  let freeCards: FreeCardDeal | undefined;
+  let cardDeal: { overstock: PlayerId[] } | undefined;
+  if (revision >= 4) {
+    if (r.bool()) {
+      const round = r.uint();
+      const dealt = r.list(4, (): FreeCard => { const player = pid(); const c = r.bool() ? card() : null; return { player, card: c, ore: r.uint() }; });
+      freeCards = { round, dealt };
+    }
+    if (r.bool()) cardDeal = { overstock: r.list(4, pid) };
+  }
   const tail = {
     pendingFactoryOps, cardsPlayedThisTurn, overstockPieces, productionIncreaseBudget, productionIncreaseClaimedThisTurn,
-    gameOver, winner, tiedWinners, gameOverReason, ...(roundEnd ? { roundEnd } : {}),
+    gameOver, winner, tiedWinners, gameOverReason, ...(freeCards ? { freeCards } : {}), ...(cardDeal ? { cardDeal } : {}),
+    ...(roundEnd ? { roundEnd } : {}),
   };
   return drawn === 0 ? { ...head, ...tail } : { ...head, drawnStackIndex: drawn === 1 ? null : (drawn - 2) as 0 | 1 | 2, ...tail };
 }
