@@ -24,9 +24,13 @@ Briefs: `c:\Apps\Factory Spaghetti\.claude\reports\2026-12-16-rules-071\brief-co
    Before: 650 / 830 / 1010 ms in seat order, play-on-draw only player->discard before the deal; with Solar Flare
    last the whole move reached 2660 ms at 6p before the P_DEAL start fix. Test: src/table/__tests__/freeCardFlight.test.ts.
 6. RULES.md (Turn structure free-card sentence, Winning board-exhaustion line), guide cards#free-card and winning tie-break details.
+7. Tests: src/session/__tests__/cardDealHost.test.ts (host change x2, save file/link x2, other-seat moves x2),
+   src/engine/__tests__/roundEndCardMore.test.ts (Overstock with nothing left, board used up -> one more round, 6p).
+   Nothing uncovered.
 
 ## Next
-7. Missing tests.
+8. Interface items from the browser check (conductor follow-up): 8a discard prompt grid, 8b free-card notice,
+   8c tip popup during cardDeal, 8d guide version text, 8e rules fingerprint of six-b-round8.fsgame.
 
 ## Notes for a successor
 - Commit messages end with `(0.2.00)` and the Co-Authored-By line.
