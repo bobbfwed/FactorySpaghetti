@@ -856,6 +856,13 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-qm { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 800; padding: 3px 10px; background: rgba(12, 12, 14, 0.7); }
 .tg-qm.active { color: var(--gold); }
 .tg-qm.q-next { text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--text); }
+/* Desktop: a list taller than the room above the turn bar wraps into a second column (tableGameView sets its max-height);
+   a long list (the set-up of 5 or 6 players) also has tighter rows. */
+.tg-queue.desk .tg-qlist { flex-wrap: wrap; align-content: flex-start; column-gap: 6px; }
+.tg-queue.desk .tg-qlist.long { gap: 2px; }
+.tg-queue.desk .tg-qlist.long .tg-q, .tg-queue.desk .tg-qlist.long .tg-qm { min-height: 24px; padding-top: 1px; padding-bottom: 1px; font-size: 12.5px; }
+.tg-queue.desk .tg-qlist.long .tg-q.active { padding: 3px 11px 3px 7px; font-size: 13.5px; }
+.tg-queue.desk .tg-qlist.long .tg-q.active .dot { width: 20px; height: 20px; }
 @keyframes tg-q-in { from { transform: translateX(-6px) scale(0.92); opacity: 0.4; } to { transform: translateX(8px) scale(1); opacity: 1; } }
 @media (max-width: 1240px) { .tg-queue.desk { top: 72px; } .tg-q, .tg-qm { max-width: 180px; } }
 /* phone: initials under the top row; a tap opens the list */

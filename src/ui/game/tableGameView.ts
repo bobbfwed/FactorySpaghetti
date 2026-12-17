@@ -1128,6 +1128,26 @@ export function tableGameView(ctrl: AppController): View {
   }
 
   /**
+   * Desktop: the turn queue never runs over the turn bar; a list taller than the room above the bar
+   * (at least 120 px) wraps into a second column (game.css). In a narrow window the player plates of
+   * a 5- or 6-player game wrap onto more lines; the queue then starts below them.
+   */
+  function limitQueue(): void {
+    const list = hud.querySelector<HTMLElement>('.tg-queue.desk .tg-qlist');
+    if (!list) return;
+    const q = list.parentElement;
+    if (q) {
+      q.style.top = '';
+      const plates = bottomOf('.tg-seats, .tg-seats .tg-blabels');
+      const r = q.getBoundingClientRect();
+      if (plates + 8 > r.top) q.style.top = `${Math.round(q.offsetTop + plates + 8 - r.top)}px`;
+    }
+    const bar = hud.querySelector<HTMLElement>('.tg-turnbar');
+    if (!bar || bar.offsetHeight === 0) { list.style.maxHeight = ''; return; }
+    list.style.maxHeight = `${Math.max(120, Math.round(bar.getBoundingClientRect().top - list.getBoundingClientRect().top - 8))}px`;
+  }
+
+  /**
    * Phone: the information card stands just above the sheet (aboutCard.css); when it fits in half
    * the room, it goes to the half that does not hold the part tapped, so that part stays in view.
    */
@@ -1146,6 +1166,7 @@ export function tableGameView(ctrl: AppController): View {
 
   function placeAnchors(): void {
     placeAboutPhone();
+    limitQueue();
     fadeQueue();
     const els = [...hud.querySelectorAll<HTMLElement>('[data-anchor]')];
     if (els.length === 0) return;

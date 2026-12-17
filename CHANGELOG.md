@@ -6,7 +6,7 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
-## 0.2.00 · in development
+## 0.2.00 · 17 December 2026
 
 This release changes how the game is played: it follows rules v0.71. The rule changes are listed in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Games saved with 0.1.14 or earlier can no longer be opened.
 
@@ -14,6 +14,8 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 - At the end of each round every player takes a free Leverage card from the deck. A notice shows the card you drew.
 - A hand holds at most 5 Leverage cards. With a sixth you see the new card and choose one to discard, while the table waits. The time for this is the host's round-end time limit; when it runs out, a card is discarded at random.
 - Games of up to 6 players. The lobby has six seats, and the fifth and sixth players are purple and teal.
+- With 5 or 6 players, 3 Tesseracts win the game and the Belt Weaver Bonus Tesseract is not used. The game shows the number that applies to your game.
+- The stacks of board pieces have new sizes for 2, 4, 5 and 6 players, so that the board runs out in about the same share of games at every table size.
 - The Hard Bot and the Medium Bot now judge each Leverage card by the position on the board. They buy and play far more cards than before.
 
 **Better**

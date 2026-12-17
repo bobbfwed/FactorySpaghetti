@@ -62,7 +62,9 @@ function mark(it: Extract<QueueItem, { kind: 'mark' }>, compact: boolean): HTMLE
 /** Desktop: the full queue as a column; phone: initials, a tap opens the full list. */
 export function queueView(ctx: Ctx): HTMLElement {
   const q = turnQueue(ctx.game, (p: PlayerId) => seatName(ctx.room, p), ctx.upcomingOrder ?? null);
-  const list = (compact: boolean): HTMLElement => h('ol', { class: `tg-qlist${compact ? ' compact' : ''}` },
+  // A long list (the set-up of 5 or 6 players) gets tighter rows on the desktop.
+  const long = !ctx.phone && q.items.length > 9;
+  const list = (compact: boolean): HTMLElement => h('ol', { class: `tg-qlist${compact ? ' compact' : ''}${long ? ' long' : ''}` },
     q.items.map(it => (it.kind === 'turn' ? chip(ctx, it, compact) : mark(it, compact))));
   if (!ctx.phone) {
     return h('nav', { class: 'tg-queue desk', attrs: { 'aria-label': 'Turn order' } }, list(false));
