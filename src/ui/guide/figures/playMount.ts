@@ -8,7 +8,7 @@
 // are Web Animations held at a time the player sets, and everything stops when the page changes
 // or the guide closes. A picture that cannot be drawn leaves the step list; nothing is thrown or logged.
 
-import { BELT_COST, CONTROL_MODULE_MAX, MATERIAL_VALUES, MINE_COSTS, cardCost, teleporterCost } from '../../../engine/config';
+import { BELT_COST, CONTROL_MODULE_MAX, MATERIAL_VALUES, MINE_COSTS, cardCost, teleporterCost, tesseractsToWin } from '../../../engine/config';
 import type { GameState, Material, PlayerId } from '../../../engine/state';
 import { tesseractCount } from '../../../engine/rules/scoring';
 import { nextMinePrice } from '../../../play/info';
@@ -674,7 +674,7 @@ class SidePanel {
         this.ex.side!.supply ? h('span', { attrs: { 'data-hold': `${p}-teleporter` } }, count('teleporter', pl.teleportersRemaining, 'Teleporters')) : null));
     }
     for (const [p, row] of this.tessEls) {
-      row.replaceChildren(h('span', { class: 'g-pname' }, h('span', { class: 'sw' }), row.dataset.name ?? ''), pips(tesseractCount(game, p as PlayerId)));
+      row.replaceChildren(h('span', { class: 'g-pname' }, h('span', { class: 'sw' }), row.dataset.name ?? ''), pips(tesseractCount(game, p as PlayerId), tesseractsToWin(game.playerCount)));
     }
     if (this.stepsEl) this.drawSteps(this.turnOf);
     if (this.handEl && me) {

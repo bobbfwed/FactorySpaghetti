@@ -24,8 +24,9 @@ import { overHandLimit } from '../../engine/rules/handLimit';
 import {
   BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, LEVERAGE_HAND, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
   MAX_CLAIMS_PER_BUILDING, MINE_COSTS, PLAY_ON_DRAW_CARDS, POWER_TOKEN_CAP, ROUND_END_CARD,
-  bonusInPlay, cardCost, pieceTemplate, teleporterCost, tesseractsToWin,
+  cardCost, pieceTemplate, teleporterCost, tesseractsToWin,
 } from '../../engine/config';
+import { tessNearness, withBonusesInPlay } from '../winTarget';
 import { leavesMeepleUnowned } from '../../engine/rules/cards';
 import { payMaterials } from '../../engine/rules/flow';
 import { freeTeleporterSlots, teleporterOn, withTeleporter } from '../../engine/rules/teleporters';
@@ -96,43 +97,10 @@ function homeAnchors(state: GameState, me: PlayerId): HexCoord[] {
 
 const TESS_WIN_WORTH = 23;
 
-/**
- * The Tesseracts to win the bot's numbers were tuned for (not a rule: the rule is tesseractsToWin).
- * With fewer to win (3 with 5 or 6 players, RULES_CHANGES.md #66) the bot counts the Tesseracts a
- * player holds as that many nearer the goal (tessNearness), so its urgency matches the target.
- */
-const TUNED_TARGET = 4;
-
-/** A player's Tesseracts (bonus cards included) as nearness to the win on the bot's tuned scale. */
-function tessNearness(state: GameState, id: PlayerId): number {
-  return tesseractCount(state, id) + (TUNED_TARGET - tesseractsToWin(state.playerCount));
-}
-
-/**
- * The style with the weight of every Bonus Tesseract not used at this player count set to 0 (Belt
- * Weaver with 5 or 6 players, #66), so the bot neither chases nor defends it: weight 0 switches off
- * the Investor climb and lock, the Belt Weaver chain building and the Factory Empire term.
- */
-const bonusOffCache = new WeakMap<Style, Map<number, Style>>();
-function styleForPlayerCount(style: Style, playerCount: number): Style {
-  const used = { investor: bonusInPlay(playerCount, 'investor'), beltWeaver: bonusInPlay(playerCount, 'beltWeaver'), factoryEmpire: bonusInPlay(playerCount, 'factoryEmpire') };
-  if (used.investor && used.beltWeaver && used.factoryEmpire) return style;
-  let m = bonusOffCache.get(style);
-  if (!m) { m = new Map(); bonusOffCache.set(style, m); }
-  let s = m.get(playerCount);
-  if (!s) {
-    const w = style.bonusWeight;
-    s = {
-      ...style,
-      bonusWeight: { investor: used.investor ? w.investor : 0, beltWeaver: used.beltWeaver ? w.beltWeaver : 0, factoryEmpire: used.factoryEmpire ? w.factoryEmpire : 0 },
-    };
-    m.set(playerCount, s);
-  }
-  return s;
-}
-
 function makeCtx(state: GameState, me: PlayerId, styleIn: Style): Ctx {
-  const style = styleForPlayerCount(styleIn, state.playerCount);
+  // The rules that depend on the number of players (#66, ../winTarget.ts): a Bonus Tesseract not used
+  // weighs nothing, and the Tesseracts held count as nearer the win when fewer are needed.
+  const style = withBonusesInPlay(styleIn, state.playerCount);
   const p = state.players[me]!;
   const mine = myBuildings(state, me);
   const ownsTess = mine.some(b => b.type === 'tesseractFact');

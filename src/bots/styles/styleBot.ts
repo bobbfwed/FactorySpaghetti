@@ -33,7 +33,8 @@ import { findInputCompletion } from '../../engine/rules/production';
 import { mineSlotReward, cappedAmount } from '../../engine/rules/mineRewards';
 import { hexNeighbours, isCoordsOccupied, mineSecondaryCoord } from '../../engine/rules/pieces';
 import { longestBeltChain } from '../../engine/rules/beltWeaver';
-import { tesseractCount, resourcePoints } from '../../engine/rules/scoring';
+import { resourcePoints } from '../../engine/rules/scoring';
+import { tessNearness, withBonusesInPlay } from '../winTarget';
 import {
   MATS, PRODUCT, POWER_COST, across, buildingValue, fedFraction, feedAt,
   hexDistance,
@@ -68,7 +69,9 @@ interface Ctx {
 
 const TESS_WIN_WORTH = 23;
 
-function makeCtx(state: GameState, me: PlayerId, style: Style): Ctx {
+function makeCtx(state: GameState, me: PlayerId, styleIn: Style): Ctx {
+  // The rules that depend on the number of players (#66, ../winTarget.ts).
+  const style = withBonusesInPlay(styleIn, state.playerCount);
   const p = state.players[me]!;
   const mine = myBuildings(state, me);
   const ownsTess = mine.some(b => b.type === 'tesseractFact');
@@ -81,7 +84,7 @@ function makeCtx(state: GameState, me: PlayerId, style: Style): Ctx {
   const inv = p.inventory;
   const need: Record<Material, number> = { ore: 0, plate: 0, sphere: 0, tesseract: 0 };
   const reserve: Record<Material, number> = { ore: 0, plate: 0, sphere: 0, tesseract: 0 };
-  const held = tesseractCount(state, me);
+  const held = tessNearness(state, me);
   // A real Tesseract is the goal: worth its points plus a share of the win, more as the win nears.
   need.tesseract = style.hoard ? 6 : 14 + 6 * held;
   if (ownsTess) {

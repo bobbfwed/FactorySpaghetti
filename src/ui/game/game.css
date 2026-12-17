@@ -229,6 +229,7 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-bonus .who { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
 .tg-bonus .who .sw { background: var(--seat); }
 .tg-bonus p { margin: 6px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.tg-bonus.unused { opacity: 0.6; }
 
 /* ---- roll chip and flashes ---- */
 .tg-roll { position: absolute; bottom: calc(var(--bottom-h) + 16px); left: 16px; display: flex; align-items: center; gap: 8px; padding: 7px 14px 7px 10px; font-weight: 800; font-size: 15px; z-index: 4; }

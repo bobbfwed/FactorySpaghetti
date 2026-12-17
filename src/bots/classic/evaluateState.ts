@@ -12,13 +12,12 @@
 // `inventoryValue`; their weights live in `config.BOT_WEIGHTS`.
 
 import type { GameState, PlayerId, PieceType } from '../../engine/state';
-import { BOT_WEIGHTS, MATERIAL_VALUES, MINE_COUNT, POWER_PLANT_BASE_YIELD } from '../../engine/config';
+import { BOT_WEIGHTS, MATERIAL_VALUES, MINE_COUNT, POWER_PLANT_BASE_YIELD, tesseractsToWin } from '../../engine/config';
 import { tesseractCount, resourcePoints } from '../../engine/rules/scoring';
 import { factoryExpectedProduct, findInputCompletion } from '../../engine/rules/production';
 import type { Material } from '../../engine/config';
 
-// The 4-Tesseract victory target (see scoring.checkTesseractVictory).
-const WIN_TARGET = 4;
+// The victory target is the game's tesseractsToWin (4, and 3 with 5 or 6 players; scoring.checkTesseractVictory).
 
 // Value of one operation of each producing building. Factories produce their named
 // material; a power plant produces power tokens — valued modestly here as a proxy for
@@ -53,7 +52,7 @@ function diceSumDistribution(numDice: number): number[] {
 // than at 1: t² gives 0,1,4,9,16 for 0..4 Tesseracts, capped at the target (extra
 // Tesseracts past a win add nothing). This is the dominant term.
 export function winProgress(state: GameState, me: PlayerId): number {
-  const t = Math.min(tesseractCount(state, me), WIN_TARGET);
+  const t = Math.min(tesseractCount(state, me), tesseractsToWin(state.playerCount));
   return t * t;
 }
 

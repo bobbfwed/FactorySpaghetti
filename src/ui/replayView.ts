@@ -12,6 +12,7 @@ import { finalStandings, gameOverWords, phaseWords, pieceLabel } from '../app/ga
 import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { resourcePoints, tesseractCount } from '../engine/rules/scoring';
+import { tesseractsToWin } from '../engine/config';
 import { CARD_NAME } from '../play/words';
 import type { ReplayCursor, ReplayFile, ReplayPlayer } from '../session/replay';
 import { actorOf } from '../session/replay';
@@ -353,7 +354,7 @@ export function replayView(ctrl: AppController): View {
             p.bot ? icon('bot', undefined, 'ic small') : null,
             p.seat === turn ? h('span', { class: 'turn-tag', text: 'turn' }) : null),
           h('div', { class: 'counts' },
-            count('tess', tesseractCount(state, p.seat as PlayerId), 'Tesseracts (of 4)', 'tess'),
+            count('tess', tesseractCount(state, p.seat as PlayerId), `Tesseracts (of ${tesseractsToWin(state.playerCount)})`, 'tess'),
             count('ore', inv.ore, 'Ore'),
             count('plate', inv.plate, 'Plates'),
             count('sphere', inv.sphere, 'Spheres'),

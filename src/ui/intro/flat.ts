@@ -7,12 +7,12 @@
 // and every delay and duration is scaled by --k on the picture (the introduction's time scale,
 // speed.ts). With motion off the picture carries `is-still` and shows its finished state.
 
-import { MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, TESSERACTS_TO_WIN, cardCost, type Material } from '../../engine/config';
+import { MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, cardCost, type Material } from '../../engine/config';
 import { h, type Child } from '../dom';
 import { icon } from '../icons';
 import { cardFace, die, pips, MATERIAL_ICON } from '../game/pieces';
 import { tutorBulb } from '../game/tutor';
-import { diceOdds, exchangeDown, likeliest } from '../guide/content/facts';
+import { USUAL_TESSERACTS_TO_WIN, diceOdds, exchangeDown, likeliest, toWinWords } from '../guide/content/facts';
 import { MATERIAL_NAME } from '../guide/content/facts';
 import type { FigureCache } from '../guide/figures/jobs';
 import { picJob } from '../guide/figures/render';
@@ -89,7 +89,7 @@ function goal(mp: MaterialPictures): HTMLElement {
     if (i > 0) row.append(sign('→', i * 420 - 200));
     row.append(fresh(h('div', { class: 'in-goalitem' }, mp.pic(m, 'big'), h('span', { class: 'in-name', text: MATERIAL_NAME[m] })), i * 420));
   });
-  const win = fresh(h('div', { class: 'in-win' }, pips(TESSERACTS_TO_WIN), h('span', { text: `${TESSERACTS_TO_WIN} Tesseracts win` })), MATS.length * 420 + 200);
+  const win = fresh(h('div', { class: 'in-win' }, pips(USUAL_TESSERACTS_TO_WIN, USUAL_TESSERACTS_TO_WIN), h('span', { text: `${toWinWords()} win` })), MATS.length * 420 + 200);
   return h('div', { class: 'in-flat in-goal' }, row, win);
 }
 

@@ -5,7 +5,7 @@
 // engine's config, so a tuning change cannot leave the introduction wrong without a test failing.
 
 import {
-  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, TESSERACTS_TO_WIN, cardCost, pieceTemplate,
+  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, cardCost, pieceTemplate,
   type CardType, type Material,
 } from '../../engine/config';
 import { MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS } from '../../engine/rules/mineRewards';
@@ -13,7 +13,7 @@ import { scenePieces } from '../guide/figures/scene';
 import { startState } from '../guide/figures/play';
 import { applyAction } from '../../engine/reducer';
 import type { Callout, GlowAt, PlayStart, ScenePiece } from '../guide/figures/types';
-import { CARD_NAME, ORDINAL, amount, likeliest, listWords } from '../guide/content/facts';
+import { CARD_NAME, ORDINAL, USUAL_TESSERACTS_TO_WIN, amount, likeliest, listWords, toWinWords } from '../guide/content/facts';
 import { pointWorld, hexCentreOf } from '../../table/layout';
 import type { BoardPart, IntroScene } from './types';
 
@@ -162,8 +162,8 @@ export const INTRO: readonly IntroScene[] = [
     id: 'goal',
     title: 'The goal',
     steps: [{
-      caption: `You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show ${TESSERACTS_TO_WIN} Tesseracts on their own turn wins.`,
-      alt: `Ore, a Plate, a Sphere and a Tesseract in a row, and ${TESSERACTS_TO_WIN} Tesseract marks.`,
+      caption: `You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show ${toWinWords()} on their own turn wins.`,
+      alt: `Ore, a Plate, a Sphere and a Tesseract in a row, and ${USUAL_TESSERACTS_TO_WIN} Tesseract marks.`,
       flat: { k: 'goal' },
     }],
   },

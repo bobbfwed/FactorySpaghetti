@@ -13,6 +13,7 @@ import { openGuide } from './guide/open';
 import { tutorSwitch } from './tutorSwitch';
 import { openIntro } from './intro/open';
 import { introSeen, onIntroSeenChange } from './intro/introPref';
+import { toWinWords } from './guide/content/facts';
 
 export interface View {
   el: HTMLElement;
@@ -157,7 +158,7 @@ export function menuView(ctrl: AppController, version: string): View {
       mark('mark'),
       h('h1', null, 'Factory', h('br'), h('span', { text: 'Spaghetti' })),
       versionTag(version),
-      h('p', { text: 'Build the factory. Untangle the belts. First to 4 Tesseracts.' })),
+      h('p', { text: `Build the factory. Untangle the belts. First to ${toWinWords()}.` })),
     nameField,
     errorBox,
     h('div', { class: 'stack' },

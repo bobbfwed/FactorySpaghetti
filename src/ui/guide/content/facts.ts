@@ -3,10 +3,10 @@
 // (what a Mine's meeple points give, and what exchanging down gives); they are stated here and
 // checked against the engine in __tests__/engineFacts.test.ts.
 
-import type { CardType, Material, MineId, PieceType, PlayerCount } from '../../../engine/config';
+import type { BonusKind, CardType, Material, MineId, PieceType, PlayerCount } from '../../../engine/config';
 import {
-  CARD_COUNTS, FACTORY_RECIPES, MATERIAL_VALUES, MINE_COSTS, MINE_COUNT, MINE_LEAN_ORE_OUTPUTS, PIECE_TEMPLATES,
-  STACK_COMPOSITION, STARTING_PIECES_PER_PLAYER, cardCost,
+  BONUS_KINDS, CARD_COUNTS, FACTORY_RECIPES, MATERIAL_VALUES, MINE_COSTS, MINE_COUNT, MINE_LEAN_ORE_OUTPUTS, PIECE_TEMPLATES,
+  PLAYER_COUNTS, STACK_COMPOSITION, STARTING_PIECES_PER_PLAYER, bonusInPlay, cardCost, tesseractsToWin,
 } from '../../../engine/config';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME } from '../../../session/describe';
 
@@ -69,6 +69,44 @@ export function perMineWords(f: (mines: number) => number): string {
 }
 
 export const cardPriceWords = (): string => perMineWords(cardCost);
+
+// ── The win and the Bonus Tesseracts, by the number of players ──────────────
+
+/**
+ * The Tesseracts to win in most games (with the fewest players): the number a picture or a sentence
+ * outside a game shows first; the exceptions follow in toWinWords.
+ */
+export const USUAL_TESSERACTS_TO_WIN = tesseractsToWin(PLAYER_COUNTS[0]);
+
+/** "5 or 6 players" (the player counts, in words). */
+export function playersWords(counts: readonly number[]): string {
+  return `${listWords(counts.map(String), 'or')} players`;
+}
+
+/** "4 Tesseracts (3 with 5 or 6 players)": the Tesseracts to win, from the engine's table. */
+export function toWinWords(): string {
+  const others = new Map<number, number[]>();
+  for (const n of PLAYER_COUNTS) {
+    const t = tesseractsToWin(n);
+    if (t !== USUAL_TESSERACTS_TO_WIN) others.set(t, [...(others.get(t) ?? []), n]);
+  }
+  const extra = [...others].map(([t, counts]) => `${t} with ${playersWords(counts)}`);
+  return `${USUAL_TESSERACTS_TO_WIN} Tesseracts${extra.length ? ` (${extra.join('; ')})` : ''}`;
+}
+
+/** The player counts a Bonus Tesseract is not used with (empty: always used). */
+export function bonusNotUsedCounts(kind: BonusKind): number[] {
+  return PLAYER_COUNTS.filter(n => !bonusInPlay(n, kind));
+}
+
+/** "Belt Weaver is not used with 5 or 6 players." for every Bonus Tesseract left out of some games ('' for none). */
+export function bonusesNotUsedWords(): string {
+  return BONUS_KINDS.filter(k => bonusNotUsedCounts(k).length > 0)
+    .map(k => `${BONUS_TESSERACT_NAME[k]} is not used with ${playersWords(bonusNotUsedCounts(k))}.`).join(' ');
+}
+
+/** The Bonus Tesseracts by name, in the rulebook's words. */
+export const BONUS_TESSERACT_NAME: Record<BonusKind, string> = { investor: 'The Investor', beltWeaver: 'Belt Weaver', factoryEmpire: 'Factory Empire' };
 
 // ── Exchanging down ─────────────────────────────────────────────────────────
 

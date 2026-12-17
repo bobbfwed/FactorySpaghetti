@@ -8,6 +8,7 @@ import { finalStandings, gameOverWords, operatePrompts, optionGroups, phaseWords
 import { setPreferredView, tableFailure } from './viewPref';
 import type { PlayerId } from '../engine/state';
 import { tesseractCount } from '../engine/rules/scoring';
+import { tesseractsToWin } from '../engine/config';
 import type { Room, Seat } from '../session/room';
 import { activeSeat, introPending } from '../session/room';
 import { shownRound } from '../session/rounds';
@@ -234,7 +235,7 @@ function seatsBlock(ctrl: AppController, room: Room): HTMLElement {
             // The host can remove a player at any time; a bot plays their seat until they rejoin.
             canRemovePlayer(room, me, s.index) ? removePlayerButton(ctrl, s.index, 'btn btn-quiet sr-remove') : null),
           h('div', { class: 'counts' },
-            count('tess', tesseractCount(g, s.index as PlayerId), 'Tesseracts (of 4)', 'tess'),
+            count('tess', tesseractCount(g, s.index as PlayerId), `Tesseracts (of ${tesseractsToWin(g.playerCount)})`, 'tess'),
             count('ore', inv.ore, 'Ore'),
             count('plate', inv.plate, 'Plates'),
             count('sphere', inv.sphere, 'Spheres'),

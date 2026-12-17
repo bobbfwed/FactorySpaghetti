@@ -2,6 +2,7 @@
 // card, a die or the Control Module tray in the guide looks exactly like it does in a game.
 
 import { CONTROL_MODULE_MAX } from '../../../engine/config';
+import { USUAL_TESSERACTS_TO_WIN } from '../content/facts';
 import type { TrayEntry } from '../../../play';
 import { h } from '../../dom';
 import { icon } from '../../icons';
@@ -18,7 +19,7 @@ export function flatDom(f: Flat): HTMLElement {
       return moduleTray(tray, f.color, () => undefined, 'g-tray');
     }
     case 'icon': return h('span', { class: 'g-flaticon' }, icon(f.icon, f.color));
-    case 'pips': return pips(f.n);
+    case 'pips': return pips(f.n, USUAL_TESSERACTS_TO_WIN);
     case 'well': return materialWell(f.m, f.n);
     case 'total': return totalValue(f.n);
   }
