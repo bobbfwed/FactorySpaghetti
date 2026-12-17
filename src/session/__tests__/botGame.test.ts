@@ -9,8 +9,8 @@ import { ManualScheduler, settle } from './helpers';
 
 interface Run { host: HostSession; me: ClientSession; sched: ManualScheduler; store: SaveStore }
 
-/** A 4-seat room: the host's own seat on autopilot, three bot seats, started with `seed`. */
-async function startBotGame(seed: number, botDelayMs: number): Promise<Run> {
+/** A room of `pc` seats (4 unless said): the host's own seat on autopilot, the others bot seats, started with `seed`. */
+async function startBotGame(seed: number, botDelayMs: number, pc: 4 | 5 | 6 = 4): Promise<Run> {
   const sched = new ManualScheduler();
   const store = memoryStore();
   const host = new HostSession({
@@ -18,16 +18,16 @@ async function startBotGame(seed: number, botDelayMs: number): Promise<Run> {
   });
   const me = new ClientSession(host.connectLocal(), { name: 'Ann', token: 'tok-ann-0123456789' });
   await settle();
-  expect((await me.configure({ playerCount: 4, botDelayMs })).ok).toBe(true);
-  for (const i of [1, 2, 3]) expect((await me.setSeat(i, 'bot', 'greedy')).ok).toBe(true);
+  expect((await me.configure({ playerCount: pc, botDelayMs })).ok).toBe(true);
+  for (let i = 1; i < pc; i++) expect((await me.setSeat(i, 'bot', 'greedy')).ok).toBe(true);
   expect((await me.setAutopilot(0, true)).ok).toBe(true);
   expect((await me.setReady(true)).ok).toBe(true);
   expect((await me.start()).ok).toBe(true);
   return { host, me, sched, store };
 }
 
-async function playToEnd(seed: number, botDelayMs: number): Promise<Room> {
-  const run = await startBotGame(seed, botDelayMs);
+async function playToEnd(seed: number, botDelayMs: number, pc: 4 | 5 | 6 = 4): Promise<Room> {
+  const run = await startBotGame(seed, botDelayMs, pc);
   run.sched.runUntil(() => run.host.room.phase === 'finished');
   await settle();
   run.host.dispose();
@@ -99,10 +99,26 @@ describe('a full game through the host', () => {
     const end = await playToEnd(2024, 0);
     const save = toSave(end, { savedAt: 1_700_000_000_000, app: 'test' }, { forLink: true });
     const link = await packLink(save);
+    // eslint-disable-next-line no-console
+    console.log(`4-player end-of-game save link (Hard Bots, seed 2024): ${link.length} characters`);
     expect(link.startsWith('v2.')).toBe(true);
     expect(link.length).toBeLessThan(6000);
     expect(await unpackLink(link)).toEqual(save);
     // The full end state also passes validation.
+    expect(validateSave(toSave(end, { savedAt: 1, app: 'test' })).room.game).toEqual(end.game);
+  }, 60_000);
+
+  it('keeps a 6-player end-of-game save link under 6,000 characters, and it round-trips', async () => {
+    const end = await playToEnd(2024, 0, 6);
+    expect(end.game!.playerCount).toBe(6);
+    expect(end.game!.gameOver).toBe(true);
+    const save = toSave(end, { savedAt: 1_700_000_000_000, app: 'test' }, { forLink: true });
+    const link = await packLink(save);
+    // eslint-disable-next-line no-console
+    console.log(`6-player end-of-game save link (Hard Bots, seed 2024): ${link.length} characters`);
+    expect(link.startsWith('v2.')).toBe(true);
+    expect(link.length).toBeLessThan(6000);
+    expect(await unpackLink(link)).toEqual(save);
     expect(validateSave(toSave(end, { savedAt: 1, app: 'test' })).room.game).toEqual(end.game);
   }, 60_000);
 });

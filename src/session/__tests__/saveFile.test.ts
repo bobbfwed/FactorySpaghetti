@@ -4,6 +4,7 @@
 // cut-off, oversized or made-up file gives a SaveError of a known kind, never another exception.
 
 import { describe, it, expect } from 'vitest';
+import { PLAYER_COUNTS } from '../../engine/config';
 import { readFileSync } from 'node:fs';
 import { LOG_CAP, LOG_TEXT_MAX, newLobbyRoom, type LogEntry, type Room } from '../room';
 import {
@@ -37,7 +38,7 @@ async function expectExact(save: SaveEnvelope, what: string): Promise<{ plain: n
 }
 
 describe('the compressed save file round-trips exactly, log and journal included', () => {
-  for (const pc of [2, 3, 4] as const) {
+  for (const pc of PLAYER_COUNTS) {
     it(`over seeded random and Smart Bot games of ${pc} players, at every kind of moment`, async () => {
       const samples = [
         ...[11, 12, 13].flatMap(seed => randomGame(pc, seed * pc, 1500, 100)),

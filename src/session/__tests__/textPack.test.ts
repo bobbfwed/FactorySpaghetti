@@ -4,6 +4,7 @@
 // an exception.
 
 import { describe, expect, it } from 'vitest';
+import { PLAYER_COUNTS } from '../../engine/config';
 import { PACK_MARKER, PACK_MARK_CHAR, isPackedText, packText, textChecksum, unpackText } from '../textPack';
 import { MAX_SAVE_BYTES, serializeSaveFile, toSave } from '../save';
 import type { LogEntry } from '../room';
@@ -44,7 +45,7 @@ const logOf = (seq: number, n: number): LogEntry[] => Array.from({ length: n }, 
 }));
 
 describe('saves and journals of real games come back exactly', () => {
-  for (const pc of [2, 3, 4] as const) {
+  for (const pc of PLAYER_COUNTS) {
     it(`over seeded random and Smart Bot games of ${pc} players, at every kind of moment`, () => {
       const samples: Sample[] = [
         ...[31, 32].flatMap(seed => randomGame(pc, seed * pc, 1500, 75)),

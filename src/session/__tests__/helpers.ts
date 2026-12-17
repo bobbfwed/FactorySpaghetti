@@ -13,6 +13,7 @@ import { ClientSession } from '../clientSession';
 import type { MemoryConn } from '../memoryConn';
 import { memoryPair } from '../memoryConn';
 import { diceRngFromSeed, rollDice } from '../dice';
+import { seatsMayAct } from '../roundEndSeats';
 import type { SaveStore } from '../store';
 
 /** Let every in-flight message and reply be delivered. */
@@ -169,9 +170,12 @@ export async function driveHumans(host: HostSession, clients: Record<number, Cli
     if (r.phase !== 'playing' || !r.game) throw new Error(`driveHumans: phase ${r.phase}`);
     const g = r.game;
     const owner = g.pendingFactoryOps.find(e => isHumanControlled(r.seats[e.ownerId]))?.ownerId;
-    const seat = owner ?? activeSeat(g);
+    // In a round end taken together (#61) any player who has not finished may move: a person's
+    // seat first (the bots play their own seats).
+    const together = seatsMayAct(g).find(s => isHumanControlled(r.seats[s]) && clients[s]) as PlayerId | undefined;
+    const seat = owner ?? together ?? activeSeat(g);
     const client = seat === null ? undefined : clients[seat];
-    if (seat === null || !client) throw new Error(`driveHumans: nobody to play seat ${String(seat)}`);
+    if (seat === null || !client) throw new Error(`driveHumans: nobody to play seat ${String(seat)} (${g.phase}, round ${g.round}, move ${r.seq}, ${r.seats[seat ?? 0]?.kind}, bot speed ${String(r.settings.botSpeed)})`);
     const res = await client.act(greedy(g, seat));
     if (!res.ok) throw new Error(`driveHumans: ${res.error.code} ${res.error.message}`);
   }

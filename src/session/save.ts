@@ -1085,6 +1085,12 @@ function withUsableDraw(g: Obj): Obj {
   return usable ? g : { ...g, drawnStackIndex: null };
 }
 
+/**
+ * The most belts a save may hold: more than a full board of the largest game can carry (half the belt
+ * points of every piece: 575 at 6 players, 439 at 4; belts in the bank are unlimited, #54).
+ */
+const MAX_BELTS = 1000;
+
 /** `old`: a game saved in room format 1 (before #55), which may also be from before #37. */
 function checkGame(g: Obj, pc: PlayerCount, old = false): void {
   const pid = isPlayerId(pc);
@@ -1116,9 +1122,9 @@ function checkGame(g: Obj, pc: PlayerCount, old = false): void {
   checkList(g.overstockPieces, 10, 'overstock pieces', isPiece);
   checkList(g.cardDeck, 200, 'card deck', c => CARD_TYPES.has(c as string));
   checkList(g.cardDiscard, 200, 'discard pile', c => CARD_TYPES.has(c as string));
-  checkList(g.belts, 500, 'belts', b => isObj(b) && isStr(b.id, MAX_ID) && pid(b.ownerId) && isStr(b.pieceId, MAX_ID)
+  checkList(g.belts, MAX_BELTS, 'belts', b => isObj(b) && isStr(b.id, MAX_ID) && pid(b.ownerId) && isStr(b.pieceId, MAX_ID)
     && isInt(b.fromPoint) && isInt(b.toPoint));
-  checkList(g.beltsPlacedThisTurn, 500, 'belts this turn', id => isStr(id, MAX_ID));
+  checkList(g.beltsPlacedThisTurn, MAX_BELTS, 'belts this turn', id => isStr(id, MAX_ID));
   checkList(g.pendingFactoryOps, 200, 'pending operations', e => isObj(e) && isStr(e.pieceId, MAX_ID) && pid(e.ownerId));
 
   // The pieces add up: ids are unique, three mines exist, no more pieces than the game has.
