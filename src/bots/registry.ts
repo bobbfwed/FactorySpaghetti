@@ -3,7 +3,7 @@
 // or save that names one keeps playing with it.
 
 import type { BotFn } from './botInterface';
-import { chooseAction as greedyBot } from './greedyBot';
+import { chooseAction as greedyBot, tableBot } from './greedyBot';
 import { easyBot, mediumBot } from './levelBots';
 import { chooseAction as greedyClassic } from './classic/greedyClassic';
 import { chooseAction as randomBot } from './randomBot';
@@ -29,13 +29,15 @@ export const BOT_TYPES: readonly BotType[] = [
  * Bots the simulator knows but the lobby does not offer: the six play styles and Random Bot
  * (offered in the lobby until 2026-11-28, so older rooms and saves may name them), and the Smart
  * Bot as it was before 2026-11-27 ('greedy-classic'), kept so every new version can be measured
- * against it.
+ * against it, and the Hard Bot with the fixed Leverage card table it used until 2026-12-16
+ * ('greedy-table'), kept to measure its card valuation from the position against.
  */
 export const SIM_ONLY_BOTS: readonly BotType[] = [
   // Play-style bots (styles/): one shared plan-following procedure, each with its own priorities.
   ...STYLE_BOTS.map(({ style, fn }) => ({ id: style.id, label: style.label, fn })),
   { id: 'random', label: 'Random Bot', fn: randomBot },
   { id: 'greedy-classic', label: 'Smart Bot (classic)', fn: greedyClassic },
+  { id: 'greedy-table', label: 'Hard Bot (card table)', fn: tableBot },
 ];
 
 /** Names bots had in older versions (rooms and saves keep the names given then): the Hard Bot was the Smart Bot. */

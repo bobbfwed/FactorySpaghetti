@@ -22,9 +22,11 @@ import { botMay, botMoves } from '../botInterface';
 import { cardGain, leastWorthDiscard, withRoundEndTake } from '../handLimit';
 import { overHandLimit } from '../../engine/rules/handLimit';
 import {
-  BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, MATERIAL_VALUES, MINE_COSTS, POWER_TOKEN_CAP,
+  BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, LEVERAGE_HAND, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
+  MAX_CLAIMS_PER_BUILDING, MINE_COSTS, PLAY_ON_DRAW_CARDS, POWER_TOKEN_CAP, ROUND_END_CARD,
   cardCost, pieceTemplate, teleporterCost,
 } from '../../engine/config';
+import { leavesMeepleUnowned } from '../../engine/rules/cards';
 import { payMaterials } from '../../engine/rules/flow';
 import { freeTeleporterSlots, teleporterOn, withTeleporter } from '../../engine/rules/teleporters';
 import { lossIfModuleLeaves, mayAddClaim } from '../../engine/rules/ownership';
@@ -71,6 +73,10 @@ interface Ctx {
   readonly valueCache: Map<string, number>;
   /** Where its home group is centred (its starting buildings), when the level has a narrow view; else null. */
   readonly anchors: readonly HexCoord[] | null;
+  /** What each Leverage card kind is worth in this position (filled on first use; speed only). */
+  readonly cards: Map<CardType, CardView>;
+  /** claimSetWorth with nothing changed (filled on first use; speed only). */
+  readonly memo: { claimBase?: number };
 }
 
 /**
@@ -144,7 +150,15 @@ function makeCtx(state: GameState, me: PlayerId, style: Style): Ctx {
   for (const o of state.players) if (o.id !== me) best = Math.max(best, resourcePoints(o));
   const thrifty = style.endgameThrift && roundsLeft <= 1.5 && state.pendingMineIds.length === 0;
   const anchors = style.home ? homeAnchors(state, me) : null;
-  return { state, me, style, p, pv, need, horizon, fw, ownsTess, reserve, lead: mePts - best, thrifty, valueCache: new Map(), anchors };
+  return {
+    state, me, style, p, pv, need, horizon, fw, ownsTess, reserve, lead: mePts - best, thrifty, valueCache: new Map(), anchors,
+    cards: new Map(), memo: {},
+  };
+}
+
+/** claimSetWorth with nothing changed, computed once per decision. */
+function claimBase(ctx: Ctx): number {
+  return ctx.memo.claimBase ??= claimSetWorth(ctx, new Map());
 }
 
 // ── Level switches (Medium and Easy; all of them do nothing at the Hard Bot's values) ──
@@ -337,15 +351,31 @@ export function valuesFor(state: GameState, me: PlayerId, style: Style): { power
 export function makeSmartBot(style: Style): BotFn {
   const fn: BotFn = (state: GameState, me: PlayerId): Action => decide(state, me, style);
   // Its card valuation, for the simulator's per-card statistics.
-  fn.cardWorth = (state, me) => { const ctx = makeCtx(state, me, style); return (c: CardType): number => cardWorth(ctx, c); };
+  fn.cardWorth = (state, me) => { const ctx = makeCtx(state, me, style); return (c: CardType): number => cardValueFor(ctx, c); };
   return fn;
+}
+
+/**
+ * For tests: what the bot (with style 'position') thinks each of the listed card kinds is worth in
+ * this position: `now` what playing it does now (its best play), `hold` what keeping it for a later
+ * turn is worth, `value` the larger, which every card decision uses.
+ */
+export function cardViewFor(state: GameState, me: PlayerId, style: Style, card: CardType): { now: number; hold: number; value: number } {
+  const v = cardView(makeCtx(state, me, style), card);
+  return { ...v, value: Math.max(v.now, v.hold) };
+}
+
+/** The card valuation a decision uses: from the position, or the fixed table (by the style and the measurement switch). */
+function cardValueFor(ctx: Ctx, card: CardType, decision?: 'buy' | 'discard' | 'ore'): number {
+  const table = ctx.style.cardValuation === 'table' || (decision !== undefined && ctx.style.tableFor?.[decision] === true);
+  return table ? cardWorth(ctx, card) : cardValue(ctx, card);
 }
 
 function decide(state: GameState, me: PlayerId, style: Style): Action {
   // A hand over the limit (#62), on any turn: the card worth least goes (between equals, the newest).
   if (overHandLimit(state, me)) {
     const ctx = makeCtx(state, me, style);
-    const d = leastWorthDiscard(state, me, c => cardWorth(ctx, c));
+    const d = leastWorthDiscard(state, me, c => cardValueFor(ctx, c, 'discard'));
     if (d) return d;
   }
   if (state.phase === 'roll' && !state.pendingFactoryOps.some(e => e.ownerId === me)) {
@@ -371,7 +401,7 @@ function decide(state: GameState, me: PlayerId, style: Style): Action {
   const move = a && actingAs(state, me, a);
   const chosen = move && legal(state, move) ? move : fallback(state, me);
   // Simulator variant (#63): the free card or Ore with the round-end Done.
-  return withRoundEndTake(state, me, chosen, style.roundEndTake, () => c => cardWorth(ctx, c), () => worth(ctx, 'ore'));
+  return withRoundEndTake(state, me, chosen, style.roundEndTake, () => c => cardValueFor(ctx, c, 'ore'), () => worth(ctx, 'ore'));
 }
 
 /**
@@ -579,6 +609,12 @@ function mineSpotScore(ctx: Ctx, mineId: string, coord: { q: number; r: number }
 
 function decidePlacePiece(ctx: Ctx): Action | null {
   const state = ctx.state;
+  // The last step before the roll the bot is asked in (the simulator rolls for it): a card whose
+  // effect does not wait for what the roll produces is played here, so the roll can use it.
+  if (ctx.style.cardValuation === 'position' && !ctx.style.tableFor?.preRoll) {
+    const pre = (forgets(ctx, 16) ? null : playCardPosition(ctx, BEFORE_THE_ROLL)) ?? spendProductionIncrease(ctx);
+    if (pre) return pre;
+  }
   const acts = stepMoves(botMoves(state, ctx.me));
   if (acts.length === 0) return null;
   if (acts[0]!.type === 'DRAW_PIECE') return decideDraw(ctx, acts);
@@ -948,12 +984,13 @@ function decideActions(ctx: Ctx): Action | null {
   // A level that overlooks things (Medium, Easy) may pass over a card play, the next Mine, a
   // Teleporter or a belt for now; it may notice it again after its next move. A Production
   // Increase already played is always spent.
-  return (forgets(ctx, 11) ? null : playCard(ctx))
+  const position = ctx.style.cardValuation === 'position';
+  return (forgets(ctx, 11) ? null : position && !ctx.style.tableFor?.play ? playCardPosition(ctx) : playCard(ctx))
     ?? spendProductionIncrease(ctx)
     ?? (forgets(ctx, 12) ? null : buyMine(ctx))
     ?? (forgets(ctx, 13) ? null : buyTeleporter(ctx))
     ?? (forgets(ctx, 14) ? null : layBelts(ctx))
-    ?? buyCard(ctx)
+    ?? (position && !ctx.style.tableFor?.buy ? buyCardPosition(ctx) : buyCard(ctx))
     ?? { type: 'END_ACTIONS' };
 }
 
@@ -1252,4 +1289,352 @@ function sinkHoleWorth(ctx: Ctx, a: Action): number {
     }
   }
   return s;
+}
+
+// ── Leverage cards from the position (cardValuation 'position') ──────────────
+//
+// One valuation for every card decision: what a card is worth to the bot in this position, in the
+// unit of econ (resource points with the plan's premiums). `now` is what its best play does now (the
+// exact change of the bot's economy where econ sees it, and the effect econ is blind to: a claim, a
+// teleporter, a factory freed to run again, a rival's loss), `hold` what keeping it for a later turn
+// is worth, judged from simple facts of the position. The card's worth is the larger of the two;
+// it is played when playing now is worth more than keeping it. Every value is computed at most once
+// per decision.
+
+interface CardView { readonly now: number; readonly hold: number }
+
+/** Cards whose effect does not wait for what the roll produces: played before the roll. */
+const BEFORE_THE_ROLL: ReadonlySet<CardType> = new Set<CardType>([
+  'productionIncrease', 'changingPriorities', 'netSurplusSellOff', 'embezzlement', 'sinkHole', 'rdTaxWriteOff',
+]);
+
+/** The worth of a card kind to the bot now: the larger of playing it now and keeping it. */
+function cardValue(ctx: Ctx, card: CardType): number {
+  const v = cardView(ctx, card);
+  return Math.max(v.now, v.hold);
+}
+
+/**
+ * A loss to rival `o` against a gain of mine: a share per opponent (as buyMine divides the dice
+ * shift among them), more the closer they are to four Tesseracts.
+ */
+function rivalWeight(ctx: Ctx, o: PlayerId): number {
+  const t = Math.min(3, tesseractCount(ctx.state, o));
+  return (0.5 + 0.25 * t) / Math.max(1, ctx.state.playerCount - 1);
+}
+
+function cardView(ctx: Ctx, card: CardType): CardView {
+  let v = ctx.cards.get(card);
+  if (!v) {
+    v = computeCardView(ctx, card);
+    ctx.cards.set(card, v);
+  }
+  return v;
+}
+
+function computeCardView(ctx: Ctx, card: CardType): CardView {
+  const { state, me, p } = ctx;
+  const same = (x: number): CardView => ({ now: x, hold: x });
+  switch (card) {
+    // Played as soon as drawn (only a purchase or the free card brings them): their effect.
+    case 'mineInspection': return same(cappedAmount(p.inventory, 'plate', state.mineCount) * worth(ctx, 'plate'));
+    case 'solarFlare': {
+      let v = powerWorth(ctx, Math.min(POWER_TOKEN_CAP, p.powerTokens + 2)) - powerWorth(ctx, p.powerTokens);
+      for (const o of state.players) {
+        if (o.id !== me) v -= (Math.min(POWER_TOKEN_CAP, o.powerTokens + 2) - o.powerTokens) * ctx.style.powerValue * rivalWeight(ctx, o.id);
+      }
+      return same(v);
+    }
+    case 'overstockSupplies': return same(wantsEnd(ctx) ? 5 : 0.5);
+    // A Sphere: as good later as now, so it is played unless the inventory is full of them.
+    case 'embezzlement': {
+      const now = p.inventory.sphere < INVENTORY_CAP ? worth(ctx, 'sphere') : 0;
+      return { now, hold: 0.8 * (MATERIAL_VALUES.sphere + Math.max(0, ctx.need.sphere)) };
+    }
+    // A claim for free with the lowest module: worth what the best building claimed adds; while
+    // nothing worth claiming is open, a building still to come may be.
+    case 'shortSale': {
+      const low = lowestFreeModule(ctx);
+      if (low === undefined) return same(0);
+      const base = claimBase(ctx);
+      let best = 0;
+      for (const b of state.board) {
+        if (!isBuilding(b) || !mayAddClaim(b, me) || b.claims.length >= MAX_CLAIMS_PER_BUILDING) continue;
+        best = Math.max(best, claimChangeGain(ctx, { type: 'PLAY_CARD', cardType: 'shortSale', pieceId: b.id }, base));
+      }
+      return { now: best, hold: 0.7 * best + (best < 1 && buildingsLeftInStacks(state) ? 2 : 0) };
+    }
+    case 'changingPriorities': {
+      const best = bestPriorityMove(ctx);
+      return { now: best, hold: 0.6 * best + (myBuildings(state, me).length >= 2 ? 0.5 : 0) };
+    }
+    case 'productionIncrease': {
+      const best = piWorth(ctx, claimBase(ctx));
+      return { now: best, hold: 0.75 * best + 0.5 };
+    }
+    case 'scoutingDrone': {
+      // Cheap estimate from the kinds left in the open stacks; a play is judged exactly (droneWorth).
+      const want = typeWants(ctx);
+      let best = 0;
+      for (const st of state.stacks) {
+        if (!st.available) continue;
+        for (const pc of st.pieces) best = Math.max(best, want[pc.type]);
+      }
+      const v = best * 2 + (wantsEnd(ctx) ? 1.5 : 0);
+      return { now: v, hold: 0.8 * v };
+    }
+    case 'rdTaxWriteOff': {
+      if (p.teleportersRemaining <= 0) return same(0);
+      let best = 0;
+      for (const b of myBuildings(state, me)) {
+        for (const i of freeTeleporterSlots(b.input)) best = Math.max(best, teleporterWorth(ctx, b, 'input', i));
+        if (freeTeleporterSlots(b.output).length > 0) best = Math.max(best, teleporterWorth(ctx, b, 'output'));
+      }
+      const v = best + 0.5 * teleporterCost(state.globalTeleporterCount);
+      return { now: v, hold: 0.85 * v };
+    }
+    case 'netSurplusSellOff': {
+      const now = sellOffWorth(ctx, p.powerTokens);
+      // Kept, it is worth what it brings once the bot has spent a few tokens.
+      return { now, hold: 0.6 * sellOffWorth(ctx, Math.max(0, p.powerTokens - 2)) };
+    }
+    case 'personalJetPack': {
+      const now = jetPackWorth(ctx);
+      let waiting = 0;
+      for (const b of myBuildings(state, me)) if (b.type !== 'powerPlant' && b.output && teleporterOn(b.output) !== me) waiting++;
+      return { now, hold: 0.75 * now + (waiting >= 2 ? 1 : 0) };
+    }
+    case 'assetForfeiture': {
+      const now = forfeitureWorth(ctx);
+      let rivalPlates = 0;
+      for (const b of state.board) if (b.type === 'plateFact' && b.claims.length > 0 && !owns(b, me) && teleporterOn(b.output) === null) rivalPlates++;
+      return { now, hold: 0.6 * Math.max(0, now) + (rivalPlates > 0 ? 1 : 0) };
+    }
+    case 'sinkHole': {
+      let best = 0;
+      for (const b of state.board) if (b.type !== 'mine' && b.claims.length === 0) best = Math.max(best, sinkGain(ctx, b));
+      return { now: best, hold: 0.5 * best + 0.3 };
+    }
+  }
+}
+
+function lowestFreeModule(ctx: Ctx): number | undefined {
+  let low: number | undefined;
+  for (const m of ctx.p.controlModules) if (m >= ctx.state.mineCount && (low === undefined || m < low)) low = m;
+  return low;
+}
+
+function buildingsLeftInStacks(state: GameState): boolean {
+  return state.stacks.some(s => s.pieces.some(pc => pc.type !== 'blank'));
+}
+
+/** The best gain of moving one of my Control Modules to another building (Changing Priorities). */
+function bestPriorityMove(ctx: Ctx): number {
+  const { state, me } = ctx;
+  const base = claimBase(ctx);
+  const targets = state.board.filter(t => isBuilding(t) && mayAddClaim(t, me) && t.claims.length < MAX_CLAIMS_PER_BUILDING);
+  let best = 0;
+  for (const from of myBuildings(state, me)) {
+    if (leavesMeepleUnowned(state, me, from.id)) continue;
+    for (const c of from.claims) {
+      if (c.ownerId !== me || c.controlModule < state.mineCount) continue;
+      for (const to of targets) {
+        if (to.id === from.id) continue;
+        const a: Action = { type: 'PLAY_CARD', cardType: 'changingPriorities', pieceId: from.id, toPieceId: to.id, controlModule: c.controlModule };
+        best = Math.max(best, claimChangeGain(ctx, a, base));
+      }
+    }
+  }
+  return best;
+}
+
+/** Net Surplus Sell Off holding `mine` tokens: the tokens taken (clockwise, up to the cap) and the rivals' loss. */
+function sellOffWorth(ctx: Ctx, mine: number): number {
+  const { state, me } = ctx;
+  const order = state.turnOrder;
+  const at = order.indexOf(me);
+  let cur = mine;
+  let loss = 0;
+  for (let i = 1; i < order.length && cur < POWER_TOKEN_CAP; i++) {
+    const o = order[(at + i) % order.length]!;
+    const give = Math.min(3, state.players[o]!.powerTokens, POWER_TOKEN_CAP - cur);
+    cur += give;
+    loss += give * ctx.style.powerValue * rivalWeight(ctx, o);
+  }
+  return powerWorth(ctx, cur) - powerWorth(ctx, mine) + loss;
+}
+
+/**
+ * Personal Jet Pack: the material in my factories' output buffers comes into the inventory (econ
+ * counts it a quarter more there), and a factory whose full output blocked its next run can run
+ * again before my meeple would come.
+ */
+function jetPackWorth(ctx: Ctx): number {
+  const { state, me } = ctx;
+  const inv = { ...ctx.p.inventory };
+  let v = 0;
+  for (const b of state.board) {
+    if (b.type === 'mine' || b.type === 'blank' || b.type === 'powerPlant' || !b.output || !owns(b, me)) continue;
+    const full = b.output.slots.every(x => x !== null);
+    let took = 0;
+    for (const x of b.output.slots) {
+      if (!x || inv[x] >= INVENTORY_CAP) continue;
+      inv[x]++;
+      took++;
+      v += 0.25 * worth(ctx, x);
+    }
+    if (full && took > 0) {
+      v += Math.min(1, runsOf(ctx, state, myModules(b, me))) * runWorth(b.type, ctx.pv) * (0.35 + 0.65 * fedOf(ctx, state, b)) * 0.6;
+    }
+  }
+  return v;
+}
+
+/** Asset Forfeiture: every Plate in every output buffer, mine up to the limit; the rivals lose theirs. */
+function forfeitureWorth(ctx: Ctx): number {
+  const { state, me } = ctx;
+  let total = 0;
+  let mine = 0;
+  let loss = 0;
+  for (const b of state.board) {
+    if (!b.output) continue;
+    let plates = 0;
+    for (const x of b.output.slots) if (x === 'plate') plates++;
+    if (plates === 0) continue;
+    total += plates;
+    if (owns(b, me)) mine += plates;
+    else if (b.claims.length > 0) loss += plates * 0.75 * MATERIAL_VALUES.plate * rivalWeight(ctx, b.claims[0]!.ownerId);
+  }
+  const taken = Math.min(total, Math.max(0, INVENTORY_CAP - ctx.p.inventory.plate));
+  return taken * worth(ctx, 'plate') - mine * 0.75 * worth(ctx, 'plate') + loss;
+}
+
+/**
+ * Sink Hole on unclaimed piece `b`: the belts on it go to the bank and the routes over it are cut
+ * (a rival's loss counts at rivalWeight, mine fully), and an unclaimed building is gone for whoever
+ * it would feed.
+ */
+function sinkGain(ctx: Ctx, b: BoardPiece): number {
+  const { state, me } = ctx;
+  let v = 0;
+  const beltsHere = state.belts.filter(x => x.pieceId === b.id);
+  if (beltsHere.length > 0) {
+    const owners = new Set<PlayerId>();
+    for (const x of beltsHere) {
+      owners.add(x.ownerId);
+      v += x.ownerId === me ? -BELT_COST : BELT_COST * rivalWeight(ctx, x.ownerId);
+    }
+    const cut: GameState = {
+      ...state,
+      board: state.board.filter(x => x.id !== b.id),
+      belts: state.belts.filter(x => x.pieceId !== b.id),
+    };
+    const turns = Math.min(ctx.horizon, 4);
+    for (const t of state.board) {
+      if (!isBuilding(t) || t.claims.length === 0 || hexDistance(t.coord, b.coord) > 6) continue;
+      const o = t.claims[0]!.ownerId;
+      if (!owners.has(o)) continue;
+      const drop = fedFraction(state, t, o) - fedFraction(cut, t, o);
+      if (drop <= 0) continue;
+      const lossPerRound = drop * 0.65 * runsPerRound(state, myModules(t, o), ctx.fw) * runWorth(t.type, ctx.style.powerValue);
+      v += o === me ? -lossPerRound * turns : lossPerRound * turns * rivalWeight(ctx, o);
+    }
+  }
+  if (isBuilding(b)) {
+    for (const o of state.players) {
+      const f = fedFraction(state, b, o.id);
+      if (f < 0.5) continue;
+      const w = runWorth(b.type, ctx.style.powerValue) * f * 0.6;
+      v += o.id === me ? -w : w * rivalWeight(ctx, o.id);
+    }
+  }
+  return v;
+}
+
+/** What one listed card play does now (the exact gain the bot uses to choose among plays). */
+function playGain(ctx: Ctx, a: Action, unfed: () => Set<string>): number {
+  if (a.type !== 'PLAY_CARD') return -Infinity;
+  switch (a.cardType) {
+    case 'shortSale':
+    case 'changingPriorities':
+      return claimChangeGain(ctx, a, claimBase(ctx));
+    case 'scoutingDrone':
+      return droneWorth(ctx, a, unfed());
+    case 'rdTaxWriteOff': {
+      const b = ctx.state.board.find(x => x.id === a.pieceId);
+      return b && a.bufferType ? teleporterWorth(ctx, b, a.bufferType, a.inputIndex) + teleporterCost(ctx.state.globalTeleporterCount) * 0.5 : -Infinity;
+    }
+    case 'sinkHole': {
+      const b = ctx.state.board.find(x => x.id === a.pieceId);
+      return b ? sinkGain(ctx, b) : -Infinity;
+    }
+    // One play each, no target: the card's own value now.
+    default:
+      return cardView(ctx, a.cardType).now;
+  }
+}
+
+/**
+ * The card play worth making now, if any (only kinds in `only` when given). A card is played when
+ * what it does now is worth more than keeping it. With a full hand and a free card coming at the
+ * round end (#63), the card the bot values least would be thrown away there: keeping any card is
+ * then worth that much less, so a marginal card is played rather than lost.
+ */
+function playCardPosition(ctx: Ctx, only?: ReadonlySet<CardType>): Action | null {
+  const { state, me, style } = ctx;
+  if (state.cardsPlayedThisTurn >= MAX_CARDS_PLAYED_PER_TURN || ctx.p.hand.length === 0) return null;
+  const acts = botMoves(state, me).filter(a => a.type === 'PLAY_CARD' && (!only || only.has(a.cardType)));
+  if (acts.length === 0) return null;
+  let pressure = 0;
+  if (ROUND_END_CARD.enabled && ctx.p.hand.length >= LEVERAGE_HAND.limit) {
+    pressure = Infinity;
+    for (const c of ctx.p.hand) pressure = Math.min(pressure, cardValue(ctx, c));
+    pressure = Math.max(0, pressure);
+  }
+  const floor = pressure > 0 ? 0.25 : style.cardPlayThreshold;
+  let unfed: Set<string> | null = null;
+  const lazyUnfed = (): Set<string> => (unfed ??= myUnfedPoints(ctx));
+  let best: { a: Action; edge: number } | null = null;
+  for (const a of acts) {
+    if (a.type !== 'PLAY_CARD') continue;
+    const gain = playGain(ctx, a, lazyUnfed);
+    if (!(gain >= floor)) continue;
+    const keep = Math.max(0, cardView(ctx, a.cardType).hold - pressure);
+    const edge = gain - keep;
+    if (edge <= 0) continue;
+    if (best === null || edge > best.edge) best = { a, edge };
+  }
+  return best?.a ?? null;
+}
+
+/**
+ * Buy a card when the expected worth of the card drawn (over the cards a purchase may bring, as a
+ * player at the table can know them) is well above what the price takes from the inventory. A card
+ * kept is still in the hand when the free card comes (#63): when that would take the hand over the
+ * limit, a card counts only for what it adds over the least valued card.
+ */
+function buyCardPosition(ctx: Ctx): Action | null {
+  const { state, me, style } = ctx;
+  const pool = cardsABuyMayBring(state, me);
+  if (pool.length === 0 || ctx.thrifty) return null;
+  const cost = cardCost(state.mineCount);
+  if (!affordable(ctx, cost)) return null;
+  const left = payMaterials(ctx.p.inventory, cost);
+  if (!left) return null;
+  let paid = 0;
+  for (const m of MATS) paid += (ctx.p.inventory[m] - left[m]) * worth(ctx, m);
+  const hand = ctx.p.hand;
+  const coming = ROUND_END_CARD.enabled ? 1 : 0;
+  const full = hand.length + 1 + coming > LEVERAGE_HAND.limit;
+  let least = Infinity;
+  if (full) for (const c of hand) least = Math.min(least, cardValue(ctx, c));
+  if (!Number.isFinite(least)) least = 0;
+  let sum = 0;
+  for (const c of pool) {
+    const v = cardValue(ctx, c);
+    sum += PLAY_ON_DRAW_CARDS.has(c) || !full ? v : Math.max(0, v - least);
+  }
+  const expected = sum / pool.length;
+  if (expected * (0.6 + style.cardAppetite) <= Math.max(paid, 0.5 * cost)) return null;
+  return { type: 'BUY_CARD' };
 }
