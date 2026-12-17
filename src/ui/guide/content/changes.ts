@@ -60,7 +60,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
   {
     version: RULES_VERSION,
     comparedWith: '0.70',
-    summary: 'Version 0.71 gives every player a free Leverage card at the end of each round, limits a hand to 5 Leverage cards, and lets up to 6 players play: with 5 or 6 players 3 Tesseracts win and Belt Weaver is not used. The stacks are new for every number of players but 3.',
+    summary: 'A free Leverage card at the end of each round, a hand of at most 5 cards, up to 6 players (with 5 or 6: 3 Tesseracts win, no Belt Weaver) and new stacks.',
     themes: [
       {
         id: 'cards',

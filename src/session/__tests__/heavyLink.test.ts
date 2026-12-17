@@ -6,11 +6,11 @@
 //
 // 2. An upper bound: the heaviest 4-player game the rules and the board allow, built directly (it
 //    passes every check a save gets). Every count is at its limit or beyond it:
-//    - all 99 pieces on the board (3 Mines and the 96 pieces of the three stacks), laid out in a
-//      straight diagonal line, the widest a board of 99 pieces can be (the link spends bits per
+//    - all 105 pieces on the board (3 Mines and the 102 pieces of the three stacks), laid out in a
+//      straight diagonal line, the widest a board of 105 pieces can be (the link spends bits per
 //      coordinate by the width of the board);
 //    - belts on every belt point of every piece: one belt per point and two points per belt, so
-//      half the belt points of each piece (PIECE_TEMPLATES), 439 belts. Belts in the bank are
+//      half the belt points of each piece (PIECE_TEMPLATES), 475 belts. Belts in the bank are
 //      unlimited (RULES_CHANGES.md #54), so the board's points are the only limit;
 //    - every one of those belts counted as laid this turn (beyond legal play: only the active
 //      player's belts can be, and only as many as they could pay for), once in the cheap form legal
@@ -54,7 +54,9 @@ describe('heavy 4-player late games from legal play', () => {
   // one card fewer each, the limit in the rules fingerprint) and the free Leverage card at every
   // round end (#63; different games, the last hand-out in the state): 5526, 6079, 7138 before.
   // RULES_REVISION 6 and a fingerprint over every rule tunable of the config: 5567, 6130, 7262 before.
-  for (const [beltsEach, v1Length] of [[30, 5565], [40, 6129], [60, 7261]] as const) {
+  // The stacks of #67 (34 a stack with 4 players, a different game) and 3 Tesseracts to win with 5 or 6
+  // players (in the fingerprint): 5565, 6129, 7261 before.
+  for (const [beltsEach, v1Length] of [[30, 5647], [40, 6222], [60, 7314]] as const) {
     it(`${beltsEach} belts per player: the link is far under ${LIMIT} characters, and it round-trips`, async () => {
       const s = heavyGame(beltsEach);
       // The room's timers as they were when these lengths were measured (8 s and 20 s then).
@@ -83,16 +85,16 @@ describe('the heaviest 4-player game', () => {
   it(`makes a save link under ${LIMIT} characters, with a wide margin, and it round-trips`, async () => {
     const s = heaviestGame();
     // Every count at its limit.
-    expect(s.board.length).toBe(99);
+    expect(s.board.length).toBe(105);
     expect(s.board.filter(p => p.type === 'mine').length).toBe(3);
     expect(s.belts.length).toBe(maxBelts());
-    expect(s.belts.length).toBe(439);
+    expect(s.belts.length).toBe(475);
     expect(Object.keys(PIECE_TEMPLATES).length).toBe(6);
     expect(s.players.map((_, p) => teleportersOf(s, p as PlayerId))).toEqual([4, 4, 4, 4]);
     expect(s.players.reduce((n, p) => n + p.hand.length, 0)).toBe(62);
     const span = (f: (p: BoardPiece) => number): number => Math.max(...s.board.map(f)) - Math.min(...s.board.map(f));
-    expect(span(p => p.coord.q)).toBe(101);
-    expect(span(p => p.coord.r)).toBe(101);
+    expect(span(p => p.coord.q)).toBe(107);
+    expect(span(p => p.coord.r)).toBe(107);
 
     // Names at the limit in 3-byte characters; three bot seats with a long bot id; big counters.
     const names = ['工場スパゲッティ', 'ベルトとテレポーター', '鉱山の工場長', 'テッセラクト製造'].map(n => n.padEnd(NAME_MAX, '場').slice(0, NAME_MAX));
@@ -118,7 +120,7 @@ describe('the heaviest 4-player game', () => {
     expect(link.length).toBeLessThan(LIMIT / 2);
 
     // The same game with the belts laid this turn in the costly form: in legal play they are always
-    // the last belts laid, in order, and the link writes just their number; here all 439 are listed
+    // the last belts laid, in order, and the link writes just their number; here all 475 are listed
     // one by one (reversed, so they are not the last ones in order), each by its place among the belts.
     const g = save.room.game!;
     const listed = { ...save, room: { ...save.room, game: { ...g, beltsPlacedThisTurn: [...g.beltsPlacedThisTurn].reverse() } } };
@@ -135,7 +137,7 @@ describe('the heaviest 4-player game', () => {
     const order = g.turnOrder;
     const roundEndGame = {
       ...g, phase: 'roundEnd' as const, activePlayerIndex: 1, beltsPlacedThisTurn: [], mineBeltPlacedThisTurn: false,
-      roundEnd: { done: [order[0]!, order[3]!], base: g.players.map(() => ({ investor: 18, empire: 40, chain: 439 })) },
+      roundEnd: { done: [order[0]!, order[3]!], base: g.players.map(() => ({ investor: 18, empire: 40, chain: 475 })) },
     };
     const withRecord = { ...save, room: { ...save.room, game: roundEndGame } };
     expect(validateSave(withRecord)).toEqual(withRecord);
@@ -150,14 +152,14 @@ describe('the heaviest 4-player game', () => {
 });
 
 // --- The heaviest 6-player game (RULES_CHANGES.md #64) ----------------------------------------
-// The same upper bound for the largest game: all 129 pieces on the board in one line, belts on every
+// The same upper bound for the largest game: all 123 pieces on the board in one line, belts on every
 // belt point (575), every building claimed three times, all 24 Teleporters, every card in a hand,
 // six names at the limit in 3-byte characters. The same 6,000-character limit.
 
 describe('the heaviest 6-player game', () => {
   it(`makes a save link under ${LIMIT} characters, also with the belts of this turn listed one by one, and it round-trips`, async () => {
     const s = heaviestGame(6);
-    expect(s.board.length).toBe(129);
+    expect(s.board.length).toBe(123);
     expect(s.belts.length).toBe(maxBelts(6));
     expect(s.belts.length).toBe(575);
     expect(s.players.map((_, p) => teleportersOf(s, p as PlayerId))).toEqual([4, 4, 4, 4, 4, 4]);
@@ -182,7 +184,8 @@ describe('the heaviest 6-player game', () => {
     expect(link.startsWith('v2.')).toBe(true);
     expect(JSON.stringify(await unpackLink(link))).toBe(JSON.stringify(save));
     expect(JSON.stringify(await unpackLink(costly))).toBe(JSON.stringify(listed));
-    // Measured: 3,942 and 4,889 characters (the 4-player bound: 2,842 and 3,515).
+    // Measured: 3,621 and 4,591 characters (the 4-player bound: 2,969 and 3,695), with the stacks of #67
+    // (3,942 and 4,889 before, with 129 pieces; the 4-player bound 2,842 and 3,515 with 99).
     expect(link.length).toBeLessThan(LIMIT * 0.7);
     expect(costly.length).toBeLessThan(LIMIT);
   }, 60_000);

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { PRINTED_RULES_VERSION, RULES_VERSION, TELEPORTER_COUNT } from '../../../engine/config';
 import { GUIDE, findTopic } from '../content';
 import { RULES_LOG, versionHeading } from '../content/changes';
-import { PLAYER_COUNTS, PRINTED_PLAYER_COUNTS, listWords, stackSize } from '../content/facts';
+import { PLAYER_COUNTS, listWords, stackSize } from '../content/facts';
 import { linkTargets, plainText, splitTarget } from '../inline';
 import type { Block, RuleChange } from '../types';
 
@@ -139,13 +139,22 @@ describe('What changed: the rules by rules version', () => {
     }
   });
 
-  it('takes its numbers from the engine\'s config', () => {
+  it('takes its numbers from the engine\'s config, and keeps the numbers of v0.70 that v0.71 changed', () => {
     const all = entries().map(e => plainText(e.now)).join(' ');
-    for (const n of PRINTED_PLAYER_COUNTS) expect(all).toContain(`${stackSize(n, 0)} pieces per stack with ${n} players`);
-    // v0.71: up to 6 players, with the 5- and 6-player stack sizes from the config.
+    // v0.70 (history): the stacks of the printed rulebook, and 4 Tesseracts to win.
+    expect(all).toContain('21 pieces per stack with 2 players, 27 pieces per stack with 3 players and 32 pieces per stack with 4 players');
+    expect(all).toContain('You win by holding 4 Tesseracts, bonus cards included, during your own turn.');
+    // v0.71: up to 6 players, the stacks of every player count from the config (#67), the Tesseracts
+    // to win and Belt Weaver with 5 or 6 players (#66).
     const v071 = entries(0).map(e => plainText(e.now)).join(' ');
     expect(v071).toContain(`${listWords(PLAYER_COUNTS.map(String), 'or')} players`);
-    expect(v071).toContain(`With 5 players each stack has ${stackSize(5, 0)} pieces, with 6 players ${stackSize(6, 0)}.`);
+    expect(v071).toContain(`Each stack has ${listWords(PLAYER_COUNTS.map(n => `${stackSize(n, 0)} pieces with ${n} players`))} (with 3 players as before).`);
+    expect(v071).toContain('17 pieces with 2 players, 27 pieces with 3 players, 34 pieces with 4 players, 34 pieces with 5 players and 40 pieces with 6 players');
+    expect(v071).toContain('the printed game\'s 96 board pieces plus 4 Power Plants and 20 blank tiles');
+    expect(v071).toContain('4 Tesseracts (3 with 5 or 6 players) win the game');
+    expect(v071).toContain('Belt Weaver is not used with 5 or 6 players.');
+    expect(entries(0).map(e => e.title)).toEqual(expect.arrayContaining(['New stacks', '3 Tesseracts win with 5 or 6 players', 'No Belt Weaver with 5 or 6 players']));
+    expect(v071).not.toContain('may still change');
     expect(all).toContain(`Each player has ${TELEPORTER_COUNT}.`);
   });
 

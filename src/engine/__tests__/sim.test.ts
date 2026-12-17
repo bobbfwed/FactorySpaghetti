@@ -205,7 +205,7 @@ describe('legalActions ⊆ applyAction, every player, seeded games', () => {
             expect(listedAs(a) !== undefined, `seed ${seed} step ${step}: ${JSON.stringify(a)}`).toBe(accepted);
           }
         }
-        if (state.phase === 'actions' && (step % 12 === 0 || (ownPending && step % 3 === 0))) {
+        if (state.phase === 'actions' && (step % 12 === 0 || ownPending)) {
           checked.beltSweeps++;
           if (ownPending) checked.ownPendingSweeps++;
           for (const piece of state.board) {

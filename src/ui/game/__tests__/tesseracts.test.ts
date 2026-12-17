@@ -2,7 +2,7 @@
 // (gains, bonuses taken, the last round), for this device's player and for the others.
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BONUS_THRESHOLDS, TESSERACTS_TO_WIN } from '../../../engine/config';
+import { BONUS_THRESHOLDS } from '../../../engine/config';
 import { createGame } from '../../../engine';
 import { recomputeBonuses } from '../../../engine/rules/scoring';
 import type { GameState } from '../../../engine/state';
@@ -51,7 +51,7 @@ function ctxFor(game: GameState, me: number | null, phone = true): Ctx {
 
 describe('the Tesseract pip row', () => {
   it('fills the real Tesseracts first, then the bonus ones with a lettered card tag, then the empty ones', () => {
-    const row = pips(1, 'Tesseracts', ['investor', 'factoryEmpire']);
+    const row = pips(1, 4, 'Tesseracts', ['investor', 'factoryEmpire']);
     expect(pipClasses(row)).toEqual(['tg-pip on', 'bonus:investor', 'bonus:factoryEmpire', 'tg-pip off']);
     expect(el(row).querySelectorAll('.tg-ptag').map(t => t.textContent)).toEqual(['I', 'F']);
     expect(el(row).classList.contains('has-bonus')).toBe(true);
@@ -59,10 +59,12 @@ describe('the Tesseract pip row', () => {
   });
 
   it('says what it shows: total of 4, how many made and which bonuses', () => {
-    expect(el(pips(1, 'Tesseracts', ['investor', 'factoryEmpire'])).getAttribute('aria-label'))
-      .toBe(`Tesseracts: 3 of ${TESSERACTS_TO_WIN}, 1 made, 2 bonus (The Investor, Factory Empire)`);
-    expect(el(pips(2)).getAttribute('aria-label')).toBe(`Tesseracts: 2 of ${TESSERACTS_TO_WIN}`);
-    expect(pipClasses(pips(0))).toEqual(Array(TESSERACTS_TO_WIN).fill('tg-pip off'));
+    expect(el(pips(1, 4, 'Tesseracts', ['investor', 'factoryEmpire'])).getAttribute('aria-label'))
+      .toBe('Tesseracts: 3 of 4, 1 made, 2 bonus (The Investor, Factory Empire)');
+    expect(el(pips(2, 4)).getAttribute('aria-label')).toBe('Tesseracts: 2 of 4');
+    expect(el(pips(2, 3)).getAttribute('aria-label')).toBe('Tesseracts: 2 of 3');
+    expect(pipClasses(pips(0, 4))).toEqual(Array(4).fill('tg-pip off'));
+    expect(pipClasses(pips(0, 3))).toEqual(Array(3).fill('tg-pip off'));
   });
 
   it('is drawn the same for this device\'s player and for the others (one look for every player)', () => {
@@ -74,7 +76,7 @@ describe('the Tesseract pip row', () => {
 
   it('counts what the engine counts', () => {
     const g = hold(createGame(3, 2), 1, 2, { investor: true, beltWeaver: true });
-    expect(tessTally(g, 1)).toEqual({ real: 2, bonuses: ['investor', 'beltWeaver'], total: 4 });
+    expect(tessTally(g, 1)).toEqual({ real: 2, bonuses: ['investor', 'beltWeaver'], total: 4, toWin: 4 });
     expect(tallyLabel(tessTally(g, 1))).toContain('4 of 4, 2 made, 2 bonus');
   });
 
@@ -193,16 +195,16 @@ describe('what the fanfare celebrates', () => {
 
   it('a real Tesseract made', () => {
     const after = hold(base, 1, 1);
-    expect(tesseractGains(base, after)).toEqual([{ kind: 'made', player: 1, count: 1, real: 1, total: 1 }]);
+    expect(tesseractGains(base, after)).toEqual([{ kind: 'made', player: 1, count: 1, real: 1, total: 1, toWin: 4 }]);
     expect(gainText(tesseractGains(base, after)[0]!, p => ['You', 'Bea', 'Cal'][p]!)).toBe('Bea made a Tesseract (1 of 4)');
   });
 
   it('a bonus gained from nobody, and a bonus taken from another player', () => {
     const one = hold(base, 0, 0, { investor: true });
-    expect(tesseractGains(base, one)).toEqual([{ kind: 'bonus', player: 0, bonus: 'investor', from: null, total: 1, fromTotal: null }]);
+    expect(tesseractGains(base, one)).toEqual([{ kind: 'bonus', player: 0, bonus: 'investor', from: null, total: 1, fromTotal: null, toWin: 4 }]);
     const taken = hold(one, 2, 0, { investor: true });
     const gains = tesseractGains(one, taken);
-    expect(gains).toEqual([{ kind: 'bonus', player: 2, bonus: 'investor', from: 0, total: 1, fromTotal: 0 }]);
+    expect(gains).toEqual([{ kind: 'bonus', player: 2, bonus: 'investor', from: 0, total: 1, fromTotal: 0, toWin: 4 }]);
     expect(gainText(gains[0]!, p => ['Ann', 'Bea', 'Cal'][p]!)).toBe('Cal takes The Investor from Ann (1 of 4)');
     expect(gainText(gains[0]!, p => ['You', 'Bea', 'Cal'][p]!)).toBe('Cal takes The Investor from you (1 of 4)');
   });
@@ -233,7 +235,7 @@ describe('the last round', () => {
     expect(isLastRound(g)).toBe(false);
     expect(isLastRound(last)).toBe(true);
     expect(enteredLastRound(g, last)).toBe(true);
-    expect(celebrations({ seq: 1, game: g }, { seq: 2, game: last })).toEqual([{ kind: 'lastRound', seed: g.seed }]);
+    expect(celebrations({ seq: 1, game: g }, { seq: 2, game: last })).toEqual([{ kind: 'lastRound', seed: g.seed, toWin: 4 }]);
   });
 
   it('is not announced when the game is loaded already in it, nor again on the next moves', () => {
@@ -261,8 +263,8 @@ describe('the last round', () => {
 
 describe('the fanfare queue', () => {
   const g = createGame(7, 3);
-  const made = (player: number): FanfareItem => ({ kind: 'made', player, count: 1, real: 1, total: 1 });
-  const bonus = (player: number, from: number | null): FanfareItem => ({ kind: 'bonus', player, bonus: 'investor', from, total: 1, fromTotal: from === null ? null : 0 });
+  const made = (player: number): FanfareItem => ({ kind: 'made', player, count: 1, real: 1, total: 1, toWin: 4 });
+  const bonus = (player: number, from: number | null): FanfareItem => ({ kind: 'bonus', player, bonus: 'investor', from, total: 1, fromTotal: from === null ? null : 0, toWin: 4 });
 
   it('plays one after another, a quarter quicker when several come at once', () => {
     const plan = fanfarePlan([made(0), bonus(1, 0)], { reduced: false, start: 0 });
@@ -274,7 +276,7 @@ describe('the fanfare queue', () => {
   });
 
   it('with reduced motion: no flight, banners only (the last round keeps its length)', () => {
-    const plan = fanfarePlan([{ kind: 'lastRound', seed: 1 }, bonus(1, 0)], { reduced: true, start: 0 });
+    const plan = fanfarePlan([{ kind: 'lastRound', seed: 1, toWin: 4 }, bonus(1, 0)], { reduced: true, start: 0 });
     expect(plan.map(s => s.flight)).toEqual([false, false]);
     expect(plan[0]!.dur).toBe(FANFARE_MS.lastRound);
     expect(plan[1]!.dur).toBe(Math.round(FANFARE_MS.reduced * 0.75));
@@ -287,8 +289,8 @@ describe('the fanfare queue', () => {
       color: () => '#2f6fd6', reduced: () => true, sound: c => { cues.push(c); },
     };
     const f = new Fanfare(host);
-    f.play([{ kind: 'lastRound', seed: g.seed }], 0);
-    f.play([{ kind: 'lastRound', seed: g.seed }], 0);
+    f.play([{ kind: 'lastRound', seed: g.seed, toWin: 4 }], 0);
+    f.play([{ kind: 'lastRound', seed: g.seed, toWin: 4 }], 0);
     expect(f.played.filter(t => t.startsWith('Last round'))).toHaveLength(1);
     expect(cues).toEqual(['lastRound']);
     f.clear();
