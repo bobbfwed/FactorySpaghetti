@@ -2,13 +2,13 @@
 
 import {
   BELT_COUNT, CONTROL_MODULE_MAX, FACTORY_RECIPES, INVENTORY_CAP, LEVERAGE_HAND, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
-  POWER_TOKEN_CAP, RULES_VERSION, STACK_COMPOSITION, STARTING_POWER_TOKENS, TELEPORTER_COUNT, TESSERACTS_TO_WIN,
+  POWER_TOKEN_CAP, RULES_VERSION, STACK_COMPOSITION, STARTING_POWER_TOKENS, TELEPORTER_COUNT,
 } from '../../../engine/config';
 import type { Block, Topic } from '../types';
 import { recipesInOrder } from '../../../play/recipes';
 import {
   BUILDING_NAME, MATERIALS, MATERIAL_NAME, MINE_RESOURCE_REWARD, PLAYER_COUNTS, STACK_PIECE_TYPES, amount, count, listWords, recipeWords,
-  stackSize, startingPiecesPerPlayer, startingPiecesWords, totalPieces,
+  bonusesNotUsedWords, stackSize, startingPiecesPerPlayer, startingPiecesWords, toWinWords, totalPieces,
 } from './facts';
 import {
   BOARD_PIECES_FIGURE, CARD_AND_DICE_FIGURE, FACTORY_TILE_FIGURE, MATERIALS_FIGURE, MINES_FIGURE, PLAYER_AREA_FIGURE,
@@ -32,12 +32,12 @@ const makes = (type: 'plateFact' | 'sphereFact' | 'tesseractFact'): string => {
 export const goal: Topic = {
   id: 'goal',
   title: 'The goal of the game',
-  summary: `Make ${TESSERACTS_TO_WIN} Tesseracts before anyone else does.`,
+  summary: `Make ${toWinWords()} before anyone else does.`,
   blocks: [
     INTRO_BLOCK,
     { k: 'p', t: `This guide describes **rules v${RULES_VERSION}**, the rules this game plays. (The printed rulebook is older: see [[changes|What changed]].)` },
     { k: 'p', t: 'Welcome, glorious pioneers, to asteroid A535b88R. Your homeland, in its infinite wisdom, has sent you — its most expendable asset — to manufacture the legendary Tesseract. The buildings were dropped near the main Mine by a pilot with one working eye, so they lie scattered about, and the other pioneers want them too.' },
-    { k: 'p', t: `You win by holding **${TESSERACTS_TO_WIN} Tesseracts** during your own turn. Bonus cards for special achievements each count as one Tesseract toward that total.` },
+    { k: 'p', t: `You win by holding **${toWinWords()}** during your own turn. Bonus cards for special achievements each count as one Tesseract toward that total. ${bonusesNotUsedWords()}`.trimEnd() },
     { k: 'h', t: 'How you get there' },
     {
       k: 'steps', items: [

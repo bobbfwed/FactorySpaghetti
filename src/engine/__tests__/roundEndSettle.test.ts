@@ -21,17 +21,18 @@ const canon = (s: GameState): string => JSON.stringify({ board: s.board, players
 const settled = (s: GameState): boolean => canon(resolveDirectAdjacency(s)) === canon(s) && canon(fillInputsFromAdjacentMines(s)) === canon(s);
 
 /**
- * Seed 1288, 2 players, random bots, one round end at a time: in the last turn of round 6 player 1
- * places a Teleporter on a Plate Factory's output with R&D Tax Write-Off after Done with actions
- * (found by searching games). The state just before that card, and the moves to the end of the turn.
+ * Seed 207, 2 players, random bots, one round end at a time: in the last turn of round 4 player 1
+ * places a Teleporter on a building's output with R&D Tax Write-Off after Done with actions
+ * (found by searching games; seed 1288, round 6 until the stacks of RULES_CHANGES.md #67). The state
+ * just before that card, and the moves to the end of the turn.
  */
 function lastTurnWithCard(): { before: GameState; moves: Action[] } {
   ROUND_END_PROCEDURE.together = false;
   let before: GameState | null = null;
   let collecting = false;
   const moves: Action[] = [];
-  playBotGame(1288, 2, [randomBot], st => {
-    if (!before && st.before.round === 6 && st.before.phase === 'placeMeeple' && st.action.type === 'PLAY_CARD' && st.action.cardType === 'rdTaxWriteOff') {
+  playBotGame(207, 2, [randomBot], st => {
+    if (!before && st.before.round === 4 && st.before.phase === 'placeMeeple' && st.action.type === 'PLAY_CARD' && st.action.cardType === 'rdTaxWriteOff') {
       before = st.before;
       collecting = true;
     }

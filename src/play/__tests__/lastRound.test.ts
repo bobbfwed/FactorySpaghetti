@@ -39,7 +39,7 @@ describe('the last round', () => {
     const { state } = findState(s => s.phase === 'actions' && s.round >= 2);
     const over: GameState = { ...state, gameOver: true, winner: 0, gameOverReason: 'boardExhausted' };
     const { c } = harness(over, 0);
-    expect(c.view.instruction).toBe(W.gameOverWinner('Player 1', W.gameOverHow('boardExhausted')));
+    expect(c.view.instruction).toBe(W.gameOverWinner('Player 1', W.gameOverHow('boardExhausted', 4)));
     expect(c.view.instruction).toMatch(/the pieces ran out, the last round was finished/);
     const room = { game: over, seats: over.players.map((_, i) => ({ name: `P${i + 1}` })) } as unknown as Room;
     expect(gameOverWords(room)).toBe('P1 wins on points (the pieces ran out, the last round was finished and material value was counted).');

@@ -24,8 +24,9 @@ import { rollbackText } from '../../app/controller';
 import { RECOVERY_DEADLINE_MS } from '../clientSession';
 import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
-// Seed 4 gives the turn order Cy, Bea, Ann, Dee: Dee plays just before Cy.
-const SEED = 4;
+// Seed 41 gives the turn order Cy, Bea, Ann, Dee: Dee plays just before Cy (seed 4 did until the stacks
+// of RULES_CHANGES.md #67 changed what the setup draws from the seeded generator).
+const SEED = 41;
 const ANN = 0, BEA = 1, CY = 2, DEE = 3;
 
 interface Table { host: HostSession; sched: ManualScheduler; me: ClientSession; bea: Joined; cy: Joined; dee: Joined }

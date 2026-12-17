@@ -1,7 +1,6 @@
 // Opponents: seat plates along the top (desktop) or chips (phone) with colour, name, connection
 // state, Tesseract pips and counts; tapping one opens that player's full details.
 
-import { TESSERACTS_TO_WIN } from '../../engine/config';
 import { BUILDING_NAME, MATERIAL_NAME } from '../../session/describe';
 import type { Seat } from '../../session/room';
 import type { Child } from '../dom';
@@ -184,7 +183,7 @@ export function seatChips(ctx: Ctx): HTMLElement {
       // A name or status line that does not fit scrolls slowly (marquee.ts), so all of it can be read.
       marqueeText('nm', name),
       h('span', { class: 'row2' },
-        marqueeText(`st${st.warn ? ' is-warn' : ''}`, st.text.length ? st.text : `${t} of ${TESSERACTS_TO_WIN}`),
+        marqueeText(`st${st.warn ? ' is-warn' : ''}`, st.text.length ? st.text : `${t} of ${tally.toWin}`),
         // With three opponents the stars give way to a short count under the name (game.css), so
         // the names keep the chip's whole width.
         remove ? null : h('span', { class: 'tg-tcount', attrs: { 'aria-hidden': 'true' } }, icon(t > 0 ? 'pipOn' : 'pipOff', undefined, `tg-pip ${t > 0 ? 'on' : 'off'}`), String(t)))),

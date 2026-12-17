@@ -13,6 +13,7 @@ import {
 } from '../save';
 import { greedyGame, journalOf, randomGame, roomAt, type Sample } from './sampledGames';
 import { heaviestGame } from './heavyGame';
+import { withTodaysPool } from './helpers';
 
 const META = { savedAt: 1_764_000_000_000, app: '0.2.0+abc1234' };
 
@@ -69,7 +70,8 @@ describe('reading save files of both forms', () => {
     // Made by 0.1.14 or older (SAVES_BROKEN_THROUGH): refused with the old-saves statement.
     await expect(readSaveFile(recorded)).rejects.toMatchObject({ kind: 'old-version' });
     // The plain JSON form itself is still read (stored saves hold it): the same file with no released version.
-    const text = recorded.replace('"app":"0.1.5+abcdef0"', '"app":"dev"');
+    // (Its 2-player game cut to today's stacks, #67, which hold fewer pieces than those of 0.1.5.)
+    const text = withTodaysPool(recorded.replace('"app":"0.1.5+abcdef0"', '"app":"dev"'));
     const save = await readSaveFile(text);
     expect(save.app).toBe('dev');
     expect(save.room.code).toBe('OLDFL');

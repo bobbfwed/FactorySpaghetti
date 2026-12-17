@@ -20,7 +20,7 @@
 //   • Bonus Tesseracts and the win as in turn order: the bonus measures of the players AFTER the
 //     pointer count as they were at the start of the round end (`roundEnd.base`; scoring.ts
 //     countedMeasures). After a move: bonuses are worked out again; the pointer player is checked
-//     for 4 Tesseracts after a move of their own (as today, after each of their moves but the last);
+//     for the Tesseracts to win after a move of their own (as today, after each of their moves but the last);
 //     then the pointer advances one player at a time over finished players: make their flow, move
 //     on, work the bonuses out again and check the new pointer player (as today when the turn passes
 //     to them). The first player in round-end order is not checked before their first move (today
@@ -217,7 +217,7 @@ export function applyTogether(
 }
 
 // Moves the pointer over the finished players, one at a time, as the turn passed today: their own
-// flow, the next player, bonuses again, and that player checked for 4 Tesseracts. After the last
+// flow, the next player, bonuses again, and that player checked for the Tesseracts to win. After the last
 // player the whole board is settled and the round ends (the checks of a round's end included).
 function advance(state: GameState): GameState {
   let s = state;

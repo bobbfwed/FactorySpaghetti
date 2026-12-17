@@ -3,7 +3,7 @@
 // a fact about the state: counts, thresholds and who holds what.
 
 import type { GameState, PlayerId } from '../engine/state';
-import { BONUS_THRESHOLDS, CONTROL_MODULE_MAX, TESSERACTS_TO_WIN } from '../engine/config';
+import { BONUS_THRESHOLDS, CONTROL_MODULE_MAX, bonusInPlay, tesseractsToWin } from '../engine/config';
 import {
   BONUS_NAME, buildingsOf, chainOf, diceWords, holderOf, tesseractsOf, topModule, waysToRoll, allRolls, type Names,
 } from './facts';
@@ -25,8 +25,9 @@ export function investorTarget(state: GameState, me: PlayerId): number | null {
   return need > CONTROL_MODULE_MAX ? null : need;
 }
 
-/** Belts needed in one chain for Belt Weaver: 8, or one more than its holder's chain. */
+/** Belts needed in one chain for Belt Weaver: 8, or one more than its holder's chain; null when held or not used (5 or 6 players). */
 export function weaverTarget(state: GameState, me: PlayerId): number | null {
+  if (!bonusInPlay(state.playerCount, 'beltWeaver')) return null;
   const holder = holderOf(state, 'beltWeaver');
   if (holder === me) return null;
   return holder === null ? BONUS_THRESHOLDS.beltWeaver : Math.max(BONUS_THRESHOLDS.beltWeaver, chainOf(state, holder) + 1);
@@ -38,7 +39,7 @@ const count = (n: number, one: string, many: string): string => `${n} ${n === 1 
 export function planLines(state: GameState, me: PlayerId, names: Names): PlanLine[] {
   const out: PlanLine[] = [];
   const t = tesseractsOf(state, me);
-  if (t === TESSERACTS_TO_WIN - 1) {
+  if (t === tesseractsToWin(state.playerCount) - 1) {
     out.push({ tag: 'plan:win', text: `You have ${t} Tesseracts (Bonus Tesseracts included): one more, shown on your own turn, wins the game.` });
   }
 

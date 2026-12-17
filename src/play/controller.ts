@@ -12,7 +12,7 @@ import type {
 } from '../engine/actions';
 import type { BoardPiece, CardType, GameState, HexCoord, Material, PieceType, Player, PlayerId } from '../engine/state';
 import { playersOverHandLimit } from '../engine/rules/handLimit';
-import { BELT_COST, CONTROL_MODULE_MAX, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COSTS, POWER_TOKEN_CAP, cardCost, pieceTemplate, teleporterCost } from '../engine/config';
+import { BELT_COST, CONTROL_MODULE_MAX, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COSTS, POWER_TOKEN_CAP, cardCost, pieceTemplate, teleporterCost, tesseractsToWin } from '../engine/config';
 import { applyAction } from '../engine/reducer';
 import { cappedAmount, mineSlotReward } from '../engine/rules/mineRewards';
 import { piecesExhausted, revealedStack as revealedStackOf } from '../engine/rules/pieces';
@@ -590,7 +590,7 @@ export class PlayController {
       v.stepIndex = null;
       v.tray = baseTray(b, player, g.mineCount);
       v.totalValue = inventoryValue(player);
-      const how = W.gameOverHow(g.gameOverReason);
+      const how = W.gameOverHow(g.gameOverReason, tesseractsToWin(g.playerCount));
       v.instruction = g.winner !== null ? W.gameOverWinner(this.nameOf(g.winner), how)
         : g.tiedWinners.length ? W.gameOverTie(g.tiedWinners.map(id => this.nameOf(id)).join(', '), how)
           : W.gameOverNone;

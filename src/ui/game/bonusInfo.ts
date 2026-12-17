@@ -5,7 +5,7 @@
 // rule: who holds a bonus is read from the state (the engine's recomputeBonuses wrote it), and the
 // standings use the engine's own measures (longestBeltChain, buildingOwner, the claims on the board).
 
-import { BONUS_THRESHOLDS, TESSERACTS_TO_WIN, bonusesEnabled } from '../../engine/config';
+import { BONUS_THRESHOLDS, PLAYER_COUNTS, bonusInPlay, bonusesEnabled, tesseractsToWin } from '../../engine/config';
 import { longestBeltChain } from '../../engine/rules/beltWeaver';
 import { buildingOwner } from '../../engine/rules/ownership';
 import { tesseractCount } from '../../engine/rules/scoring';
@@ -18,6 +18,23 @@ export const BONUS_KEYS: readonly BonusKey[] = ['investor', 'beltWeaver', 'facto
 export const BONUS_NAME: Record<BonusKey, string> = { investor: 'The Investor', beltWeaver: 'Belt Weaver', factoryEmpire: 'Factory Empire' };
 /** The first letter, shown on the small card tag under a bonus pip and on crowded phone labels. */
 export const BONUS_LETTER: Record<BonusKey, string> = { investor: 'I', beltWeaver: 'B', factoryEmpire: 'F' };
+
+/** Whether a bonus can be held in this game (Belt Weaver is not used with 5 or 6 players, RULES_CHANGES.md #66). */
+export function bonusUsed(g: Pick<GameState, 'playerCount'>, k: BonusKey): boolean {
+  return bonusInPlay(g.playerCount, k);
+}
+
+/** "5 or 6": the player counts a bonus is not used with (from the engine's config), or null when it is always used. */
+export function notUsedCounts(k: BonusKey): string | null {
+  const counts = PLAYER_COUNTS.filter(n => !bonusInPlay(n, k)).map(String);
+  if (counts.length === 0) return null;
+  return counts.length === 1 ? counts[0]! : `${counts.slice(0, -1).join(', ')} or ${counts[counts.length - 1]}`;
+}
+
+/** "Not used with 5 or 6 players", for a bonus that is not used in some games. */
+export function notUsedWords(k: BonusKey): string {
+  return `Not used with ${notUsedCounts(k) ?? 'any number of'} players`;
+}
 
 /** What earns each bonus, in a sentence or two (also the bonus cheat sheet's words). */
 export function bonusEarns(k: BonusKey): string {
@@ -56,18 +73,21 @@ export interface TessTally {
   readonly bonuses: readonly BonusKey[];
   /** Everything that counts toward winning (the engine's tesseractCount). */
   readonly total: number;
+  /** The Tesseracts to win this game (4, or 3 with 5 or 6 players). */
+  readonly toWin: number;
 }
 
 export function tessTally(g: GameState, player: number): TessTally {
   const p = g.players[player];
-  if (!p) return { real: 0, bonuses: [], total: 0 };
-  return { real: p.inventory.tesseract, bonuses: heldBonuses(g, player), total: tesseractCount(g, player as PlayerId) };
+  const toWin = tesseractsToWin(g.playerCount);
+  if (!p) return { real: 0, bonuses: [], total: 0, toWin };
+  return { real: p.inventory.tesseract, bonuses: heldBonuses(g, player), total: tesseractCount(g, player as PlayerId), toWin };
 }
 
-/** "Tesseracts: 3 of 4, 1 made, 2 bonus (The Investor, Factory Empire)"; "Tesseracts: 1 of 4" with no bonus. */
-export function tallyLabel(t: Pick<TessTally, 'real' | 'bonuses'>, label = 'Tesseracts'): string {
+/** "Tesseracts: 3 of 4, 1 made, 2 bonus (The Investor, Factory Empire)"; "Tesseracts: 1 of 3" with no bonus. */
+export function tallyLabel(t: Pick<TessTally, 'real' | 'bonuses' | 'toWin'>, label = 'Tesseracts'): string {
   const total = t.real + t.bonuses.length;
-  const head = `${label}: ${total} of ${TESSERACTS_TO_WIN}`;
+  const head = `${label}: ${total} of ${t.toWin}`;
   if (t.bonuses.length === 0) return head;
   return `${head}, ${t.real} made, ${t.bonuses.length} bonus (${t.bonuses.map(k => BONUS_NAME[k]).join(', ')})`;
 }

@@ -26,6 +26,7 @@ import { h } from '../src/ui/dom';
 import { icon, mark } from '../src/ui/icons';
 import { versionTag } from '../src/ui/version';
 import { tutorSwitch } from '../src/ui/tutorSwitch';
+import { toWinWords } from '../src/ui/guide/content/facts';
 import { createBackdropGame, playToMidGame, type BackdropMark } from './menuBackdropGame';
 
 declare const __APP_VERSION__: string;
@@ -100,7 +101,7 @@ function title(opts: { logo: boolean; tagline: boolean }): HTMLElement {
     opts.logo ? mark('mark') : null,
     h('h1', null, 'Factory', h('br'), h('span', { text: 'Spaghetti' })),
     versionTag(VERSION),
-    opts.tagline ? h('p', { text: 'Build the factory. Untangle the belts. First to 4 Tesseracts.' }) : null);
+    opts.tagline ? h('p', { text: `Build the factory. Untangle the belts. First to ${toWinWords()}.` }) : null);
 }
 
 function nameField(compact = false): HTMLElement {

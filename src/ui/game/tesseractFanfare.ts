@@ -10,7 +10,7 @@
 // fires for a state that was loaded, resumed or joined (there is no "before"), for another game,
 // or for a jump the playback cannot explain.
 
-import { TESSERACTS_TO_WIN } from '../../engine/config';
+import { tesseractsToWin } from '../../engine/config';
 import type { GameState } from '../../engine/state';
 import { piecesExhausted } from '../../engine/rules/pieces';
 import { MAX_EXPLAINED_JUMP } from '../../table/playback';
@@ -21,35 +21,37 @@ import { BONUS_KEYS, BONUS_NAME, bonusHolder, tessTally } from './bonusInfo';
 
 // ── What was gained (pure) ───────────────────────────────────────────────────────────────────
 
+// `toWin` in each: the game's Tesseracts to win (4, or 3 with 5 or 6 players).
 export type Gain =
   /** Real Tesseracts made: `count` new ones, `real` made in all now. */
-  | { readonly kind: 'made'; readonly player: number; readonly count: number; readonly real: number; readonly total: number }
+  | { readonly kind: 'made'; readonly player: number; readonly count: number; readonly real: number; readonly total: number; readonly toWin: number }
   /** A Bonus Tesseract gained; `from` is the player it was taken from (null: nobody held it). */
-  | { readonly kind: 'bonus'; readonly player: number; readonly bonus: BonusKey; readonly from: number | null; readonly total: number; readonly fromTotal: number | null }
+  | { readonly kind: 'bonus'; readonly player: number; readonly bonus: BonusKey; readonly from: number | null; readonly total: number; readonly fromTotal: number | null; readonly toWin: number }
   /** A Bonus Tesseract nobody holds any more (its holder fell below the threshold). */
-  | { readonly kind: 'lost'; readonly player: number; readonly bonus: BonusKey; readonly total: number };
+  | { readonly kind: 'lost'; readonly player: number; readonly bonus: BonusKey; readonly total: number; readonly toWin: number };
 
 /** The Tesseracts and Bonus Tesseracts gained between two states of one game: made first, then bonuses. */
 export function tesseractGains(a: GameState, b: GameState): Gain[] {
   if (a.players.length !== b.players.length) return [];
   const out: Gain[] = [];
+  const toWin = tesseractsToWin(b.playerCount);
   for (const p of b.players) {
     const before = a.players[p.id]?.inventory.tesseract ?? 0;
     if (p.inventory.tesseract > before) {
-      out.push({ kind: 'made', player: p.id, count: p.inventory.tesseract - before, real: p.inventory.tesseract, total: tessTally(b, p.id).total });
+      out.push({ kind: 'made', player: p.id, count: p.inventory.tesseract - before, real: p.inventory.tesseract, total: tessTally(b, p.id).total, toWin });
     }
   }
   for (const k of BONUS_KEYS) {
     const was = bonusHolder(a, k), now = bonusHolder(b, k);
     if (was === now) continue;
-    if (now !== null) out.push({ kind: 'bonus', player: now, bonus: k, from: was, total: tessTally(b, now).total, fromTotal: was === null ? null : tessTally(b, was).total });
-    else if (was !== null) out.push({ kind: 'lost', player: was, bonus: k, total: tessTally(b, was).total });
+    if (now !== null) out.push({ kind: 'bonus', player: now, bonus: k, from: was, total: tessTally(b, now).total, fromTotal: was === null ? null : tessTally(b, was).total, toWin });
+    else if (was !== null) out.push({ kind: 'lost', player: was, bonus: k, total: tessTally(b, was).total, toWin });
   }
   return out;
 }
 
-/** The announcement that the round being played is the last (all pieces are placed). */
-export interface LastRound { readonly kind: 'lastRound'; readonly seed: number }
+/** The announcement that the round being played is the last (all pieces are placed); `toWin` as in Gain. */
+export interface LastRound { readonly kind: 'lastRound'; readonly seed: number; readonly toWin: number }
 /** One part of the fanfare queue. */
 export type FanfareItem = Gain | LastRound;
 
@@ -82,20 +84,20 @@ export function celebrations(prev: ShownState | null, next: ShownState): Fanfare
   const jump = next.seq - prev.seq;
   if (jump <= 0 || jump > MAX_EXPLAINED_JUMP) return [];
   if (b.gameOver) return [];
-  const last: FanfareItem[] = enteredLastRound(a, b) ? [{ kind: 'lastRound', seed: b.seed }] : [];
+  const last: FanfareItem[] = enteredLastRound(a, b) ? [{ kind: 'lastRound', seed: b.seed, toWin: tesseractsToWin(b.playerCount) }] : [];
   return [...last, ...tesseractGains(a, b)];
 }
 
 /** The last-round banner's words: a heading and one line (RULES.md, "Board-exhaustion ending"). */
 export const LAST_ROUND_WORDS = {
   title: 'Last round',
-  line: `All pieces are placed. Finish this round; then the most material value wins, unless someone shows ${TESSERACTS_TO_WIN} Tesseracts first.`,
+  line: (toWin: number): string => `All pieces are placed. Finish this round; then the most material value wins, unless someone shows ${toWin} Tesseracts first.`,
 };
 
 /** The banner line, in the rulebook's words. `name` gives "Blue"'s name, or "You". */
 export function gainText(g: Gain, name: (seat: number) => string): string {
   const who = name(g.player);
-  const of = `(${g.total} of ${TESSERACTS_TO_WIN})`;
+  const of = `(${g.total} of ${g.toWin})`;
   switch (g.kind) {
     case 'made': return `${who} made ${g.count === 1 ? 'a Tesseract' : `${g.count} Tesseracts`} ${of}`;
     case 'bonus': return g.from === null
@@ -216,7 +218,7 @@ export class Fanfare {
 
   private run(s: FanfareStep): void {
     const g = s.gain;
-    if (g.kind === 'lastRound') { this.lastRound(s.dur); return; }
+    if (g.kind === 'lastRound') { this.lastRound(s.dur, g.toWin); return; }
     const text = gainText(g, p => this.host.name(p));
     this.played.push(text);
     this.live.textContent = text;
@@ -251,14 +253,15 @@ export class Fanfare {
    * "Last round": large in the middle of the screen, with the screen edge flashing gold twice and
    * the card pulsing once (only the banner with reduced motion). Goes by itself; any tap ends it.
    */
-  private lastRound(dur: number): void {
-    const text = `${LAST_ROUND_WORDS.title}. ${LAST_ROUND_WORDS.line}`;
+  private lastRound(dur: number, toWin: number): void {
+    const line = LAST_ROUND_WORDS.line(toWin);
+    const text = `${LAST_ROUND_WORDS.title}. ${line}`;
     this.played.push(text);
     this.live.textContent = text;
     this.host.sound('lastRound');
     const reduced = this.host.reduced();
     const card = h('div', { class: 'tg-lastround' }, icon('flag', undefined, 'ic'),
-      h('b', { class: 'tt', text: LAST_ROUND_WORDS.title }), h('span', { class: 'ln', text: LAST_ROUND_WORDS.line }));
+      h('b', { class: 'tt', text: LAST_ROUND_WORDS.title }), h('span', { class: 'ln', text: line }));
     this.el.append(card);
     this.animate(card, reduced ? [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.88 }, { opacity: 0 }] : [
       { transform: 'translate(-50%, -50%) scale(0.7)', opacity: 0 },

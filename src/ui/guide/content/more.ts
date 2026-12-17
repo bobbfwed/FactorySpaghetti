@@ -1,8 +1,8 @@
 // Mines, bonus Tesseracts, winning, and playing online.
 
 import {
-  BONUS_THRESHOLDS, FACTORY_OP_TIMEOUT_MS, LEVERAGE_HAND, MATERIAL_VALUES, MINE_COSTS, ROUND_END_TIMEOUT_MS, TESSERACTS_TO_WIN,
-  bonusesEnabled,
+  BONUS_THRESHOLDS, FACTORY_OP_TIMEOUT_MS, LEVERAGE_HAND, MATERIAL_VALUES, MINE_COSTS, ROUND_END_TIMEOUT_MS,
+  bonusesEnabled, type BonusKind,
 } from '../../../engine/config';
 import { defaultSettings, roundEndFollowUpMs } from '../../../session/room';
 import { BOT_TYPES } from '../../../bots/registry';
@@ -10,9 +10,18 @@ import type { Topic } from '../types';
 import { minePointRows } from './turn';
 import { MINE_FIGURE, MINE_REWARDS_FIGURE, TESSERACT_COUNT_FIGURE } from './figures';
 import { BONUS_PLAY_FIGURE, MINE_DROP_PLAY_FIGURE, WIN_PLAY_FIGURE } from './morePlays';
-import { MATERIALS, MATERIAL_NAME, ORDINAL, cardPriceWords, listWords, minePriceWords, upgradePointWords } from './facts';
+import {
+  MATERIALS, MATERIAL_NAME, ORDINAL, bonusNotUsedCounts, bonusesNotUsedWords, cardPriceWords, listWords, minePriceWords, playersWords,
+  toWinWords, upgradePointWords,
+} from './facts';
 
 const secs = (ms: number): string => `${Math.round(ms / 1000)} seconds`;
+
+/** " Not used with 5 or 6 players." after a bonus's rule, or '' for a bonus used in every game. */
+function notUsedTail(kind: BonusKind): string {
+  const counts = bonusNotUsedCounts(kind);
+  return counts.length ? ` Not used with ${playersWords(counts)}.` : '';
+}
 
 export const mines: Topic = {
   id: 'mines',
@@ -61,16 +70,17 @@ export const mines: Topic = {
 export const bonuses: Topic = {
   id: 'bonuses',
   title: 'Bonus Tesseracts',
-  summary: 'Three bonus cards, each worth one Tesseract toward winning.',
+  summary: `Three bonus cards, each worth one Tesseract toward winning. ${bonusesNotUsedWords()}`.trimEnd(),
   blocks: [
     ...(bonusesEnabled ? [] : [{ k: 'note' as const, tone: 'warn' as const, t: 'Bonus Tesseracts are switched off in this version of the game.' }]),
     { k: 'p', t: 'Three bonus cards each count as one Tesseract toward winning, for as long as you hold them. They are not materials: you cannot spend or exchange them, and they are worth nothing in the material-value count at the end.' },
+    ...(bonusesNotUsedWords() ? [{ k: 'p' as const, t: `${bonusesNotUsedWords()} Nobody can hold it in those games, so there a player holds at most two bonus cards and every win needs at least one Tesseract they made.` }] : []),
     TESSERACT_COUNT_FIGURE,
     {
       k: 'table', head: ['Bonus', 'Who holds it'], rows: [
-        ['The Investor', `The player with the highest Control Module on any building, if it is at least ${BONUS_THRESHOLDS.investor}.`],
-        ['Belt Weaver', `The player with the longest unbroken chain of their own belts, from a Mine or the output of a building they have claimed to the input of a building they have claimed — at least ${BONUS_THRESHOLDS.beltWeaver} belts.`],
-        ['Factory Empire', `The player with the most buildings claimed (several modules on one building count once) — at least ${BONUS_THRESHOLDS.factoryEmpire}.`],
+        ['The Investor', `The player with the highest Control Module on any building, if it is at least ${BONUS_THRESHOLDS.investor}.${notUsedTail('investor')}`],
+        ['Belt Weaver', `The player with the longest unbroken chain of their own belts, from a Mine or the output of a building they have claimed to the input of a building they have claimed — at least ${BONUS_THRESHOLDS.beltWeaver} belts.${notUsedTail('beltWeaver')}`],
+        ['Factory Empire', `The player with the most buildings claimed (several modules on one building count once) — at least ${BONUS_THRESHOLDS.factoryEmpire}.${notUsedTail('factoryEmpire')}`],
       ],
     },
     { k: 'p', t: 'The game checks after every move and hands a card over the moment someone beats its holder — even in the middle of another player\'s turn. The **Bonuses** tab shows who holds each one.' },
@@ -92,12 +102,12 @@ export const bonuses: Topic = {
 export const winning: Topic = {
   id: 'winning',
   title: 'Winning and the end of the game',
-  summary: `${TESSERACTS_TO_WIN} Tesseracts on your own turn — or the most valuable materials when the pieces run out.`,
+  summary: `${toWinWords()} on your own turn — or the most valuable materials when the pieces run out.`,
   blocks: [
-    { k: 'p', t: `You win the moment you hold **${TESSERACTS_TO_WIN} Tesseracts** — in your materials plus your bonus cards — during your own turn, your round-end steps included. The game checks after every move; there is nothing to announce.` },
+    { k: 'p', t: `You win the moment you hold **${toWinWords()}** — in your materials plus your bonus cards — during your own turn, your round-end steps included. The game checks after every move; there is nothing to announce.` },
     WIN_PLAY_FIGURE,
     { k: 'p', t: 'Tesseracts that reach you on someone else\'s turn, for example through an output teleporter, count as soon as your next turn (or your round-end steps) begins and you make a move.' },
-    { k: 'p', t: 'At the end of a round all players take their round-end steps at the same time, but the win is settled in turn order: with 4 Tesseracts you win once the players before you have finished, unless one of them wins first. See [[round-end|The end of a round]].' },
+    { k: 'p', t: 'At the end of a round all players take their round-end steps at the same time, but the win is settled in turn order: with the Tesseracts to win you win once the players before you have finished, unless one of them wins first. See [[round-end|The end of a round]].' },
     { k: 'h', t: 'When the pieces run out', id: 'exhausted' },
     { k: 'p', t: 'When all three stacks are empty (and no Mine is waiting to be placed), the round is finished: the notice **The pieces have run out: this is the final round** appears, every player still to play takes their turn — starting at the roll, since there is nothing to place — and the round-end steps are taken. You can still win with Tesseracts in those last turns.' },
     { k: 'p', t: `When the last player has finished their round-end steps the game ends, and the player whose materials are worth the most wins: ${listWords(MATERIALS.map(m => `${MATERIAL_NAME[m]} ${MATERIAL_VALUES[m]}`))}. Bonus cards add nothing to this total. The game-over card says the game was won on points because the pieces ran out.` },

@@ -16,6 +16,7 @@ import { diceRngFromSeed, rollDice } from '../dice';
 import { seatsMayAct } from '../roundEndSeats';
 import type { SaveStore } from '../store';
 import { playersOverHandLimit } from '../../engine/rules/handLimit';
+import { STACK_COMPOSITION } from '../../engine/config';
 
 /** Let every in-flight message and reply be delivered. */
 export async function settle(): Promise<void> {
@@ -187,4 +188,23 @@ export async function driveHumans(host: HostSession, clients: Record<number, Cli
     if (!res.ok) throw new Error(`driveHumans: ${res.error.code} ${res.error.message}`);
   }
   throw new Error('driveHumans: too many moves');
+}
+
+/**
+ * The text of a recorded save file whose game was set up with the stacks of its day, with stacks 3
+ * and then 2 cut down (pieces from the bottom of each) so the game holds no more pieces than a game
+ * of its player count has today (RULES_CHANGES.md #67: 17 a stack with 2 players, was 21). Keys and
+ * their order stay as they were; nothing else changes.
+ */
+export function withTodaysPool(text: string): string {
+  const save = JSON.parse(text) as { room: { game: { playerCount: 2 | 3 | 4 | 5 | 6; board: Array<{ type: string }>; stacks: Array<{ pieces: unknown[] }>; overstockPieces?: unknown[] } } };
+  const g = save.room.game;
+  const pool = STACK_COMPOSITION[g.playerCount].reduce((n, c) => n + c.plateFact + c.sphereFact + c.tesseractFact + c.powerPlant + c.blank, 0);
+  let excess = g.board.filter(p => p.type !== 'mine').length + g.stacks.reduce((n, s) => n + s.pieces.length, 0) + (g.overstockPieces?.length ?? 0) - pool;
+  for (let i = g.stacks.length - 1; i >= 0 && excess > 0; i--) {
+    const cut = Math.min(excess, g.stacks[i]!.pieces.length);
+    g.stacks[i]!.pieces = g.stacks[i]!.pieces.slice(0, g.stacks[i]!.pieces.length - cut);
+    excess -= cut;
+  }
+  return JSON.stringify(save);
 }

@@ -61,25 +61,25 @@ export function isPlayerCount(n: unknown): n is PlayerCount {
 
 // ── Board piece counts ────────────────────────────────────────────────────────
 
-// The whole pool: what the largest game (6 players) uses, plus the 3 Mines.
-export const TOTAL_PIECES = 129;
+// The whole pool: what the largest game (6 players) uses, plus the 3 Mines. That is the printed
+// game's 96 board pieces plus 4 Power Plants and 20 blanks (RULES_CHANGES.md #67).
+export const TOTAL_PIECES = 123;
 export const MINE_COUNT = 3;
 
 export const PIECE_COUNTS: Record<PieceType, number> = {
   mine: 3,
-  plateFact: 25,
-  sphereFact: 17,
-  tesseractFact: 12,
+  plateFact: 19,
+  sphereFact: 13,
+  tesseractFact: 9,
   powerPlant: 16,
-  blank: 56,
+  blank: 63,
 };
 
-// Non-mine pieces distributed across 3 stacks, per player count (rulebook tables for 2 to 4).
-// Stacks 1 and 2 (indices 1, 2) are blocked until their respective mine drops.
-// The pool scales with player count — fewer players use fewer pieces (2p: 63, 3p: 81,
-// 4p: 96, 5p: 111, 6p: 126) — which keeps games from running too long at low counts while
-// naturally shortening them at high counts. The 5- and 6-player stacks continue the pattern
-// (37 and 42 pieces per stack) and are provisional, to be tuned by playtests (#64).
+// Non-mine pieces distributed across 3 stacks, per player count (RULES_CHANGES.md #67; 3 players as
+// in the rulebook). Stacks 1 and 2 (indices 1, 2) are blocked until their respective mine drops.
+// The pool scales with player count (2p: 51, 3p: 81, 4p: 102, 5p: 102, 6p: 120), chosen in a
+// simulator study so that the board runs out in about 10-20% of games without longer games; with 5
+// or 6 players 3 Tesseracts win (#66), so those games are shorter and need no bigger board.
 export interface StackComposition {
   plateFact: number;
   sphereFact: number;
@@ -90,9 +90,9 @@ export interface StackComposition {
 
 export const STACK_COMPOSITION: Record<PlayerCount, [StackComposition, StackComposition, StackComposition]> = {
   2: [
-    { plateFact: 6, sphereFact: 3, tesseractFact: 0, powerPlant: 3, blank: 9 },  // 21 pieces
-    { plateFact: 4, sphereFact: 3, tesseractFact: 3, powerPlant: 3, blank: 8 },  // 21
-    { plateFact: 3, sphereFact: 3, tesseractFact: 3, powerPlant: 2, blank: 10 }, // 21
+    { plateFact: 6, sphereFact: 3, tesseractFact: 0, powerPlant: 3, blank: 5 },  // 17 pieces
+    { plateFact: 4, sphereFact: 3, tesseractFact: 3, powerPlant: 3, blank: 4 },  // 17
+    { plateFact: 3, sphereFact: 3, tesseractFact: 3, powerPlant: 2, blank: 6 },  // 17
   ],
   3: [
     { plateFact: 8, sphereFact: 3, tesseractFact: 0, powerPlant: 4, blank: 12 }, // 27 pieces
@@ -100,19 +100,19 @@ export const STACK_COMPOSITION: Record<PlayerCount, [StackComposition, StackComp
     { plateFact: 3, sphereFact: 3, tesseractFact: 4, powerPlant: 3, blank: 14 }, // 27
   ],
   4: [
-    { plateFact: 9, sphereFact: 4, tesseractFact: 0, powerPlant: 5, blank: 14 }, // 32 pieces
-    { plateFact: 6, sphereFact: 5, tesseractFact: 4, powerPlant: 4, blank: 13 }, // 32
-    { plateFact: 4, sphereFact: 4, tesseractFact: 5, powerPlant: 3, blank: 16 }, // 32
+    { plateFact: 9, sphereFact: 4, tesseractFact: 0, powerPlant: 5, blank: 16 }, // 34 pieces
+    { plateFact: 6, sphereFact: 5, tesseractFact: 4, powerPlant: 4, blank: 15 }, // 34
+    { plateFact: 4, sphereFact: 4, tesseractFact: 5, powerPlant: 3, blank: 18 }, // 34
   ],
   5: [
-    { plateFact: 11, sphereFact: 5, tesseractFact: 0, powerPlant: 6, blank: 15 }, // 37 pieces
-    { plateFact: 7, sphereFact: 6, tesseractFact: 4, powerPlant: 5, blank: 15 },  // 37
-    { plateFact: 4, sphereFact: 5, tesseractFact: 6, powerPlant: 4, blank: 18 },  // 37
+    { plateFact: 9, sphereFact: 4, tesseractFact: 0, powerPlant: 6, blank: 15 }, // 34 pieces
+    { plateFact: 6, sphereFact: 5, tesseractFact: 4, powerPlant: 5, blank: 14 }, // 34
+    { plateFact: 4, sphereFact: 4, tesseractFact: 5, powerPlant: 4, blank: 17 }, // 34
   ],
   6: [
-    { plateFact: 12, sphereFact: 6, tesseractFact: 0, powerPlant: 7, blank: 17 }, // 42 pieces
-    { plateFact: 8, sphereFact: 6, tesseractFact: 5, powerPlant: 5, blank: 18 },  // 42
-    { plateFact: 5, sphereFact: 5, tesseractFact: 7, powerPlant: 4, blank: 21 },  // 42
+    { plateFact: 9, sphereFact: 4, tesseractFact: 0, powerPlant: 7, blank: 20 }, // 40 pieces
+    { plateFact: 6, sphereFact: 5, tesseractFact: 4, powerPlant: 5, blank: 20 }, // 40
+    { plateFact: 4, sphereFact: 4, tesseractFact: 5, powerPlant: 4, blank: 23 }, // 40
   ],
 };
 
@@ -169,12 +169,23 @@ export const ROUND_END_CARD: {
   /**
    * Playtest variant, simulator only (never offered to players): a player may decline the free card
    * with their round-end Done and take Ore instead. 'none' = no choice (the rule as shipped);
-   * 'one' = 1 Ore; 'perMine' = 1 Ore per Mine in play.
+   * 'one' = 1 Ore; 'perMine' = 1 Ore per Mine in play; 'minesPlusOne' = 1 Ore plus 1 per Mine in
+   * play (2, 3, 4: the price of buying a card).
    */
-  oreInstead: 'none' | 'one' | 'perMine';
+  oreInstead: 'none' | 'one' | 'perMine' | 'minesPlusOne';
 } = { enabled: true, oreInstead: 'none' };
 export const MAX_CLAIMS_PER_BUILDING = 3;   // Control Modules on one building (all of its one owner's, #57)
-export const TESSERACTS_TO_WIN = 4;          // Tesseracts (bonus cards count) shown on your own turn
+
+// The Tesseracts (Bonus Tesseracts count) a player must show on their own turn to win, per player
+// count: 4, and 3 with 5 or 6 players (RULES_CHANGES.md #66). Read it with tesseractsToWin, never
+// directly and never as a literal.
+export const TESSERACTS_TO_WIN: Readonly<Record<PlayerCount, number>> = { 2: 4, 3: 4, 4: 4, 5: 3, 6: 3 };
+
+/** The Tesseracts to win a game of `playerCount` players (TESSERACTS_TO_WIN; a count outside 2-6 reads as the nearest). */
+export function tesseractsToWin(playerCount: number): number {
+  const n = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, Math.round(playerCount))) as PlayerCount;
+  return TESSERACTS_TO_WIN[n];
+}
 
 // Pieces pulled from stack 0 for each player during S5 of setup.
 export const STARTING_PIECES_PER_PLAYER: Partial<Record<PieceType, number>> = {
@@ -304,6 +315,27 @@ export const POWER_PLANT_INPUTS: ReadonlyArray<Material> = ['ore', 'plate', 'sph
 // ── Bonus Tesseracts ──────────────────────────────────────────────────────────
 
 export const bonusesEnabled = true;
+
+// The three Bonus Tesseracts, in the order the rulebook lists them.
+export type BonusKind = 'investor' | 'beltWeaver' | 'factoryEmpire';
+export const BONUS_KINDS: readonly BonusKind[] = ['investor', 'beltWeaver', 'factoryEmpire'];
+
+// The Bonus Tesseracts not used, per player count (RULES_CHANGES.md #66): Belt Weaver is not used
+// with 5 or 6 players, so nobody can hold it. Read it with bonusInPlay.
+export const BONUS_TESSERACTS_NOT_USED: Readonly<Record<PlayerCount, readonly BonusKind[]>> = {
+  2: [],
+  3: [],
+  4: [],
+  5: ['beltWeaver'],
+  6: ['beltWeaver'],
+};
+
+/** Whether a Bonus Tesseract can be held in a game of `playerCount` players (bonuses on, and not on BONUS_TESSERACTS_NOT_USED). */
+export function bonusInPlay(playerCount: number, kind: BonusKind): boolean {
+  if (!bonusesEnabled) return false;
+  const n = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, Math.round(playerCount))) as PlayerCount;
+  return !BONUS_TESSERACTS_NOT_USED[n].includes(kind);
+}
 
 export const BONUS_THRESHOLDS = {
   investor: 10,     // highest claiming Control Module must be ≥ this

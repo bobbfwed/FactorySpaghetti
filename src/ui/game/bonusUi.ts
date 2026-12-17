@@ -13,7 +13,7 @@ import { seatHex, seatName } from './context';
 import type { BonusKey, Standing } from './bonusInfo';
 import {
   BONUS_KEYS, BONUS_LETTER, BONUS_MEASURE, BONUS_NAME, bonusEarns, bonusHolder, bonusStandings, bonusThreshold,
-  heldBonuses, tallyLabel, tessTally,
+  bonusUsed, heldBonuses, notUsedWords, tallyLabel, tessTally,
 } from './bonusInfo';
 import { tallyPips } from './pieces';
 
@@ -90,16 +90,19 @@ export function tallyRow(ctx: Ctx, seat: number, label = 'Tesseracts'): HTMLElem
 export function bonusStrip(ctx: Ctx): HTMLElement | null {
   if (ctx.phone || !bonusesEnabled) return null;
   return h('div', { class: 'tg-bstrip', attrs: { role: 'group', 'aria-label': 'Bonus Tesseracts' } }, BONUS_KEYS.map((k) => {
+    const used = bonusUsed(ctx.game, k);
     const holder = bonusHolder(ctx.game, k);
     const open = !!ctx.ui.bonus?.includes(k);
-    const holderText = holder === null ? 'none' : holder === ctx.me ? 'You' : seatName(ctx.room, holder);
+    // A bonus not used in this game (Belt Weaver with 5 or 6 players) keeps its place in the strip, greyed.
+    const holderText = !used ? 'not used' : holder === null ? 'none' : holder === ctx.me ? 'You' : seatName(ctx.room, holder);
+    const state = !used ? notUsedWords(k).toLowerCase() : holder === null ? 'not held yet' : `held by ${who(ctx, holder)}`;
     return h('button', {
-      class: `tg-bscard${holder === null ? ' free' : ''}${open ? ' on' : ''}`,
+      class: `tg-bscard${holder === null ? ' free' : ''}${used ? '' : ' unused'}${open ? ' on' : ''}`,
       style: holder === null ? '' : `--seat:${seatHex(ctx.room, holder)}`,
-      title: `${BONUS_NAME[k]}: ${holder === null ? 'not held yet' : `held by ${who(ctx, holder)}`}`,
+      title: `${BONUS_NAME[k]}: ${state}`,
       attrs: {
         'data-bonus-card': k, 'aria-expanded': String(open),
-        'aria-label': `${BONUS_NAME[k]}, a Bonus Tesseract: ${holder === null ? 'not held yet' : `held by ${who(ctx, holder)}`}. Show details`,
+        'aria-label': `${BONUS_NAME[k]}, a Bonus Tesseract: ${state}. Show details`,
       },
       onclick: (e) => openBonus(ctx, [k], e.currentTarget),
     },
@@ -123,10 +126,15 @@ function section(ctx: Ctx, k: BonusKey): HTMLElement {
   const holder = bonusHolder(ctx.game, k);
   const m = BONUS_MEASURE[k];
   const need = bonusThreshold(k);
+  const card = h('div', { class: 'tg-bpcard' },
+    h('span', { class: 'top', text: 'BONUS TESSERACT' }),
+    h('span', { class: 'band' }, icon('pipOn', undefined, 'tg-pip on'), h('b', { text: BONUS_NAME[k] })));
+  if (!bonusUsed(ctx.game, k)) {
+    return h('section', { class: 'tg-bpsec unused', attrs: { 'data-bonus-sec': k } }, card,
+      h('p', { class: 'held', text: `${notUsedWords(k)}: nobody can hold it in this game.` }));
+  }
   return h('section', { class: 'tg-bpsec', attrs: { 'data-bonus-sec': k } },
-    h('div', { class: 'tg-bpcard' },
-      h('span', { class: 'top', text: 'BONUS TESSERACT' }),
-      h('span', { class: 'band' }, icon('pipOn', undefined, 'tg-pip on'), h('b', { text: BONUS_NAME[k] }))),
+    card,
     h('p', { class: 'earns', text: bonusEarns(k) }),
     h('p', { class: 'held', style: holder === null ? '' : `--seat:${seatHex(ctx.room, holder)}` },
       holder === null

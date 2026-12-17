@@ -252,10 +252,51 @@ describe('the v2 layout', () => {
       { player: 5, card: 'rdTaxWriteOff', ore: 0 }, { player: 3, card: 'personalJetPack', ore: 0 }, { player: 2, card: 'personalJetPack', ore: 0 },
     ] });
     expect(back.room.seq).toBe(999);
+    // The link carries its own stack counts, so it opens although the stacks changed (#67: 40 a
+    // stack with 6 players, 42 then). Its game holds more pieces than a 6-player game has today,
+    // so today's writer cannot write it compactly and falls back to the long form.
+    expect((await packLink(back)).startsWith('v1.')).toBe(true);
+  });
+
+  it('is pinned: a link of a 6-player game with the stacks of RULES_CHANGES.md #67 (kept as text) reads back to the same save, and is written the same way', async () => {
+    const back = await unpackLink(V2_LINK_REVISION_5_STACKS_67);
+    const text = JSON.stringify(back);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    expect(h.toString(16)).toBe('69c67ef2');
+    expect(back.app).toBe('0.2.0+abc1234');
+    expect(back.room.code).toBe('PINVH');
+    expect(back.room.seats.map(s => s.color)).toEqual(['blue', 'red', 'orange', 'green', 'purple', 'teal']);
+    const g = back.room.game!;
+    expect(g.playerCount).toBe(6);
+    expect(g.round).toBe(13);
+    expect(g.board.length).toBe(116);
+    expect(g.freeCards).toEqual({ round: 12, dealt: [
+      { player: 0, card: 'sinkHole', ore: 0 }, { player: 5, card: 'netSurplusSellOff', ore: 0 }, { player: 4, card: 'changingPriorities', ore: 0 },
+      { player: 3, card: 'scoutingDrone', ore: 0 }, { player: 1, card: 'solarFlare', ore: 0 }, { player: 2, card: 'solarFlare', ore: 0 },
+    ] });
+    expect(back.room.seq).toBe(999);
     // Today's writer writes it the same way.
-    expect(await packLink(back)).toBe(V2_LINK_REVISION_5);
+    expect(await packLink(back)).toBe(V2_LINK_REVISION_5_STACKS_67);
   });
 });
+
+// The same kind of game with the stacks of RULES_CHANGES.md #67: 6 players of Random Bots (seed 606;
+// sampledGames.randomGame(6, 606, 4000, 1), its last sample, move 2002 in round 13; roomAt variant 0
+// with room PINVH and move counter 999) saved as a link by the v2 writer of app 0.2.0 (layout revision 5).
+const V2_LINK_REVISION_5_STACKS_67 = [
+  'v2.sf8Gjc3bT1MHAAfg32lpaWnF0tYDLZfUdlagxfSyrUUWc5B2HsouQMrSDjEohYE6I6UjqIs5q5ZRxrhESCpsBiZhwnBBVhCyoYXIJiCsLiU',
+  'xdXOQOoRNk-GetizLHvYP7PV7-YrZBed_-HL5KiumjLEmSbVRojLSRr1elqqXy7ts_KzFBZEQLnJjjeCLJYJLVwvOVZ07oZlmlRc15PVVaRYI0',
+  'l93O3H0QuLRG8v3lxLXgzdJzup13_KWY-Xx4uLd51zDqfKzR94WvGHWXDHnZpg1-8zmA2bzKXP2gf_hZBzX2ljNlN5QGaZNupsGU6diMk83bZg',
+  'hh_cHZ8plP152OjMoIc63JIuog_9Itd6aptPu8Z8fSSEphNsyv7tQLBp8xbpJ7Y1FG1O-1ZG5gjOrZNutiA7gISOU6pfkN6zLeJsy--3jIkCIn',
+  'ZX8AX-___uLtGe42jQBgIv4MQTvhIsnLRZb75OOaDPAZrEfEEeP1eo7W3w92oY3n1EAAeIptCU6Mnfb1qu8khHBf4ekQFzxLIsSNSH7oEK6fzc',
+  'Ny5OIg4jIKXufqKtYqiy5Ji7ZJvBxZqiez1Bb3feoBrW9yUFKDDlqZH4XHIT9_Q0mh8OA232Y9VaFdZCjJOsA5zsTNDGh9HqGvBc1xKUvqNi-s',
+  'ALERhkDvuMEz_Z1gr2PTX7CzCrQX3c5IcALI_gAwvfmxgWUy74J2K_dUbCsIzBOVqdTxHGXqWDu5SRdUunrREqgsJ_gtQ7kP-6czQ6Bs_KbuLI',
+  'Ibb_CeOYkcMzhAFY1YbCi9xXA1LwtS4HMQDQtdBbgJ-wRDNcMeSg2vfrZQPLIKLRdvcBJzdq7zOChltOlmlHNC_Vm7FrxKxyaSmAGm4ApSaxOG',
+  '9ebHyoHGE_kNXc1W5bOF_LatP76XZyRIwyeW8JPh6jQnkWabfERUw8VQDNdW2uiQbwU65z5KIyd9lzkqdYIjmpsqpZBUqBVJM2SNQcErG-Av0d',
+  'Df37eTb-6vTe-xBCv7PW55RR2uLrb1c0dh2ra3RzhH1LhB2UdcLX_npPoa99RVNF6T52pwy3TXSBH-BdQVv4iuEkqSOc-BREqnu2p6rrAhfwnJ',
+  'c2kH_7Km2KMtuWNGJdUv1wXOEMuOmSNt3icH_JGeUsySl4k2FLVFTcGFT1OPlk_z3Q_6kleqslfaOEycUBq3Lq3ciJuLA1NnBD-BXQhEkE',
+].join('');
 
 // A 6-player game of Random Bots (seed 606, round 14, room PINVG) saved as a link by the v2 writer of
 // app 0.2.0 (layout revision 5: the free Leverage cards, #63). Kept as text: if this stops opening,

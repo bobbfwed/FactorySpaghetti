@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, TESSERACTS_TO_WIN, cardCost, pieceTemplate,
+  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, cardCost, pieceTemplate,
 } from '../../../engine/config';
 import { applyAction } from '../../../engine/reducer';
 import { adjAt, getRole } from '../../../engine/rules/flow';
@@ -297,6 +297,7 @@ describe('what the captions say is what the engine does', () => {
   });
 
   it('the goal names the Tesseracts needed to win', () => {
-    expect(intro.steps[0]!.caption).toContain(`show ${TESSERACTS_TO_WIN} Tesseracts on their own turn`);
+    // Outside a game the introduction says both numbers (RULES_CHANGES.md #66).
+    expect(intro.steps[0]!.caption).toContain('show 4 Tesseracts (3 with 5 or 6 players) on their own turn');
   });
 });

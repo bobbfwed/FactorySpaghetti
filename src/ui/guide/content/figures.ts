@@ -4,13 +4,13 @@
 
 import type { CardType, Material } from '../../../engine/config';
 import {
-  BELT_COST, FACTORY_POWER_COST, FACTORY_RECIPES, MATERIAL_VALUES, MINE_COSTS, TESSERACTS_TO_WIN,
+  BELT_COST, FACTORY_POWER_COST, FACTORY_RECIPES, MATERIAL_VALUES, MINE_COSTS,
 } from '../../../engine/config';
 import { hexNeighbours, mineSecondaryCoord } from '../../../engine/rules/pieces';
 import type { FigureBlock, LineupItem, ScenePiece, SceneSpec } from '../figures/types';
 import { recipesInOrder } from '../../../play/recipes';
 import { PLAYER_COLORS } from '../../../session/playerColors';
-import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME, MINE_RESOURCE_REWARD, MINE_UPGRADE_REWARD, amount, count, exchangeDown } from './facts';
+import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME, MINE_RESOURCE_REWARD, MINE_UPGRADE_REWARD, USUAL_TESSERACTS_TO_WIN, amount, count, exchangeDown, toWinWords } from './facts';
 
 const MATERIALS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
 
@@ -222,8 +222,8 @@ export function cardFigure(card: CardType): FigureBlock {
 
 export const TESSERACT_COUNT_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: `A Tesseract, and the Tesseract count of a player area: 2 of ${TESSERACTS_TO_WIN}.`,
-  caption: `Your area counts your Tesseracts and bonus cards together: here 2 of the ${TESSERACTS_TO_WIN} you need.`,
+  alt: `A Tesseract, and the Tesseract count of a player area: 2 of ${USUAL_TESSERACTS_TO_WIN}.`,
+  caption: `Your area counts your Tesseracts and bonus cards together: here 2 of the ${toWinWords()} you need.`,
   show: {
     kind: 'lineup', items: [
       { pic: { model: 'tesseract' }, label: 'Tesseract', value: `Value ${MATERIAL_VALUES.tesseract}` },

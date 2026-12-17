@@ -34,16 +34,17 @@ export function cachedLog(ctx: Ctx): HTMLElement {
 /**
  * The Rules tab: the button "Leverage cards played" (cardPlaysPanel.ts), made fresh on every
  * redraw because it has a handler (a cached copy would lose it), then the cached rules sheet. The
- * sheet's key includes the deck and discard pile counts, which it states.
+ * sheet's key includes the number of players (the Tesseracts to win and the bonuses not used
+ * depend on it) and the deck and discard pile counts, which it states.
  */
 export function cachedRules(ctx: Ctx): HTMLElement {
   const g = ctx.game;
   const out = g.board.find(p => p.output && p.type !== 'mine')?.output?.slots.length ?? -1;
-  const sheet = cached('rules', `${g.mineCount}:${g.globalTeleporterCount}:${out}:${ctx.room.settings.roundEndTimeoutMs}:${g.cardDeck.length}:${g.cardDiscard.length}`, () => rulesSheet(ctx));
+  const sheet = cached('rules', `${g.playerCount}:${g.mineCount}:${g.globalTeleporterCount}:${out}:${ctx.room.settings.roundEndTimeoutMs}:${g.cardDeck.length}:${g.cardDiscard.length}`, () => rulesSheet(ctx));
   return h('div', { class: 'tg-rulesbox' }, playsButton(ctx), sheet);
 }
 
 export function cachedBonuses(ctx: Ctx): HTMLElement {
   const holders = ctx.game.players.map(p => Object.values(p.bonusTesseracts).map(Number).join('')).join('|');
-  return cached('bonuses', `${holders}:${ctx.me}:${seatsKey(ctx)}`, () => bonusSheet(ctx));
+  return cached('bonuses', `${ctx.game.playerCount}:${holders}:${ctx.me}:${seatsKey(ctx)}`, () => bonusSheet(ctx));
 }

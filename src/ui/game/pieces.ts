@@ -3,7 +3,7 @@
 
 import type { AppController } from '../../app/controller';
 import type { CardType, Material } from '../../engine/config';
-import { CONTROL_MODULE_MAX, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, PLAY_ON_DRAW_CARDS, TESSERACTS_TO_WIN } from '../../engine/config';
+import { CONTROL_MODULE_MAX, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, PLAY_ON_DRAW_CARDS } from '../../engine/config';
 import type { Item, TrayEntry } from '../../play';
 import { CARD_NAME, CARD_TEXT, MATERIAL_NAME, W } from '../../play/words';
 import type { SeatColor } from '../../session/room';
@@ -18,19 +18,20 @@ export const MATERIAL_ICON: Record<Material, IconName> = { ore: 'ore', plate: 'p
 export const MATERIAL_LIST: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
 
 /**
- * One pip per Tesseract needed to win: first the `real` Tesseracts (made), then one per Bonus
- * Tesseract in `bonuses`, each with a small card-shaped tag carrying the bonus's first letter, then
- * the empty ones. A filled pip is always Tesseract green with a gold edge, for every player. The
- * row is one image with a spoken name ("Tesseracts: 3 of 4, 1 made, 2 bonus (…)"); the tags are
- * part of the picture, not buttons (rows sit inside buttons such as the player chips). `tags: false`
- * leaves the letter tags out (crowded phone chips, where the bonus tags hang under the chip instead).
+ * One pip per Tesseract needed to win (`toWin`: the game's tesseractsToWin, 4 or 3): first the
+ * `real` Tesseracts (made), then one per Bonus Tesseract in `bonuses`, each with a small card-shaped
+ * tag carrying the bonus's first letter, then the empty ones. A filled pip is always Tesseract green
+ * with a gold edge, for every player. The row is one image with a spoken name ("Tesseracts: 3 of 4,
+ * 1 made, 2 bonus (…)"); the tags are part of the picture, not buttons (rows sit inside buttons such
+ * as the player chips). `tags: false` leaves the letter tags out (crowded phone chips, where the
+ * bonus tags hang under the chip instead).
  */
-export function pips(real: number, label = 'Tesseracts', bonuses: readonly BonusKey[] = [], opts: { tags?: boolean } = {}): HTMLElement {
+export function pips(real: number, toWin: number, label = 'Tesseracts', bonuses: readonly BonusKey[] = [], opts: { tags?: boolean } = {}): HTMLElement {
   const tags = opts.tags !== false;
   const made = Math.max(0, real);
   const filled = made + bonuses.length;
   const kids: HTMLElement[] = [];
-  for (let i = 0; i < Math.max(TESSERACTS_TO_WIN, filled); i++) {
+  for (let i = 0; i < Math.max(toWin, filled); i++) {
     let el: HTMLElement;
     if (i < made) el = icon('pipOn', undefined, 'tg-pip on');
     else if (i < filled) {
@@ -40,12 +41,12 @@ export function pips(real: number, label = 'Tesseracts', bonuses: readonly Bonus
     el.setAttribute('data-pip', String(i));
     kids.push(el);
   }
-  return h('span', { class: `tg-pips${bonuses.length && tags ? ' has-bonus' : ''}`, attrs: { role: 'img', 'aria-label': tallyLabel({ real: made, bonuses }, label) } }, kids);
+  return h('span', { class: `tg-pips${bonuses.length && tags ? ' has-bonus' : ''}`, attrs: { role: 'img', 'aria-label': tallyLabel({ real: made, bonuses, toWin }, label) } }, kids);
 }
 
 /** The pip row of a player's tally (real Tesseracts, then their Bonus Tesseracts). */
 export function tallyPips(t: TessTally, label = 'Tesseracts', opts: { tags?: boolean } = {}): HTMLElement {
-  return pips(t.real, label, t.bonuses, opts);
+  return pips(t.real, t.toWin, label, t.bonuses, opts);
 }
 
 /** A count with an icon, e.g. ore 3. */

@@ -9,8 +9,8 @@ import {
 import type { Topic } from '../types';
 import { recipesInOrder } from '../../../play/recipes';
 import {
-  BUILDING_NAME, FACTORY_TYPES, MATERIALS, MATERIAL_NAME, MINE_NUMBERS, amount, cardPriceWords, count, exchangeDown,
-  exchangeWords, listWords, mineExits, minePriceWords, recipeWords, upgradePointWords,
+  BUILDING_NAME, FACTORY_TYPES, MATERIALS, MATERIAL_NAME, MINE_NUMBERS, amount, bonusNotUsedCounts, cardPriceWords, count, exchangeDown,
+  exchangeWords, listWords, mineExits, minePriceWords, playersWords, recipeWords, upgradePointWords,
 } from './facts';
 import {
   BANK_FIGURE, BELT_RULE_FIGURE, CLAIMED_FIGURE, PRODUCTION_FIGURE, TELEPORTER_FIGURE,
@@ -258,7 +258,7 @@ export const belts: Topic = {
         { k: 'p', t: 'Reserved points: only a building\'s owner may lay belts to its input and output. Anyone may lay belts to an unclaimed building, but an unclaimed building neither receives nor feeds anything.' },
         { k: 'p', t: 'A chain is always one player\'s belts, because belts of different players cannot meet.' },
         { k: 'p', t: 'If Sink Hole removes a piece with belts on it, those belts go back to the bank, as in the printed rulebook: their owners do not get them back, even a belt laid this turn.' },
-        { k: 'p', t: 'Belts count toward the Belt Weaver bonus. See [[bonuses|Bonus Tesseracts]].' },
+        { k: 'p', t: `Belts count toward the Belt Weaver bonus${bonusNotUsedCounts('beltWeaver').length ? ` (not used with ${playersWords(bonusNotUsedCounts('beltWeaver'))})` : ''}. See [[bonuses|Bonus Tesseracts]].` },
       ],
     },
   ],

@@ -15,7 +15,7 @@ import { acceptHostRoom, packLink, parseSaveFile, readSaveFile, toSave, unpackLi
 import { memoryStore, saveKey } from '../store';
 import { memoryPair } from '../memoryConn';
 import type { Joined, Lobby } from './helpers';
-import { ManualScheduler, findState, join, newLobby, playingRoom, rejoin, settle } from './helpers';
+import { ManualScheduler, findState, join, newLobby, playingRoom, rejoin, settle, withTodaysPool } from './helpers';
 
 /** The first seed (from `from`) whose 4-player game opens with a claim by one of `seats`. */
 function seedOpenedBy(seats: readonly number[], playerCount: 2 | 3 | 4 = 4, from = 1): number {
@@ -352,7 +352,8 @@ describe('saves never carry the introduction', () => {
   });
 
   it('a save without the setting (the 0.1.5 file, its version taken out: 0.1.14 and older are refused) loads, and its game has the setting off', async () => {
-    const text = readFileSync(new URL('./fixtures/save-0.1.5.fsgame', import.meta.url), 'utf8').replace('"app":"0.1.5+abcdef0"', '"app":"dev"');
+    // Its 2-player game cut to today's stacks (#67), which hold fewer pieces than those of 0.1.5.
+    const text = withTodaysPool(readFileSync(new URL('./fixtures/save-0.1.5.fsgame', import.meta.url), 'utf8').replace('"app":"0.1.5+abcdef0"', '"app":"dev"'));
     const save = await readSaveFile(text);
     expect(save.room.introWait).toBeUndefined();
     expect(normalizeSettings(save.room.settings).intro).toBe(false);

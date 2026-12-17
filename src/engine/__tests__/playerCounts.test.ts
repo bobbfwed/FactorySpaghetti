@@ -1,6 +1,7 @@
 // Games of 2 to 6 players (RULES_CHANGES.md #64): the 5- and 6-player setup follows the same
-// procedure as 2 to 4 players, and the setup of 2-, 3- and 4-player games is exactly what it was
-// before 5 and 6 players existed (pinned below by hashes taken on main at commit f2d94b0).
+// procedure as 2 to 4 players. The stacks and the pool of #67; the setup of 3-player games is
+// exactly what it was before 5 and 6 players existed (pinned below by hashes taken on main at
+// commit f2d94b0), and the 2- and 4-player setups are pinned again with their new stacks.
 
 import { describe, it, expect } from 'vitest';
 import { createGame } from '../rules/setup';
@@ -50,14 +51,16 @@ describe('player counts', () => {
     for (const n of [0, 1, 7, 3.5]) expect(() => createGame(1, n as PlayerCount)).toThrow(/2 to 6 players/);
   });
 
-  it('the pool holds what the largest game needs: 129 pieces', () => {
-    expect(PIECE_COUNTS).toEqual({ mine: 3, plateFact: 25, sphereFact: 17, tesseractFact: 12, powerPlant: 16, blank: 56 });
+  it('the pool holds what the largest game needs: 123 pieces (the printed 96 plus 4 Power Plants and 20 blanks, and the 3 Mines)', () => {
+    expect(PIECE_COUNTS).toEqual({ mine: 3, plateFact: 19, sphereFact: 13, tesseractFact: 9, powerPlant: 16, blank: 63 });
     expect(Object.values(PIECE_COUNTS).reduce((a, b) => a + b, 0)).toBe(TOTAL_PIECES);
-    expect(TOTAL_PIECES).toBe(129);
-    // Every player count fits in the pool, type by type.
+    expect(TOTAL_PIECES).toBe(123);
+    // Every player count fits in the pool, type by type, and the 6-player game uses all of it (#67).
     for (const n of PLAYER_COUNTS) {
       for (const t of ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant', 'blank'] as const) {
-        expect(STACK_COMPOSITION[n].reduce((a, s) => a + s[t], 0), `${t} at ${n} players`).toBeLessThanOrEqual(PIECE_COUNTS[t]);
+        const used = STACK_COMPOSITION[n].reduce((a, s) => a + s[t], 0);
+        expect(used, `${t} at ${n} players`).toBeLessThanOrEqual(PIECE_COUNTS[t]);
+        if (n === MAX_PLAYERS) expect(used, `${t} at ${n} players`).toBe(PIECE_COUNTS[t]);
       }
     }
     // The 6-player game uses the whole pool.
@@ -65,8 +68,8 @@ describe('player counts', () => {
     expect(g.board.length + g.unplacedMines.length + g.stacks.reduce((a, s) => a + s.pieces.length, 0)).toBe(TOTAL_PIECES);
   });
 
-  it('stacks: 21 / 27 / 32 / 37 / 42 pieces each for 2 to 6 players', () => {
-    const want: Record<PlayerCount, number> = { 2: 21, 3: 27, 4: 32, 5: 37, 6: 42 };
+  it('stacks: 17 / 27 / 34 / 34 / 40 pieces each for 2 to 6 players (#67)', () => {
+    const want: Record<PlayerCount, number> = { 2: 17, 3: 27, 4: 34, 5: 34, 6: 40 };
     for (const n of PLAYER_COUNTS) {
       for (const i of [0, 1, 2] as const) expect(stackTotal(n, i), `${n} players, stack ${i + 1}`).toBe(want[n]);
       const g = createGame(5, n);
@@ -74,16 +77,15 @@ describe('player counts', () => {
       expect(g.stacks[1].pieces).toHaveLength(want[n]);
       expect(g.stacks[2].pieces).toHaveLength(want[n]);
     }
-    expect(STACK_COMPOSITION[5]).toEqual([
-      { plateFact: 11, sphereFact: 5, tesseractFact: 0, powerPlant: 6, blank: 15 },
-      { plateFact: 7, sphereFact: 6, tesseractFact: 4, powerPlant: 5, blank: 15 },
-      { plateFact: 4, sphereFact: 5, tesseractFact: 6, powerPlant: 4, blank: 18 },
-    ]);
-    expect(STACK_COMPOSITION[6]).toEqual([
-      { plateFact: 12, sphereFact: 6, tesseractFact: 0, powerPlant: 7, blank: 17 },
-      { plateFact: 8, sphereFact: 6, tesseractFact: 5, powerPlant: 5, blank: 18 },
-      { plateFact: 5, sphereFact: 5, tesseractFact: 7, powerPlant: 4, blank: 21 },
-    ]);
+    // Plate Factory / Sphere Factory / Tesseract Factory / Power Plant / blank, stacks 1, 2, 3.
+    const rows = (n: PlayerCount): string[] => STACK_COMPOSITION[n].map(s => [s.plateFact, s.sphereFact, s.tesseractFact, s.powerPlant, s.blank].join('/'));
+    expect(rows(2)).toEqual(['6/3/0/3/5', '4/3/3/3/4', '3/3/3/2/6']);
+    expect(rows(3)).toEqual(['8/3/0/4/12', '5/4/3/3/12', '3/3/4/3/14']);
+    expect(rows(4)).toEqual(['9/4/0/5/16', '6/5/4/4/15', '4/4/5/3/18']);
+    expect(rows(5)).toEqual(['9/4/0/6/15', '6/5/4/5/14', '4/4/5/4/17']);
+    expect(rows(6)).toEqual(['9/4/0/7/20', '6/5/4/5/20', '4/4/5/4/23']);
+    // Totals per player count: 51, 81, 102, 102, 120.
+    expect(PLAYER_COUNTS.map(n => [0, 1, 2].reduce((a, i) => a + stackTotal(n, i as 0 | 1 | 2), 0))).toEqual([51, 81, 102, 102, 120]);
   });
 
   for (const n of [5, 6] as const) {
@@ -138,19 +140,23 @@ describe('player counts', () => {
     });
   }
 
-  // Hashes of createGame and of the state after the setup claims (first legal choice each time),
-  // taken on main at commit f2d94b0, before 5 and 6 players existed. Board, stacks, piece ids,
-  // turn order, Leverage deck and seeded generator are all inside the hashed JSON.
+  // Hashes of createGame and of the state after the setup claims (first legal choice each time).
+  // Board, stacks, piece ids, turn order, Leverage deck and seeded generator are all inside the
+  // hashed JSON. The 3-player hashes were taken on main at commit f2d94b0, before 5 and 6 players
+  // existed, and still hold: 3-player games are set up exactly as before. The 2- and 4-player hashes
+  // were taken again on purpose with the stacks of RULES_CHANGES.md #67 (2026-12-17).
   const PINNED: Record<string, string> = {
-    'create 1 2': 'dceff397', 'claims 1 2': 'aa7acbe3', 'create 1 3': '9bc7791d', 'claims 1 3': '564a760d',
-    'create 1 4': 'fd7900b8', 'claims 1 4': '9e06679e', 'create 7 2': '1278640a', 'claims 7 2': '5128df34',
-    'create 7 3': 'ae49f76b', 'claims 7 3': '4fcb34c5', 'create 7 4': '9331eb31', 'claims 7 4': '4d21ec75',
-    'create 4242 2': 'c2438ddb', 'claims 4242 2': '2ab806c9', 'create 4242 3': '875406a3', 'claims 4242 3': 'cf52b339',
-    'create 4242 4': '7adef105', 'claims 4242 4': '06ef7e43', 'create 3735928559 2': 'f9e70edd', 'claims 3735928559 2': '8da52613',
-    'create 3735928559 3': '1b5b9bb5', 'claims 3735928559 3': '3a67db51', 'create 3735928559 4': 'c6ca797a', 'claims 3735928559 4': '8095eecc',
+    // 3 players: as on f2d94b0.
+    'create 1 3': '9bc7791d', 'claims 1 3': '564a760d', 'create 7 3': 'ae49f76b', 'claims 7 3': '4fcb34c5',
+    'create 4242 3': '875406a3', 'claims 4242 3': 'cf52b339', 'create 3735928559 3': '1b5b9bb5', 'claims 3735928559 3': '3a67db51',
+    // 2 and 4 players: the stacks of #67.
+    'create 1 2': 'ff8d0164', 'claims 1 2': 'effa52c4', 'create 1 4': '00e8750d', 'claims 1 4': '67722a73',
+    'create 7 2': '62f8458a', 'claims 7 2': 'b16e3244', 'create 7 4': '663433fa', 'claims 7 4': 'baebc330',
+    'create 4242 2': 'b9497b52', 'claims 4242 2': '7285482a', 'create 4242 4': '3efd1eba', 'claims 4242 4': 'ed1e6a16',
+    'create 3735928559 2': '5e3c4857', 'claims 3735928559 2': '7e348ce3', 'create 3735928559 4': 'ceb258ea', 'claims 3735928559 4': '2c7e0bc8',
   };
 
-  it('2-, 3- and 4-player games are set up exactly as before (same seed, same game)', () => {
+  it('2-, 3- and 4-player games are set up as pinned (same seed, same game; 3 players exactly as before 5 and 6 players existed)', () => {
     const got: Record<string, string> = {};
     for (const seed of [1, 7, 4242, 0xdeadbeef]) {
       for (const n of [2, 3, 4] as const) {

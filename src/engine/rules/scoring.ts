@@ -6,7 +6,9 @@ import {
   MATERIAL_VALUES,
   BONUS_THRESHOLDS,
   ROUND_END_PROCEDURE,
+  bonusInPlay,
   bonusesEnabled,
+  tesseractsToWin,
 } from '../config';
 import { longestBeltChain } from './beltWeaver';
 import { piecesExhausted } from './pieces';
@@ -25,14 +27,19 @@ export function resourcePoints(player: Player): number {
   );
 }
 
-// Total Tesseracts counting toward victory (inventory + face-up bonuses if enabled).
+// Total Tesseracts counting toward victory (inventory + face-up bonuses if enabled). A Bonus
+// Tesseract not used at this player count (config bonusInPlay, #66) never counts.
 export function tesseractCount(state: GameState, playerId: PlayerId): number {
   const player = state.players[playerId];
   if (!player) return 0;
   const base = player.inventory.tesseract;
   if (!bonusesEnabled) return base;
   const b = player.bonusTesseracts;
-  return base + (b.investor ? 1 : 0) + (b.beltWeaver ? 1 : 0) + (b.factoryEmpire ? 1 : 0);
+  const pc = state.playerCount;
+  return base
+    + (b.investor && bonusInPlay(pc, 'investor') ? 1 : 0)
+    + (b.beltWeaver && bonusInPlay(pc, 'beltWeaver') ? 1 : 0)
+    + (b.factoryEmpire && bonusInPlay(pc, 'factoryEmpire') ? 1 : 0);
 }
 
 // ── Bonus-Tesseract holder computation ───────────────────────────────────────
@@ -105,7 +112,8 @@ function holderOf(
 
 // Update every player's bonusTesseracts flags to reflect the current board: The Investor (highest
 // Control Module in play), Factory Empire (most buildings), Belt Weaver (longest belt chain), each
-// from the players' counted measures (countedMeasures).
+// from the players' counted measures (countedMeasures). A Bonus Tesseract not used at this player
+// count (config bonusInPlay: Belt Weaver with 5 or 6 players, #66) has no holder.
 export function recomputeBonuses(state: GameState): GameState {
   if (!bonusesEnabled) return state;
 
@@ -113,9 +121,10 @@ export function recomputeBonuses(state: GameState): GameState {
   const holders = (key: keyof BonusMeasures, flag: keyof Player['bonusTesseracts'], threshold: number): PlayerId | null =>
     holderOf(measures.map(([id, m]) => [id, m[key]] as const), threshold, state.players.filter(p => p.bonusTesseracts[flag]).map(p => p.id));
 
-  const investorId      = holders('investor', 'investor', BONUS_THRESHOLDS.investor);
-  const beltWeaverId    = holders('chain', 'beltWeaver', BONUS_THRESHOLDS.beltWeaver);
-  const factoryEmpireId = holders('empire', 'factoryEmpire', BONUS_THRESHOLDS.factoryEmpire);
+  const pc = state.playerCount;
+  const investorId      = bonusInPlay(pc, 'investor') ? holders('investor', 'investor', BONUS_THRESHOLDS.investor) : null;
+  const beltWeaverId    = bonusInPlay(pc, 'beltWeaver') ? holders('chain', 'beltWeaver', BONUS_THRESHOLDS.beltWeaver) : null;
+  const factoryEmpireId = bonusInPlay(pc, 'factoryEmpire') ? holders('empire', 'factoryEmpire', BONUS_THRESHOLDS.factoryEmpire) : null;
 
   const newPlayers = state.players.map(p => ({
     ...p,
@@ -163,15 +172,16 @@ function tiebreakWinners(state: GameState): ReadonlyArray<PlayerId> {
   return contenders;
 }
 
-// ── Victory check: 4 Tesseracts ───────────────────────────────────────────────
+// ── Victory check: the Tesseracts to win ──────────────────────────────────────
 
-// Check whether the CURRENT active player has won by accumulating 4 Tesseracts.
+// Check whether the CURRENT active player has won by holding the Tesseracts to win (config
+// tesseractsToWin: 4, and 3 with 5 or 6 players, #66).
 // Must be called with bonuses already recomputed. Exported for the round end taken together
 // (rules/roundEndTogether.ts), where the active player is the pointer.
 export function checkTesseractVictory(state: GameState): GameState {
   const activeId = state.turnOrder[state.activePlayerIndex];
   if (activeId === undefined) return state;
-  if (tesseractCount(state, activeId) < 4) return state;
+  if (tesseractCount(state, activeId) < tesseractsToWin(state.playerCount)) return state;
 
   return {
     ...state,
@@ -205,7 +215,7 @@ function checkBoardExhaustion(state: GameState): GameState {
 // ── Public hooks for the reducer ──────────────────────────────────────────────
 
 // Called after every non-END_TURN action.
-// Recomputes bonuses then checks if the active player has hit 4 Tesseracts.
+// Recomputes bonuses then checks if the active player holds the Tesseracts to win.
 export function postActionChecks(state: GameState): GameState {
   if (state.gameOver) return state;
   const s = recomputeBonuses(state);

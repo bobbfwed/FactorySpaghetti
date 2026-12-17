@@ -104,7 +104,8 @@ describe('the text view while the game waits', () => {
 
     // Once the wait is over, the options come back.
     guest.introDone();
-    await pump(hub, clock, () => !host.introPending);
+    // Both devices have heard that the wait is over (the mover may be either of them).
+    await pump(hub, clock, () => !host.introPending && !guest.introPending);
     const hv2 = gameView(host);
     hv2.update();
     expect((hv2.el as unknown as FakeEl).querySelector('[data-intro-pending]')).toBeNull();

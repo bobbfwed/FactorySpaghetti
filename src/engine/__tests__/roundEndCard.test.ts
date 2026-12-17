@@ -8,7 +8,8 @@ import { playersOverHandLimit, whoseMove } from '../rules/handLimit';
 import type { GameState, PlayerCount, PlayerId } from '../state';
 import type { Action } from '../actions';
 import type { CardType } from '../config';
-import { INVENTORY_CAP, PLAYER_COUNTS, POWER_TOKEN_CAP, ROUND_END_CARD, ROUND_END_PROCEDURE } from '../config';
+import { INVENTORY_CAP, PLAYER_COUNTS, POWER_TOKEN_CAP, ROUND_END_CARD, ROUND_END_PROCEDURE, cardCost } from '../config';
+import { oreInsteadAmount } from '../rules/cardDeal';
 import { chooseAction as randomBot } from '../../bots/randomBot';
 import { diceStream } from '../../sim/tournament';
 import { nextIntBelow } from '../rng';
@@ -240,6 +241,24 @@ describe('the simulator variant: Ore instead of the free card', () => {
     const capped = finishRoundEnd(full, p => (p === a ? 'ore' : 'card'));
     expect(capped.players[a!]!.inventory.ore).toBe(INVENTORY_CAP);
     expect(capped.freeCards!.dealt[0]!.ore).toBe(0);
+  });
+
+  it("'minesPlusOne' gives 1 Ore plus 1 per Mine (2, 3, 4: the price of a card), up to the limit, like the other values", () => {
+    ROUND_END_CARD.oreInstead = 'minesPlusOne';
+    expect([1, 2, 3].map(mineCount => oreInsteadAmount({ mineCount }))).toEqual([2, 3, 4]);
+    expect([1, 2, 3].map(mineCount => oreInsteadAmount({ mineCount }))).toEqual([1, 2, 3].map(cardCost));
+    const base = withHands(roundEndOf(), { 0: [], 1: [], 2: [] });
+    const a = base.turnOrder[0]!;
+    const p = base.turnOrder[base.activePlayerIndex]!;
+    // Offered with the round-end Done, as for 'one' and 'perMine'.
+    expect(legalActions(base, p).some(x => x.type === 'END_ACTIONS' && x.take === 'ore')).toBe(true);
+    for (const have of [0, INVENTORY_CAP - 1, INVENTORY_CAP]) {
+      const s = { ...base, players: base.players.map(x => ({ ...x, inventory: { ...x.inventory, ore: have } })) };
+      const done = finishRoundEnd(s, q => (q === a ? 'ore' : 'card'));
+      const got = Math.min(INVENTORY_CAP, have + base.mineCount + 1) - have;
+      expect(done.players[a]!.inventory.ore).toBe(have + got);
+      expect(done.freeCards!.dealt[0]).toEqual({ player: a, card: null, ore: got });
+    }
   });
 
   it('the choice is the same in both round-end procedures', () => {

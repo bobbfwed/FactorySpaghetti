@@ -21,9 +21,14 @@ async function host2(game: GameState, hostSeat: number, settings: Partial<RoomSe
   return { host, ann, bea, sched };
 }
 
-// A roll on the active player's turn activated the other player's factory.
-const offTurnState = (): GameState => findState(2, s => s.phase === 'actions'
-  && s.pendingFactoryOps.some(e => e.ownerId !== activeSeat(s)));
+// A roll on the active player's turn activated the other player's factory (factories only: a Power
+// Plant always runs, so its owner cannot skip it).
+// `runnable`: the owner can run it now as it is (an OPERATE_BUILDING without a supply is among their moves).
+const offTurnState = (runnable = false): GameState => findState(2, s => s.phase === 'actions'
+  && s.pendingFactoryOps.some(e => e.ownerId !== activeSeat(s))
+  && s.pendingFactoryOps.every(e => e.ownerId === activeSeat(s) || s.board.find(b => b.id === e.pieceId)?.type !== 'powerPlant')
+  && (!runnable || s.pendingFactoryOps.some(e => e.ownerId !== activeSeat(s)
+    && legalActions(s, e.ownerId).some(a => a.type === 'OPERATE_BUILDING' && a.pieceId === e.pieceId && !a.supply?.length))));
 
 // A round-end turn where the player has something to do besides ending it.
 const roundEndState = (): GameState => findState(2, s => s.phase === 'roundEnd'
@@ -31,7 +36,7 @@ const roundEndState = (): GameState => findState(2, s => s.phase === 'roundEnd'
 
 describe('off-turn operate-or-skip timer', () => {
   it('answers for an off-turn owner who does not choose in time (operate when affordable)', async () => {
-    const game = offTurnState();
+    const game = offTurnState(true);
     const active = activeSeat(game)!;
     const owner = 1 - active;
     const { host, ann, sched } = await host2(game, active, { factoryOpTimeoutMs: 8000, roundEndTimeoutMs: 0 });

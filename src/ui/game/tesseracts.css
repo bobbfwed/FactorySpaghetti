@@ -115,6 +115,8 @@
 .tg-bscard .who .sw { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--seat); }
 .tg-bscard.free { background: #d8d3c7; }
 .tg-bscard.free .who { color: var(--text-2); font-weight: 600; }
+/* A Bonus Tesseract not used in this game (Belt Weaver with 5 or 6 players): greyed, still in its place. */
+.tg-bscard.unused { opacity: 0.55; }
 .tg-bscard.on { box-shadow: 0 0 0 2px var(--gold), 0 8px 18px rgba(0, 0, 0, 0.5); }
 .tg-bscard:hover { filter: brightness(1.05); }
 /* Narrow desktop windows: the plates are narrow, so their counts sit a little closer. */

@@ -4,7 +4,7 @@
 
 import type { Action, ClaimBuildingAction } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
-import { TESSERACTS_TO_WIN } from '../engine/config';
+import { tesseractsToWin } from '../engine/config';
 import { roundEndStatus, type RoundEndPlayerStatus, type RoundEndStatus } from '../engine';
 import { tesseractCount } from '../engine/rules/scoring';
 import { playersOverHandLimit } from '../engine/rules/handLimit';
@@ -130,7 +130,7 @@ export function tesseractWaitText(g: GameState, me: number, nameOf: (id: PlayerI
 
 /**
  * The standing notes of the local player's round end taken together: a claim that waits, upgrades
- * that do not count for the Bonus Tesseracts yet, 4 Tesseracts that win only once the players
+ * that do not count for the Bonus Tesseracts yet, the Tesseracts to win that win only once the players
  * before have finished. Empty outside a round end taken together.
  */
 export function roundEndNotes(g: GameState, me: number | null, nameOf: (id: PlayerId) => string): string[] {
@@ -141,7 +141,7 @@ export function roundEndNotes(g: GameState, me: number | null, nameOf: (id: Play
   const claimWait = claimWaitingFor(g, me);
   if (claimWait !== null) out.push(W.claimWaits(nameOf(claimWait)));
   if (f.mine.changesWaiting && f.before.length > 0) out.push(W.changesWait(namesOf(f.before, nameOf), f.before.length));
-  if (me !== f.status.pointer && tesseractCount(g, me as PlayerId) >= TESSERACTS_TO_WIN) out.push(W.winWaits(TESSERACTS_TO_WIN));
+  if (me !== f.status.pointer && tesseractCount(g, me as PlayerId) >= tesseractsToWin(g.playerCount)) out.push(W.winWaits(tesseractCount(g, me as PlayerId)));
   return out;
 }
 

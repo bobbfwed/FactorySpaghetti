@@ -6,12 +6,14 @@
 // before it (the test checks the order and the versions).
 
 import {
-  CARD_COUNTS, FACTORY_RECIPES, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MAX_CLAIMS_PER_BUILDING, PLAY_ON_DRAW_CARDS,
-  PRINTED_RULES_VERSION, ROUND_END_TIMEOUT_MS, RULES_VERSION, TELEPORTER_COUNT, TESSERACTS_TO_WIN, teleporterCost,
+  CARD_COUNTS, FACTORY_RECIPES, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MAX_CLAIMS_PER_BUILDING, MAX_PLAYERS, PIECE_COUNTS,
+  PLAY_ON_DRAW_CARDS, PRINTED_RULES_VERSION, ROUND_END_TIMEOUT_MS, RULES_VERSION, TELEPORTER_COUNT, teleporterCost, tesseractsToWin,
+  type PieceType,
 } from '../../../engine/config';
 import type { Block, RulesVersionLog, Topic } from '../types';
 import {
-  CARD_NAME, CARD_TYPES, PLAYER_COUNTS, PRINTED_PLAYER_COUNTS, listWords, minePriceWords, piecePoints, recipeWords, stackSize,
+  BUILDING_NAME, CARD_NAME, CARD_TYPES, PLAYER_COUNTS, PRINTED_PLAYER_COUNTS, USUAL_TESSERACTS_TO_WIN, bonusNotUsedCounts, bonusesNotUsedWords,
+  listWords, minePriceWords, piecePoints, recipeWords, stackSize, toWinWords,
 } from './facts';
 
 const onDrawNames = listWords(CARD_TYPES.filter(c => PLAY_ON_DRAW_CARDS.has(c)).map(c => CARD_NAME[c]));
@@ -28,6 +30,28 @@ const teleporterPrice = (): string => {
 
 const NEW_CARDS = ['personalJetPack', 'assetForfeiture', 'rdTaxWriteOff', 'solarFlare'] as const;
 
+// The rules of v0.70 that v0.71 changed (history: they stay as they were, whatever the config says now).
+/** Pieces per stack in v0.70 (and the printed rulebook), by the number of players. */
+const V070_STACK_SIZE: Readonly<Record<2 | 3 | 4, number>> = { 2: 21, 3: 27, 4: 32 };
+/** The Tesseracts to win in v0.70 (and the printed rulebook), with any number of players. */
+const V070_TESSERACTS_TO_WIN = 4;
+/** The printed game's board pieces (Mines not included): 19 Plate Factories, 13 Sphere Factories, 9 Tesseract Factories, 12 Power Plants, 43 blanks. */
+const PRINTED_POOL_COUNTS: Readonly<Record<Exclude<PieceType, 'mine'>, number>> = { plateFact: 19, sphereFact: 13, tesseractFact: 9, powerPlant: 12, blank: 43 };
+const PRINTED_POOL = Object.values(PRINTED_POOL_COUNTS).reduce((a, b) => a + b, 0);
+
+/** "4 Power Plants and 20 blank tiles": what the pool of the largest game has beyond the printed game's pieces. */
+function poolExtraWords(): string {
+  const name = (t: Exclude<PieceType, 'mine'>, n: number): string => (t === 'blank' ? `${n} blank tile${n === 1 ? '' : 's'}` : `${n} ${BUILDING_NAME[t]}${n === 1 ? '' : 's'}`);
+  return listWords((Object.keys(PRINTED_POOL_COUNTS) as Exclude<PieceType, 'mine'>[])
+    .filter(t => PIECE_COUNTS[t] > PRINTED_POOL_COUNTS[t]).map(t => name(t, PIECE_COUNTS[t] - PRINTED_POOL_COUNTS[t])));
+}
+
+/** " (with 3 players as before)": the player counts whose stacks v0.71 left as they were. */
+function unchangedStacks(): string {
+  const same = PRINTED_PLAYER_COUNTS.filter(n => ([0, 1, 2] as const).every(i => stackSize(n, i) === V070_STACK_SIZE[n]));
+  return same.length ? ` (with ${listWords(same.map(String))} players as before)` : '';
+}
+
 /** Where the printed rulebook is silent and the rules had to decide. */
 const silent = (what: string): string => `The printed rulebook does not say ${what}.`;
 const decided = (rule: string): string => `In v0.70 ${rule}`;
@@ -36,7 +60,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
   {
     version: RULES_VERSION,
     comparedWith: '0.70',
-    summary: 'Version 0.71 gives every player a free Leverage card at the end of each round, limits a hand to 5 Leverage cards, and lets up to 6 players play.',
+    summary: 'A free Leverage card at the end of each round, a hand of at most 5 cards, up to 6 players (with 5 or 6: 3 Tesseracts win, no Belt Weaver) and new stacks.',
     themes: [
       {
         id: 'cards',
@@ -67,10 +91,28 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
             see: 'starting',
           },
           {
-            title: 'Stacks for 5 and 6 players',
-            before: `Stacks for 2 to 4 players: ${listWords(PRINTED_PLAYER_COUNTS.map(n => `${stackSize(n, 0)} pieces with ${n} players`))}.`,
-            now: `With 5 players each stack has ${stackSize(5, 0)} pieces, with 6 players ${stackSize(6, 0)}. These two sizes may still change after playtests.`,
+            title: 'New stacks',
+            before: `Stacks for 2 to 4 players: ${listWords(PRINTED_PLAYER_COUNTS.map(n => `${V070_STACK_SIZE[n]} pieces with ${n} players`))}.`,
+            now: `Each stack has ${listWords(PLAYER_COUNTS.map(n => `${stackSize(n, 0)} pieces with ${n} players`))}${unchangedStacks()}. They were chosen so that the pieces run out in only a few games without making games longer. The largest game uses the printed game's ${PRINTED_POOL} board pieces plus ${poolExtraWords()}.`,
             see: 'table#stacks',
+          },
+        ],
+      },
+      {
+        id: 'winning',
+        subject: 'Bonuses and winning',
+        entries: [
+          {
+            title: `${tesseractsToWin(MAX_PLAYERS)} Tesseracts win with ${listWords(PLAYER_COUNTS.filter(n => tesseractsToWin(n) !== USUAL_TESSERACTS_TO_WIN).map(String), 'or')} players`,
+            before: `${V070_TESSERACTS_TO_WIN} Tesseracts win the game.`,
+            now: `${toWinWords()} win the game, bonus cards included, shown during your own turn.`,
+            see: 'winning',
+          },
+          {
+            title: `No Belt Weaver with ${listWords(bonusNotUsedCounts('beltWeaver').map(String), 'or')} players`,
+            before: 'All three Bonus Tesseracts are used in every game.',
+            now: `${bonusesNotUsedWords()} Nobody can hold it, so a player holds at most two bonus cards and every win needs at least one Tesseract they made. The Investor and Factory Empire are unchanged.`,
+            see: 'bonuses',
           },
         ],
       },
@@ -94,7 +136,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           {
             title: 'Smaller stacks with fewer players',
             before: 'Three stacks of 32 pieces. Smaller stacks for 2 or 3 players are optional.',
-            now: `The smaller stacks are always used: ${listWords(PRINTED_PLAYER_COUNTS.map(n => `${stackSize(n, 0)} pieces per stack with ${n} players`))}.`,
+            now: `The smaller stacks are always used: ${listWords(PRINTED_PLAYER_COUNTS.map(n => `${V070_STACK_SIZE[n]} pieces per stack with ${n} players`))}.`,
             see: 'table#stacks',
           },
           {
@@ -285,13 +327,13 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           {
             title: 'You win during your own turn',
             before: 'The first player with 4 Tesseracts in their inventory wins.',
-            now: `You win by holding ${TESSERACTS_TO_WIN} Tesseracts, bonus cards included, during your own turn.`,
+            now: `You win by holding ${V070_TESSERACTS_TO_WIN} Tesseracts, bonus cards included, during your own turn.`,
             see: 'winning',
           },
           {
             title: 'When the pieces run out',
             before: 'The final round is completed by all players, and the most resource points in inventory wins. It does not say whether the round-end turns are played or how a tie is broken.',
-            now: decided(`every remaining player takes their turn (with nothing to draw, they start at the roll), the round-end turns are played, and then the most resource points wins. A tie goes to the most Tesseracts, then Spheres, Plates and Ore, then the player earliest in turn order. Holding ${TESSERACTS_TO_WIN} Tesseracts on your own turn still wins in those last turns.`),
+            now: decided(`every remaining player takes their turn (with nothing to draw, they start at the roll), the round-end turns are played, and then the most resource points wins. A tie goes to the most Tesseracts, then Spheres, Plates and Ore, then the player earliest in turn order. Holding ${V070_TESSERACTS_TO_WIN} Tesseracts on your own turn still wins in those last turns.`),
             see: 'winning#exhausted',
           },
         ],

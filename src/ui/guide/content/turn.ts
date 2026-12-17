@@ -199,7 +199,7 @@ export const roundEnd: Topic = {
       ],
     },
     { k: 'p', t: 'The results are settled as if the players had gone one after another, in the new turn order (the next round\'s first player first). In practice that means two short waits. A claim with Mine credits waits until every player before you who could still claim has claimed or finished: **Claim with your free claim** shows the reason until then and becomes available by itself. And you can break down a Tesseract only once the players before you have finished.' },
-    { k: 'p', t: 'Bonus Tesseracts and the win are settled in that order too: your upgrades count for the bonus Tesseracts once the players before you have finished, and with 4 Tesseracts you win at that moment, unless one of them wins first. A note beside the instruction says when something of yours waits.' },
+    { k: 'p', t: 'Bonus Tesseracts and the win are settled in that order too: your upgrades count for the bonus Tesseracts once the players before you have finished, and with the Tesseracts to win you win at that moment, unless one of them wins first. A note beside the instruction says when something of yours waits.' },
     { k: 'h', t: 'In your round-end steps you may' },
     {
       k: 'list', items: [

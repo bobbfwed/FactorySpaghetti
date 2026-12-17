@@ -7,7 +7,7 @@ import { recipesInOrder } from '../../play/recipes';
 import {
   BELT_COST, FACTORY_POWER_COST, GO_BACK_AFTER_ACTIONS, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
   MAX_CLAIMS_PER_BUILDING, MINE_COSTS, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD, POWER_TOKEN_CAP, PRODUCTION_INCREASE_BUDGET,
-  PLAY_ON_DRAW_CARDS, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT, TESSERACTS_TO_WIN, bonusesEnabled, cardCost, teleporterCost,
+  PLAY_ON_DRAW_CARDS, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT, bonusesEnabled, cardCost, teleporterCost, tesseractsToWin,
 } from '../../engine/config';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME } from '../../session/describe';
 import { roundEndFollowUpMs } from '../../session/room';
@@ -19,13 +19,15 @@ import { icon } from '../icons';
 import type { Ctx } from './context';
 import { seatHex, seatName } from './context';
 import { MATERIAL_ICON } from './pieces';
-import { BONUS_KEYS, BONUS_NAME, bonusEarns, type BonusKey } from './bonusInfo';
+import { BONUS_KEYS, BONUS_NAME, bonusEarns, bonusUsed, notUsedWords, type BonusKey } from './bonusInfo';
 import { SYMBOL_ORDER, SYMBOL_WORDS } from '../../play/tileSymbols';
 import { symbolIcon } from './symbolPills';
 // The bonus names and their wording live in bonusInfo.ts (the pips, labels and strip use them too).
 export { BONUS_NAME, type BonusKey } from './bonusInfo';
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+/** "a", "a or b", "a, b or c". */
+const listOr = (items: readonly string[]): string => (items.length <= 1 ? items[0] ?? '' : `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`);
 
 export function logList(ctx: Ctx, limit = 60): HTMLElement {
   const lines = ctx.room.log.slice(-limit);
@@ -121,7 +123,14 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
     row('Your claims on one building', String(MAX_CLAIMS_PER_BUILDING)),
 
     h('h3', { text: 'How to win' }),
-    h('p', { text: `Show ${TESSERACTS_TO_WIN} Tesseracts on your own turn (face-up bonus cards count). If the board pieces run out, the round is finished and the most material value wins.` }));
+    h('p', { text: winWords(g) }));
+}
+
+/** The rules sheet's "How to win" for this game: its Tesseracts to win and the bonuses not used. */
+export function winWords(g: Pick<Ctx['game'], 'playerCount'>): string {
+  const unused = BONUS_KEYS.filter(k => !bonusUsed(g, k)).map(k => BONUS_NAME[k]);
+  const notUsed = unused.length === 0 ? '' : `; ${listOr(unused)} ${unused.length === 1 ? 'is' : 'are'} not used with ${g.playerCount} players`;
+  return `Show ${tesseractsToWin(g.playerCount)} Tesseracts on your own turn (face-up bonus cards count${notUsed}). If the board pieces run out, the round is finished and the most material value wins.`;
 }
 
 /** The output buffer's size, read from a building on the board (the engine builds every output buffer the same). */
@@ -137,15 +146,19 @@ export function bonusSheet(ctx: Ctx): HTMLElement {
     const p = g.players.find(x => x.bonusTesseracts[k]);
     return p ? p.id : null;
   };
-  const rows: { k: BonusKey; text: string }[] = BONUS_KEYS.map(k => ({ k, text: bonusEarns(k) }));
+  // A bonus not used in this game (Belt Weaver with 5 or 6 players) keeps its place, marked as such.
+  const rows: { k: BonusKey; used: boolean; text: string }[] = BONUS_KEYS.map(k => {
+    const used = bonusUsed(g, k);
+    return { k, used, text: used ? bonusEarns(k) : `${notUsedWords(k)}: nobody can hold it in this game.` };
+  });
   return h('div', { class: 'tg-bonuses' },
     h('p', { class: 'muted', text: 'Each bonus card counts as one Tesseract toward winning while it lies face-up in front of you. It moves the moment someone beats the holder.' }),
     rows.map(r => {
       const who = holder(r.k);
-      return h('div', { class: 'tg-bonus well' },
+      return h('div', { class: `tg-bonus well${r.used ? '' : ' unused'}`, attrs: { 'data-bonus-row': r.k } },
         h('div', { class: 'hd' }, icon('tess'), h('b', { text: BONUS_NAME[r.k] }),
           h('span', { class: 'who', style: who !== null ? `--seat:${seatHex(ctx.room, who)}` : '' },
-            who !== null ? h('span', { class: 'sw' }) : null, who !== null ? (who === ctx.me ? 'You' : seatName(ctx.room, who)) : 'Nobody yet')),
+            who !== null ? h('span', { class: 'sw' }) : null, !r.used ? 'Not used' : who !== null ? (who === ctx.me ? 'You' : seatName(ctx.room, who)) : 'Nobody yet')),
         h('p', { text: r.text }));
     }));
 }

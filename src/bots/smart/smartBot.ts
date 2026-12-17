@@ -24,8 +24,9 @@ import { overHandLimit } from '../../engine/rules/handLimit';
 import {
   BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, LEVERAGE_HAND, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
   MAX_CLAIMS_PER_BUILDING, MINE_COSTS, PLAY_ON_DRAW_CARDS, POWER_TOKEN_CAP, ROUND_END_CARD,
-  cardCost, pieceTemplate, teleporterCost,
+  cardCost, pieceTemplate, teleporterCost, tesseractsToWin,
 } from '../../engine/config';
+import { tessNearness, withBonusesInPlay } from '../winTarget';
 import { leavesMeepleUnowned } from '../../engine/rules/cards';
 import { payMaterials } from '../../engine/rules/flow';
 import { freeTeleporterSlots, teleporterOn, withTeleporter } from '../../engine/rules/teleporters';
@@ -96,7 +97,10 @@ function homeAnchors(state: GameState, me: PlayerId): HexCoord[] {
 
 const TESS_WIN_WORTH = 23;
 
-function makeCtx(state: GameState, me: PlayerId, style: Style): Ctx {
+function makeCtx(state: GameState, me: PlayerId, styleIn: Style): Ctx {
+  // The rules that depend on the number of players (#66, ../winTarget.ts): a Bonus Tesseract not used
+  // weighs nothing, and the Tesseracts held count as nearer the win when fewer are needed.
+  const style = withBonusesInPlay(styleIn, state.playerCount);
   const p = state.players[me]!;
   const mine = myBuildings(state, me);
   const ownsTess = mine.some(b => b.type === 'tesseractFact');
@@ -115,7 +119,7 @@ function makeCtx(state: GameState, me: PlayerId, style: Style): Ctx {
   const inv = p.inventory;
   const need: Record<Material, number> = { ore: 0, plate: 0, sphere: 0, tesseract: 0 };
   const reserve: Record<Material, number> = { ore: 0, plate: 0, sphere: 0, tesseract: 0 };
-  const held = tesseractCount(state, me);
+  const held = tessNearness(state, me);
   // A real Tesseract is the goal: worth its points plus a share of the win, more as the win nears.
   need.tesseract = style.hoard ? 6 : 14 + 6 * held;
   if (ownsTess) {
@@ -1318,10 +1322,10 @@ function cardValue(ctx: Ctx, card: CardType): number {
 
 /**
  * A loss to rival `o` against a gain of mine: a share per opponent (as buyMine divides the dice
- * shift among them), more the closer they are to four Tesseracts.
+ * shift among them), more the closer they are to the Tesseracts to win.
  */
 function rivalWeight(ctx: Ctx, o: PlayerId): number {
-  const t = Math.min(3, tesseractCount(ctx.state, o));
+  const t = Math.min(3, tessNearness(ctx.state, o));
   return (0.5 + 0.25 * t) / Math.max(1, ctx.state.playerCount - 1);
 }
 
@@ -1348,7 +1352,7 @@ function claimCardView(ctx: Ctx, card: 'shortSale' | 'changingPriorities' | 'sin
 
 function endNear(ctx: Ctx): boolean {
   if (ctx.horizon <= 2) return true;
-  return ctx.state.players.some(o => tesseractCount(ctx.state, o.id) >= 3);
+  return ctx.state.players.some(o => tesseractCount(ctx.state, o.id) >= tesseractsToWin(ctx.state.playerCount) - 1);
 }
 
 function computeCardView(ctx: Ctx, card: CardType): CardView {

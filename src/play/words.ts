@@ -73,8 +73,8 @@ export const W = {
   noGame: 'No game in progress.',
   gameOverWinner: (name: string, how: string): string => `The game is over. ${name} wins${how}.`,
   gameOverTie: (names: string, how: string): string => `The game is over. Shared win${how}: ${names}.`,
-  /** How the game ended, after the winner's name. */
-  gameOverHow: (reason: 'tesseracts' | 'boardExhausted' | null): string => (reason === 'tesseracts' ? ' with 4 Tesseracts'
+  /** How the game ended, after the winner's name; `toWin` is the game's Tesseracts to win (4, or 3 with 5 or 6 players). */
+  gameOverHow: (reason: 'tesseracts' | 'boardExhausted' | null, toWin: number): string => (reason === 'tesseracts' ? ` with ${toWin} Tesseracts`
     : reason === 'boardExhausted' ? ' on points (the pieces ran out, the last round was finished and material value was counted)' : ''),
   /** Shown all through the last round, once no piece is left to draw. */
   finalRound: 'The pieces have run out: this is the final round.',
@@ -218,7 +218,7 @@ export const W = {
     `You can break down a Tesseract once ${names ?? 'the players before you'} ${names && !names.includes(' and ') ? 'has' : 'have'} finished.`,
   /** The local player's upgrades and claims do not count for the Bonus Tesseracts yet. */
   changesWait: (names: string, n: number): string => `Your upgrades count for the bonus Tesseracts once ${names} ${n === 1 ? 'has' : 'have'} finished.`,
-  /** 4 Tesseracts, not the first player still busy: the win waits. */
+  /** The Tesseracts to win, not the first player still busy: the win waits. */
   winWaits: (n: number): string => `You have ${n} Tesseracts. You win when the players before you have finished, unless one of them wins first.`,
   /** Finishing while the free claim waits. */
   finishAskTitle: 'Finish without claiming? Your Mine credits are lost at the end of the round.',

@@ -20,7 +20,8 @@ async function main(): Promise<void> {
   status.textContent = `Looking for the "${kind}" state…`;
   await new Promise(r => setTimeout(r, 30));
   const pc = (players >= 2 && players <= 6 ? players : 4) as PlayerCount;
-  // Most Smart Bot games end with 4 Tesseracts; the first 4-player game that runs out of pieces is seed 3.
+  // Most Smart Bot games end with the Tesseracts to win (4, or 3 with 5 or 6 players); the search for a
+  // game that runs out of pieces starts at seed 3.
   const f = kind === 'held'
     ? findHeld(pc, parseHeld(params.get('held') ?? `${pc - 1}:ibf`, pc), Number(params.get('seed') ?? 1), Number(params.get('round') ?? 5))
     : find(kind, pc, Number(params.get('seed') ?? (kind === 'last' ? 3 : 1)));

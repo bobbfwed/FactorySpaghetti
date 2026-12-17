@@ -6,7 +6,7 @@ import type { Conn } from '../net/conn';
 import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { applyAction, createGame, isListedMove, isRoundEndAction, legalActions, playersOverHandLimit } from '../engine';
-import { isPlayerCount } from '../engine/config';
+import { isPlayerCount, tesseractsToWin } from '../engine/config';
 import { roundEndSeats, togetherRoundEnd } from './roundEndSeats';
 import { defaultDiscard, randomDiscard } from './discard';
 import { withoutGoBack } from '../engine/rules/goBack';
@@ -780,7 +780,7 @@ export class HostSession {
     if (after.gameOver) {
       phase = 'finished';
       events.push({ kind: 'gameOver', winner: after.winner, tied: [...after.tiedWinners], reason: after.gameOverReason });
-      log.push({ seq, seat: null, text: this.gameOverText(after.winner, after.tiedWinners, after.gameOverReason) });
+      log.push({ seq, seat: null, text: this.gameOverText(after.winner, after.tiedWinners, after.gameOverReason, after.playerCount) });
     }
     this.room = {
       ...r,
@@ -1197,8 +1197,8 @@ export class HostSession {
     this.room = { ...this.room, log: appendLog(this.room.log, [{ seq: this.room.seq, seat, text }]) };
   }
 
-  private gameOverText(winner: number | null, tied: readonly number[], reason: string | null): string {
-    const how = reason === 'tesseracts' ? 'with 4 Tesseracts' : 'on points';
+  private gameOverText(winner: number | null, tied: readonly number[], reason: string | null, playerCount: number): string {
+    const how = reason === 'tesseracts' ? `with ${tesseractsToWin(playerCount)} Tesseracts` : 'on points';
     if (winner !== null) return `Game over: ${this.seatName(winner)} wins ${how}.`;
     if (tied.length > 0) return `Game over: ${tied.map(t => this.seatName(t)).join(' and ')} share the win ${how}.`;
     return 'Game over.';
