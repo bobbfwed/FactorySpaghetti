@@ -2,7 +2,7 @@
 // and the hand of at most 5 cards, #62): per player of each game, and per card kind, read from the
 // states before and after each move (nothing here changes the game).
 //
-// Per player: free cards received, free cards taken as Ore (simulator variant) and the Ore received
+// Per player: free cards received, free cards taken as Ore (#68) and the Ore received
 // that way, discards for the hand limit, round-end Overstock Supplies resolved, cards played, cards
 // bought, hand size at the end. Per card kind and player: received as the free card, bought, played
 // (from the hand, or as soon as drawn), discarded, left in hand at the end, and the sum and number of

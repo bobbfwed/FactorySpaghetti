@@ -77,7 +77,7 @@ export type TableEvent =
   | { kind: 'cardDiscarded'; seat: number; card: CardType }
   /**
    * A player's free Leverage card at the end of a round (#63): `got` whether a card was taken;
-   * `card` named only when it is played as soon as it is drawn; `ore` taken instead (simulator variant).
+   * `card` named only when it is played as soon as it is drawn; `ore` taken instead (#68).
    */
   | { kind: 'freeCard'; seat: number; card: CardType | null; playedOnDraw: boolean; got: boolean; ore: number }
   | { kind: 'timeout'; seat: number; what: 'factory-op' | 'round-end' | 'discard' }

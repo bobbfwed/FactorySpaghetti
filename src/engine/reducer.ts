@@ -115,7 +115,7 @@ export function applyAction(incoming: GameState, action: Action): ApplyResult {
     return refused ? { ok: false, error: refused } : { ok: true, state: restoreActions(settledState) };
   }
   // Every other move drops the record: one step back only (an END_ACTIONS below makes a new one).
-  // A round-end Done that chose Ore instead of the free card (simulator variant) is remembered.
+  // A round-end Done that chose Ore instead of the free card (#68) is remembered.
   const chose = withOreChoice(withoutGoBack(settledState), action);
   if (!chose.ok) return chose;
   const state = chose.state;

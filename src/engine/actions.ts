@@ -49,7 +49,7 @@ export interface RoundEndActor {
 // end: the player has finished their round-end steps.
 export interface EndActionsAction extends RoundEndActor {
   readonly type: 'END_ACTIONS';
-  // Simulator variant only (ROUND_END_CARD.oreInstead, RULES_CHANGES.md #63): with the round-end
+  // Ore instead of the free card (ROUND_END_CARD.oreInstead, RULES_CHANGES.md #68): with the round-end
   // Done, the free Leverage card ('card', the same as absent) or Ore instead ('ore'), chosen blind.
   readonly take?: 'card' | 'ore';
 }
