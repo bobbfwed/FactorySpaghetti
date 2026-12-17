@@ -12,6 +12,7 @@ import {
   MATERIAL_ORDER,
   POWER_PLANT_INPUTS,
   ROUND_END_PROCEDURE,
+  ROUND_END_CARD,
 } from '../config';
 import { resolveDirectAdjacency, fillInputsFromAdjacentMines } from './flow';
 import { factoryProduct, canLoadMaterial } from './recipes';
@@ -858,9 +859,10 @@ export function applyEndTurn(state: GameState): ActionResult {
   // material of the player ending the round moves along on their own part of the board: a Leverage
   // card they played after Done with actions (a teleporter, a claim) can have left it unsettled, and
   // every round end must start from a settled board, in both round-end procedures alike (#61). With
-  // a free Leverage card every round (#63) such plays in the meeple step became common.
+  // a free Leverage card every round (#63) such plays in the meeple step became common. (With the
+  // free card off, exactly as before it.)
   const endingId = state.turnOrder[state.activePlayerIndex];
-  const settledEnd = endingId === undefined ? state : resolveDirectAdjacency(state, endingId);
+  const settledEnd = endingId === undefined || !ROUND_END_CARD.enabled ? state : resolveDirectAdjacency(state, endingId);
   const afterBenefits = collectMeepleBenefits(settledEnd);
 
   // Keep meepleOnPieceId/meepleSlotIndex alive into roundEnd so each player can
