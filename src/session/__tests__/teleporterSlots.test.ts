@@ -16,6 +16,7 @@ import { PROTOCOL } from '../protocol';
 import { ROOM_FORMAT, SaveError, asGameState, packLink, toSave, unpackLink, validateSave } from '../save';
 import type { Room } from '../room';
 import { findState, playingRoom } from './helpers';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const NAMES = ['Ann', 'Bea', 'Cy', 'Dee'];
 const META = { savedAt: 1, app: 'test' };
@@ -194,9 +195,9 @@ describe('every state the engine reaches passes the save checks', () => {
       let rng = createRng(500 + g);
       for (let n = 0; n < 6000 && !s.gameOver; n++) {
         const pending = s.pendingFactoryOps[0];
-        const who = (pending ? pending.ownerId : s.turnOrder[s.activePlayerIndex]) as PlayerId;
+        const who = (playersOverHandLimit(s)[0] ?? (pending ? pending.ownerId : s.turnOrder[s.activePlayerIndex])) as PlayerId;
         let a: Action;
-        if (s.phase === 'roll' && !pending) {
+        if (s.phase === 'roll' && !pending && playersOverHandLimit(s).length === 0) {
           const rolls: number[] = [];
           for (let d = 0; d < s.mineCount; d++) { const [v, nx] = nextIntBelow(rng, 6); rng = nx; rolls.push(v + 1); }
           a = { type: 'ROLL_DICE', rolls };

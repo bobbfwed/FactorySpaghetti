@@ -1,7 +1,7 @@
 // Start here: the goal, what is on the table, the screen, and starting a game.
 
 import {
-  BELT_COUNT, CONTROL_MODULE_MAX, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
+  BELT_COUNT, CONTROL_MODULE_MAX, FACTORY_RECIPES, INVENTORY_CAP, LEVERAGE_HAND, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
   POWER_TOKEN_CAP, RULES_VERSION, STACK_COMPOSITION, STARTING_POWER_TOKENS, TELEPORTER_COUNT, TESSERACTS_TO_WIN,
 } from '../../../engine/config';
 import type { Block, Topic } from '../types';
@@ -101,7 +101,7 @@ export const table: Topic = {
         `**${STARTING_POWER_TOKENS} Power Tokens** to start with (you can hold up to ${POWER_TOKEN_CAP}).`,
         `**${BELT_COUNT} belts** (you can buy more).`,
         `**${TELEPORTER_COUNT} teleporters.**`,
-        `A hand for **Leverage cards**, empty at the start. You may play ${MAX_CARDS_PLAYED_PER_TURN} per turn.`,
+        `A hand for **Leverage cards**, empty at the start. You may play ${MAX_CARDS_PLAYED_PER_TURN} per turn and hold at most ${LEVERAGE_HAND.limit}.`,
       ],
     },
     PLAYER_PIECES_FIGURE,

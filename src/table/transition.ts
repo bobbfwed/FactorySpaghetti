@@ -449,7 +449,11 @@ export function planTransition(prev: GameState, next: GameState, events: readonl
 
   // ── Leverage cards ──
   const played = new Map<number, CardType[]>();
-  for (const e of events) if (e.kind === 'cardPlayed') played.set(e.seat, [...(played.get(e.seat) ?? []), e.card]);
+  // A card discarded over the hand limit (#62) travels the same way as a played one.
+  for (const e of events) if (e.kind === 'cardPlayed' || e.kind === 'cardDiscarded') played.set(e.seat, [...(played.get(e.seat) ?? []), e.card]);
+  // A free card of a round end played as soon as it is drawn (#63): to its player, then on the pile.
+  // (A free card into a hand travels from the deck as any card gained, below.)
+  for (const e of events) if (e.kind === 'freeCard' && e.playedOnDraw && e.card) played.set(e.seat, [...(played.get(e.seat) ?? []), e.card]);
   const bought = new Map<number, (CardType | null)[]>();
   for (const e of events) if (e.kind === 'cardBought') bought.set(e.seat, [...(bought.get(e.seat) ?? []), e.card]);
   for (const pl of next.players) {

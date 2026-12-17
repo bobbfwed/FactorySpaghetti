@@ -14,6 +14,7 @@
 // step with nothing pending; Ann is then a person and the others stay Hard Bots.
 
 import { applyAction, createGame, legalActions } from '../../engine';
+import { ROUND_END_CARD } from '../../engine/config';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
 import { createRng, nextIntBelow, type RngState } from '../../engine/rng';
@@ -25,6 +26,7 @@ import { diceRngFromSeed, rollDice } from '../../session/dice';
 import type { LogEntry, Room, Seat } from '../../session/room';
 import { SEAT_COLORS, appendLog, defaultSettings, newLobbyRoom, openSeat } from '../../session/room';
 import { pieceCells } from '../../table/layout';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 export const NAMES = ['Ann', 'Bea', 'Cy', 'Dee'] as const;
 export const names = (seat: number): string => NAMES[seat] ?? `Seat ${seat + 1}`;
@@ -73,7 +75,7 @@ export interface Stats {
 
 export interface Built { readonly room: Room; readonly stats: Stats; readonly recipe: Recipe }
 
-const actorOf = (g: GameState): PlayerId => g.pendingFactoryOps[0]?.ownerId ?? g.turnOrder[g.activePlayerIndex]!;
+const actorOf = (g: GameState): PlayerId => (playersOverHandLimit(g)[0] ?? g.pendingFactoryOps[0]?.ownerId) ?? g.turnOrder[g.activePlayerIndex]!;
 const piecesInStacks = (g: GameState): number => g.stacks.reduce((n, s) => n + s.pieces.length, 0);
 const quiet = (g: GameState): boolean => g.phase === 'actions' && g.pendingFactoryOps.length === 0 && g.overstockPieces.length === 0 && !g.gameOver;
 
@@ -157,6 +159,13 @@ function statsOf(g: GameState, seed: number, seq: number, added: number, routes:
 
 /** Plays the recipe; null when the game ends (or goes wrong) before the late board is reached. */
 export function buildSpaghetti(recipe: Recipe = RECIPE): Built | null {
+  // The recipe was found under the rules without the free Leverage card at the round end (#63).
+  const deal = ROUND_END_CARD.enabled;
+  ROUND_END_CARD.enabled = false;
+  try { return buildSpaghettiUnder(recipe); } finally { ROUND_END_CARD.enabled = deal; }
+}
+
+function buildSpaghettiUnder(recipe: Recipe): Built | null {
   let g = createGame(recipe.seed, 4);
   let dice = diceRngFromSeed(recipe.seed);
   let rng = createRng(recipe.seed * 7919 + 17);

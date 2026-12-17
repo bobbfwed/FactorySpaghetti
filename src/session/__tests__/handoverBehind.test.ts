@@ -22,6 +22,7 @@ import type { Joined } from './helpers';
 import { ManualScheduler, newLobby, rejoin, settle } from './helpers';
 import { rollbackText } from '../../app/controller';
 import { RECOVERY_DEADLINE_MS } from '../clientSession';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 // Seed 4 gives the turn order Cy, Bea, Ann, Dee: Dee plays just before Cy.
 const SEED = 4;
@@ -54,7 +55,7 @@ function joinOn(host: HostSession, sched: ManualScheduler, name: string, token: 
 }
 
 const clients = (t: Table): ClientSession[] => [t.me, t.bea.client, t.cy.client, t.dee.client];
-const actor = (g: GameState): number => g.pendingFactoryOps[0]?.ownerId ?? activeSeat(g)!;
+const actor = (g: GameState): number => (playersOverHandLimit(g)[0] ?? g.pendingFactoryOps[0]?.ownerId) ?? activeSeat(g)!;
 
 /** One move by whoever must act, through their own device (greedy, unless `choose` says otherwise). */
 async function playOne(t: Table, choose?: (g: GameState, seat: number) => Action): Promise<{ seat: number; action: Action }> {

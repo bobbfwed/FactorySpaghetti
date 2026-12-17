@@ -6,7 +6,7 @@ import type { BoardPiece, GameState, PlayerId } from '../engine/state';
 import type { Material } from '../engine/config';
 import { BELT_COST, FACTORY_POWER_COST, FACTORY_RECIPES, MINE_COSTS, cardCost } from '../engine/config';
 import { recipesInOrder } from '../play/recipes';
-import { beltLaidThisTurn, legalActions, piecesExhausted, revealedStack, togetherActive } from '../engine';
+import { beltLaidThisTurn, legalActions, piecesExhausted, playersOverHandLimit, revealedStack, togetherActive } from '../engine';
 import { resourcePoints, tesseractCount } from '../engine/rules/scoring';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME, STACK_ORDINAL } from '../session/describe';
 import { whereLabel, whereWords } from '../session/where';
@@ -26,10 +26,11 @@ export function phaseWords(game: GameState): string {
     case 'actions': return 'Step 3: actions';
     case 'placeMeeple': return 'Step 4: place your meeple';
     case 'roundEnd': return 'Round end: operate and upgrade';
+    case 'cardDeal': return 'Between rounds: the free Leverage cards';
   }
 }
 
-export type GroupId = 'setup' | 'roll' | 'place' | 'buildings' | 'belts' | 'buy' | 'cards' | 'meeple' | 'end';
+export type GroupId = 'discard' | 'setup' | 'roll' | 'place' | 'buildings' | 'belts' | 'buy' | 'cards' | 'meeple' | 'end';
 
 export interface GameOption {
   key: string;
@@ -50,6 +51,7 @@ export interface OptionGroup {
 }
 
 const GROUPS: { id: GroupId; title: string; noun: [string, string] }[] = [
+  { id: 'discard', title: 'Discard a Leverage card', noun: ['card', 'cards'] },
   { id: 'setup', title: 'Claim a starting building', noun: ['building', 'buildings'] },
   { id: 'roll', title: 'Roll', noun: ['roll', 'rolls'] },
   { id: 'place', title: 'Place a piece', noun: ['place', 'places'] },
@@ -169,6 +171,9 @@ function labelFor(game: GameState, a: Action, names: readonly string[], me: numb
       return { group: 'buy', label: `Break 1 ${MATERIAL_NAME[a.give]} down into smaller materials` };
     case 'PLAY_CARD':
       return { group: 'cards', sub: CARD_NAME[a.cardType], label: cardDetail(game, a, names, me) };
+    // A hand over the limit (#62): which card goes to the discard pile.
+    case 'DISCARD_CARD':
+      return { group: 'discard', label: `Discard ${CARD_NAME[a.cardType]}` };
   }
 }
 
@@ -214,8 +219,10 @@ export function optionGroups(room: Room, seat: number | null): OptionGroup[] {
   const actions: Action[] = legalActions(game, seat as PlayerId)
     .filter(a => a.type !== 'OPERATE_BUILDING' || game.phase === 'roundEnd')
     .filter(a => a.type !== 'SKIP_FACTORY_ROLL');
-  if (game.pendingFactoryOps.some(e => e.ownerId === seat)) return [];
-  if (game.phase === 'roll' && activeSeat(game) === seat && game.pendingFactoryOps.length === 0) {
+  // A discard that is due (#62) comes before everything, operate-or-skip decisions included.
+  const discardDue = playersOverHandLimit(game).length > 0;
+  if (!discardDue && game.pendingFactoryOps.some(e => e.ownerId === seat)) return [];
+  if (game.phase === 'roll' && activeSeat(game) === seat && game.pendingFactoryOps.length === 0 && !discardDue) {
     actions.unshift({ type: 'ROLL_DICE', rolls: [] });
   }
   const byGroup = new Map<GroupId, GameOption[]>();
@@ -257,7 +264,8 @@ export function runLabel(building: string, supply: readonly Material[] | undefin
 /** Every operate-or-skip decision still owed, by any seat (so everyone sees who is deciding). */
 export function operatePrompts(room: Room): OperatePrompt[] {
   const game = room.game;
-  if (!game || room.phase !== 'playing') return [];
+  // None can be answered while a discard over the hand limit (#62) is due: they wait for it.
+  if (!game || room.phase !== 'playing' || playersOverHandLimit(game).length > 0) return [];
   const names = room.seats.map(s => s.name);
   return game.pendingFactoryOps.map(e => {
     const piece = game.board.find(p => p.id === e.pieceId);
@@ -447,6 +455,10 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   NO_SEAT: 'You do not have a seat in this game.',
   NOT_YOUR_TURN: 'It is not your turn.',
   NOT_YOUR_MOVE: 'That move belongs to another player.',
+  // The hand of at most 5 Leverage cards (#62) and the free card of a round end (#63).
+  DISCARD_PENDING: 'First a player who holds too many Leverage cards must discard one.',
+  NO_DISCARD_DUE: 'You hold no more Leverage cards than you may keep.',
+  NO_ORE_CHOICE: 'Ore instead of the free Leverage card is not offered in this game.',
   // The round end taken together (RULES_CHANGES.md #61); the interface names the players itself.
   ROUND_END_FINISHED: 'You have finished your round-end steps.',
   CLAIM_WAITS: 'You can claim once the players before you who may still claim have claimed or finished.',

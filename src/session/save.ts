@@ -140,8 +140,9 @@ export function toSave(
   // The introduction before the first move (Room.introWait, the setting `intro`) is never saved: a
   // game resumed from a save never waits for it, and the setting only matters in the lobby. Saves
   // keep the shape they had before it (old builds and the compact link form read them unchanged).
+  // The discard deadlines (#62) likewise: a resumed game starts the time again.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
-  const { chat, cardPlays, roundEndDeadlines: _deadlines, introWait: _intro, ...rest } = room;
+  const { chat, cardPlays, roundEndDeadlines: _deadlines, discardDeadlines: _discard, introWait: _intro, ...rest } = room;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
   const { intro: _introSetting, ...settings } = room.settings;
   const clean: Room = {
@@ -227,6 +228,7 @@ export function rulesFingerprint(): string {
     revision: RULES_REVISION,
     mines: config.MINE_COUNT,
     cardsPerTurn: config.MAX_CARDS_PLAYED_PER_TURN,
+    handLimit: config.LEVERAGE_HAND.limit,
     claimsPerBuilding: config.MAX_CLAIMS_PER_BUILDING,
     tesseractsToWin: config.TESSERACTS_TO_WIN,
     teleporterCost: [0, 1, 2, 3].map(n => config.teleporterCost(n)),
@@ -624,7 +626,7 @@ const isStr = (x: unknown, max: number): x is string => typeof x === 'string' &&
 const PIECE_TYPES = new Set(Object.keys(config.PIECE_COUNTS));
 const CARD_TYPES = new Set(Object.keys(config.CARD_COUNTS));
 const MATERIALS = new Set(Object.keys(config.MATERIAL_VALUES));
-const PHASES = new Set(['setupClaimPF', 'setupClaimPP', 'placePiece', 'roll', 'actions', 'placeMeeple', 'roundEnd']);
+const PHASES = new Set(['setupClaimPF', 'setupClaimPP', 'placePiece', 'roll', 'actions', 'placeMeeple', 'roundEnd', 'cardDeal']);
 
 const MAX_NAME = 40;
 const MAX_LOG_TEXT = LOG_TEXT_MAX;
@@ -701,6 +703,8 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   check(room.roundEndDeadline === null || isNum(room.roundEndDeadline), 'deadline');
   check(room.roundEndDeadlines === undefined || (Array.isArray(room.roundEndDeadlines) && room.roundEndDeadlines.length <= config.MAX_PLAYERS
     && room.roundEndDeadlines.every(d => d === null || isNum(d))), 'deadline');
+  check(room.discardDeadlines === undefined || (Array.isArray(room.discardDeadlines) && room.discardDeadlines.length <= config.MAX_PLAYERS
+    && room.discardDeadlines.every(d => d === null || isNum(d))), 'deadline');
   checkList(room.waiting, LIST_LIMITS.waiting, 'waiting list', w => isObj(w) && isStr(w.id, MAX_ID) && isStr(w.name, MAX_NAME));
   checkList(room.recent, LIST_LIMITS.recent, 'recent moves', r => isObj(r) && isInt(r.seat) && isStr(r.id, MAX_ID));
   checkList(room.log, LIST_LIMITS.log, 'log', e => isObj(e) && isInt(e.seq) && (e.seat === null || isInt(e.seat)) && isStr(e.text, MAX_LOG_TEXT));
@@ -930,10 +934,13 @@ export function isTableEvent(e: unknown, playerCount: number): boolean {
       return seat(e.seat) && id(e.pieceId) && Array.isArray(e.materials) && e.materials.length <= 12 && e.materials.every(m => MATERIALS.has(m as string));
     case 'cardBought':
       return seat(e.seat) && (e.card === null || CARD_TYPES.has(e.card as string)) && typeof e.playedOnDraw === 'boolean';
-    case 'cardPlayed':
+    case 'freeCard':
+      return seat(e.seat) && (e.card === null || CARD_TYPES.has(e.card as string)) && typeof e.playedOnDraw === 'boolean'
+        && typeof e.got === 'boolean' && isInt(e.ore) && e.ore >= 0 && e.ore <= 100;
+    case 'cardPlayed': case 'cardDiscarded':
       return seat(e.seat) && CARD_TYPES.has(e.card as string);
     case 'timeout':
-      return seat(e.seat) && (e.what === 'factory-op' || e.what === 'round-end');
+      return seat(e.seat) && (e.what === 'factory-op' || e.what === 'round-end' || e.what === 'discard');
     case 'gameOver':
       return (e.winner === null || seat(e.winner)) && Array.isArray(e.tied) && e.tied.length <= config.MAX_PLAYERS && e.tied.every(seat)
         && (e.reason === null || e.reason === 'tesseracts' || e.reason === 'boardExhausted');
@@ -1126,6 +1133,15 @@ function checkGame(g: Obj, pc: PlayerCount, old = false): void {
     && isInt(b.fromPoint) && isInt(b.toPoint));
   checkList(g.beltsPlacedThisTurn, MAX_BELTS, 'belts this turn', id => isStr(id, MAX_ID));
   checkList(g.pendingFactoryOps, 200, 'pending operations', e => isObj(e) && isStr(e.pieceId, MAX_ID) && pid(e.ownerId));
+  // The free Leverage cards of a round end (#63): the last hand-out, the free Overstock Supplies
+  // still to place (only between the round end and the next round), the variant's Ore choices.
+  if (g.freeCards !== undefined) {
+    check(isObj(g.freeCards) && isInt(g.freeCards.round), 'free cards');
+    checkList(g.freeCards.dealt, pc, 'free cards', d => isObj(d) && pid(d.player) && (d.card === null || CARD_TYPES.has(d.card as string)) && isInt(d.ore) && d.ore >= 0);
+  }
+  check(g.cardDeal === undefined ? g.phase !== 'cardDeal' : g.phase === 'cardDeal' && isObj(g.cardDeal), 'free card deal');
+  if (g.cardDeal !== undefined) checkList((g.cardDeal as Obj).overstock, pc, 'free card deal', pid);
+  if (g.oreInstead !== undefined) checkList(g.oreInstead, pc, 'ore choices', pid);
 
   // The pieces add up: ids are unique, three mines exist, no more pieces than the game has.
   const ids = new Set<string>();

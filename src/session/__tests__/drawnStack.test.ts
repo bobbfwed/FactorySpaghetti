@@ -66,7 +66,8 @@ describe('the drawn stack in received rooms and loaded saves', () => {
   for (const [what, bad] of variants()) {
     it(`${what}: reset to null, and the game has legal moves again`, async () => {
       if (bad.phase === 'placePiece' && bad.pendingMineIds.length === 0) {
-        expect(legalActions(bad, active)).toEqual([]); // stuck as it came
+        // Stuck as it came: no piece can be placed (a Leverage card in hand, such as a free one, #63, may still be played).
+        expect(legalActions(bad, active).filter(a => a.type !== 'PLAY_CARD')).toEqual([]);
       }
       for (const [how, arrive] of arrivals) {
         const game = await arrive(roomOf(bad));

@@ -5,7 +5,7 @@
 
 import type { Action, PlayCardAction } from '../engine/actions';
 import type { BoardPiece, GameState, Material, PieceType, Player, PlayerId } from '../engine/state';
-import { BELT_COST, BONUS_THRESHOLDS, FACTORY_POWER_COST, MINE_COSTS, POWER_TOKEN_CAP, TESSERACTS_TO_WIN, cardCost, teleporterCost } from '../engine/config';
+import { BELT_COST, BONUS_THRESHOLDS, FACTORY_POWER_COST, LEVERAGE_HAND, MINE_COSTS, POWER_TOKEN_CAP, TESSERACTS_TO_WIN, cardCost, teleporterCost } from '../engine/config';
 import { applyAction, legalActions } from '../engine/reducer';
 import { beltEndpointFacesOreExit } from '../engine/rules/flow';
 import { findInputCompletion } from '../engine/rules/production';
@@ -86,6 +86,10 @@ export function explain(s: GameState, me: PlayerId, a: Action, after: GameState 
     // A digital-game allowance the tutor never suggests (advise.ts); described only for completeness.
     case 'UNDO_END_ACTIONS': return out('Go back to your actions', ['Your actions step comes back exactly as it was before you ended it.'], ['undo']);
     case 'EXCHANGE_MATERIALS': return exchange(x, a.give);
+    // A hand over the limit (#62): the card the tutor would keep least.
+    case 'DISCARD_CARD': return out(`Discard ${CARD_NAME[a.cardType]}`, [
+      `You may keep ${LEVERAGE_HAND.limit} Leverage cards. By the tutor's reckoning this is the one you need least.`,
+    ], ['card:discard']);
   }
 }
 

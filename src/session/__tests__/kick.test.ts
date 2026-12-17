@@ -9,6 +9,7 @@ import type { RoomSettings } from '../room';
 import { STAND_IN_BOT, activeSeat } from '../room';
 import { driveHumans, join, newLobby, rejoin, settle } from './helpers';
 import type { Joined, Lobby } from './helpers';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const QUIET: Partial<RoomSettings> = { factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, botDelayMs: 0 };
 const BEA = 'tok-bea-0123456789';
@@ -29,7 +30,7 @@ async function table(settings: Partial<RoomSettings> = {}): Promise<Lobby & { be
 
 /** Who the game waits on: the owner of the first owed choice, else the active player. */
 function waitingOn(g: GameState): number | null {
-  return g.pendingFactoryOps[0]?.ownerId ?? activeSeat(g);
+  return (playersOverHandLimit(g)[0] ?? g.pendingFactoryOps[0]?.ownerId) ?? activeSeat(g);
 }
 
 /** Play the people's seats until it is Bea's own turn with no choices owed. */

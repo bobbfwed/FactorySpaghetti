@@ -8,6 +8,7 @@ import { newLobbyRoom } from '../../session/room';
 import { COLLAPSE_OVER, finalStandings, gameOverWords, operatePrompts, optionGroups, phaseWords } from '../gameText';
 import { FACTORY_OP_TIMEOUT_MS, ROUND_END_TIMEOUT_MS } from '../../engine/config';
 import { colorChoices, durationWords, listNames, stepValue, OPERATE_STEPS, ROUND_END_STEPS } from '../lobby';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 function playingRoom(game: GameState): Room {
   const base = newLobbyRoom('ABCDE', 'Ann');
@@ -22,7 +23,7 @@ function playingRoom(game: GameState): Room {
 /** Play the first legal move of whoever must act until `stop` holds. */
 function advance(g: GameState, stop: (g: GameState) => boolean): GameState {
   for (let i = 0; i < 500 && !stop(g); i++) {
-    const who = (g.pendingFactoryOps[0]?.ownerId ?? g.turnOrder[g.activePlayerIndex]) as PlayerId;
+    const who = ((playersOverHandLimit(g)[0] ?? g.pendingFactoryOps[0]?.ownerId) ?? g.turnOrder[g.activePlayerIndex]) as PlayerId;
     const a = g.phase === 'roll' && g.pendingFactoryOps.length === 0 ? { type: 'ROLL_DICE' as const, rolls: Array(g.mineCount).fill(3) as number[] } : legalActions(g, who)[0]!;
     const r = applyAction(g, a);
     if (!r.ok) throw new Error(r.error.message);

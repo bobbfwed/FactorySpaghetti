@@ -73,7 +73,14 @@ export type TableEvent =
   | { kind: 'collected'; seat: number; pieceId: string; materials: Material[] }
   | { kind: 'cardBought'; seat: number; card: CardType | null; playedOnDraw: boolean }
   | { kind: 'cardPlayed'; seat: number; card: CardType }
-  | { kind: 'timeout'; seat: number; what: 'factory-op' | 'round-end' }
+  /** A card discarded from a hand over the limit (#62): it travels face up to the discard pile. */
+  | { kind: 'cardDiscarded'; seat: number; card: CardType }
+  /**
+   * A player's free Leverage card at the end of a round (#63): `got` whether a card was taken;
+   * `card` named only when it is played as soon as it is drawn; `ore` taken instead (simulator variant).
+   */
+  | { kind: 'freeCard'; seat: number; card: CardType | null; playedOnDraw: boolean; got: boolean; ore: number }
+  | { kind: 'timeout'; seat: number; what: 'factory-op' | 'round-end' | 'discard' }
   | { kind: 'gameOver'; winner: number | null; tied: number[]; reason: 'tesseracts' | 'boardExhausted' | null };
 
 export interface Room {
@@ -98,6 +105,11 @@ export interface Room {
   // the limit switched off). Present only during such a round end; on expiry that seat's round-end
   // steps end (END_ACTIONS for that seat).
   roundEndDeadlines?: Array<number | null>;
+  // A hand over the Leverage limit (RULES_CHANGES.md #62): each seat's time to choose the card to
+  // discard, indexed by seat (host clock ms; null: none running). Present only while a person must
+  // discard; on expiry the host discards a card of theirs drawn from the seeded dice stream. A
+  // timer, like the other deadlines: never in a save, a link or a room another host takes over.
+  discardDeadlines?: Array<number | null>;
   chat: ChatEntry[];            // the last CHAT_CAP chat messages (see chat.ts); never part of the game
   // The last CARD_PLAYS_CAP Leverage cards played and how each was used (cardPlays.ts), built by the
   // host. Absent in a room from before app 0.1.11 or from a save link: an empty record.

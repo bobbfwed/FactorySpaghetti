@@ -1,0 +1,52 @@
+/* "Too many Leverage cards" (discardPrompt.ts): a prompt over the table that cannot be dismissed. */
+
+.tg-discardveil { z-index: 62; }
+.tg-discard {
+  display: flex; flex-direction: column; gap: 10px;
+  width: min(460px, 100%); max-height: calc(100dvh - 32px); overflow: hidden;
+  padding: 14px; border-radius: 18px; background: rgba(20, 20, 22, 0.98); color: var(--text);
+  box-shadow: 0 0 0 2px var(--seat, var(--gold)), 0 18px 40px rgba(0, 0, 0, 0.6); outline: none;
+}
+.tg-discard .hd { display: flex; align-items: center; gap: 10px; flex: none; }
+.tg-discard h2 { flex: 1; margin: 0; font-size: 19px; font-weight: 800; }
+.tg-discard .timeout { margin: 0; font-size: 13px; color: var(--text-2); flex: none; }
+.tg-discard .ask { margin: 0; font-size: 15px; line-height: 1.4; flex: none; }
+.tg-discard .also { margin: 0; font-size: 13px; color: var(--text-2); flex: none; }
+.tg-discard .cards {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 6px 4px;
+}
+.tg-dcard {
+  position: relative; display: flex; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none;
+  border-radius: 10px; cursor: pointer; color: inherit;
+}
+.tg-dcard .tg-card { width: 100%; height: auto; min-height: 140px; }
+.tg-dcard .tg-card .txt { overflow: visible; padding-bottom: 8px; }
+.tg-dcard .tg-card .foot { display: none; }
+.tg-dcard:focus-visible .tg-card { box-shadow: 0 0 0 3px var(--text), 0 10px 24px rgba(0, 0, 0, 0.55); }
+.tg-dcard.on .tg-card { box-shadow: 0 0 0 4px var(--gold), 0 10px 24px rgba(0, 0, 0, 0.55); transform: translateY(-3px); }
+.tg-dcard .new {
+  position: absolute; top: -6px; right: -4px; padding: 2px 8px; border-radius: 9px;
+  background: var(--seat, var(--gold)); color: #fff; font-size: 12px; font-weight: 800;
+  box-shadow: 0 0 0 2px rgba(20, 20, 22, 0.98); pointer-events: none;
+}
+.tg-discard .tg-btnrow { flex: none; }
+.tg-dconfirm { width: 100%; min-height: 48px; }
+
+/* A narrow phone: smaller card text so three cards fit a row without scrolling sideways. */
+@media (max-width: 420px) {
+  .tg-discard { padding: 12px 10px; }
+  .tg-discard .cards { gap: 8px; padding: 6px 2px; }
+  .tg-dcard .tg-card { min-height: 128px; }
+  .tg-dcard .tg-card .band { font-size: 11.5px; padding: 4px 7px 5px; }
+  .tg-dcard .tg-card .txt { font-size: 9.5px; padding: 6px 7px 6px; }
+  .tg-dcard .tg-card .top { padding: 7px 7px 3px; }
+}
+
+/* A phone held sideways: one row of cards, shorter. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .tg-discard { width: min(720px, 100%); padding: 10px 12px; gap: 6px; }
+  .tg-discard .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .tg-dcard .tg-card { min-height: 0; }
+  .tg-discard h2 { font-size: 16px; }
+}

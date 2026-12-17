@@ -16,7 +16,8 @@ export interface ShownRound {
 type RoundFields = Pick<GameState, 'round' | 'phase' | 'gameOver' | 'gameOverReason'>;
 
 export function shownRound(g: RoundFields): ShownRound {
-  if (g.phase === 'roundEnd') return { round: Math.max(1, g.round - 1), roundEnd: true };
+  // (Also while the free Leverage cards of the round end are dealt with, #63.)
+  if (g.phase === 'roundEnd' || g.phase === 'cardDeal') return { round: Math.max(1, g.round - 1), roundEnd: true };
   // The board-exhaustion ending is decided as the last round-end turn ends, when the engine has
   // already moved on to a next round that is never played: the last round played is the one before.
   if (g.gameOver && g.gameOverReason === 'boardExhausted') return { round: Math.max(1, g.round - 1), roundEnd: false };

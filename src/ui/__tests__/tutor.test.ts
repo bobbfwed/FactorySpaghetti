@@ -13,6 +13,7 @@ import type { Room } from '../../session/room';
 import { momentRoom } from '../../advice/moments';
 import { toSave, serializeSaveFile } from '../../session/save';
 import { advise } from '../../advice';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 // ── A tiny stand-in for the DOM: enough for h() and the tutor's parts ───────────────────────────
 
@@ -217,7 +218,7 @@ describe('nothing about tutorial mode is stored in the room or a save', () => {
     let g = d.game;
     const moves: Action[] = [];
     for (let i = 0; i < 40 && !g.gameOver; i++) {
-      const who = g.pendingFactoryOps[0]?.ownerId ?? g.turnOrder[g.activePlayerIndex]!;
+      const who = (playersOverHandLimit(g)[0] ?? g.pendingFactoryOps[0]?.ownerId) ?? g.turnOrder[g.activePlayerIndex]!;
       const a = advise(g, who)!.action;
       const move: Action = a.type === 'ROLL_DICE' ? { type: 'ROLL_DICE', rolls: Array.from({ length: g.mineCount }, () => 3) } : a;
       const r = applyAction(g, move);

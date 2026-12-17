@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
+import { ROUND_END_CARD } from '../config';
 import { readFileSync } from 'node:fs';
 import { createGame } from '../rules/setup';
 import { longestBeltChain } from '../rules/beltWeaver';
@@ -385,6 +386,10 @@ describe('Belt Weaver bonus (recomputeBonuses)', () => {
 // the moves of a 3-player replay, nothing else). Player 0 has 9 belts: 3 from Mine 1 to their Plate
 // Factory, 2 from it to their Sphere Factory, and 4 from Mine 1 to the Sphere Factory's other input.
 describe('the reported game (seed 2876741340, 3 players)', () => {
+  // Played under rules 0.70: no free Leverage card at the round end (#63).
+  const was = ROUND_END_CARD.enabled;
+  beforeAll(() => { ROUND_END_CARD.enabled = false; });
+  afterAll(() => { ROUND_END_CARD.enabled = was; });
   const game = JSON.parse(readFileSync(new URL('./fixtures/belt-weaver-round-5.json', import.meta.url), 'utf8')) as {
     start: { seed: number; playerCount: 2 | 3 | 4 }; moves: Action[];
   };

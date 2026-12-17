@@ -5,7 +5,7 @@
 
 import type { Action } from '../engine/actions';
 import type { GameState, PlayerCount, PlayerId, RngState } from '../engine/state';
-import { applyAction, createGame } from '../engine';
+import { applyAction, createGame, playersOverHandLimit } from '../engine';
 import { chooseAction as smartBot } from '../bots/greedyBot';
 import { diceRngFromSeed, rollDice } from '../session/dice';
 import { defaultSettings, SEAT_COLORS, type Room, type Seat } from '../session/room';
@@ -59,7 +59,7 @@ export function findMoment(kind: MomentKind, seed: number, players: PlayerCount,
       const a = advise(s, 0 as PlayerId);
       if (a && matches(kind, s, a) && ++found >= nth) return { state: s, diceRng: rng, moves: n, advice: a };
     }
-    const who = s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!;
+    const who = playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!;
     let act: Action = smartBot(s, who);
     if (act.type === 'ROLL_DICE') { const [d, next] = rollDice(rng, s.mineCount); rng = next; act = { type: 'ROLL_DICE', rolls: d }; }
     const r = applyAction(s, act);

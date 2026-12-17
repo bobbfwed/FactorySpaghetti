@@ -15,6 +15,7 @@ import { memoryPair } from '../memoryConn';
 import { diceRngFromSeed, rollDice } from '../dice';
 import { seatsMayAct } from '../roundEndSeats';
 import type { SaveStore } from '../store';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 /** Let every in-flight message and reply be delivered. */
 export async function settle(): Promise<void> {
@@ -142,7 +143,7 @@ export function findState(playerCount: 2 | 3 | 4, pred: (s: GameState) => boolea
     let dice = diceRngFromSeed(seed);
     for (let n = 0; n < 4000 && !s.gameOver; n++) {
       if (pred(s)) return s;
-      const actor = (s.pendingFactoryOps[0]?.ownerId ?? activeSeat(s)) as PlayerId;
+      const actor = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? activeSeat(s)) as PlayerId;
       let action = greedy(s, actor);
       if (action.type === 'ROLL_DICE') {
         const [rolls, next] = rollDice(dice, s.mineCount);
@@ -169,7 +170,13 @@ export async function driveHumans(host: HostSession, clients: Record<number, Cli
     if (until(r)) return n;
     if (r.phase !== 'playing' || !r.game) throw new Error(`driveHumans: phase ${r.phase}`);
     const g = r.game;
-    const owner = g.pendingFactoryOps.find(e => isHumanControlled(r.seats[e.ownerId]))?.ownerId;
+    // A person over the hand limit discards first (#62); bot seats discard by themselves.
+    const discarding = playersOverHandLimit(g).find(s => isHumanControlled(r.seats[s]) && clients[s]);
+    if (playersOverHandLimit(g).length > 0 && discarding === undefined) {
+      if (!sched) await settle();
+      continue;
+    }
+    const owner = discarding ?? g.pendingFactoryOps.find(e => isHumanControlled(r.seats[e.ownerId]))?.ownerId;
     // In a round end taken together (#61) any player who has not finished may move: a person's
     // seat first (the bots play their own seats).
     const together = seatsMayAct(g).find(s => isHumanControlled(r.seats[s]) && clients[s]) as PlayerId | undefined;

@@ -11,7 +11,8 @@ import type {
   UpgradeBuildingAction,
 } from '../engine/actions';
 import type { BoardPiece, CardType, GameState, HexCoord, Material, PieceType, Player, PlayerId } from '../engine/state';
-import { BELT_COST, CONTROL_MODULE_MAX, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, MINE_COSTS, POWER_TOKEN_CAP, cardCost, pieceTemplate, teleporterCost } from '../engine/config';
+import { playersOverHandLimit } from '../engine/rules/handLimit';
+import { BELT_COST, CONTROL_MODULE_MAX, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COSTS, POWER_TOKEN_CAP, cardCost, pieceTemplate, teleporterCost } from '../engine/config';
 import { applyAction } from '../engine/reducer';
 import { cappedAmount, mineSlotReward } from '../engine/rules/mineRewards';
 import { piecesExhausted, revealedStack as revealedStackOf } from '../engine/rules/pieces';
@@ -75,7 +76,9 @@ type Mode =
   /** Finish pressed at a round end taken together while the free claim waits: asked once (#61). */
   | { k: 'finishAsk' }
   /** "Run and collect" on the meeple's building with several ways to run it: which supply first. */
-  | { k: 'runCollect'; pieceId: string };
+  | { k: 'runCollect'; pieceId: string }
+  /** My hand is over the limit (#62): the card chosen to discard, awaiting its Discard button. */
+  | { k: 'discard'; card: CardType | null };
 
 /** What is picked up now, as the tutorial reads it (PlayController.gesture). */
 export type PlayGesture = Mode;
@@ -607,6 +610,11 @@ export class PlayController {
     v.hand = this.handItems(b, g, player, legal, myTurn, myPending.length > 0);
     v.prompts = this.promptsFor(b, g, me, player, legal);
 
+    // A hand over the limit (#62) comes before everything else, in any step and on any turn.
+    const over = playersOverHandLimit(g);
+    if (over.length > 0) return this.buildDiscard(b, g, me, player, legal, over);
+    if (this.mode.k === 'discard') this.mode = IDLE;
+
     if (myPending.length > 0) return this.buildPending(b, g, myTurn, myPending.length);
     if (!myTurn) return this.buildWaiting(b, g, active);
 
@@ -620,6 +628,7 @@ export class PlayController {
       case 'actions': return this.buildActions(b, g, me, player, legal);
       case 'placeMeeple': return this.buildMeeple(b, g, me, player, legal);
       case 'roundEnd': return this.buildRoundEnd(b, g, me, player, legal);
+      case 'cardDeal': return this.buildCardDeal(b, g, legal);
     }
   }
 
@@ -634,7 +643,7 @@ export class PlayController {
       const stacks = [...new Set(ofType(legal, 'PLACE_PIECE').map(a => a.stackIndex))];
       if (stacks.length === 1) return { k: 'place', src: { kind: 'stack', stack: stacks[0]! }, coord: null, rotation: 0, auto: true };
     }
-    if (g.phase === 'actions') {
+    if (g.phase === 'actions' || g.phase === 'cardDeal') {
       if (ofType(legal, 'PLACE_OVERSTOCK_PIECE').length > 0) {
         return { k: 'place', src: { kind: 'overstock' }, coord: null, rotation: 0, auto: true };
       }
@@ -765,6 +774,50 @@ export class PlayController {
     return this.mode.k === 'idle';
   }
 
+  // ── A hand over the limit (#62) ─────────────────────────────────────────────
+
+  /**
+   * Someone holds more Leverage cards than the limit: nothing else happens until they have
+   * discarded. When it is me, the discard prompt (view.discard): tap a card, then its Discard
+   * button; the cards are the discards legalActions lists. Otherwise I wait, told who is choosing.
+   * Operate-or-skip decisions wait too (the engine lists nothing else), so none is shown meanwhile.
+   */
+  private buildDiscard(b: Builder, g: GameState, me: PlayerId, player: Player, legal: readonly Action[], over: readonly PlayerId[]): boolean {
+    const v = b.view;
+    v.prompts = [];
+    v.step = 'waiting';
+    const others = over.filter(id => id !== me).map(id => this.nameOf(id));
+    const discards = ofType(legal, 'DISCARD_CARD');
+    if (!over.includes(me) || discards.length === 0) {
+      v.instruction = W.waitingDiscard(over.map(id => this.nameOf(id)));
+      // Whatever I had started waits (nothing of it is shown or tappable meanwhile) and comes back
+      // afterwards when it is still possible.
+      if (this.mode.k === 'discard') this.mode = IDLE;
+      return true;
+    }
+    if (this.mode.k !== 'discard') this.mode = { k: 'discard', card: null };
+    const mode = this.mode;
+    if (mode.card !== null && !discards.some(a => a.cardType === mode.card)) mode.card = null;
+    const newest = player.hand[player.hand.length - 1];
+    const counts = new Map<CardType, number>();
+    for (const c of player.hand) counts.set(c, (counts.get(c) ?? 0) + 1);
+    const cards = discards.map(a => {
+      const id = `discard:${a.cardType}`;
+      const it = b.item({ id, label: CARD_NAME[a.cardType], enabled: true, count: counts.get(a.cardType) ?? 1 }, () => {
+        this.mode = { k: 'discard', card: a.cardType };
+      });
+      return { ...it, card: a.cardType, text: CARD_TEXT[a.cardType], isNew: a.cardType === newest, selected: mode.card === a.cardType };
+    });
+    const chosen = mode.card === null ? undefined : discards.find(a => a.cardType === mode.card);
+    const confirm = chosen
+      ? b.item({ id: 'discard:confirm', label: W.discardConfirm(CARD_NAME[chosen.cardType]), enabled: true, danger: true }, () => this.send(chosen))
+      : b.item({ id: 'discard:confirm', label: W.discardPick, enabled: false, reason: W.discardPickFirst });
+    const text = W.discardAsk(player.hand.length, LEVERAGE_HAND.limit);
+    v.discard = { title: W.discardTitle, text, cards, confirm, also: others.length > 0 ? W.alsoDiscarding(others) : null };
+    v.instruction = text;
+    return true;
+  }
+
   // ── Not my turn ─────────────────────────────────────────────────────────────
 
   private buildWaiting(b: Builder, g: GameState, active: PlayerId | null): boolean {
@@ -796,8 +849,26 @@ export class PlayController {
         } else v.instruction = W.waitingRoundEnd(name);
         break;
       }
+      // Between the rounds (#63): someone places the pieces of their free Overstock Supplies.
+      case 'cardDeal': v.instruction = W.waitingFreeOverstock(name, g.overstockPieces.length); break;
     }
     return this.mode.k === 'idle';
+  }
+
+  // ── Between the rounds: a free Overstock Supplies (#63) ─────────────────────
+
+  /** My free Overstock Supplies at the end of a round: its pieces are placed as in the actions step. */
+  private buildCardDeal(b: Builder, g: GameState, legal: readonly Action[]): boolean {
+    const v = b.view;
+    v.step = 'place';
+    const cands = ofType(legal, 'PLACE_OVERSTOCK_PIECE');
+    const next = g.overstockPieces[0];
+    if (!next || cands.length === 0) { v.instruction = W.waitingFreeOverstock('', 0); return this.mode.k === 'idle'; }
+    const m = this.mode;
+    if (m.k !== 'place' || m.src.kind !== 'overstock') return false;
+    const what = pieceName(next.type);
+    v.instruction = W.freeOverstockPlace(g.overstockPieces.length, what);
+    return this.placement(b, m, cands, next.type, selectionLabel.overstock(what), 'overstock', W.placeTurnConfirm(what));
   }
 
   // ── Setup claims ────────────────────────────────────────────────────────────

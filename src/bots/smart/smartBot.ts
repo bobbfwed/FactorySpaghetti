@@ -19,6 +19,8 @@ import type { BotFn } from '../botInterface';
 import { applyAction, legalActions } from '../../engine/reducer';
 import { actingAs } from '../../engine/rules/roundEndTogether';
 import { botMay, botMoves } from '../botInterface';
+import { cardGain, leastWorthDiscard, withRoundEndTake } from '../handLimit';
+import { overHandLimit } from '../../engine/rules/handLimit';
 import {
   BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, MATERIAL_VALUES, MINE_COSTS, POWER_TOKEN_CAP,
   cardCost, pieceTemplate, teleporterCost,
@@ -333,10 +335,19 @@ export function valuesFor(state: GameState, me: PlayerId, style: Style): { power
 }
 
 export function makeSmartBot(style: Style): BotFn {
-  return (state: GameState, me: PlayerId): Action => decide(state, me, style);
+  const fn: BotFn = (state: GameState, me: PlayerId): Action => decide(state, me, style);
+  // Its card valuation, for the simulator's per-card statistics.
+  fn.cardWorth = (state, me) => { const ctx = makeCtx(state, me, style); return (c: CardType): number => cardWorth(ctx, c); };
+  return fn;
 }
 
 function decide(state: GameState, me: PlayerId, style: Style): Action {
+  // A hand over the limit (#62), on any turn: the card worth least goes (between equals, the newest).
+  if (overHandLimit(state, me)) {
+    const ctx = makeCtx(state, me, style);
+    const d = leastWorthDiscard(state, me, c => cardWorth(ctx, c));
+    if (d) return d;
+  }
   if (state.phase === 'roll' && !state.pendingFactoryOps.some(e => e.ownerId === me)) {
     return { type: 'ROLL_DICE', rolls: stateDice(state, me) };
   }
@@ -349,6 +360,8 @@ function decide(state: GameState, me: PlayerId, style: Style): Action {
       case 'setupClaimPP': a = decideSetup(ctx); break;
       case 'placePiece': a = decidePlacePiece(ctx); break;
       case 'actions': a = decideActions(ctx); break;
+      // Between the rounds (#63): the pieces of a free Overstock Supplies, as in the actions step.
+      case 'cardDeal': a = decideActions(ctx); break;
       case 'placeMeeple': a = decideMeeple(ctx); break;
       case 'roundEnd': a = decideRoundEnd(ctx); break;
       default: break;
@@ -356,8 +369,9 @@ function decide(state: GameState, me: PlayerId, style: Style): Action {
   }
   // In a round end taken together a move the bot built itself names the bot (#61).
   const move = a && actingAs(state, me, a);
-  if (move && legal(state, move)) return move;
-  return fallback(state, me);
+  const chosen = move && legal(state, move) ? move : fallback(state, me);
+  // Simulator variant (#63): the free card or Ore with the round-end Done.
+  return withRoundEndTake(state, me, chosen, style.roundEndTake, () => c => cardWorth(ctx, c), () => worth(ctx, 'ore'));
 }
 
 /**
@@ -1129,8 +1143,9 @@ function buyCard(ctx: Ctx): Action | null {
   if (pool.length === 0 || ctx.thrifty) return null;
   const cost = cardCost(state.mineCount);
   if (!affordable(ctx, cost)) return null;
+  // With a full hand a card is worth only what it adds over the card then discarded (#62).
   let sum = 0;
-  for (const c of pool) sum += cardWorth(ctx, c);
+  for (const c of pool) sum += cardGain(state, ctx.me, c, card => cardWorth(ctx, card));
   const expected = sum / pool.length;
   if (expected * (0.6 + style.cardAppetite) <= cost) return null;
   return { type: 'BUY_CARD' };

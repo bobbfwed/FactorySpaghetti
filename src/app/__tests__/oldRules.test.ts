@@ -6,7 +6,8 @@
 // statement, so the rest of these checks open them with no released version ('dev').
 
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ROUND_END_CARD } from '../../engine/config';
 import type { MemoryHub } from '../../net/memory';
 import { createMemoryHub } from '../../net/memory';
 import { memoryStore } from '../../session/store';
@@ -21,6 +22,7 @@ import { applyAction, createGame } from '../../engine';
 import { chooseAction as greedy } from '../../bots/classic/greedyClassic'; // fixtures were found with the classic Smart Bot
 import { SEAT_COLORS, activeSeat } from '../../session/room';
 import { diceRngFromSeed, rollDice } from '../../session/dice';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const RECORDED_REPLAY = fixture('before-draw-step.fsreplay');
@@ -45,7 +47,7 @@ function greedyGame(seed: number): Action[] {
   let dice = diceRngFromSeed(seed);
   const moves: Action[] = [];
   for (let n = 0; n < 6000 && !s.gameOver; n++) {
-    const actor = (s.pendingFactoryOps[0]?.ownerId ?? activeSeat(s)) as PlayerId;
+    const actor = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? activeSeat(s)) as PlayerId;
     let a = greedy(s, actor);
     if (a.type === 'ROLL_DICE') { const [rolls, next] = rollDice(dice, s.mineCount); dice = next; a = { type: 'ROLL_DICE', rolls }; }
     const res = applyAction(s, a);
@@ -80,6 +82,11 @@ function device(w: World): AppController {
 }
 
 describe('files made before the draw step', () => {
+  // These games were recorded, and their fixtures found, without the free Leverage card at the
+  // round end (#63); it is off here so their moves play as they did.
+  const deal = ROUND_END_CARD.enabled;
+  beforeAll(() => { ROUND_END_CARD.enabled = false; });
+  afterAll(() => { ROUND_END_CARD.enabled = deal; });
   it('as recorded, are refused by their version with the old-saves statement', async () => {
     for (const [text, noun] of [[RECORDED_REPLAY, 'Replays'], [RECORDED_REPORT, 'Replays']] as const) {
       const w = world();

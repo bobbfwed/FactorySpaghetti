@@ -18,6 +18,8 @@ import {
 } from '../replay';
 import { makeReport, openPlaytestText, serializeReport } from '../report';
 import { playingRoom } from './helpers';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
+import { withoutGoBack } from '../../engine/rules/goBack';
 
 /** A greedy game straight through the engine, with host-style dice; stops after `limit` moves. */
 function playGame(seed: number, playerCount: 2 | 3 | 4, limit = 100_000): { journal: JournalData; state: GameState } {
@@ -25,7 +27,7 @@ function playGame(seed: number, playerCount: 2 | 3 | 4, limit = 100_000): { jour
   let s = createGame(seed, playerCount);
   let dice = diceRngFromSeed(seed);
   for (let n = 0; n < limit && !s.gameOver; n++) {
-    const actor = (s.pendingFactoryOps[0]?.ownerId ?? activeSeat(s)) as PlayerId;
+    const actor = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? activeSeat(s)) as PlayerId;
     let a: Action = greedy(s, actor);
     if (a.type === 'ROLL_DICE') {
       const [rolls, next] = rollDice(dice, s.mineCount);
@@ -165,7 +167,8 @@ describe('a replay file', () => {
     const c2 = await verifyReplay(without.replay, { yieldEvery: 0 });
     expect(c2.length).toBe(0);
     expect(c2.firstSeq).toBe(120);
-    expect(c2.stateAt(0)).toEqual(mid);
+    // A save never keeps the record for going back to the actions (#59).
+    expect(c2.stateAt(0)).toEqual(withoutGoBack(mid));
   });
 });
 

@@ -82,6 +82,8 @@ import { beltWire, routeFromWire } from './beltPreview';
 import { hoverFor, liveOther, ownWireStep, resendAfter } from './previewSync';
 import { chatSlot } from '../chat/chatDock';
 import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
+import { discardPrompt, syncDiscardFocus } from './discardPrompt';
+import { freeCardNotice } from './freeCardNotice';
 import { rowAt, rowBoxes, symbolPills } from './symbolPills';
 import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
 import { aboutPanel, aboutTap, askAbout, phoneCardHalf, syncAboutFocus } from './aboutCard';
@@ -504,6 +506,9 @@ export function tableGameView(ctrl: AppController): View {
       // After the move's own animation (the Tesseract flying out of its factory), at most 2.5 s.
       fanfare.play(celebrations(prev, info.room), Math.min(2500, (info.plan?.baseMs ?? 0) * info.scale));
       announcePlayOnDraw(info.room, prev.game ? reshuffledBy(prev.game, info.room.lastEvents) : 0);
+      // The free Leverage cards of a round end (#63): mine, and any played as soon as drawn.
+      const free = freeCardNotice(info.room, ctrl.mySeat);
+      if (free) setAnnounce({ seq: info.room.seq, ...free });
       // Another player played a Leverage card: say which and how (cardPlaysPanel.ts), once.
       const played = playNotice(prev, info.room, ctrl.mySeat, lastPlayNotice);
       if (played) { lastPlayNotice = played.seq; setAnnounce(played); }
@@ -691,6 +696,8 @@ export function tableGameView(ctrl: AppController): View {
       ...shown, seats: newest.seats, hostSeat: newest.hostSeat, waiting: newest.waiting, settings: newest.settings,
       opDeadline: newest.opDeadline, roundEndDeadline: newest.roundEndDeadline, hold: newest.hold,
       ...(perSeat ? { roundEndDeadlines: perSeat } : {}),
+      // The discard deadlines (#62), the newest room's too.
+      ...(newest.discardDeadlines ? { discardDeadlines: newest.discardDeadlines } : {}),
     };
     // Whether the game waits for the introduction is always the newest room's word.
     const r: Room = newest.introWait ? { ...r0, introWait: newest.introWait } : withoutIntroWait(r0);
@@ -774,7 +781,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('flash', flashMarkers(ctx, flash)), slot('deciding', previewLabels(ctx)), slot('syms', symbolPills(ctx)), slot('prompts', ctx.ui.sheetOpen && !ctx.landscape ? null : promptCards(ctx)),
         slot('bmenu', buildingMenu(ctx)), slot('confirm', confirmBar(ctx, confirmAnchor(ctx))),
         slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)), slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)), slot('sheet', phoneSheet(ctx)),
-        slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)), slot('about', aboutPanel(ctx, showToast)),
+        slot('over', gameOverCard(ctx)), slot('discard', discardPrompt(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)), slot('about', aboutPanel(ctx, showToast)),
         slot('place', placePreview.view(ctx)),
       ]
       : [
@@ -788,7 +795,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('confirm', confirmBar(ctx, confirmAnchor(ctx))), slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)),
         slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)),
         slot('turnbar', turnBar(ctx)), slot('yours', yourPanel(ctx)), slot('handpop', handPopover(ctx)),
-        slot('over', gameOverCard(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)), slot('about', aboutPanel(ctx, showToast)),
+        slot('over', gameOverCard(ctx)), slot('discard', discardPrompt(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)), slot('about', aboutPanel(ctx, showToast)),
         slot('place', placePreview.view(ctx)),
         // The chat button (chat/chatDock.ts) sits left of the camera buttons.
         slot('chat', ctrl.chatAvailable ? chatSlot('desk') : null),
@@ -798,6 +805,7 @@ export function tableGameView(ctrl: AppController): View {
     const fresh = h('div', { class: `tg-hud ${phone ? 'phone' : 'desk'}${ctx.ui.sheetOpen ? ' sheet-open' : ''}${ctx.view.myTurn && !ended ? ' my-turn' : ''}${ctx.busy ? ' tg-busy' : ''}${ended ? ' ended' : ''}` }, ...parts);
     morph(hud, fresh);
     syncPlaysFocus(hud);
+    syncDiscardFocus(hud);
     syncAboutFocus(hud);
     if (tut) applyTutorMarks(hud, tut, phone);
     root.classList.toggle('phone', phone);
@@ -864,6 +872,8 @@ export function tableGameView(ctrl: AppController): View {
   /** A new off-turn decision for me, once it is shown: alert sound and vibration. */
   function promptCue(ctx: Ctx): void {
     const ids = new Set(ctx.view.prompts.map(p => p.id));
+    // A discard over the hand limit (#62) owed on another player's turn is such a decision too.
+    if (ctx.view.discard) ids.add('discard');
     if (!ctx.busy && !ctx.view.myTurn && [...ids].some(id => !promptIds.has(id))) {
       sound.play('alert');
       haptic('prompt');

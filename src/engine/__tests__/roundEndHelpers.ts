@@ -3,6 +3,7 @@
 
 import { createGame } from '../rules/setup';
 import { applyAction } from '../reducer';
+import { whoseMove } from '../rules/handLimit';
 import type { GameState, PlayerId } from '../state';
 import type { Action } from '../actions';
 import type { BotFn } from '../../bots/botInterface';
@@ -27,8 +28,8 @@ export function playBotGame(
   let state = start ?? createGame(seed, playerCount);
   let dice = diceStream(seed);
   for (let n = 0; n < maxActions && !state.gameOver; n++) {
-    const pending = state.pendingFactoryOps[0];
-    const actor = pending ? pending.ownerId : state.turnOrder[state.activePlayerIndex];
+    // A discard over the hand limit first (#62), then a pending decision's owner, then the pointer.
+    const actor = whoseMove(state);
     if (actor === undefined) break;
     let action = bots[actor % bots.length]!(state, actor);
     if (action.type === 'ROLL_DICE') {

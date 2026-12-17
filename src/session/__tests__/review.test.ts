@@ -29,7 +29,7 @@ import { fullJournal, journalFrom, replayTo } from '../journal';
 function otherMove(j: JournalData, pos: number): Action {
   const before = replayTo(j, pos)!;
   const real = j.moves[pos]!;
-  const seat = before.pendingFactoryOps[0]?.ownerId ?? activeSeat(before)!;
+  const seat = (playersOverHandLimit(before)[0] ?? before.pendingFactoryOps[0]?.ownerId) ?? activeSeat(before)!;
   const other = legalActions(before, seat as PlayerId).find(a => JSON.stringify(a) !== JSON.stringify(real) && a.type === real.type)
     ?? legalActions(before, seat as PlayerId).find(a => JSON.stringify(a) !== JSON.stringify(real));
   if (!other) throw new Error('no other move');
@@ -37,6 +37,7 @@ function otherMove(j: JournalData, pos: number): Action {
 }
 import { actorOf, makeReplay, verifyReplay } from '../replay';
 import { ManualScheduler, findState, join, newLobby, playingRoom, rejoin, settle } from './helpers';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const QUIET = { factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, botDelayMs: 0 };
 
@@ -54,7 +55,7 @@ async function two(): Promise<{ host: HostSession; sched: ManualScheduler; me: C
 async function playUntil(host: HostSession, clients: ClientSession[], pred: (g: GameState) => boolean): Promise<void> {
   for (let n = 0; n < 3000 && !pred(host.room.game!); n++) {
     const g = host.room.game!;
-    const seat = g.pendingFactoryOps[0]?.ownerId ?? activeSeat(g)!;
+    const seat = (playersOverHandLimit(g)[0] ?? g.pendingFactoryOps[0]?.ownerId) ?? activeSeat(g)!;
     const res = await clients[seat]!.act(greedy(g, seat as PlayerId));
     if (!res.ok) throw new Error(res.error.code);
     await settle();
@@ -81,7 +82,7 @@ describe('moves from other browsers are rebuilt from their known fields (normali
               if (seat >= 4) highSeats++;
             }
           }
-          const actor = s.pendingFactoryOps[0]?.ownerId ?? activeSeat(s)!;
+          const actor = (playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? activeSeat(s)!;
           let a: Action = randomBot(s, actor as PlayerId);
           if (a.type === 'ROLL_DICE') { const [r, next] = rollDice(dice, s.mineCount); dice = next; a = { type: 'ROLL_DICE', rolls: r }; }
           expect(normalizeAction(a)).toEqual(a);
@@ -308,7 +309,7 @@ describe('replays, old settings and errors', () => {
     let dice = diceRngFromSeed(5);
     const j = fullJournal(5, 2);
     for (let n = 0; n < 120 && !s.gameOver; n++) {
-      const actor = s.pendingFactoryOps[0]?.ownerId ?? activeSeat(s)!;
+      const actor = (playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? activeSeat(s)!;
       let a: Action = greedy(s, actor as PlayerId);
       if (a.type === 'ROLL_DICE') { const [r, next] = rollDice(dice, s.mineCount); dice = next; a = { type: 'ROLL_DICE', rolls: r }; }
       s = (applyAction(s, a) as { ok: true; state: GameState }).state;
@@ -343,7 +344,7 @@ describe('replays, old settings and errors', () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       const g = host.room.game!;
-      const seat = g.pendingFactoryOps[0]?.ownerId ?? activeSeat(g)!;
+      const seat = (playersOverHandLimit(g)[0] ?? g.pendingFactoryOps[0]?.ownerId) ?? activeSeat(g)!;
       const before = host.room.seq;
       expect((await [me, bea.client][seat]!.act(greedy(g, seat as PlayerId))).ok).toBe(true);
       await settle();

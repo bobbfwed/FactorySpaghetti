@@ -182,7 +182,8 @@ describe('the desktop strip and the standings', () => {
         }
       }
     }
-    expect(checked).toBeGreaterThan(200);
+    // (Fewer states with a free Leverage card every round, #63, the games being shorter: 189.)
+    expect(checked).toBeGreaterThan(150);
   });
 });
 

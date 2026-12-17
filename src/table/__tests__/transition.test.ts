@@ -16,6 +16,7 @@ import { bufferSlotWorld, boardBounds, positionsWithRole, sideLayout } from '../
 import { Animator } from '../animator';
 import { withTeleporter } from '../../engine/rules/teleporters';
 import { findRoute, routeDests, routeSources } from '../../engine/routing';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 interface Move { action: Action; prev: GameState; next: GameState; events: TableEvent[]; plan: TransitionPlan }
 
@@ -26,9 +27,9 @@ function playGame(seed: number, players: 2 | 3 | 4, kind: 'greedy' | 'random', m
   const out: Move[] = [];
   for (let i = 0; i < maxMoves && !s.gameOver; i++) {
     const pending = s.pendingFactoryOps[0];
-    const id = (pending ? pending.ownerId : s.turnOrder[s.activePlayerIndex]) as PlayerId;
+    const id = (playersOverHandLimit(s)[0] ?? (pending ? pending.ownerId : s.turnOrder[s.activePlayerIndex])) as PlayerId;
     let action: Action;
-    if (s.phase === 'roll' && !pending) {
+    if (s.phase === 'roll' && !pending && playersOverHandLimit(s).length === 0) {
       const rolls: number[] = [];
       for (let d = 0; d < s.mineCount; d++) { const [v, n] = nextIntBelow(rng, 6); rng = n; rolls.push(v + 1); }
       action = { type: 'ROLL_DICE', rolls };

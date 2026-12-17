@@ -18,6 +18,7 @@ import { acceptHostRoom, packLink, parseSaveFile, serializeSaveFile, toSave, unp
 import type { JournalData } from '../journal';
 import { journalMatches, sameGame } from '../journal';
 import { ManualScheduler, findState, join, playingRoom, settle } from './helpers';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const NO_TIMERS = { factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, awayPolicy: 'wait' as const, botDelayMs: 0 };
 const END: Action = { type: 'END_ACTIONS' };
@@ -166,7 +167,7 @@ describe('saves and rooms from outside never bring the record in', () => {
       let s = createGame(seed, pc);
       let dice = diceRngFromSeed(seed);
       for (let n = 0; n < 2500 && !s.gameOver; n++) {
-        const me = (s.pendingFactoryOps[0]?.ownerId ?? activeSeat(s)) as PlayerId;
+        const me = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? activeSeat(s)) as PlayerId;
         let a = randomBot(s, me);
         if (a.type === 'ROLL_DICE') {
           const [rolls, next] = rollDice(dice, s.mineCount);

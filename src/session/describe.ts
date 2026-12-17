@@ -86,7 +86,7 @@ function mineOrdinal(state: GameState, mineId: string | null): string {
  * taken together, RULES_CHANGES.md #61), else the active player.
  */
 function activeOf(s: GameState, a?: Action): GameState['players'][number] | undefined {
-  const named = a && isRoundEndAction(a) ? a.by : undefined;
+  const named = a && (isRoundEndAction(a) || a.type === 'DISCARD_CARD') ? a.by : undefined;
   const id = named ?? s.turnOrder[s.activePlayerIndex];
   return id === undefined ? undefined : s.players[id];
 }
@@ -141,7 +141,7 @@ export function describeAction(
  * belong to the round that has just been played: the engine counts the next round from the start
  * of the round-end turns, so the round that ended is the one before the move.
  */
-export function roundLines(before: GameState, after: GameState): string[] {
+export function roundLines(before: GameState, after: GameState, names?: (seat: number) => string): string[] {
   if (after.gameOver) return [];
   // The move that placed the last piece (the engine's piecesExhausted, as the turn bar's note).
   const last = !piecesExhausted(before) && piecesExhausted(after) ? [LAST_ROUND_LINE] : [];
@@ -151,9 +151,40 @@ export function roundLines(before: GameState, after: GameState): string[] {
       ? `${roundLabel(after)}: all players take their round-end steps.`
       : `${roundLabel(after)}: the round-end turns begin.`];
   }
-  const between = (p: GameState['phase']): boolean => p === 'roundEnd' || p === 'setupClaimPF' || p === 'setupClaimPP';
-  if (between(before.phase) && !between(after.phase)) return [...last, `${roundLabel(after)} begins.`];
-  return last;
+  // The free Leverage cards of the round end (#63), when this move handed them out.
+  const free = dealtBy(before, after) ? freeCardLines(before, after, names ?? ((s: number): string => `Player ${s + 1}`)) : [];
+  const between = (p: GameState['phase']): boolean => p === 'roundEnd' || p === 'cardDeal' || p === 'setupClaimPF' || p === 'setupClaimPP';
+  if (between(before.phase) && !between(after.phase)) return [...last, ...free, `${roundLabel(after)} begins.`];
+  return [...last, ...free];
+}
+
+/** Whether the move from `before` to `after` handed out the free Leverage cards (#63). */
+export function dealtBy(before: GameState, after: GameState): boolean {
+  return after.freeCards !== undefined && after.freeCards !== before.freeCards && after.freeCards.round !== before.freeCards?.round;
+}
+
+/**
+ * The log lines of a hand-out of free Leverage cards (#63): one for the hand-out, and one for each
+ * card played as soon as it is drawn (its player and effect) and each Ore taken instead (simulator
+ * variant). A card that went into a hand is never named.
+ */
+export function freeCardLines(before: GameState, after: GameState, names: (seat: number) => string): string[] {
+  const deal = after.freeCards!;
+  const out = [`${roundLabel(before)}: every player takes a free Leverage card.`];
+  for (const d of deal.dealt) {
+    const n = names(d.player);
+    if (d.card === null) {
+      out.push(d.ore > 0 ? `${n} takes ${d.ore} Ore instead of a free Leverage card.` : `No Leverage card is left for ${n}.`);
+      continue;
+    }
+    switch (d.card) {
+      case 'solarFlare': out.push(`${n}'s free card is Solar Flare: every player receives 2 Power Tokens.`); break;
+      case 'mineInspection': out.push(`${n}'s free card is Mine Inspection: ${n} takes 1 Plate from the bank for each Mine in play.`); break;
+      case 'overstockSupplies': out.push(`${n}'s free card is Overstock Supplies: ${n} draws 3 board pieces and places them.`); break;
+      default: break;
+    }
+  }
+  return out;
 }
 
 /** The log line of the move after which no piece is left: the round being played is the last. */
@@ -229,6 +260,8 @@ function describeVerb(s: GameState, a: Action, after: GameState | null | undefin
     }
     case 'PLAY_CARD':
       return cardLine(s, a, after, names, `played ${CARD_NAME[a.cardType]}`);
+    // A hand over the limit (#62): the card goes face up on the discard pile, so everyone may know it.
+    case 'DISCARD_CARD': return `discarded a Leverage card: ${CARD_NAME[a.cardType]}`;
     case 'PLACE_OVERSTOCK_PIECE': return 'placed an Overstock Supplies piece';
     case 'BUY_BELT': return 'bought a belt';
     case 'LOAD_BUILDING_INPUT': return `loaded 1 ${MATERIAL_NAME[a.material]} into ${pieceName(s, a.pieceId)}`;

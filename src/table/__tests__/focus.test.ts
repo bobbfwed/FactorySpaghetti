@@ -10,6 +10,7 @@ import { moveEvents } from '../../session/events';
 import { piecePlacement } from '../layout';
 import { focusCentroid, moveFocus } from '../focus';
 import { isTableStep, planTransition, type AnimStep } from '../transition';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 describe('moveFocus', () => {
   const g = createGame(5, 3);
@@ -46,8 +47,8 @@ describe('moveFocus', () => {
     let withFocus = 0, shown = 0;
     for (let i = 0; i < 200 && !s.gameOver; i++) {
       const pending = s.pendingFactoryOps[0];
-      const id = (pending ? pending.ownerId : s.turnOrder[s.activePlayerIndex]) as PlayerId;
-      const act: Action = s.phase === 'roll' && !pending ? { type: 'ROLL_DICE', rolls: Array.from({ length: s.mineCount }, () => 1 + (i % 6)) } : legalActions(s, id)[0]!;
+      const id = (playersOverHandLimit(s)[0] ?? (pending ? pending.ownerId : s.turnOrder[s.activePlayerIndex])) as PlayerId;
+      const act: Action = s.phase === 'roll' && !pending && playersOverHandLimit(s).length === 0 ? { type: 'ROLL_DICE', rolls: Array.from({ length: s.mineCount }, () => 1 + (i % 6)) } : legalActions(s, id)[0]!;
       const res = applyAction(s, act);
       if (!res.ok) throw new Error(res.error.message);
       const steps = planTransition(s, res.state, moveEvents(s, res.state, act, id)).steps.filter(isTableStep);

@@ -206,7 +206,7 @@ describe('the v2 layout', () => {
 
   it('carries its revision; a newer revision or room format is "made by a newer version", never misread', async () => {
     const bytes = encodeSave(save())!;
-    expect(LAYOUT_REVISION).toBe(4);
+    expect(LAYOUT_REVISION).toBe(5);
     expect(bytes[0]! >> 3).toBe(LAYOUT_REVISION << 1); // the first field: the revision, no "more" bit
     expect(await kindOf(container(bytes))).toBe('opened');
     expect(await kindOf(container(withRevision(bytes, LAYOUT_REVISION + 1)))).toBe('unsupported-version');
@@ -219,7 +219,7 @@ describe('the v2 layout', () => {
 
   it('an older revision (made by app 0.1.14 or older) is refused with the old-saves statement, never misread', async () => {
     const bytes = encodeSave(save())!;
-    for (const rev of [1, 2, 3]) {
+    for (const rev of [1, 2, 3, 4]) {
       await expect(unpackLink(container(withRevision(bytes, rev)))).rejects.toMatchObject({ kind: 'old-version', message: oldSavesText() });
     }
   });
@@ -230,33 +230,53 @@ describe('the v2 layout', () => {
     }
   });
 
-  it('is pinned: a link of a 6-player game written in layout revision 4 (kept as text) reads back to the same save', async () => {
-    const back = await unpackLink(V2_LINK_REVISION_4);
+  it('a link of layout revision 4 (6 players, made before the free Leverage card) is refused with the old-saves statement', async () => {
+    await expect(unpackLink(V2_LINK_REVISION_4)).rejects.toMatchObject({ kind: 'old-version', message: oldSavesText() });
+  });
+
+  it('is pinned: a link of a 6-player game written in layout revision 5 (kept as text) reads back to the same save', async () => {
+    const back = await unpackLink(V2_LINK_REVISION_5);
     // The whole save, through a hash of its JSON text.
     const text = JSON.stringify(back);
     let h = 0x811c9dc5;
     for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-    expect(h.toString(16)).toBe('350e57ca');
+    expect(h.toString(16)).toBe('e20c6ede');
     expect(back.app).toBe('0.2.0+abc1234');
-    expect(back.room.code).toBe('PINVF');
-    expect(back.room.seats.map(s => s.name)).toEqual(['Ann', 'Zoë Ølstrøm', '工場スパゲッティ', 'Dee', 'Eve', 'Fin']);
+    expect(back.room.code).toBe('PINVG');
     expect(back.room.seats.map(s => s.color)).toEqual(['blue', 'red', 'orange', 'green', 'purple', 'teal']);
     const g = back.room.game!;
     expect(g.playerCount).toBe(6);
-    expect(g.board.length).toBe(129);
-    expect(g.belts.length).toBe(58);
-    expect(g.globalTeleporterCount).toBe(9);
-    expect(g.board.some(p => p.claims.some(c => c.ownerId === 5))).toBe(true);
-    expect(g.belts.some(b => b.ownerId === 5)).toBe(true);
+    expect(g.board.length).toBe(122);
+    expect(g.freeCards).toEqual({ round: 13, dealt: [
+      { player: 0, card: 'mineInspection', ore: 0 }, { player: 4, card: 'changingPriorities', ore: 0 }, { player: 1, card: 'solarFlare', ore: 0 },
+      { player: 5, card: 'rdTaxWriteOff', ore: 0 }, { player: 3, card: 'personalJetPack', ore: 0 }, { player: 2, card: 'personalJetPack', ore: 0 },
+    ] });
     expect(back.room.seq).toBe(999);
     // Today's writer writes it the same way.
-    expect(await packLink(back)).toBe(V2_LINK_REVISION_4);
+    expect(await packLink(back)).toBe(V2_LINK_REVISION_5);
   });
 });
 
-// A 6-player game of Hard Bots (seed 606, round 19, room PINVF) saved as a link by the v2 writer of
-// app 0.2.0 (layout revision 4: 3-bit player ids and colours). Kept as text: if this stops opening,
+// A 6-player game of Random Bots (seed 606, round 14, room PINVG) saved as a link by the v2 writer of
+// app 0.2.0 (layout revision 5: the free Leverage cards, #63). Kept as text: if this stops opening,
 // links already sent stop opening too. Change the layout only with a new LAYOUT_REVISION.
+const V2_LINK_REVISION_5 = [
+  'v2.sZgHjcpbTFN3AAfg3__QG23pCm2PRQHLpQ7aoqUloxQ0h1K0ghpg0yAdG4gyKIYwyZyOaE6lEGBkK4oKYy4VnOFSCSUNlzlcYUgqC4YhbOr',
+  'QMWiMS_Zg3LJki1n2tue9fvkKw3LPL48s9lObCZvUOL3DKEs02pQ-Y1rPNuO2zvzwlIXgCzGO08_WSXiUTHSpP7exsrFWO0XZCxqyeiu19wjdV',
+  'vONxNskqfAtfv-d5Bf_BM1dvdW8-GvJ_dDCQvAlz1Bn_-idUtEhk_YLU2acSbvTZNpjMtWZNHv-h9McXt7pE2yxL9EwlaGfMGS4VeNZ-inDND1',
+  'o9k_bo9d6jh6NY8Q437pFylj-kesuVJ2pL53_-akcsgq2_i4vJS-qK6TLe87Mv9vbp5_X0bO5ts9f9nGtSgCEIs1y65J1Ivs9Q_fDBC4DEEIoK',
+  'Eu6RZvxEQW1rd0KADxwBFR9X3Wau6XyusbxiPIAYOGEOCnfHOm2-pOXNFKAQwmk1LLVYx3PHD176b-UeuDwh19_iXgpEiz1otjMxPLZ2co-mF9',
+  'LUWlw7nX3G_1rYz4020bNXYEki0cSW8oTe_e7-NFmQBrseqpgeQ1rkXwhuDmDBhaWg7YgbtRUrawpOrx_XgjoStPlKQZh8TCn-m0qbIS53lMOt',
+  'F11ZIMO944NBkj1xQetyVzCNEawQG0BA9gGoI7-IbJlUDh_zrU6TMXb2bDf7yyzgLKhBBxqR6etWHxqow24KjtcCPpK1BBIhGvlmKV3vyd5aVU',
+  'AznCS81lCgP2RAelrq4mB8P494UgM9f7NmTdFqjKxax3Sn8CZG5vZiB3Skw4S-pgdq3oI3l0JNZPY3gHJ3DBAMU-cPe1dNkB5bRzENeAGkrPdo',
+  's-uveXhem_ksSDsAQ_IakFgJOTgCWGWjQKHCvxp6X83RYIfmZHj_DRcjtg4k2QxjkvvojT2CrXa49jrOK7CJyslGWdDQPGxk9GSI8Aj7RIwveu',
+  'yEAJ1FSt1v7IFTMwZ2WNvBPmAVXC6-UnNAH9BAZDfdKNBdRDYOnu7cN14Uw5wfXuBjO7lLa1_MSy2XolBqu40yKtC9-NAsEz-HGBlf-zmjm1HU',
+  'NTaPMRAUhTL36SbbufET_o8LwZsNdkncWeyGpjfl68Gth-ZVOrLyVSUQpBg-Yo88WSveyp3R7c7v83aqU8vEtRt7Dt1q6jzYIOuxU_m9LbGVPa',
+  'EqgICQB_-gEd0YYEyZ0ikwr8CeH2L',
+].join('');
+
+// A 6-player game (seed 606, room PINVF) saved by app 0.2.0 before the free Leverage card (layout
+// revision 4): no released build wrote this layout, and it is no longer read.
 const V2_LINK_REVISION_4 = [
   'v2.sdYHBcF_UFMFAAfw79vvPba58WMMmPS2wBYCN0AEO48eP8QBkxs_JCH0EIfuCBKUUru6e44hIDi3EJgG-RC5IjhvYOcRZx2_hAGVxK8mpx4',
   'hN6Ius-7qOv7q86G5Gz-Pzv3Qy3mhfcF5oNyTEPB6gkEVEurucg2HKbLFb855PBKYlb514mDJ2ckBatJVdb7u3ORI9f6Eb-KHhw9eFrV0PO_ss',

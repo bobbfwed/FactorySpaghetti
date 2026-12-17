@@ -18,6 +18,7 @@ import { HANDOVER_TIMES, Stage, forgetShownSetups, type StageHost } from '../sta
 import { defaultFeel, type Feel } from '../feel';
 import type { FxLayer } from '../fx';
 import type { Sound } from '../sound';
+import { playersOverHandLimit } from '../../../engine/rules/handLimit';
 
 type Call =
   | { kind: 'setGame'; game: GameState | null }
@@ -72,8 +73,8 @@ function menuBoard(seed = 11, moves = 120): GameState {
   let g = createGame(seed, 3);
   for (let i = 0; i < moves && !g.gameOver; i++) {
     const pending = g.pendingFactoryOps[0];
-    const id = (pending ? pending.ownerId : g.turnOrder[g.activePlayerIndex]) as PlayerId;
-    const a: Action = g.phase === 'roll' && !pending ? { type: 'ROLL_DICE', rolls: Array.from({ length: g.mineCount }, () => 1 + (i % 6)) } : legalActions(g, id)[0]!;
+    const id = (playersOverHandLimit(g)[0] ?? (pending ? pending.ownerId : g.turnOrder[g.activePlayerIndex])) as PlayerId;
+    const a: Action = g.phase === 'roll' && !pending && playersOverHandLimit(g).length === 0 ? { type: 'ROLL_DICE', rolls: Array.from({ length: g.mineCount }, () => 1 + (i % 6)) } : legalActions(g, id)[0]!;
     const res = applyAction(g, a);
     if (!res.ok) throw new Error(res.error.message);
     void moveEvents(g, res.state, a, id);

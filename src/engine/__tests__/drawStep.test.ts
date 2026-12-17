@@ -8,6 +8,7 @@ import type { Action } from '../actions';
 import type { GameState, PieceStack, UnplacedPiece } from '../state';
 import { activePlayer, completeSetup, expectOk } from './helpers';
 import { chooseAction as randomBot } from '../../bots/randomBot';
+import { playersOverHandLimit } from '../rules/handLimit';
 
 const types = (acts: Action[]): string[] => [...new Set(acts.map(a => a.type))];
 const legal = (s: GameState): Action[] => legalActions(s, activePlayer(s));
@@ -141,19 +142,21 @@ describe('upcomingTurnOrder', () => {
     let predicted = upcomingTurnOrder(s);
     let checked = 0;
     for (let guard = 0; guard < 5000 && checked < 3 && !s.gameOver; guard++) {
-      const who = s.pendingFactoryOps[0]?.ownerId ?? activePlayer(s);
+      const who = (playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? activePlayer(s);
       const before = s;
       s = expectOk(applyAction(s, randomBot(s, who)));
       if (before.phase !== 'roundEnd' && s.phase === 'roundEnd') {
         expect(s.turnOrder).toEqual(predicted);   // the round-end turns
         expect(upcomingTurnOrder(s)).toEqual(predicted);
       }
-      if (before.phase === 'roundEnd' && s.phase === 'placePiece') {
+      // (Between the round end and the next round the free cards may be dealt with first, #63.)
+      const between = (p: GameState['phase']): boolean => p === 'roundEnd' || p === 'cardDeal';
+      if (between(before.phase) && s.phase === 'placePiece') {
         expect(s.turnOrder).toEqual(predicted);   // and the next round
         checked++;
         predicted = upcomingTurnOrder(s);
       }
-      if (s.phase !== 'roundEnd') expect(upcomingTurnOrder(s)).toEqual(predicted);
+      if (!between(s.phase)) expect(upcomingTurnOrder(s)).toEqual(predicted);
     }
     expect(checked).toBe(3);
   });

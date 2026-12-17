@@ -69,6 +69,24 @@ export interface Prompt {
   timeout: string | null;
 }
 
+/**
+ * I hold more Leverage cards than the limit and must discard one (RULES_CHANGES.md #62): a prompt
+ * that cannot be dismissed. Two steps: tap a card (choose(`discard:<card>`)), then the confirm
+ * button (choose(`discard:confirm`)). The cards offered are the discards legalActions lists.
+ */
+export interface DiscardView {
+  /** "Too many Leverage cards". */
+  title: string;
+  /** "You hold 6 Leverage cards and may keep 5. Choose one to discard." */
+  text: string;
+  /** One entry per card kind in my hand, in hand order (`count` copies); `isNew`: the card received last is of this kind. */
+  cards: (Item & { card: CardType; text: string; isNew: boolean; selected: boolean })[];
+  /** "Discard Sink Hole" once a card is chosen; disabled (with the reason) before. */
+  confirm: Item;
+  /** Others who must discard too, in words, or null. */
+  also: string | null;
+}
+
 export interface PlayView {
   step: 'setup' | 'place' | 'roll' | 'actions' | 'meeple' | 'roundEnd' | 'waiting' | 'over';
   /** The rulebook's four steps (of the active player's turn); null outside them. */
@@ -130,6 +148,8 @@ export interface PlayView {
   hand: (Item & { card: CardType; text: string })[];
   /** Operate-or-skip decisions I owe, even on other players' turns. */
   prompts: Prompt[];
+  /** My discard over the hand limit (#62), in any step and on any turn; absent or null when none is due. */
+  discard?: DiscardView | null;
   /** A list the current flow needs (Scouting Drone's pile, exchange options, ...). */
   choices: { title: string; items: Item[] } | null;
   /**

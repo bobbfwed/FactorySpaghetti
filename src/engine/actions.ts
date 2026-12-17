@@ -49,6 +49,9 @@ export interface RoundEndActor {
 // end: the player has finished their round-end steps.
 export interface EndActionsAction extends RoundEndActor {
   readonly type: 'END_ACTIONS';
+  // Simulator variant only (ROUND_END_CARD.oreInstead, RULES_CHANGES.md #63): with the round-end
+  // Done, the free Leverage card ('card', the same as absent) or Ore instead ('ore'), chosen blind.
+  readonly take?: 'card' | 'ore';
 }
 
 // Step 4: place the active player's meeple on an owned building or mine.
@@ -177,6 +180,16 @@ export interface PlayCardAction {
   readonly inputIndex?: number;
 }
 
+// Discard one Leverage card from a hand that holds more than LEVERAGE_HAND.limit (RULES_CHANGES.md
+// #62; rules/handLimit.ts). The player is `by`, or the active player when absent: any player over
+// the limit may discard, in any step, also when it is not their turn. While anyone is over the
+// limit these are the only moves of the game. The card goes face up on the discard pile.
+export interface DiscardCardAction {
+  readonly type: 'DISCARD_CARD';
+  readonly cardType: CardType;
+  readonly by?: PlayerId;
+}
+
 // Place one Overstock Supplies piece (valid in actions phase when overstockPieces is non-empty).
 export interface PlaceOverstockPieceAction {
   readonly type: 'PLACE_OVERSTOCK_PIECE';
@@ -291,6 +304,7 @@ export type Action =
   | PlaceMineAction
   | BuyCardAction
   | PlayCardAction
+  | DiscardCardAction
   | PlaceOverstockPieceAction
   | BuyBeltAction
   | LoadBuildingInputAction
@@ -359,6 +373,8 @@ export function canonicalAction(a: Action): Action {
   const rec = { ...(a as unknown as Record<string, unknown>) };
   let changed = false;
   const drop = (k: string): void => { if (k in rec) { delete rec[k]; changed = true; } };
+  // The round-end Done taking the free card is the plain Done (#63).
+  if (a.type === 'END_ACTIONS' && rec.take === 'card') drop('take');
   if (a.type === 'PLAY_CARD') {
     const keep = new Set(['type', 'cardType', ...(CARD_CHOICES[a.cardType] ?? [])]);
     for (const k of Object.keys(rec)) if (!keep.has(k)) drop(k);

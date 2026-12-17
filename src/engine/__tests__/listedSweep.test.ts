@@ -12,7 +12,7 @@ import { applyAction, legalActions } from '../reducer';
 import { listedForm } from '../rules/legalActions';
 import { hexNeighbours, mineSecondaryCoord, OWN_TURN_STEPS } from '../rules/pieces';
 import { createRng, nextIntBelow } from '../rng';
-import { CARD_COUNTS, CONTROL_MODULE_MAX } from '../config';
+import { CARD_COUNTS, CONTROL_MODULE_MAX, LEVERAGE_HAND } from '../config';
 import type { CardType, Material } from '../config';
 import type { Action } from '../actions';
 import type { GameState, HexCoord, PlayerId } from '../state';
@@ -91,6 +91,10 @@ function candidates(s: GameState, me: PlayerId): Action[] {
   }
   for (const b of s.belts) out.push({ type: 'REMOVE_BELT', beltId: b.id });
   for (const material of MATERIALS) out.push({ type: 'EXCHANGE_MATERIALS', give: material });
+  // Discards over the hand limit (#62): every card, without and with the player named.
+  for (const cardType of Object.keys(CARD_COUNTS) as CardType[]) {
+    out.push({ type: 'DISCARD_CARD', cardType }, { type: 'DISCARD_CARD', cardType, by: me });
+  }
   for (const coord of coords) {
     for (const rotation of ROTATIONS) {
       for (const stackIndex of STACKS) out.push({ type: 'PLACE_PIECE', stackIndex, coord, rotation });
@@ -153,9 +157,16 @@ describe('accepted ⇒ listed, every kind of move, seeded games', () => {
           // The same state with one of every Leverage card in hand and no card played yet, so
           // every card's choices are probed, not only the cards these games happen to hold — in
           // every step of the player's own turn (RULES_CHANGES.md #50).
+          // The hand limit (#62) is lifted for this probe, or the only moves would be discards.
           if (OWN_TURN_STEPS.has(s.phase)) {
             const allCards = Object.keys(CARD_COUNTS) as CardType[];
-            probe({ ...s, cardsPlayedThisTurn: 0, players: s.players.map(p => (p.id === active ? { ...p, hand: allCards } : p)) }, 'PLAY_CARD');
+            const limit = LEVERAGE_HAND.limit;
+            LEVERAGE_HAND.limit = allCards.length;
+            try {
+              probe({ ...s, cardsPlayedThisTurn: 0, players: s.players.map(p => (p.id === active ? { ...p, hand: allCards } : p)) }, 'PLAY_CARD');
+            } finally {
+              LEVERAGE_HAND.limit = limit;
+            }
           }
         }
         // Advance: any owner's pending answer first, then a random move of the active player

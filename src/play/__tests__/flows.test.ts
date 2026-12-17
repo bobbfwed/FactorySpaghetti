@@ -591,7 +591,7 @@ describe('Disabled reasons', () => {
 
   it('bank: no belts in supply, empty deck, no teleporters, nothing to exchange, nothing to undo', () => {
     const { state, player } = atActions(5, 3);
-    const s = patchPlayer({ ...state, cardDeck: [] }, player, {
+    const s = patchPlayer({ ...state, cardDeck: [], cardDiscard: [] }, player, {
       beltsRemaining: 0, teleportersRemaining: 0, inventory: { ore: 1, plate: 0, sphere: 0, tesseract: 0 },
     });
     const v = harness({ ...s, beltsPlacedThisTurn: [] }, player).c.view;

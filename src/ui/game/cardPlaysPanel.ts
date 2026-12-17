@@ -85,7 +85,7 @@ export function playNotice(prev: Room, next: Room, me: number | null, lastSeq: n
   for (let i = plays.length - 1; i >= 0; i--) {
     const e = plays[i]!;
     if (e.seq <= Math.max(prev.seq, lastSeq) || e.seq > next.seq) continue;
-    if (e.seat === null || e.seat === me || PLAY_ON_DRAW_CARDS.has(e.card)) continue;
+    if (e.seat === null || e.seat === me || e.discarded || PLAY_ON_DRAW_CARDS.has(e.card)) continue;
     if (!events.some(ev => ev.kind === 'cardPlayed' && ev.seat === e.seat && ev.card === e.card)) continue;
     return { seq: e.seq, seat: e.seat, text: noticeText(seatName(next, e.seat), e) };
   }
@@ -120,7 +120,7 @@ export function cardPlaysPanel(ctx: Ctx): HTMLElement | null {
           shown.play
             ? [
               h('p', { class: 'by', style: `--seat:${seatHex(ctx.room, shown.play.seat)}` },
-                h('span', { class: 'sw' }), `Played by ${who(ctx, shown.play.seat)}`),
+                h('span', { class: 'sw' }), `${shown.play.discarded ? 'Discarded' : 'Played'} by ${who(ctx, shown.play.seat)}`),
               h('p', { class: 'how', text: shown.play.how }),
             ]
             : h('p', { class: 'how muted', text: NOT_RECORDED })))
@@ -129,7 +129,7 @@ export function cardPlaysPanel(ctx: Ctx): HTMLElement | null {
         h('h3', { text: 'Earlier' }),
         h('ol', null, others.map(e => h('li', null, h('button', {
           class: 'row well', style: `--seat:${seatHex(ctx.room, e.seat)}`,
-          attrs: { 'data-play-seq': String(e.seq), 'aria-label': `${CARD_NAME[e.card]}, played by ${who(ctx, e.seat)}: ${e.how}` },
+          attrs: { 'data-play-seq': String(e.seq), 'aria-label': `${CARD_NAME[e.card]}, ${e.discarded ? 'discarded' : 'played'} by ${who(ctx, e.seat)}: ${e.how}` },
           onclick: () => { ctx.ui.plays = { seq: e.seq }; ctx.redraw(); },
         },
         h('span', { class: 'sw' }),

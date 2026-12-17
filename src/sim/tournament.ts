@@ -12,6 +12,8 @@ import type { GameState, PlayerId } from '../engine/state';
 import type { BotFn } from '../bots/botInterface';
 import { createGame } from '../engine/rules/setup';
 import { applyAction } from '../engine/reducer';
+import { playersOverHandLimit } from '../engine/rules/handLimit';
+import { newCardRecord, noteCardMove, noteDiscardWorths, noteEnd, type CardRecord } from './cardStats';
 import { createRng, nextIntBelow } from '../engine/rng';
 import type { RngState } from '../engine/rng';
 import { resourcePoints } from '../engine/rules/scoring';
@@ -73,6 +75,8 @@ export interface GameRecord {
   readonly cardsBought: readonly number[];
   /** Claims (Short Sale / Changing Priorities) onto a building another player had claimed, per seat. */
   readonly coClaims: readonly number[];
+  /** Leverage cards per seat and per card kind (cardStats.ts; absent in records from before #63). */
+  readonly cards?: CardRecord;
   /** The stand-in takeover of the game's spec, if any. */
   readonly takeover?: GameSpec['takeover'];
   /** Moves each seat's bot chose (the runner's dice rolls are not counted). */
@@ -204,8 +208,10 @@ function roll(rng: RngState, count: number): [number[], RngState] {
   return [dice, s];
 }
 
-/** Whose move it is: an owner's pending operate-or-skip decision comes first. */
+/** Whose move it is: a discard over the hand limit (#62) first, then an owner's pending operate-or-skip decision. */
 function mover(state: GameState): PlayerId | undefined {
+  const over = playersOverHandLimit(state)[0];
+  if (over !== undefined) return over;
   const pend = state.pendingFactoryOps[0];
   return pend ? pend.ownerId : state.turnOrder[state.activePlayerIndex];
 }
@@ -241,12 +247,14 @@ export function playGame(
   const beltsBought = spec.seats.map(() => 0);
   const powerAtTurnStart = spec.seats.map(() => 0);
   const turnsAtPowerCap = spec.seats.map(() => 0);
+  // Leverage cards (#62, #63): per seat and per card kind (cardStats.ts).
+  const cards = newCardRecord(spec.seats.length);
 
   while (!state.gameOver && actions < maxActions) {
     const who = mover(state);
     if (who === undefined) { error = `no player to move at action ${actions}`; break; }
     let action: Action;
-    if (state.phase === 'roll' && state.pendingFactoryOps.length === 0) {
+    if (state.phase === 'roll' && state.pendingFactoryOps.length === 0 && playersOverHandLimit(state).length === 0) {
       const [d, next] = roll(dice, state.mineCount);
       dice = next;
       action = { type: 'ROLL_DICE', rolls: d };
@@ -266,6 +274,7 @@ export function playGame(
         break;
       }
     }
+    noteDiscardWorths(cards, state, action, who, bots[who]);
     const res = applyAction(state, action);
     if (!res.ok) {
       error = `bot ${spec.seats[who]} (seat ${who}) sent a refused move at action ${actions} ` +
@@ -292,6 +301,7 @@ export function playGame(
       beltsBought[who]!++;
     }
     const next = res.state;
+    noteCardMove(cards, state, action, next, who);
     if (next.mineCount > state.mineCount) mines.push({ round: state.round, boughtBy: action.type === 'BUY_MINE' ? who : -1 });
     next.players.forEach((p, seat) => {
       if (firstTesseractRound[seat] === -1 && p.inventory.tesseract > 0) firstTesseractRound[seat] = state.round;
@@ -308,6 +318,7 @@ export function playGame(
     actions++;
   }
 
+  noteEnd(cards, state);
   const ending: Ending = error ? 'error' : state.gameOver ? (state.gameOverReason ?? 'boardExhausted') : 'actionLimit';
   const winners = !state.gameOver ? [] : state.winner !== null ? [state.winner] : [...state.tiedWinners];
   const holder = (k: 'investor' | 'beltWeaver' | 'factoryEmpire'): number => state.players.findIndex(p => p.bonusTesseracts[k]);
@@ -330,6 +341,7 @@ export function playGame(
     mines,
     cardsBought: state.players.map(p => p.stats.cardsPurchased),
     coClaims,
+    cards,
     ...(spec.takeover ? { takeover: spec.takeover } : {}),
     moves,
     turns,

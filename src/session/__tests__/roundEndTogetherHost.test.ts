@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
 import type { BoardPiece, GameState, Material, Player, PlayerId } from '../../engine/state';
 import { applyAction, createGame, legalActions } from '../../engine';
-import { ROUND_END_PROCEDURE } from '../../engine/config';
+import { ROUND_END_PROCEDURE, ROUND_END_CARD } from '../../engine/config';
 import { recomputeBonuses } from '../../engine/rules/scoring';
 import { withRoundEndRecord, withoutRoundEndRecord } from '../../engine/rules/roundEndTogether';
 import { HostSession } from '../hostSession';
@@ -20,6 +20,7 @@ import { journalEnd, replayTo } from '../journal';
 import { roundEndSeats, seatMayAct, seatsMayAct } from '../roundEndSeats';
 import type { Joined } from './helpers';
 import { ManualScheduler, findState, join, playingRoom, rejoin, settle } from './helpers';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 /** A quick move for a person in these tests: the roll, a round-end upgrade or claim when there is one, else the first listed move. */
 const quickMove = (g: GameState, seat: number): Action => {
@@ -30,8 +31,10 @@ const quickMove = (g: GameState, seat: number): Action => {
 };
 
 const DEFAULT = ROUND_END_PROCEDURE.together;
-beforeEach(() => { ROUND_END_PROCEDURE.together = true; });
-afterEach(() => { ROUND_END_PROCEDURE.together = DEFAULT; });
+// The round end itself (#61); the free Leverage card that follows it (#63) is tested on its own.
+const DEAL = ROUND_END_CARD.enabled;
+beforeEach(() => { ROUND_END_PROCEDURE.together = true; ROUND_END_CARD.enabled = false; });
+afterEach(() => { ROUND_END_PROCEDURE.together = DEFAULT; ROUND_END_CARD.enabled = DEAL; });
 
 const ANN = 0, BEA = 1, CAL = 2;
 const END: Action = { type: 'END_ACTIONS' };
@@ -594,7 +597,7 @@ describe('the log at a round end taken together', () => {
       let seat: number | undefined;
       // Seat 1 is the bot here; the people are seats 0 and 2 (the later one first).
       if (g.phase === 'roundEnd') seat = [2, 0].find(s => roundEndSeats(g)!.seats[s]!.mayAct);
-      else { const a = g.pendingFactoryOps[0]?.ownerId ?? g.turnOrder[g.activePlayerIndex]!; seat = a === 1 ? undefined : a; }
+      else { const a = (playersOverHandLimit(g)[0] ?? g.pendingFactoryOps[0]?.ownerId) ?? g.turnOrder[g.activePlayerIndex]!; seat = a === 1 ? undefined : a; }
       if (seat === undefined) continue;
       expect(await people[seat]!.act(quickMove(g, seat))).toEqual({ ok: true });
       if (g.phase === 'roundEnd' && host.room.game!.phase !== 'roundEnd') roundEnds++;

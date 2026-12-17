@@ -1,10 +1,16 @@
-import type { GameState, PlayerId } from '../engine/state';
+import type { CardType, GameState, PlayerId } from '../engine/state';
 import type { Action } from '../engine/actions';
 import { legalActions } from '../engine/reducer';
 
 // A bot is a pure function: given the current game state and whose turn it is,
 // return the next action. For the roll phase, the function generates dice values.
-export type BotFn = (state: GameState, playerId: PlayerId) => Action;
+export type BotFn = ((state: GameState, playerId: PlayerId) => Action) & {
+  /**
+   * The bot's own worth of each Leverage card to `playerId` in `state` (the valuation its card
+   * decisions use), for the simulator's per-card statistics; absent for bots without one.
+   */
+  cardWorth?: (state: GameState, playerId: PlayerId) => (card: CardType) => number;
+};
 
 /**
  * Whether a bot may make this listed move. A bot never goes back to its actions after Done with

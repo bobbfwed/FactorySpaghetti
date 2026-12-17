@@ -135,6 +135,34 @@ export const W = {
   pendingMine: 'Decide how to run your activated building (or whether to skip it).',
   pendingMineMany: (n: number): string => `Decide on your ${n} activated buildings.`,
 
+  // A hand over the limit (RULES_CHANGES.md #62): any step, any player
+  discardTitle: 'Too many Leverage cards',
+  discardAsk: (held: number, keep: number): string => `You hold ${held} Leverage cards and may keep ${keep}. Choose one to discard.`,
+  discardNew: 'New',
+  discardConfirm: (card: string): string => `Discard ${card}`,
+  discardPick: 'Choose a card to discard',
+  discardPickFirst: 'Tap a card first, then press its Discard button.',
+  /** Under the countdown of the discard prompt. */
+  discardTimeout: 'If you do not choose in time, a card is discarded at random.',
+  /** Another player (or several) must discard before the game goes on. */
+  waitingDiscard: (names: readonly string[]): string => (names.length === 1
+    ? `${names[0]!} is choosing a Leverage card to discard.`
+    : `${andList(names)} are choosing Leverage cards to discard.`),
+  /** Beside my own discard: the others who are choosing too. */
+  alsoDiscarding: (names: readonly string[]): string => `Also choosing a card to discard: ${andList(names)}.`,
+  // The free Leverage card at the end of a round (#63)
+  /** My free Overstock Supplies between the rounds: placing its pieces. */
+  freeOverstockPlace: (left: number, what: string): string =>
+    `Your free card is Overstock Supplies: place ${left === 1 ? 'the last piece' : `${left} pieces`} (next: a ${what}) next to the board.`,
+  /** Someone else's free Overstock Supplies between the rounds. */
+  waitingFreeOverstock: (name: string, left: number): string => (name
+    ? `${name} drew Overstock Supplies and is placing ${left === 1 ? '1 piece' : `${left} pieces`}.`
+    : 'The free Leverage cards are being dealt with.'),
+  /** The hand limit in one sentence, for the rules reference and the guide. */
+  /** `seconds`: the host's round-end time limit (0 or less: none). */
+  handLimitRule: (keep: number, seconds: number): string =>
+    `You may hold at most ${keep} Leverage cards. Given one more, you see it, then discard one of your cards (the new one included)${seconds > 0 ? ` within the round-end time limit (${seconds} s), or one is discarded at random` : ''}; the game waits meanwhile.`,
+
   // Step 4
   meeplePlace: 'Place your meeple: tap one of your glowing buildings or a Mine point. Every turn ends with this step.',
   meepleConfirm: (where: string): string => `Place your meeple on the ${where}?`,

@@ -13,6 +13,7 @@ import { Stage, type StageHost } from '../stage';
 import { defaultFeel } from '../feel';
 import type { FxLayer } from '../fx';
 import type { Sound } from '../sound';
+import { playersOverHandLimit } from '../../../engine/rules/handLimit';
 
 /** Rooms of a short game, one per accepted move, as the host would send them. */
 function rooms(n: number): Room[] {
@@ -21,8 +22,8 @@ function rooms(n: number): Room[] {
   const out: Room[] = [{ ...base, phase: 'playing', game: g, seq: 0 }];
   for (let seq = 1; seq <= n; seq++) {
     const pending = g.pendingFactoryOps[0];
-    const id = (pending ? pending.ownerId : g.turnOrder[g.activePlayerIndex]) as PlayerId;
-    const a: Action = g.phase === 'roll' && !pending ? { type: 'ROLL_DICE', rolls: Array.from({ length: g.mineCount }, () => 4) } : legalActions(g, id)[0]!;
+    const id = (playersOverHandLimit(g)[0] ?? (pending ? pending.ownerId : g.turnOrder[g.activePlayerIndex])) as PlayerId;
+    const a: Action = g.phase === 'roll' && !pending && playersOverHandLimit(g).length === 0 ? { type: 'ROLL_DICE', rolls: Array.from({ length: g.mineCount }, () => 4) } : legalActions(g, id)[0]!;
     const res = applyAction(g, a);
     if (!res.ok) throw new Error(res.error.message);
     out.push({ ...base, phase: 'playing', game: res.state, seq, lastEvents: moveEvents(g, res.state, a, id) });

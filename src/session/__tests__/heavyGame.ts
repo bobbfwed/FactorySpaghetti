@@ -6,12 +6,13 @@
 
 import type { Action } from '../../engine/actions';
 import { applyAction, legalActions } from '../../engine';
-import { INVENTORY_CAP, POWER_TOKEN_CAP, STACK_COMPOSITION, TELEPORTER_COUNT, pieceTemplate, type CardType } from '../../engine/config';
+import { INVENTORY_CAP, LEVERAGE_HAND, POWER_TOKEN_CAP, STACK_COMPOSITION, TELEPORTER_COUNT, pieceTemplate, type CardType } from '../../engine/config';
 import { createGame } from '../../engine/rules/setup';
 import { createRng, nextIntBelow, type RngState } from '../../engine/rng';
 import type { Belt, BoardPiece, GameState, Material, PlayerCount, PlayerId, UnplacedPiece } from '../../engine/state';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
-const actorOf = (s: GameState): PlayerId => (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex]!) as PlayerId;
+const actorOf = (s: GameState): PlayerId => ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex]!) as PlayerId;
 const stackLeft = (s: GameState): number => s.stacks.reduce((n, st) => n + st.pieces.length, 0);
 
 /** Seeded random legal play (dice from the same generator) until few pieces are left in the stacks. */
@@ -55,7 +56,7 @@ function theirTurn(s: GameState, p: PlayerId): GameState {
  * Each player in turn: Teleporters, Leverage cards (up to `cardsEach` in hand) and belts (up to
  * `beltsEach` on the board), each a legal move of the engine.
  */
-export function loadUp(start: GameState, seed: number, beltsEach: number, cardsEach = 6): GameState {
+export function loadUp(start: GameState, seed: number, beltsEach: number, cardsEach = LEVERAGE_HAND.limit): GameState {
   let s = start;
   let rng: RngState = createRng(seed ^ 0xbee);
   const pick = (n: number): number => { const [i, next] = nextIntBelow(rng, n); rng = next; return i; };

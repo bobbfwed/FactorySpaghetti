@@ -10,6 +10,7 @@ import type { PlayerCount } from '../../engine/config';
 import { createGame } from '../../engine/rules/setup';
 import { applyAction } from '../../engine/reducer';
 import { isListedMove } from '../../engine/rules/legalActions';
+import { playersOverHandLimit, whoseMove } from '../../engine/rules/handLimit';
 import type { BotFn } from '../botInterface';
 import { BOT_TYPES, SIM_ONLY_BOTS, botById } from '../registry';
 import { chooseAction as randomBot } from '../randomBot';
@@ -24,9 +25,10 @@ function play(seed: number, seats: readonly BotFn[], check: (s: GameState, me: P
   let s = createGame(seed, seats.length as PlayerCount);
   let d = seed;
   for (let n = 0; n < maxMoves && !s.gameOver; n++) {
-    const me = (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex])!;
+    // A discard over the hand limit first (#62), then a pending decision's owner, then the active player.
+    const me = whoseMove(s)!;
     let a: Action;
-    if (s.phase === 'roll' && s.pendingFactoryOps.length === 0) {
+    if (s.phase === 'roll' && s.pendingFactoryOps.length === 0 && playersOverHandLimit(s).length === 0) {
       a = { type: 'ROLL_DICE', rolls: Array.from({ length: s.mineCount }, () => { d = (d * 1103515245 + 12345) >>> 0; return 1 + (d >>> 16) % 6; }) };
     } else {
       a = seats[me]!(s, me);

@@ -139,6 +139,8 @@ export const FACTORY_OP_TIMEOUT_MS = 16000;
 // the time before the player's first move of the turn (host-adjustable; default 40 s). Each
 // move restarts the countdown at ROUND_END_FOLLOW_UP_MS (20 s; never longer than the host's
 // setting), so an actively-playing player is never cut off.
+// The same setting (its full time) is the time a player over the Leverage hand limit has to choose
+// the card to discard (RULES_CHANGES.md #62): the host then discards a card drawn at random.
 export const ROUND_END_TIMEOUT_MS = 40000;
 export const ROUND_END_FOLLOW_UP_MS = 20000;
 
@@ -152,7 +154,26 @@ export const CONTROL_MODULE_MAX = 18; // modules numbered 1–18
 // ── Limits and goal ───────────────────────────────────────────────────────────
 
 export const MAX_CARDS_PLAYED_PER_TURN = 2;  // Leverage cards played per turn (see PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT)
-export const MAX_CLAIMS_PER_BUILDING = 3;    // Control Modules on one building (all of its one owner's, #57)
+// The most Leverage cards a player may hold (RULES_CHANGES.md #62): a player given one more sees it,
+// then discards one of their cards, the new one included (rules/handLimit.ts). An object so a
+// simulator variant (`npm run sim -- --import`) can change it for one run; read it at call time.
+export const LEVERAGE_HAND: { limit: number } = { limit: 5 };
+
+// The free Leverage card at the end of each round (RULES_CHANGES.md #63; rules/cardDeal.ts): after
+// every player has finished the round-end steps (and the game has not ended), each player in the
+// new round's turn order takes the top card of the deck. An object so a simulator variant
+// (`npm run sim -- --import`) can change it for one run; read it at call time.
+export const ROUND_END_CARD: {
+  /** Every player gets a free Leverage card at the end of each round (rules v0.71). Off: as in v0.70. */
+  enabled: boolean;
+  /**
+   * Playtest variant, simulator only (never offered to players): a player may decline the free card
+   * with their round-end Done and take Ore instead. 'none' = no choice (the rule as shipped);
+   * 'one' = 1 Ore; 'perMine' = 1 Ore per Mine in play.
+   */
+  oreInstead: 'none' | 'one' | 'perMine';
+} = { enabled: true, oreInstead: 'none' };
+export const MAX_CLAIMS_PER_BUILDING = 3;   // Control Modules on one building (all of its one owner's, #57)
 export const TESSERACTS_TO_WIN = 4;          // Tesseracts (bonus cards count) shown on your own turn
 
 // Pieces pulled from stack 0 for each player during S5 of setup.

@@ -16,6 +16,8 @@ import { MINE_COSTS, cardCost, pieceTemplate, BELT_COST, INVENTORY_CAP, MAX_CARD
 import type { Material } from '../config';
 import { GO_BACK_AFTER_ACTIONS } from '../config';
 import { goBackError } from './goBack';
+import { discardMoves, playersOverHandLimit } from './handLimit';
+import { oreChoiceOffered } from './cardDeal';
 import { actingAs, togetherActive, togetherMoves } from './roundEndTogether';
 import { canAfford, beltEndpointFacesOreExit, beltEndpointBlocked } from './flow';
 import { applyOperateBuilding, canLoadMaterial, meepleTargets, operateSupplies } from './production';
@@ -36,6 +38,10 @@ export function legalActions(incoming: GameState, playerId: PlayerId): Action[] 
   // Judged on the settled state, as applyAction judges a move (#58; the same object when nothing
   // needs settling).
   const state = settleLostClaims(incoming);
+
+  // A hand over the limit (#62) blocks everything else in the whole game: each player over it may
+  // only discard (one move per card kind they hold); everyone else has nothing to do meanwhile.
+  if (playersOverHandLimit(state).length > 0) return discardMoves(state, playerId);
 
   // Pending factory activations block everything else until resolved. ANY owner — including
   // a non-active player whose factory matched someone else's roll — may resolve THEIR own
@@ -77,6 +83,13 @@ export function legalActions(incoming: GameState, playerId: PlayerId): Action[] 
     // listed move never picks it.
     case 'placeMeeple':  return [...computePlaceMeeple(state, playerId), ...ownTurnExtras(state, playerId), ...goBack(state)];
     case 'roundEnd':     return computeRoundEnd(state, playerId);
+    // After the free cards (#63): the active player places the pieces of their free Overstock
+    // Supplies (discards come first, at the top). Nothing else can be done between the rounds.
+    case 'cardDeal': {
+      const out: Action[] = [];
+      if (state.overstockPieces.length > 0) addOverstockPlacements(state, out);
+      return out;
+    }
   }
 }
 
@@ -99,7 +112,11 @@ function ownTurnExtras(state: GameState, playerId: PlayerId): Action[] {
 // In a round end taken together a round-end move without a player is the pointer player's (as the
 // engine reads it, #61), so its listed form names them (`by`).
 export function listedForm(state: GameState, action: Action): Action {
-  const a = actingAs(state, state.turnOrder[state.activePlayerIndex] ?? 0, canonicalAction(action));
+  const active = state.turnOrder[state.activePlayerIndex] ?? 0;
+  const c = canonicalAction(action);
+  // A discard without a player is the active player's (as the engine reads it, #62).
+  if (c.type === 'DISCARD_CARD') return c.by === undefined ? { ...c, by: active } : c;
+  const a = actingAs(state, active, c);
   if (a.type === 'PLAY_CARD' && a.cardType === 'scoutingDrone' && a.stackIndex !== undefined && a.pieceIndex !== undefined) {
     const pieceIndex = scoutingDronePieceIndex(state, a.stackIndex, a.pieceIndex);
     if (pieceIndex !== a.pieceIndex) return { ...a, pieceIndex };
@@ -113,7 +130,8 @@ export function listedForm(state: GameState, action: Action): Action {
 // when this holds (session/hostSession.ts).
 export function isListedMove(state: GameState, playerId: PlayerId, action: Action): boolean {
   if (action.type === 'ROLL_DICE') {
-    return !state.gameOver && state.phase === 'roll' && state.turnOrder[state.activePlayerIndex] === playerId;
+    return !state.gameOver && state.phase === 'roll' && state.turnOrder[state.activePlayerIndex] === playerId
+      && playersOverHandLimit(state).length === 0;
   }
   const form = listedForm(state, action);
   return legalActions(state, playerId).some(l => sameMove(l, form));
@@ -484,6 +502,8 @@ function computeRoundEnd(state: GameState, playerId: PlayerId): Action[] {
   const player = state.players[playerId];
   if (!player) return [{ type: 'END_ACTIONS' }];
   const actions: Action[] = [{ type: 'END_ACTIONS' }];
+  // Simulator variant (#63): Done taking Ore instead of the free card.
+  if (oreChoiceOffered()) actions.push({ type: 'END_ACTIONS', take: 'ore' });
 
   // Building meeple: offer load-input and operate actions — only on a building the player holds
   // a claim on (#58; the meeple goes only on an own building, and #50 keeps it so this turn).

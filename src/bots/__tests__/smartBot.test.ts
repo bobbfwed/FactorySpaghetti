@@ -17,6 +17,7 @@ import { SMART_STYLE } from '../smart/config';
 import { STYLE_BOTS } from '../styles/profiles';
 import { playGame } from '../../sim/tournament';
 import type { PlayerCount } from '../../sim/tournament';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const entrants = new Map<string, BotFn>([['greedy', smart], ...STYLE_BOTS.map(b => [b.style.id, b.fn] as [string, BotFn])]);
 const styleIds = STYLE_BOTS.map(b => b.style.id);
@@ -27,7 +28,7 @@ function play(seed: number, seats: readonly BotFn[], check: (s: GameState, me: P
   let n = 0;
   let d = seed;
   while (!s.gameOver && n < maxMoves) {
-    const me = (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex])!;
+    const me = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex])!;
     let a: Action;
     if (s.phase === 'roll' && s.pendingFactoryOps.length === 0) {
       a = { type: 'ROLL_DICE', rolls: Array.from({ length: s.mineCount }, () => { d = (d * 1103515245 + 12345) >>> 0; return 1 + (d >>> 16) % 6; }) };

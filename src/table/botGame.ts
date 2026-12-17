@@ -4,6 +4,7 @@
 
 import { createGame } from '../engine/rules/setup';
 import { applyAction, legalActions } from '../engine/reducer';
+import { playersOverHandLimit } from '../engine/rules/handLimit';
 import type { GameState, PlayerCount, PlayerId } from '../engine/state';
 import type { Action } from '../engine/actions';
 import { nextIntBelow, createRng, type RngState } from '../engine/rng';
@@ -34,7 +35,7 @@ export function createBotGame(seed: number, playerCount: PlayerCount, kind: BotK
   };
 
   const choose = (s: GameState, id: PlayerId): Action => {
-    if (s.phase === 'roll' && s.pendingFactoryOps.length === 0) return { type: 'ROLL_DICE', rolls: roll(s.mineCount) };
+    if (s.phase === 'roll' && s.pendingFactoryOps.length === 0 && playersOverHandLimit(s).length === 0) return { type: 'ROLL_DICE', rolls: roll(s.mineCount) };
     if (kind === 'greedy') return greedyBot(s, id);
     const legal = legalActions(s, id);
     if (legal.length === 0) throw new Error(`no legal actions for player ${id} in ${s.phase}`);
@@ -49,7 +50,8 @@ export function createBotGame(seed: number, playerCount: PlayerCount, kind: BotK
     step(): boolean {
       if (state.gameOver) return false;
       const pending = state.pendingFactoryOps[0];
-      const id = pending ? pending.ownerId : state.turnOrder[state.activePlayerIndex];
+      // A discard over the hand limit (#62) first, then an owner's decision, then the active player.
+      const id = playersOverHandLimit(state)[0] ?? (pending ? pending.ownerId : state.turnOrder[state.activePlayerIndex]);
       if (id === undefined) return false;
       const action = choose(state, id);
       const res = applyAction(state, action);

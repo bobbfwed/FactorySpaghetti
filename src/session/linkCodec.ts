@@ -22,7 +22,7 @@
 
 import type { SaveEnvelope } from './save';
 import type { ChatEntry, LogEntry, Room, RoomSettings, Seat } from './room';
-import type { Belt, BoardPiece, Buffer, GameState, PieceStack, Player, PlayerId, RoundEndTogether, UnplacedPiece } from '../engine/state';
+import type { Belt, BoardPiece, Buffer, FreeCard, FreeCardDeal, GameState, PieceStack, Player, PlayerId, RoundEndTogether, UnplacedPiece } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
 import { MAX_PLAYERS, MINE_COUNT, STACK_COMPOSITION, isPlayerCount } from '../engine/config';
 import { PLAYER_COLOR_IDS } from './playerColors';
@@ -33,7 +33,7 @@ const CARDS = [
   'scoutingDrone', 'shortSale', 'embezzlement', 'sinkHole', 'overstockSupplies', 'netSurplusSellOff', 'changingPriorities',
   'productionIncrease', 'mineInspection', 'personalJetPack', 'assetForfeiture', 'rdTaxWriteOff', 'solarFlare',
 ] as const satisfies readonly CardType[];
-const PHASES = ['setupClaimPF', 'setupClaimPP', 'placePiece', 'roll', 'actions', 'placeMeeple', 'roundEnd'] as const satisfies readonly GameState['phase'][];
+const PHASES = ['setupClaimPF', 'setupClaimPP', 'placePiece', 'roll', 'actions', 'placeMeeple', 'roundEnd', 'cardDeal'] as const satisfies readonly GameState['phase'][];
 const ROOM_PHASES = ['lobby', 'playing', 'finished'] as const satisfies readonly Room['phase'][];
 const SEAT_KINDS = ['human', 'bot', 'open'] as const satisfies readonly Seat['kind'][];
 /** Seat colours by their place in playerColors.ts (that list's order is part of this format). */
@@ -73,8 +73,13 @@ export class OldLinkLayout extends Error {}
  *   4: games of up to 6 players (#64, app 0.2.0): a player id and a seat colour take 3 bits (2
  *      before). Links of revisions 1 to 3 were made by app 0.1.14 or older, whose saves no longer
  *      load (save.ts SAVES_BROKEN_THROUGH): they are not read (OldLinkLayout).
+ *   5: the free Leverage cards of a round end (#63): the last hand-out (GameState.freeCards) and,
+ *      between the round end and the next round, who still has a free Overstock Supplies to place
+ *      (GameState.cardDeal); the phase list gained cardDeal. The simulator variant's Ore choices
+ *      (GameState.oreInstead) are not in a link (such a save falls back to the v1 form). Revision 4
+ *      links (app 0.2.0 before the release) are not read either: no released build made them.
  */
-export const LAYOUT_REVISION = 4;
+export const LAYOUT_REVISION = 5;
 
 const cannot = (what: string): never => { throw new CannotPack(what); };
 const bad = (what: string): never => { throw new BadLinkData(what); };
@@ -346,6 +351,8 @@ function writeRoom(w: BitWriter, room: Room): void {
   if (room.roundEndDeadline !== null) w.num(room.roundEndDeadline);
   // The per-seat round-end deadlines (#61) are timers that toSave drops from every save: none in a link.
   if (room.roundEndDeadlines !== undefined) cannot('round-end deadlines');
+  // So are the discard deadlines (#62).
+  if (room.discardDeadlines !== undefined) cannot('discard deadlines');
   w.bit(room.game !== null);
   if (room.game !== null) writeGame(w, room.game);
   // Revision 2: the chat (save.ts linkChat keeps a link's chat short). Ids go up by one as a rule
@@ -487,6 +494,17 @@ function writeGame(w: BitWriter, g: GameState): void {
     if (rec.base.length !== g.players.length) cannot('round-end record');
     for (const b of rec.base) { w.uint(b.investor); w.uint(b.empire); w.uint(b.chain); }
   }
+  // Revision 4: the free Leverage cards (#63). Read back in the key order the engine makes:
+  // ..., gameOverReason, freeCards, cardDeal, roundEnd (packCompactLink checks it reads back exactly).
+  if (g.oreInstead !== undefined) cannot('ore choices');
+  const free = g.freeCards;
+  w.bit(free !== undefined);
+  if (free) {
+    w.uint(free.round);
+    w.list<FreeCard>(free.dealt, d => { pid(d.player); w.bit(d.card !== null); if (d.card !== null) card(d.card); w.uint(d.ore); });
+  }
+  w.bit(g.cardDeal !== undefined);
+  if (g.cardDeal) w.list<PlayerId>(g.cardDeal.overstock, pid);
 }
 
 function writePlayer(w: BitWriter, p: Player, index: number, nullableRef: (id: unknown) => void, card: (c: CardType) => void): void {
@@ -741,9 +759,19 @@ function readGame(r: BitReader): GameState {
     const base = players.map(() => ({ investor: r.uint(), empire: r.uint(), chain: r.uint() }));
     roundEnd = { done, base };
   }
+  // Revision 5: the free Leverage cards (#63).
+  let freeCards: FreeCardDeal | undefined;
+  let cardDeal: { overstock: PlayerId[] } | undefined;
+  if (r.bool()) {
+    const round = r.uint();
+    const dealt = r.list(MAX_PLAYERS, (): FreeCard => { const player = pid(); const c = r.bool() ? card() : null; return { player, card: c, ore: r.uint() }; });
+    freeCards = { round, dealt };
+  }
+  if (r.bool()) cardDeal = { overstock: r.list(MAX_PLAYERS, pid) };
   const tail = {
     pendingFactoryOps, cardsPlayedThisTurn, overstockPieces, productionIncreaseBudget, productionIncreaseClaimedThisTurn,
-    gameOver, winner, tiedWinners, gameOverReason, ...(roundEnd ? { roundEnd } : {}),
+    gameOver, winner, tiedWinners, gameOverReason, ...(freeCards ? { freeCards } : {}), ...(cardDeal ? { cardDeal } : {}),
+    ...(roundEnd ? { roundEnd } : {}),
   };
   return drawn === 0 ? { ...head, ...tail } : { ...head, drawnStackIndex: drawn === 1 ? null : (drawn - 2) as 0 | 1 | 2, ...tail };
 }

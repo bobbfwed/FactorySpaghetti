@@ -6,8 +6,8 @@
 // before it (the test checks the order and the versions).
 
 import {
-  CARD_COUNTS, FACTORY_RECIPES, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, MAX_CLAIMS_PER_BUILDING, PLAY_ON_DRAW_CARDS,
-  PRINTED_RULES_VERSION, RULES_VERSION, TELEPORTER_COUNT, TESSERACTS_TO_WIN, teleporterCost,
+  CARD_COUNTS, FACTORY_RECIPES, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MAX_CLAIMS_PER_BUILDING, PLAY_ON_DRAW_CARDS,
+  PRINTED_RULES_VERSION, ROUND_END_TIMEOUT_MS, RULES_VERSION, TELEPORTER_COUNT, TESSERACTS_TO_WIN, teleporterCost,
 } from '../../../engine/config';
 import type { Block, RulesVersionLog, Topic } from '../types';
 import {
@@ -43,10 +43,16 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
         subject: 'Leverage cards',
         entries: [
           {
-            title: 'A hand of at most 5 Leverage cards',
+            title: `A hand of at most ${LEVERAGE_HAND.limit} Leverage cards`,
             before: 'A hand could hold any number of Leverage cards.',
-            now: 'A hand holds at most 5 Leverage cards. A player who receives a sixth looks at it and then discards one of the six.',
-            see: 'cards',
+            now: `A hand holds at most ${LEVERAGE_HAND.limit} Leverage cards. A player who receives one more looks at it and then discards one of their cards, the new one included; the card goes face up on the discard pile. The game waits until they have discarded, for at most the round-end time limit (normally ${Math.round(ROUND_END_TIMEOUT_MS / 1000)} seconds); then one of their cards is discarded at random. A card played as soon as it is drawn never enters a hand, so it never causes a discard.`,
+            see: 'cards#hand-limit',
+          },
+          {
+            title: 'A free Leverage card at the end of each round',
+            before: 'Leverage cards came only from buying them in the actions step.',
+            now: 'When every player has finished the round-end steps, each player in the next round\'s turn order takes the top card of the deck, before the next round begins. A card played as soon as it is drawn takes effect at once; a free Overstock Supplies is placed by its player before the next round. If the game ends with the round, no card is handed out.',
+            see: 'cards#free-card',
           },
         ],
       },

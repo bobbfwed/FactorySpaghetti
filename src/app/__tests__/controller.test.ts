@@ -17,6 +17,7 @@ import { activeSeat } from '../../session/room';
 import type { SaveEnvelope } from '../../session/save';
 import { compressedSaveJson, packLinkV1 } from '../../session/save';
 import type { Preview } from '../../session/preview';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 interface World { hub: MemoryHub; clock: VirtualClock }
 
@@ -518,7 +519,7 @@ describe('previews', () => {
     // Play until it is Bea's turn to place a piece.
     for (let n = 0; n < 500; n++) {
       const g = a.ctrl.room!.game!;
-      const seat = (g.pendingFactoryOps[0]?.ownerId ?? activeSeat(g))!;
+      const seat = ((playersOverHandLimit(g)[0] ?? g.pendingFactoryOps[0]?.ownerId) ?? activeSeat(g))!;
       if (seat === b.ctrl.mySeat && g.phase === 'placePiece' && g.pendingFactoryOps.length === 0) break;
       const res = await run(w, bySeat(seat).ctrl.state.online!.client.act(greedy(g, seat)));
       expect(res.ok).toBe(true);

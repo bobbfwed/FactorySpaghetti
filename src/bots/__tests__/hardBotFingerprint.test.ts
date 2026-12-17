@@ -10,7 +10,8 @@
 // 36c45f59a1826412, 7b5f06e0ec7cc1c9, 3d3d255591e78792, 7c8bdb4c5689239d, 633a6e42b96c63b5).
 
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ROUND_END_CARD } from '../../engine/config';
 import type { BotFn } from '../botInterface';
 import { botById } from '../registry';
 import { createGame } from '../../engine/rules/setup';
@@ -18,6 +19,7 @@ import { applyAction } from '../../engine/reducer';
 import { diceStream } from '../../sim/tournament';
 import { nextIntBelow } from '../../engine/rng';
 import type { PlayerCount } from '../../sim/tournament';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 /** Plays one game and returns the sha256 of every move (dice included), with how it ended. */
 function gameFingerprint(seed: number, seats: readonly string[], maxActions = 12_000): { hash: string; actions: number; over: boolean } {
@@ -27,7 +29,7 @@ function gameFingerprint(seed: number, seats: readonly string[], maxActions = 12
   const h = createHash('sha256');
   let n = 0;
   while (!s.gameOver && n < maxActions) {
-    const who = (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex])!;
+    const who = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex])!;
     let a;
     if (s.phase === 'roll' && s.pendingFactoryOps.length === 0) {
       const rolls: number[] = [];
@@ -55,6 +57,10 @@ const GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
 ];
 
 describe('the Hard Bot plays exactly as the Smart Bot did before the levels', () => {
+  // Under the rules the hashes were taken with: no free Leverage card at the round end (#63).
+  const was = ROUND_END_CARD.enabled;
+  beforeAll(() => { ROUND_END_CARD.enabled = false; });
+  afterAll(() => { ROUND_END_CARD.enabled = was; });
   for (const g of GAMES) {
     it(`seed ${g.seed} [${g.seats.join(', ')}]`, () => {
       const f = gameFingerprint(g.seed, g.seats);

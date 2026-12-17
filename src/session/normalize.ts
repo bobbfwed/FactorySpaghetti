@@ -60,7 +60,8 @@ export function normalizeAction(raw: unknown): Action | null {
       case 'DRAW_PIECE': return { type: 'DRAW_PIECE', stackIndex: stack(a.stackIndex) };
       case 'PLACE_PIECE': return { type: 'PLACE_PIECE', stackIndex: stack(a.stackIndex), coord: coord(a.coord), ...opt(a, { rotation }) };
       case 'ROLL_DICE': return { type: 'ROLL_DICE', rolls: dice(a.rolls) };
-      case 'END_ACTIONS': return { type: 'END_ACTIONS', ...opt(a, { by: seat }) } as Action;
+      // `take`: the simulator variant's choice of Ore instead of the free Leverage card (#63).
+      case 'END_ACTIONS': return { type: 'END_ACTIONS', ...opt(a, { by: seat, take: x => (x === 'card' || x === 'ore' ? x : no()) }) } as Action;
       case 'END_TURN': return { type: 'END_TURN' };
       case 'BUY_BELT': return { type: 'BUY_BELT' };
       case 'BUY_CARD': return { type: 'BUY_CARD' };
@@ -92,6 +93,8 @@ export function normalizeAction(raw: unknown): Action | null {
             controlModule: module, bufferType: buffer, inputIndex,
           }),
         } as Action;
+      // A discard over the hand limit (#62); the host checks `by` against the sending seat.
+      case 'DISCARD_CARD': return { type: 'DISCARD_CARD', cardType: card(a.cardType), ...opt(a, { by: seat }) } as Action;
       case 'SKIP_FACTORY_ROLL': return { type: 'SKIP_FACTORY_ROLL', pieceId: str(a.pieceId), ...opt(a, { ownerId: seat }) } as Action;
       case 'OPERATE_BUILDING': return { type: 'OPERATE_BUILDING', pieceId: str(a.pieceId), ...opt(a, { ownerId: seat, supply, by: seat }) } as Action;
       case 'EXCHANGE_MATERIALS': return { type: 'EXCHANGE_MATERIALS', give: material(a.give), ...opt(a, { by: seat }) } as Action;

@@ -1,7 +1,7 @@
 // Mines, bonus Tesseracts, winning, and playing online.
 
 import {
-  BONUS_THRESHOLDS, FACTORY_OP_TIMEOUT_MS, MATERIAL_VALUES, MINE_COSTS, ROUND_END_TIMEOUT_MS, TESSERACTS_TO_WIN,
+  BONUS_THRESHOLDS, FACTORY_OP_TIMEOUT_MS, LEVERAGE_HAND, MATERIAL_VALUES, MINE_COSTS, ROUND_END_TIMEOUT_MS, TESSERACTS_TO_WIN,
   bonusesEnabled,
 } from '../../../engine/config';
 import { defaultSettings, roundEndFollowUpMs } from '../../../session/room';
@@ -146,11 +146,11 @@ export const online: Topic = {
     {
       k: 'table', head: ['Timer', 'Normally', 'What it does'], rows: [
         ['Operate timer', secs(FACTORY_OP_TIMEOUT_MS), 'Time to answer for a building of yours activated on someone else\'s turn. When it runs out, the building runs only if it can without your materials, and is skipped otherwise; nothing is taken from your inventory.'],
-        ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, 'Your round-end steps end by themselves if you make no move in time (each player has their own countdown). You have this long for your first move; each move starts the countdown again, at the shorter length.'],
+        ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, `Your round-end steps end by themselves if you make no move in time (each player has their own countdown). You have this long for your first move; each move starts the countdown again, at the shorter length. The first time is also how long you have to choose a card to discard when you hold more than ${LEVERAGE_HAND.limit} Leverage cards; then one is discarded at random.`],
         ['If a player drops', `A bot takes over after ${secs(st.awayGraceMs)}`, 'Or the game waits for the player to come back.'],
       ],
     },
-    { k: 'p', t: 'The host sets these in the lobby, and can switch the first two off. A saved game keeps its own timers; the host can change them in the lobby of the resumed game, before pressing **Continue game**. Steps 1 to 4 of your own turn have no timer.' },
+    { k: 'p', t: 'The host sets the operate and round-end timers and the wait for a dropped player in the lobby, and can switch the first two off. A saved game keeps its own timers; the host can change them in the lobby of the resumed game, before pressing **Continue game**. Steps 1 to 4 of your own turn have no timer.' },
     { k: 'note', tone: 'warn', t: 'Timers keep counting while this guide is open, and the game carries on underneath it. If the game is waiting for you, close the guide to answer.' },
     { k: 'h', t: 'Bots', id: 'bots' },
     { k: 'p', t: 'Bots follow the same rules and choose from the same legal moves as you. In the lobby (and on the solo **Game set-up** screen) the host chooses the level of each bot seat with the **Easy**, **Medium** and **Hard** buttons on the seat:' },

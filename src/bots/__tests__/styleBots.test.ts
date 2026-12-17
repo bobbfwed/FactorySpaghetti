@@ -14,6 +14,7 @@ import { STYLES, STYLE_BOTS } from '../styles/profiles';
 import { makeStyleBot } from '../styles/styleBot';
 import { combinations, playGame, seatRotations } from '../../sim/tournament';
 import type { PlayerCount } from '../../sim/tournament';
+import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
 const LONG = typeof process !== 'undefined' && process.env.FS_LONG_SIM === '1';
 const ids = STYLES.map(s => s.id);
@@ -65,7 +66,7 @@ function play(seed: number, seats: readonly BotFn[], check: (s: GameState, me: P
   let n = 0;
   let d = seed;
   while (!s.gameOver && n < 12_000) {
-    const me = (s.pendingFactoryOps[0]?.ownerId ?? s.turnOrder[s.activePlayerIndex])!;
+    const me = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex])!;
     let a: Action;
     if (s.phase === 'roll' && s.pendingFactoryOps.length === 0) {
       a = { type: 'ROLL_DICE', rolls: Array.from({ length: s.mineCount }, () => { d = (d * 1103515245 + 12345) >>> 0; return 1 + (d >>> 16) % 6; }) };
