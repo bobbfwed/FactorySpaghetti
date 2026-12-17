@@ -20,7 +20,7 @@
 .tg-discard .also { margin: 0; font-size: 13px; color: var(--text-2); flex: none; }
 /* Room round the tiles for the badges and the lift of the chosen one, so nothing sticks out. */
 .tg-discard .cards {
-  flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; padding: 10px 6px 4px;
+  flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; padding: 10px 6px 12px;
 }
 .tg-dcard {
   position: relative; display: flex; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none;
@@ -29,23 +29,25 @@
 .tg-dcard .tg-card { width: 100%; height: auto; min-height: 140px; }
 .tg-dcard .tg-card .txt { overflow: visible; padding-bottom: 8px; }
 .tg-dcard .tg-card .foot { display: none; }
+.tg-dcard:has(.count) .tg-card .txt { padding-bottom: 20px; }
 .tg-dcard:focus-visible .tg-card { box-shadow: 0 0 0 3px var(--text), 0 10px 24px rgba(0, 0, 0, 0.55); }
 .tg-dcard.on .tg-card { box-shadow: 0 0 0 4px var(--gold), 0 10px 24px rgba(0, 0, 0, 0.55); transform: translateY(-3px); }
 /* The two badges on a tile: "New" (the card received last) at the top right, the number of copies
-   ("×3") at the top left. Large, high-contrast and outlined, readable at arm's length. */
+   ("×3") at the bottom left, clear of the card's caption and name. Large, high-contrast and
+   outlined, readable at arm's length. A tile with a count keeps room for it under its text. */
 .tg-dcard .new, .tg-dcard .count {
   position: absolute; top: -8px; padding: 2px 8px; border-radius: 10px; line-height: 18px;
   font-size: 13px; font-weight: 900; pointer-events: none; box-shadow: 0 0 0 2px rgba(20, 20, 22, 0.98);
 }
 .tg-dcard .new { right: -4px; background: var(--seat, var(--gold)); color: #fff; }
-.tg-dcard .count { left: -4px; background: #fff; color: #141416; font-size: 15px; letter-spacing: 0.02em; }
+.tg-dcard .count { top: auto; bottom: -8px; left: -4px; background: #fff; color: #141416; font-size: 15px; letter-spacing: 0.02em; }
 .tg-discard .tg-btnrow { flex: none; }
 .tg-dconfirm { width: 100%; min-height: 48px; }
 
 /* A narrow phone: smaller card text so three cards fit a row. */
 @media (max-width: 420px) {
   .tg-discard { padding: 12px 10px; }
-  .tg-discard .cards { gap: 12px 8px; padding: 10px 5px 4px; }
+  .tg-discard .cards { gap: 14px 8px; padding: 10px 5px 12px; }
   .tg-dcard .tg-card { min-height: 128px; }
   .tg-dcard .tg-card .band { font-size: 11.5px; padding: 4px 7px 5px; }
   .tg-dcard .tg-card .txt { font-size: 9.5px; padding: 6px 7px 6px; }
