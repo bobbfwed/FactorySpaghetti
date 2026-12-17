@@ -17,13 +17,14 @@ import { Stage, type StageHost } from '../src/ui/game/stage';
 import type { AnimSpeed } from '../src/table/playback';
 import type { FxLayer } from '../src/ui/game/fx';
 import type { Sound } from '../src/ui/game/sound';
+import type { PlayerCount } from '../src/engine/config';
 
 declare global {
   interface Window { __ready?: boolean; __stage?: Stage; __table?: Table; __release?: () => void; __skip?: () => void }
 }
 
 const params = new URLSearchParams(location.search);
-const players = Math.min(4, Math.max(2, Number(params.get('players') ?? 4))) as 2 | 3 | 4;
+const players = Math.min(6, Math.max(2, Number(params.get('players') ?? 4))) as PlayerCount;
 const seed = Number(params.get('seed') ?? 7);
 const speed = (['normal', 'fast', 'off'].includes(params.get('speed') ?? '') ? params.get('speed') : 'normal') as AnimSpeed;
 const statusEl = document.getElementById('status')!;

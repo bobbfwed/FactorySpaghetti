@@ -64,7 +64,7 @@ import { gameOverCard } from './gameOver';
 import { ringDash } from './pieces';
 import { buildingMenu, cardModal, choicesPanel } from './popovers';
 import { promptCards } from './prompts';
-import { seatChips, seatDetails, seatPlates } from './seats';
+import { keepTurnChipInView, seatChips, seatDetails, seatPlates } from './seats';
 import { edgeTabs, sidePanel } from './sidePanel';
 import { confirmBar, turnBar } from './turnBar';
 import { handPopover, phoneSheet, yourPanel } from './yourArea';
@@ -1193,6 +1193,8 @@ export function tableGameView(ctrl: AppController): View {
     // Chip text that no longer fits (after a render, or a countdown's new digits) scrolls; text
     // that fits stays still (marquee.ts). Nothing moves with reduced motion or animation off.
     syncMarquees(hud, !(feelState.speed === 'off' || prefersReducedMotion()));
+    // Five or six players on a phone: the chip of the player whose turn it is stays in view.
+    keepTurnChipInView(hud);
   }
 
   // ── Input ───────────────────────────────────────────────────────────────────

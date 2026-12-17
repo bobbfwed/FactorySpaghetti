@@ -15,6 +15,7 @@ import { mountApp } from '../src/ui/mount';
 import { setTutorMode } from '../src/ui/tutorPref';
 import { findMoment, momentRoom, MOMENT_KINDS, MOMENT_WORDS, type MomentKind } from '../src/advice/moments';
 import { serializeSaveFile, toSave } from '../src/session/save';
+import type { PlayerCount } from '../src/engine/config';
 
 declare global {
   interface Window { __ready?: boolean; __app?: AppController; __moment?: unknown }
@@ -32,7 +33,7 @@ function index(): void {
 
 async function open(k: MomentKind): Promise<void> {
   setTutorMode(params.get('tutor') !== '0');
-  const players = Math.min(4, Math.max(2, Number(params.get('players') ?? 3))) as 2 | 3 | 4;
+  const players = Math.min(6, Math.max(2, Number(params.get('players') ?? 3))) as PlayerCount;
   const seed = Number(params.get('seed') ?? 7) || 7;
   const nth = Math.max(1, Number(params.get('n') ?? 1) || 1);
   const identity = memoryStore();
