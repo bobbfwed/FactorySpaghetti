@@ -8,8 +8,20 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 
 ## 0.2.00 · in development
 
+This release changes how the game is played: it follows rules v0.71. The rule changes are listed in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Games saved with 0.1.14 or earlier can no longer be opened.
+
 **New**
-- The game now follows rules v0.71. What changed in the rules is listed in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide.
+- At the end of each round every player takes a free Leverage card from the deck. A notice shows the card you drew.
+- A hand holds at most 5 Leverage cards. With a sixth you see the new card and choose one to discard, while the table waits. The time for this is the host's round-end time limit; when it runs out, a card is discarded at random.
+- Games of up to 6 players. The lobby has six seats, and the fifth and sixth players are purple and teal.
+- The Hard Bot and the Medium Bot now judge each Leverage card by the position on the board. They buy and play far more cards than before.
+
+**Better**
+- The turn line says what the table is waiting for between two rounds: who is choosing a card to discard, and who is placing the pieces of a free Overstock Supplies.
+- The lobby says that the round-end time limit also covers discarding a Leverage card.
+
+**Fixed**
+- A Leverage card played after "Done with actions" in the last turn of a round could leave material on the board that had not moved along when the round-end steps began. It now moves first.
 
 ## 0.1.14 · 12 December 2026
 
