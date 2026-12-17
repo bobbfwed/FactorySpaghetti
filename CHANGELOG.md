@@ -12,6 +12,7 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 
 **New**
 - At the end of each round every player takes a free Leverage card from the deck. A notice shows the card you drew.
+- Instead of the free card you can take Ore: 1 Ore plus 1 for each Mine in play. You choose before the card is drawn, with a second button when you finish your round-end steps.
 - A hand holds at most 5 Leverage cards. With a sixth you see the new card and choose one to discard, while the table waits. The time for this is the host's round-end time limit; when it runs out, a card is discarded at random.
 - Games of up to 6 players. The lobby has six seats, and the fifth and sixth players are purple and teal.
 - With 5 or 6 players, 3 Tesseracts win the game and the Belt Weaver Bonus Tesseract is not used. The game shows the number that applies to your game.
