@@ -75,8 +75,9 @@ export class OldLinkLayout extends Error {}
  *      load (save.ts SAVES_BROKEN_THROUGH): they are not read (OldLinkLayout).
  *   5: the free Leverage cards of a round end (#63): the last hand-out (GameState.freeCards) and,
  *      between the round end and the next round, who still has a free Overstock Supplies to place
- *      (GameState.cardDeal); the phase list gained cardDeal. The simulator variant's Ore choices
- *      (GameState.oreInstead) are not in a link (such a save falls back to the v1 form). Revision 4
+ *      (GameState.cardDeal); the phase list gained cardDeal. In revision 5 the Ore choices of what
+ *      was then a simulator variant (GameState.oreInstead) were not in a link (revision 6 carries
+ *      them). Revision 4
  *      links (app 0.2.0 before the release) are not read either: no released build made them.
  *   6: Ore instead of the free Leverage card (#68, app 0.2.0 deployed again): the players who chose
  *      Ore with their round-end Done (GameState.oreInstead), after the game's last field. Revision 5

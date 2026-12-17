@@ -34,17 +34,20 @@ function lastTurnWithCard(): { before: GameState; moves: Action[] } {
   let before: GameState | null = null;
   let collecting = false;
   const moves: Action[] = [];
-  playBotGame(207, 2, [randomBot], st => {
-    if (!before && st.before.round === 4 && st.before.phase === 'placeMeeple' && st.action.type === 'PLAY_CARD' && st.action.cardType === 'rdTaxWriteOff') {
-      before = st.before;
-      collecting = true;
-    }
-    if (!collecting) return;
-    moves.push(st.action);
-    if (st.action.type === 'END_TURN') collecting = false;
-  }, 4000);
-  ROUND_END_PROCEDURE.together = PROCEDURE;
-  ROUND_END_CARD.oreInstead = ore;
+  try {
+    playBotGame(207, 2, [randomBot], st => {
+      if (!before && st.before.round === 4 && st.before.phase === 'placeMeeple' && st.action.type === 'PLAY_CARD' && st.action.cardType === 'rdTaxWriteOff') {
+        before = st.before;
+        collecting = true;
+      }
+      if (!collecting) return;
+      moves.push(st.action);
+      if (st.action.type === 'END_TURN') collecting = false;
+    }, 4000);
+  } finally {
+    ROUND_END_PROCEDURE.together = PROCEDURE;
+    ROUND_END_CARD.oreInstead = ore;
+  }
   expect(before).not.toBeNull();
   return { before: before!, moves };
 }

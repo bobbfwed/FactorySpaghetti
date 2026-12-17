@@ -22,13 +22,14 @@
 // Ore with their round-end Done (GameState.oreInstead) takes no card but 1 Ore plus 1 per Mine in
 // play (the price of a card; the rule) — or, as simulator variants, 1 Ore or 1 Ore per Mine in
 // play — up to the limit; the top card stays for the next player. The choice is listed only for a
-// player it would give something (below the limit on Ore held: oreChoiceFor).
+// player it would give something (a hand-out is coming, and they are below the limit on Ore held:
+// oreChoiceFor).
 
 import type { FreeCard, GameState, PlayerId } from '../state';
 import { INVENTORY_CAP, PLAY_ON_DRAW_CARDS, ROUND_END_CARD } from '../config';
 import { cardsLeftToDraw, resolvePlayOnDraw, withDrawableDeck } from './cards';
 import { playersOverHandLimit } from './handLimit';
-import { skipEmptyPlacePiece } from './pieces';
+import { piecesExhausted, skipEmptyPlacePiece } from './pieces';
 
 /** True when the round-end Done may carry the choice of Ore instead of the free card (#68; off in the simulator variant 'none'). */
 export function oreChoiceOffered(): boolean {
@@ -45,12 +46,28 @@ export function oreInsteadAmount(state: Pick<GameState, 'mineCount'>): number {
 }
 
 /**
+ * Whether the free cards (or Ore) are handed out after this round end: the rule is on, the game is
+ * not over, and the board pieces have not run out (then the game ends with this round, on points,
+ * as postRoundChecks finds; no round-end move changes that). A win during the round end can still
+ * end the game first.
+ */
+export function handOutComing(state: Pick<GameState, 'gameOver' | 'stacks' | 'pendingMineIds' | 'overstockPieces'>): boolean {
+  return ROUND_END_CARD.enabled && !state.gameOver && !piecesExhausted(state);
+}
+
+/** Whether finishing now leads to a free Leverage card: a hand-out is coming and a card can be drawn (deck or discard pile not both empty). */
+export function freeCardComing(state: GameState): boolean {
+  return handOutComing(state) && cardsLeftToDraw(state) > 0;
+}
+
+/**
  * The Ore `player` would receive by taking Ore instead of the free card now, up to the limit on Ore
- * held; 0 when the choice is not theirs to make: switched off, or they already hold the most Ore
- * allowed (it would give nothing). The round-end Done carries `take: 'ore'` only when this is above 0.
+ * held; 0 when the choice is not theirs to make: switched off, no hand-out after this round end (the
+ * pieces have run out: the game ends with it), or they already hold the most Ore allowed (it would
+ * give nothing). The round-end Done carries `take: 'ore'` only when this is above 0.
  */
 export function oreChoiceFor(state: GameState, player: PlayerId): number {
-  if (!oreChoiceOffered()) return 0;
+  if (!oreChoiceOffered() || !handOutComing(state)) return 0;
   const have = state.players[player]?.inventory.ore;
   if (have === undefined) return 0;
   return Math.max(0, Math.min(INVENTORY_CAP, have + oreInsteadAmount(state)) - have);

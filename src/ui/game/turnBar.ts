@@ -9,7 +9,7 @@ import type { Ctx } from './context';
 import { activePlayer, seatHex, seatName } from './context';
 import { countdownText } from './pieces';
 import { chooserOpen } from './moduleChooser';
-import { piecesExhausted } from '../../engine';
+import { freeCardComing, piecesExhausted } from '../../engine';
 import { W } from '../../play/words';
 import { busyAtRoundEnd, cardDealFacts, namesOf, roundEndFacts, seatDeadline } from '../../play/roundEnd';
 import { shownRound } from '../../session/rounds';
@@ -124,7 +124,7 @@ function roundEndClock(ctx: Ctx): Child {
   // On a phone the shorter wording (W.countdownMinePhone), which fits the sheet's width.
   // With Ore instead of the free card mine to choose (#68), the timer's Done takes the card: said.
   if (ctx.game.gameOver) return null;
-  const card = ctx.view.oreInstead ? W.timeoutTakesCard : '';
+  const card = ctx.view.oreInstead && freeCardComing(ctx.game) ? W.timeoutTakesCard : '';
   if (roundEndFacts(ctx.game, ctx.me)) {
     if (ctx.me === null || !busyAtRoundEnd(ctx.game, ctx.me)) return null;
     const d = seatDeadline(ctx.room, ctx.game, ctx.me);

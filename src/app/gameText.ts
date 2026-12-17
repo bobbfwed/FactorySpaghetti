@@ -6,7 +6,7 @@ import type { BoardPiece, GameState, PlayerId } from '../engine/state';
 import type { Material } from '../engine/config';
 import { BELT_COST, FACTORY_POWER_COST, FACTORY_RECIPES, MINE_COSTS, cardCost, tesseractsToWin } from '../engine/config';
 import { recipesInOrder } from '../play/recipes';
-import { beltLaidThisTurn, legalActions, oreChoiceFor, piecesExhausted, playersOverHandLimit, revealedStack, togetherActive } from '../engine';
+import { beltLaidThisTurn, freeCardComing, legalActions, oreChoiceFor, piecesExhausted, playersOverHandLimit, revealedStack, togetherActive } from '../engine';
 import { resourcePoints, tesseractCount } from '../engine/rules/scoring';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME, STACK_ORDINAL } from '../session/describe';
 import { whereLabel, whereWords } from '../session/where';
@@ -120,7 +120,8 @@ function labelFor(game: GameState, a: Action, names: readonly string[], me: numb
       const who = a.by ?? (me === null ? undefined : me as PlayerId);
       const ore = who === undefined ? 0 : oreChoiceFor(game, who);
       if (ore === 0) return { group: 'end', label: finish };
-      return { group: 'end', label: a.take === 'ore' ? `${finish} and take ${ore} Ore instead of the free Leverage card` : `${finish} and take the free Leverage card (unseen)` };
+      if (a.take === 'ore') return { group: 'end', label: `${finish} and take ${ore} Ore instead of the free Leverage card` };
+      return { group: 'end', label: freeCardComing(game) ? `${finish} and take the free Leverage card (unseen)` : finish };
     }
     case 'END_TURN':
       return { group: 'end', label: 'End my turn' };

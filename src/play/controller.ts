@@ -17,7 +17,7 @@ import { applyAction } from '../engine/reducer';
 import { cappedAmount, mineSlotReward } from '../engine/rules/mineRewards';
 import { piecesExhausted, revealedStack as revealedStackOf } from '../engine/rules/pieces';
 import { cardsLeftToDraw } from '../engine/rules/cards';
-import { oreChoiceFor, oreInsteadAmount } from '../engine/rules/cardDeal';
+import { freeCardComing, oreChoiceFor, oreInsteadAmount } from '../engine/rules/cardDeal';
 import { sameMove } from '../engine/actions';
 import { moduleBelowFloor } from '../engine/rules/modules';
 import { beltLaidThisTurn } from '../engine/rules/flow';
@@ -1962,8 +1962,11 @@ export class PlayController {
     const end = legal.find(a => a.type === 'END_ACTIONS' && a.take === undefined) ?? legal.find(a => a.type === 'END_ACTIONS' && a.take !== 'ore');
     const oreEnd = legal.find(a => a.type === 'END_ACTIONS' && a.take === 'ore');
     const ore = oreEnd ? oreChoiceFor(g, me) : 0;
-    v.primary = { label: oreEnd ? W.roundEndDoneCard : together ? W.roundEndDoneTogether : W.roundEndDone, enabled: !!end };
-    if (oreEnd && ore > 0) v.notes = [...v.notes, W.roundEndChoiceNote(ore, oreInsteadAmount(g))];
+    // The big button names the card only when finishing leads to one (a hand-out is coming and a
+    // card can be drawn); at the last round end, or with no card left, it is the plain Finish.
+    const card = oreEnd !== undefined && freeCardComing(g);
+    v.primary = { label: card ? W.roundEndDoneCard : together ? W.roundEndDoneTogether : W.roundEndDone, enabled: !!end };
+    if (card && ore > 0) v.notes = [...v.notes, W.roundEndChoiceNote(ore, oreInsteadAmount(g))];
     // Finishing while the free claim still waits for an earlier player gives the claim up: ask once.
     const claimWaits = claimWaitingFor(g, me) !== null;
     const finish = (a: Action): void => { if (claimWaits) this.setMode({ k: 'finishAsk', take: a }); else this.send(a); };
