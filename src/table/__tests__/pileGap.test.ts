@@ -10,7 +10,7 @@ import {
 import { sideAnchor } from '../framing';
 import { createBotGame, playUntil } from '../botGame';
 import { createGame } from '../../engine/rules/setup';
-import { STACK_COMPOSITION } from '../../engine/config';
+import { PLAYER_COUNTS, STACK_COMPOSITION, type PlayerCount } from '../../engine/config';
 import type { BoardPiece } from '../../engine/state';
 
 /** A solid standing beside the board: an axis-aligned box footprint and a height. */
@@ -18,7 +18,7 @@ interface Solid { readonly name: string; readonly min: XZ; readonly max: XZ; rea
 
 function solids(side: SideLayout, players: number): Solid[] {
   const out: Solid[] = [];
-  const deck = createGame(1, players as 2 | 3 | 4).cardDeck.length * CARD.thickness + 1;
+  const deck = createGame(1, players as PlayerCount).cardDeck.length * CARD.thickness + 1;
   // Every stack as tall as the tallest pile, with a Mine's footprint (the widest thing on a pile).
   side.stacks.forEach((s, i) => out.push({
     name: `stack ${i + 1}`, h: tallestPile(players),
@@ -74,18 +74,19 @@ const column = (n: number): BoardPiece[] => Array.from({ length: n }, (_, i) => 
 
 describe('stack gap', () => {
   it('comes from the tallest starting pile (a full stack with a Mine on it) and the camera elevation', () => {
-    for (const n of [2, 3, 4] as const) {
+    for (const n of PLAYER_COUNTS) {
       const fullest = Math.max(...STACK_COMPOSITION[n].map(c => Object.values(c).reduce((a, b) => a + b, 0)));
       expect(tallestPile(n)).toBeGreaterThanOrEqual(stackHeight(fullest) + TILE_TOP);
       expect(stackGap(n)).toBeGreaterThanOrEqual(tallestPile(n) / Math.tan(VIEW_ELEVATION));
     }
     expect(stackGap(4)).toBeGreaterThan(stackGap(2));
+    expect(stackGap(6)).toBeGreaterThan(stackGap(4));
     // Looking straight down nothing is hidden behind a pile.
     expect(stackGap(4, Math.PI / 2 - 1e-6)).toBeLessThan(10);
   });
 
   it('the stacks stand at least the gap behind the board', () => {
-    for (const n of [2, 3, 4]) {
+    for (const n of PLAYER_COUNTS) {
       const b: Bounds = { minX: -100, maxX: 100, minZ: -80, maxZ: 80 };
       for (const s of sideLayout(b, 3, false, n).stacks) expect(b.minZ - (s.z + HEX_RADIUS)).toBeGreaterThanOrEqual(stackGap(n) - 1e-9);
     }

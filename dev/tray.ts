@@ -101,7 +101,7 @@ function prepare(c: Case, seed: number, players: PlayerCount): Prepared | string
   return { room, pieceId, item: c === 'claim' ? 'menu:claim:pi' : 'menu:upgrade:pi', text: `round ${g.round}, ${piece.type} ${pieceId}` };
 }
 
-const SAVE_META = { savedAt: Date.now(), app: '0.1.10' };
+const SAVE_META = { savedAt: Date.now(), app: '0.2.0' };
 
 function settings(): { players: PlayerCount; seed: number } {
   return {

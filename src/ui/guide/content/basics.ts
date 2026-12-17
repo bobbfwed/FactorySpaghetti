@@ -180,7 +180,7 @@ export const starting: Topic = {
     { k: 'h', t: 'The lobby' },
     {
       k: 'list', items: [
-        'The host chooses the number of players (2, 3 or 4) and fills empty seats with bots (**Add bot**). Each bot seat has buttons for its level (**Easy**, **Medium** or **Hard**); everyone sees the level on the seat. See [[online#bots|Bots]].',
+        `The host chooses the number of players (${listWords(PLAYER_COUNTS.map(String), 'or')}) and fills empty seats with bots (**Add bot**). Each bot seat has buttons for its level (**Easy**, **Medium** or **Hard**); everyone sees the level on the seat. See [[online#bots|Bots]].`,
         'A bot seat is named after its level ("Medium Bot", "Medium Bot 2"), and is renamed when the host changes its level. A player\'s seat handed to a bot keeps the player\'s name.',
         'Everyone picks a colour.',
         'Players press **Ready**; the host presses **Start** once everyone is ready.',

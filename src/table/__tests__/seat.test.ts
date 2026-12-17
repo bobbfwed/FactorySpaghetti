@@ -12,6 +12,17 @@ describe('seatAzimuth', () => {
     expect([0, 1, 2].map(k => deg(seatAzimuth(k, 3)))).toEqual([0, 270, 180]);
   });
 
+  it('five or six players sit evenly round the table, each on one of the twelve views, none shared (#64)', () => {
+    expect([0, 1, 2, 3, 4, 5].map(k => deg(seatAzimuth(k, 6)))).toEqual([0, 300, 240, 180, 120, 60]);
+    // 72-degree steps rounded to the nearest 30-degree view: 0, 60, 150, 210, 300 clockwise.
+    expect([0, 1, 2, 3, 4].map(k => deg(seatAzimuth(k, 5)))).toEqual([0, 300, 210, 150, 60]);
+    for (const n of [5, 6]) {
+      const views = Array.from({ length: n }, (_, k) => deg(seatAzimuth(k, n)));
+      expect(new Set(views).size).toBe(n);
+      for (const v of views) expect(v % 30).toBe(0);
+    }
+  });
+
   it('two players sit opposite each other', () => {
     expect([0, 1].map(k => deg(seatAzimuth(k, 2)))).toEqual([0, 180]);
   });
@@ -25,7 +36,7 @@ describe('seatAzimuth', () => {
   it('the next seat sits clockwise of the one before, seen from above', () => {
     // The camera of seat k, seen from above (x right, z down): turning from seat k to seat k+1
     // must be a clockwise turn, which on that screen frame is a positive cross product.
-    for (const n of [3, 4]) {
+    for (const n of [3, 4, 5, 6]) {
       for (let k = 0; k < n - 1; k++) {
         const a = seatAzimuth(k, n), b = seatAzimuth(k + 1, n);
         const pa = { x: Math.sin(a), z: Math.cos(a) }, pb = { x: Math.sin(b), z: Math.cos(b) };

@@ -56,7 +56,7 @@ async function open(k: MomentKind): Promise<void> {
     return;
   }
   window.__moment = { kind: k, round: m.state.round, phase: m.state.phase, moves: m.moves, advice: m.advice };
-  const save = toSave(momentRoom(m), { savedAt: Date.now(), app: '0.1.6' });
+  const save = toSave(momentRoom(m), { savedAt: Date.now(), app: '0.2.0' });
   await ctrl.loadSaveText(serializeSaveFile(save), 'file');
   await ctrl.hostResume();
   await ctrl.continueGame();

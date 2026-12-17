@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { PRINTED_RULES_VERSION, RULES_VERSION, TELEPORTER_COUNT } from '../../../engine/config';
 import { GUIDE, findTopic } from '../content';
 import { RULES_LOG, versionHeading } from '../content/changes';
-import { PLAYER_COUNTS, stackSize } from '../content/facts';
+import { PLAYER_COUNTS, PRINTED_PLAYER_COUNTS, listWords, stackSize } from '../content/facts';
 import { linkTargets, plainText, splitTarget } from '../inline';
 import type { Block, RuleChange } from '../types';
 
@@ -141,7 +141,11 @@ describe('What changed: the rules by rules version', () => {
 
   it('takes its numbers from the engine\'s config', () => {
     const all = entries().map(e => plainText(e.now)).join(' ');
-    for (const n of PLAYER_COUNTS) expect(all).toContain(`${stackSize(n, 0)} pieces per stack with ${n} players`);
+    for (const n of PRINTED_PLAYER_COUNTS) expect(all).toContain(`${stackSize(n, 0)} pieces per stack with ${n} players`);
+    // v0.71: up to 6 players, with the 5- and 6-player stack sizes from the config.
+    const v071 = entries(0).map(e => plainText(e.now)).join(' ');
+    expect(v071).toContain(`${listWords(PLAYER_COUNTS.map(String), 'or')} players`);
+    expect(v071).toContain(`With 5 players each stack has ${stackSize(5, 0)} pieces, with 6 players ${stackSize(6, 0)}.`);
     expect(all).toContain(`Each player has ${TELEPORTER_COUNT}.`);
   });
 

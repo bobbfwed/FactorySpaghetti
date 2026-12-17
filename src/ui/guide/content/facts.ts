@@ -3,7 +3,7 @@
 // (what a Mine's meeple points give, and what exchanging down gives); they are stated here and
 // checked against the engine in __tests__/engineFacts.test.ts.
 
-import type { CardType, Material, MineId, PieceType } from '../../../engine/config';
+import type { CardType, Material, MineId, PieceType, PlayerCount } from '../../../engine/config';
 import {
   CARD_COUNTS, FACTORY_RECIPES, MATERIAL_VALUES, MINE_COSTS, MINE_COUNT, MINE_LEAN_ORE_OUTPUTS, PIECE_TEMPLATES,
   STACK_COMPOSITION, STARTING_PIECES_PER_PLAYER, cardCost,
@@ -14,7 +14,9 @@ export { CARD_NAME, MATERIAL_NAME, BUILDING_NAME };
 
 export const MATERIALS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
 export const CARD_TYPES = Object.keys(CARD_COUNTS) as CardType[];
-export const PLAYER_COUNTS = [2, 3, 4] as const;
+export { PLAYER_COUNTS } from '../../../engine/config';
+/** The numbers of players of rules v0.70 and earlier (the printed game): 2, 3 or 4. */
+export const PRINTED_PLAYER_COUNTS = [2, 3, 4] as const;
 export const MINE_NUMBERS: readonly number[] = Array.from({ length: MINE_COUNT }, (_, i) => i + 1);
 
 /** "1 Ore", "2 Plates". */
@@ -127,12 +129,12 @@ export const percent = (p: number): string => (p === 0 ? '—' : `${(p * 100).to
 
 export const STACK_PIECE_TYPES = ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant', 'blank'] as const;
 
-export function stackSize(players: 2 | 3 | 4, stack: 0 | 1 | 2): number {
+export function stackSize(players: PlayerCount, stack: 0 | 1 | 2): number {
   const c = STACK_COMPOSITION[players][stack];
   return STACK_PIECE_TYPES.reduce((n, t) => n + c[t], 0);
 }
 
-export function totalPieces(players: 2 | 3 | 4): number {
+export function totalPieces(players: PlayerCount): number {
   return ([0, 1, 2] as const).reduce<number>((n, s) => n + stackSize(players, s), 0);
 }
 

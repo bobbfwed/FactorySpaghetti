@@ -85,7 +85,7 @@ function prepare(c: Case, seed: number, players: PlayerCount): Prepared | string
   return { room: momentRoom(moment), mineId: found.mineId, text: `round ${g.round}, ${found.mineId}` };
 }
 
-const SAVE_META = { savedAt: Date.now(), app: '0.1.11' };
+const SAVE_META = { savedAt: Date.now(), app: '0.2.0' };
 
 function settings(): { players: PlayerCount; seed: number } {
   return {

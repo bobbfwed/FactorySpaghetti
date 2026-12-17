@@ -16,7 +16,9 @@
 
 import type { BoardPiece, GameState, HexCoord, PieceType } from '../engine/state';
 import type { PointRole } from '../engine/config';
-import { PIECE_TEMPLATES, STACK_COMPOSITION, STARTING_PIECES_PER_PLAYER, pieceTemplate, type PieceTemplate } from '../engine/config';
+import {
+  MAX_PLAYERS, MIN_PLAYERS, PIECE_TEMPLATES, STACK_COMPOSITION, STARTING_PIECES_PER_PLAYER, pieceTemplate, type PieceTemplate, type PlayerCount,
+} from '../engine/config';
 
 /**
  * The layout of a piece: a piece type uses its type's layout (a mine type: Mine 1's); a piece
@@ -689,7 +691,7 @@ const pieceCount = (c: object): number => Object.values(c as Record<string, numb
  * shrink during a game, so this is the tallest a pile ever stands.
  */
 export function tallestPile(playerCount: number): number {
-  const n = (Math.min(4, Math.max(2, Math.round(playerCount))) as 2 | 3 | 4);
+  const n = (Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, Math.round(playerCount))) as PlayerCount);
   const [s1, s2, s3] = STACK_COMPOSITION[n].map(pieceCount) as [number, number, number];
   const first = stackHeight(Math.max(0, s1 - pieceCount(STARTING_PIECES_PER_PLAYER) * n)) + REVEAL_LIFT + TILE_TOP;
   const locked = stackHeight(Math.max(s2, s3)) + TILE_TOP;

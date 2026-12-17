@@ -23,7 +23,14 @@
 - Measured links: 4p end-of-game 925, 6p end-of-game 1274 / 1125; heaviest 4p 2842 (3515 listed),
   heaviest 6p 3942 (4889 listed); heaviest 6p with full chat 6406 (over 6000, beyond legal play).
 
-## Stage 3 (interface, 3D table, guide): pending
+## Stage 3 (interface, 3D table, guide): DONE, committed, checks pass (252 files, 2422 tests)
+- Lobby: 2-6 in both player-count controls; six colours. Phone chips scroll sideways with 4+
+  opponents (turn chip kept in view); desktop plates tighter with 4+ opponents.
+- Table: seatAzimuth 5/6 seats; tallestPile clamp to 2..6; setup placeGap 5: 245, 6: 195.
+- Guide: facts PLAYER_COUNTS from the engine (PRINTED_PLAYER_COUNTS for the v0.70 entry); v0.71
+  theme 'players' (two entries); player-pieces figure shows six meeples.
+- Script for browser checks: reports/.../six-players/sixPlayerLinks.ts (writes six-*.fsgame and six-links.txt).
+- Screenshots (headless Edge): reports/.../six-players/lobby-360-6p-*.png, game-360-6p.png, game-1280-6p.png.
 ## Stage 4 (documents): pending
 
 Scratch files: `c:\Apps\Factory Spaghetti\.claude\reports\2026-12-16-rules-071\six-players\`.
