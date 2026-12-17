@@ -5,7 +5,7 @@
 import { expect } from 'vitest';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
-import { applyAction, createGame, legalActions } from '../../engine';
+import { applyAction, createGame, legalActions, playersOverHandLimit } from '../../engine';
 import { PlayController } from '../controller';
 import { targetKey } from '../controller';
 import type { PlayView } from '../types';
@@ -41,6 +41,9 @@ export const active = (s: GameState): PlayerId => s.turnOrder[s.activePlayerInde
 
 /** Who may act now: the active player and every owner of a pending factory activation. */
 export function actors(s: GameState): PlayerId[] {
+  // A discard over the hand limit (#62) comes first: only those players may act.
+  const over = playersOverHandLimit(s);
+  if (over.length > 0) return over;
   const out = new Set<PlayerId>([active(s), ...s.pendingFactoryOps.map(e => e.ownerId)]);
   return [...out];
 }
@@ -51,7 +54,7 @@ export function roll(r: Rand, s: GameState): Action {
 
 /** A random move: first a random action type, then one of its actions (so rare kinds happen). */
 export function randomMove(r: Rand, s: GameState, p: PlayerId): Action | null {
-  if (s.phase === 'roll' && active(s) === p && s.pendingFactoryOps.length === 0) return roll(r, s);
+  if (s.phase === 'roll' && active(s) === p && s.pendingFactoryOps.length === 0 && playersOverHandLimit(s).length === 0) return roll(r, s);
   // Going back to the actions (#59) is never chosen: it only replays a step, and leaving it out
   // keeps every seeded game the same as before it existed.
   const legal = legalActions(s, p).filter(a => a.type !== 'UNDO_END_ACTIONS');
@@ -149,6 +152,7 @@ export function allItems(v: PlayView): { id: string; enabled: boolean; label: st
   return [
     ...v.bank, ...v.inventory, ...v.hand, ...(v.menu?.items ?? []), ...(v.choices?.items ?? []),
     ...v.prompts.flatMap(p => p.options), ...(v.back ? [v.back] : []),
+    ...(v.discard ? [...v.discard.cards, v.discard.confirm] : []),
     ...v.tray.filter(t => t.state === 'lit').map(t => ({ id: `module:${t.module}`, enabled: true, label: `${t.module}` })),
   ];
 }
@@ -270,6 +274,8 @@ export function gesturesFor(c: PlayController, a: Action): void {
       return;
     }
     case 'SKIP_FACTORY_ROLL': pick(c, `op:${a.pieceId}:skip`); return;
+    // The discard prompt (#62): the card, then its Discard button.
+    case 'DISCARD_CARD': pick(c, `discard:${a.cardType}`); pick(c, 'discard:confirm'); return;
     case 'PLAY_CARD': {
       if (a.cardType === 'scoutingDrone') {
         pick(c, 'card:scoutingDrone');
@@ -307,7 +313,7 @@ export function expectedSend(a: Action): Action {
 /** Every action a player may take in `s`, as the controller sees it (legalActions plus the roll). */
 export function offered(s: GameState, p: PlayerId): Action[] {
   const legal = legalActions(s, p);
-  if (s.phase === 'roll' && active(s) === p && !s.gameOver && s.pendingFactoryOps.length === 0) {
+  if (s.phase === 'roll' && active(s) === p && !s.gameOver && s.pendingFactoryOps.length === 0 && playersOverHandLimit(s).length === 0) {
     return [{ type: 'ROLL_DICE', rolls: [] }, ...legal];
   }
   return legal;

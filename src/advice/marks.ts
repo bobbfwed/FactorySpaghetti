@@ -40,6 +40,7 @@ function allItems(v: PlayView): Item[] {
   return [
     ...v.bank, ...v.inventory, ...v.hand, ...(v.menu?.items ?? []), ...(v.choices?.items ?? []),
     ...v.prompts.flatMap(p => p.options),
+    ...(v.discard ? [...v.discard.cards, v.discard.confirm] : []),
   ];
 }
 
