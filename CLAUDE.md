@@ -165,6 +165,12 @@ Rules that follow from this:
 - One exception, already applied: the pushes of 24 and 27 November 2026 went out without a bump and
   showed 0.1.01. They count as 0.1.02 and 0.1.03, so the release after the pushed 0.1.1 is 0.1.4.
   Once 0.1.4 is pushed, the steps above apply with no exception.
+- A second exception, decided by the owner on 2026-12-16: the release after the pushed 0.1.14 is
+  **0.2.0** (shown as "0.2.00"), not 0.1.15, because it carries rules v0.71 (the free Leverage card at
+  the end of a round, the hand limit, up to 6 players) and breaks older saves. Until 0.2.0 is pushed,
+  the local number 0.2.0 is correct although it is more than one patch above the pushed number, and
+  commit messages end with `(0.2.00)`. Once 0.2.0 is pushed, the steps above apply again: the next
+  release is 0.2.1.
 
 ## Release tags
 
