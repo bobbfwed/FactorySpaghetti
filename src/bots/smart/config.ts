@@ -159,8 +159,8 @@ export const MEDIUM_STYLE: SmartConfig = {
  * of the board (its starting buildings and the few near them), mostly ignores the Bonus
  * Tesseracts, lays only short belt routes, judges Control Modules by the dice only roughly,
  * does not plan its recipes or save up for the last Tesseract run, lets some rolls of its
- * factories pass, and often takes a worse-but-reasonable move or overlooks a Mine, a Teleporter,
- * a belt or a card.
+ * factories pass, often takes a worse-but-reasonable move or overlooks a Mine, a Teleporter,
+ * a belt or a card, and judges its Leverage cards by a fixed table, not by the position.
  */
 export const EASY_STYLE: SmartConfig = {
   ...SMART_STYLE,
@@ -179,4 +179,6 @@ export const EASY_STYLE: SmartConfig = {
   forgetRate: 0.2,
   saveForRecipes: false,
   missRunRate: 0.3,
+  // A casual player does not read the position for its Leverage cards: the fixed table (2026-12-16).
+  cardValuation: 'table',
 };
