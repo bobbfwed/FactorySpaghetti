@@ -37,7 +37,7 @@ import { legalActions as computeLegalActions } from './rules/legalActions';
 import { applyTogether, togetherActive, withRoundEndRecord } from './rules/roundEndTogether';
 import { isRoundEndAction } from './actions';
 import { applyDiscardCard, handLimitGate } from './rules/handLimit';
-import { oreChoiceOffered, settleCardDeal, startNextRound } from './rules/cardDeal';
+import { oreChoiceFor, oreChoiceOffered, settleCardDeal, startNextRound } from './rules/cardDeal';
 import { actorOf } from './rules/roundEndTogether';
 
 export type ApplyResult =
@@ -214,15 +214,17 @@ function applyCardDealMove(state: GameState, action: Action): ApplyResult {
   return { ok: true, state: settleCardDeal(recomputeBonuses(settleLostClaims(result.state))) };
 }
 
-// The round-end Done may carry the simulator variant's choice of Ore instead of the free card
-// (#63, ROUND_END_CARD.oreInstead): remembered for the hand-out. `take: 'card'` is the plain Done.
+// The round-end Done may carry the choice of Ore instead of the free card (#68,
+// ROUND_END_CARD.oreInstead): remembered for the hand-out. `take: 'card'` is the plain Done. Refused
+// where legalActions does not list it: switched off, outside the round end, or for a player it would
+// give nothing (they hold the most Ore allowed).
 function withOreChoice(state: GameState, action: Action): ApplyResult {
   if (action.type !== 'END_ACTIONS' || action.take === undefined || action.take === 'card') return { ok: true, state };
-  if (action.take !== 'ore' || !oreChoiceOffered() || state.phase !== 'roundEnd') {
-    return { ok: false, error: { code: 'NO_ORE_CHOICE', message: 'Ore instead of the free Leverage card is not offered' } };
-  }
+  const refused: ApplyResult = { ok: false, error: { code: 'NO_ORE_CHOICE', message: 'Ore instead of the free Leverage card is not offered' } };
+  if (action.take !== 'ore' || !oreChoiceOffered() || state.phase !== 'roundEnd') return refused;
   const actor = togetherActive(state) ? actorOf(withRoundEndRecord(state), action) : state.turnOrder[state.activePlayerIndex];
   if (actor === undefined) return { ok: false, error: { code: 'INTERNAL', message: 'No active player' } };
+  if (oreChoiceFor(state, actor) === 0) return refused;
   const chosen = state.oreInstead ?? [];
   return { ok: true, state: chosen.includes(actor) ? state : { ...state, oreInstead: [...chosen, actor] } };
 }

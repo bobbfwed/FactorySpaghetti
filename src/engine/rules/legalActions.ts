@@ -17,7 +17,7 @@ import type { Material } from '../config';
 import { GO_BACK_AFTER_ACTIONS } from '../config';
 import { goBackError } from './goBack';
 import { discardMoves, playersOverHandLimit } from './handLimit';
-import { oreChoiceOffered } from './cardDeal';
+import { oreChoiceFor } from './cardDeal';
 import { actingAs, togetherActive, togetherMoves } from './roundEndTogether';
 import { canAfford, beltEndpointFacesOreExit, beltEndpointBlocked } from './flow';
 import { applyOperateBuilding, canLoadMaterial, meepleTargets, operateSupplies } from './production';
@@ -502,8 +502,8 @@ function computeRoundEnd(state: GameState, playerId: PlayerId): Action[] {
   const player = state.players[playerId];
   if (!player) return [{ type: 'END_ACTIONS' }];
   const actions: Action[] = [{ type: 'END_ACTIONS' }];
-  // Simulator variant (#63): Done taking Ore instead of the free card.
-  if (oreChoiceOffered()) actions.push({ type: 'END_ACTIONS', take: 'ore' });
+  // Done taking Ore instead of the free card (#68), when it would give something.
+  if (oreChoiceFor(state, playerId) > 0) actions.push({ type: 'END_ACTIONS', take: 'ore' });
 
   // Building meeple: offer load-input and operate actions — only on a building the player holds
   // a claim on (#58; the meeple goes only on an own building, and #50 keeps it so this turn).

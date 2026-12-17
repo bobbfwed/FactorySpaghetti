@@ -1156,7 +1156,7 @@ function checkGame(g: Obj, pc: PlayerCount, old = false): void {
   checkList(g.beltsPlacedThisTurn, MAX_BELTS, 'belts this turn', id => isStr(id, MAX_ID));
   checkList(g.pendingFactoryOps, 200, 'pending operations', e => isObj(e) && isStr(e.pieceId, MAX_ID) && pid(e.ownerId));
   // The free Leverage cards of a round end (#63): the last hand-out, the free Overstock Supplies
-  // still to place (only between the round end and the next round), the variant's Ore choices.
+  // still to place (only between the round end and the next round), and who chose Ore instead (#68).
   if (g.freeCards !== undefined) {
     check(isObj(g.freeCards) && isInt(g.freeCards.round), 'free cards');
     checkList(g.freeCards.dealt, pc, 'free cards', d => isObj(d) && pid(d.player) && (d.card === null || CARD_TYPES.has(d.card as string)) && isInt(d.ore) && d.ore >= 0);

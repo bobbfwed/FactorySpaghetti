@@ -167,13 +167,14 @@ export const ROUND_END_CARD: {
   /** Every player gets a free Leverage card at the end of each round (rules v0.71). Off: as in v0.70. */
   enabled: boolean;
   /**
-   * Playtest variant, simulator only (never offered to players): a player may decline the free card
-   * with their round-end Done and take Ore instead. 'none' = no choice (the rule as shipped);
-   * 'one' = 1 Ore; 'perMine' = 1 Ore per Mine in play; 'minesPlusOne' = 1 Ore plus 1 per Mine in
-   * play (2, 3, 4: the price of buying a card).
+   * Ore instead of the free card (RULES_CHANGES.md #68): with their round-end Done a player may
+   * decline the free card and take Ore from the bank instead, chosen before the card is drawn.
+   * 'minesPlusOne' (the rule, rules v0.71) = 1 Ore plus 1 per Mine in play (2, 3, 4: the price of
+   * buying a card). Simulator variants: 'none' = no choice (the free card only, as first released
+   * in 0.2.0); 'one' = 1 Ore; 'perMine' = 1 Ore per Mine in play.
    */
   oreInstead: 'none' | 'one' | 'perMine' | 'minesPlusOne';
-} = { enabled: true, oreInstead: 'none' };
+} = { enabled: true, oreInstead: 'minesPlusOne' };
 export const MAX_CLAIMS_PER_BUILDING = 3;   // Control Modules on one building (all of its one owner's, #57)
 
 // The Tesseracts (Bonus Tesseracts count) a player must show on their own turn to win, per player

@@ -78,8 +78,13 @@ export class OldLinkLayout extends Error {}
  *      (GameState.cardDeal); the phase list gained cardDeal. The simulator variant's Ore choices
  *      (GameState.oreInstead) are not in a link (such a save falls back to the v1 form). Revision 4
  *      links (app 0.2.0 before the release) are not read either: no released build made them.
+ *   6: Ore instead of the free Leverage card (#68, app 0.2.0 deployed again): the players who chose
+ *      Ore with their round-end Done (GameState.oreInstead), after the game's last field. Revision 5
+ *      links (the first 0.2.0 deploy) are still read: they hold no such choice.
  */
-export const LAYOUT_REVISION = 5;
+export const LAYOUT_REVISION = 6;
+/** The oldest layout revision still read (older ones: OldLinkLayout). */
+const OLDEST_READ = 5;
 
 const cannot = (what: string): never => { throw new CannotPack(what); };
 const bad = (what: string): never => { throw new BadLinkData(what); };
@@ -495,8 +500,8 @@ function writeGame(w: BitWriter, g: GameState): void {
     for (const b of rec.base) { w.uint(b.investor); w.uint(b.empire); w.uint(b.chain); }
   }
   // Revision 4: the free Leverage cards (#63). Read back in the key order the engine makes:
-  // ..., gameOverReason, freeCards, cardDeal, roundEnd (packCompactLink checks it reads back exactly).
-  if (g.oreInstead !== undefined) cannot('ore choices');
+  // ..., gameOverReason, freeCards, cardDeal, roundEnd, oreInstead (packCompactLink checks it reads
+  // back exactly).
   const free = g.freeCards;
   w.bit(free !== undefined);
   if (free) {
@@ -505,6 +510,9 @@ function writeGame(w: BitWriter, g: GameState): void {
   }
   w.bit(g.cardDeal !== undefined);
   if (g.cardDeal) w.list<PlayerId>(g.cardDeal.overstock, pid);
+  // Revision 6: who chose Ore instead of the free card (#68).
+  w.bit(g.oreInstead !== undefined);
+  if (g.oreInstead) w.list<PlayerId>(g.oreInstead, pid);
 }
 
 function writePlayer(w: BitWriter, p: Player, index: number, nullableRef: (id: unknown) => void, card: (c: CardType) => void): void {
@@ -570,20 +578,20 @@ export function decodeSave(bytes: Uint8Array, roomFormat: number): unknown {
   const revision = r.uint();
   if (revision > LAYOUT_REVISION) throw new NewerLinkLayout(`link layout ${revision}`);
   if (revision < 1) bad('link layout');
-  if (revision < LAYOUT_REVISION) throw new OldLinkLayout(`link layout ${revision}`);
+  if (revision < OLDEST_READ) throw new OldLinkLayout(`link layout ${revision}`);
   const save = {
     format: SAVE_FORMAT,
     v: 1,
     savedAt: r.num(),
     app: r.str(),
     rules: r.str(),
-    room: readRoom(r, roomFormat),
+    room: readRoom(r, roomFormat, revision),
   };
   r.end();
   return save;
 }
 
-function readRoom(r: BitReader, roomFormat: number): Room {
+function readRoom(r: BitReader, roomFormat: number, revision: number): Room {
   const v = r.uint() as Room['v'];
   // A newer room format may be followed by fields this build cannot read: stop before misreading them.
   if (v > roomFormat) throw new NewerLinkLayout(`room format ${v}`);
@@ -623,7 +631,7 @@ function readRoom(r: BitReader, roomFormat: number): Room {
   });
   const opDeadline = r.bool() ? r.num() : null;
   const roundEndDeadline = r.bool() ? r.num() : null;
-  const game = r.bool() ? readGame(r) : null;
+  const game = r.bool() ? readGame(r, revision) : null;
   const chat: ChatEntry[] = [];
   const n = r.upTo(64);
   for (let i = 0; i < n; i++) {
@@ -640,7 +648,7 @@ function readRoom(r: BitReader, roomFormat: number): Room {
   return room;
 }
 
-function readGame(r: BitReader): GameState {
+function readGame(r: BitReader, revision: number): GameState {
   const mines = r.upTo(9);
   const counts = [0, 1, 2].map(() => STACK_TYPES.map(() => r.upTo(200)));
   if (counts.flat().reduce((a, b) => a + b, 0) > 400) bad('too many pieces');
@@ -768,10 +776,12 @@ function readGame(r: BitReader): GameState {
     freeCards = { round, dealt };
   }
   if (r.bool()) cardDeal = { overstock: r.list(MAX_PLAYERS, pid) };
+  // Revision 6: who chose Ore instead of the free card (#68); none in a revision 5 link.
+  const oreInstead = revision >= 6 && r.bool() ? r.list(MAX_PLAYERS, pid) : undefined;
   const tail = {
     pendingFactoryOps, cardsPlayedThisTurn, overstockPieces, productionIncreaseBudget, productionIncreaseClaimedThisTurn,
     gameOver, winner, tiedWinners, gameOverReason, ...(freeCards ? { freeCards } : {}), ...(cardDeal ? { cardDeal } : {}),
-    ...(roundEnd ? { roundEnd } : {}),
+    ...(roundEnd ? { roundEnd } : {}), ...(oreInstead ? { oreInstead } : {}),
   };
   return drawn === 0 ? { ...head, ...tail } : { ...head, drawnStackIndex: drawn === 1 ? null : (drawn - 2) as 0 | 1 | 2, ...tail };
 }

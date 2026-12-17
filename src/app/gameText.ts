@@ -6,7 +6,7 @@ import type { BoardPiece, GameState, PlayerId } from '../engine/state';
 import type { Material } from '../engine/config';
 import { BELT_COST, FACTORY_POWER_COST, FACTORY_RECIPES, MINE_COSTS, cardCost, tesseractsToWin } from '../engine/config';
 import { recipesInOrder } from '../play/recipes';
-import { beltLaidThisTurn, legalActions, piecesExhausted, playersOverHandLimit, revealedStack, togetherActive } from '../engine';
+import { beltLaidThisTurn, legalActions, oreChoiceFor, piecesExhausted, playersOverHandLimit, revealedStack, togetherActive } from '../engine';
 import { resourcePoints, tesseractCount } from '../engine/rules/scoring';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME, STACK_ORDINAL } from '../session/describe';
 import { whereLabel, whereWords } from '../session/where';
@@ -112,9 +112,16 @@ function labelFor(game: GameState, a: Action, names: readonly string[], me: numb
     }
     case 'ROLL_DICE':
       return { group: 'roll', label: `Roll ${game.mineCount} ${game.mineCount === 1 ? 'die' : 'dice'}` };
-    case 'END_ACTIONS':
+    case 'END_ACTIONS': {
       // A round end taken together (#61) has round-end steps, not turns.
-      return { group: 'end', label: game.phase !== 'roundEnd' ? 'Done with actions' : togetherActive(game) ? 'Finish my round-end steps' : 'End my round-end turn' };
+      if (game.phase !== 'roundEnd') return { group: 'end', label: 'Done with actions' };
+      const finish = togetherActive(game) ? 'Finish my round-end steps' : 'End my round-end turn';
+      // Ore instead of the free Leverage card (#68): when the choice is mine, both Done moves say what they take.
+      const who = a.by ?? (me === null ? undefined : me as PlayerId);
+      const ore = who === undefined ? 0 : oreChoiceFor(game, who);
+      if (ore === 0) return { group: 'end', label: finish };
+      return { group: 'end', label: a.take === 'ore' ? `${finish} and take ${ore} Ore instead of the free Leverage card` : `${finish} and take the free Leverage card (unseen)` };
+    }
     case 'END_TURN':
       return { group: 'end', label: 'End my turn' };
     case 'UNDO_END_ACTIONS':

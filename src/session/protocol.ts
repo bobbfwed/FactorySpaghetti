@@ -27,7 +27,12 @@ import { CHAT_RAW_MAX } from './chat';
 // 5: games of up to 6 players (RULES_CHANGES.md #64): rooms of 5 and 6 seats, player ids 4 and 5,
 // the colours purple and teal. An older build refuses such a room as damaged, so the versions are
 // kept apart at `hello`.
-export const PROTOCOL = 5;
+// 6: Ore instead of the free Leverage card (RULES_CHANGES.md #68, app 0.2.0 deployed again). A
+// client lists its own legal moves from its own config, so a build without the choice would never
+// offer it and a build with it would send a Done its host refuses; a host without it would also
+// hand out cards where the room's other devices expect Ore. The two must not play in one room, so
+// the versions are kept apart at `hello`.
+export const PROTOCOL = 6;
 
 /** Error codes the host uses for refusals it makes itself (the engine adds its own codes). */
 export type SessionErrorCode =

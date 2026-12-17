@@ -206,6 +206,21 @@ export const W = {
   meepleBuildingPart: "your meeple's building",
   /** The big button at a round end taken together. */
   roundEndDoneTogether: 'Finish round-end steps',
+  // Ore instead of the free Leverage card (#68), when the engine lists the choice for me.
+  /** The big button: finish and take the free card (the default). */
+  roundEndDoneCard: 'Finish · take a Leverage card',
+  /** The second button: finish and take `n` Ore instead (the Ore symbol follows the number). */
+  roundEndDoneOre: (n: number): { before: string; after: string } => ({ before: `Finish · take ${n}`, after: 'Ore instead' }),
+  /** Its full words, for its title and screen readers. */
+  roundEndDoneOreLabel: (n: number): string => `Finish and take ${n} Ore instead of the free Leverage card`,
+  /**
+   * The note beside the round-end instruction: what finishing gives. `n`: the Ore I would receive;
+   * `full`: the amount before my limit on Ore cuts it (1 plus 1 per Mine).
+   */
+  roundEndChoiceNote: (n: number, full: number): string =>
+    `When you finish, you take the top Leverage card without seeing it first, or ${n} Ore instead (1 plus 1 per Mine${n < full ? `: ${full}, but only ${n} ${n === 1 ? 'fits' : 'fit'} under your limit of ${INVENTORY_CAP}` : ''}).`,
+  /** After the round-end countdown, when the Ore choice is mine: what the timer's Done takes. */
+  timeoutTakesCard: ' (you take the Leverage card)',
   /** A finished player at a round end taken together. */
   roundEndFinished: 'You have finished your round-end steps.',
   waitingRoundEndTogether: (names: string): string => `Waiting for ${names} to finish their round-end steps.`,

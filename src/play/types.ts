@@ -170,6 +170,12 @@ export interface PlayView {
    * chosen with choose(id)); absent when the engine does not list it.
    */
   back?: Item | null;
+  /**
+   * My round-end steps, when the engine lists Ore instead of the free Leverage card for me (#68):
+   * the second way to finish (chosen with choose(id)), beside the big button, which then finishes
+   * taking the card. `ore`: the Ore I would receive. Absent or null otherwise.
+   */
+  oreInstead?: (Item & { ore: number }) | null;
   /** The spot chosen for my meeple, awaiting confirmation (a building: slot null; a Mine point: 0 or 1). */
   meeplePick: { pieceId: string; slot: 0 | 1 | null } | null;
   /** Short "why not" after touching something unlit, or the last refusal. */

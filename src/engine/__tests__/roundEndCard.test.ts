@@ -9,7 +9,7 @@ import type { GameState, PlayerCount, PlayerId } from '../state';
 import type { Action } from '../actions';
 import type { CardType } from '../config';
 import { INVENTORY_CAP, PLAYER_COUNTS, POWER_TOKEN_CAP, ROUND_END_CARD, ROUND_END_PROCEDURE, cardCost } from '../config';
-import { oreInsteadAmount } from '../rules/cardDeal';
+import { oreChoiceFor, oreInsteadAmount } from '../rules/cardDeal';
 import { chooseAction as randomBot } from '../../bots/randomBot';
 import { diceStream } from '../../sim/tournament';
 import { nextIntBelow } from '../rng';
@@ -212,65 +212,144 @@ describe('the rule switched off, both procedures, determinism', () => {
   });
 });
 
-describe('the simulator variant: Ore instead of the free card', () => {
-  it('is offered only when switched on, with the round-end Done', () => {
-    const base = roundEndOf();
-    const p = base.turnOrder[base.activePlayerIndex]!;
-    expect(legalActions(base, p).some(x => x.type === 'END_ACTIONS' && x.take === 'ore')).toBe(false);
-    expect(applyAction(base, { type: 'END_ACTIONS', take: 'ore' }).ok).toBe(false);
-    ROUND_END_CARD.oreInstead = 'one';
-    expect(legalActions(base, p).some(x => x.type === 'END_ACTIONS' && x.take === 'ore')).toBe(true);
-  });
+/** The Ore choice `p` has with their round-end Done (the engine's list). */
+const oreListed = (s: GameState, p: PlayerId): boolean => legalActions(s, p).some(x => x.type === 'END_ACTIONS' && x.take === 'ore');
 
-  it("'one' gives 1 Ore, 'perMine' 1 per Mine, up to the limit; the card stays on the deck for the next player", () => {
-    const base = withHands(roundEndOf(), { 0: [], 1: [], 2: [] });
-    const [a, b] = base.turnOrder as PlayerId[];
-    const deck: CardType[] = ['sinkHole', 'shortSale', 'embezzlement', ...base.cardDeck];
-    const zero = { ...base, cardDeck: deck, players: base.players.map(p => ({ ...p, inventory: { ...p.inventory, ore: 0 } })) };
-    for (const mode of ['one', 'perMine'] as const) {
-      ROUND_END_CARD.oreInstead = mode;
-      const s = finishRoundEnd(zero, p => (p === a ? 'ore' : 'card'));
-      expect(s.players[a!]!.inventory.ore).toBe(mode === 'one' ? 1 : base.mineCount);
-      expect(s.players[a!]!.hand).toEqual([]);
-      expect(s.players[b!]!.hand).toEqual(['sinkHole']); // the top card went to the next player
-      expect(s.freeCards!.dealt[0]).toEqual({ player: a, card: null, ore: mode === 'one' ? 1 : base.mineCount });
-      expect(s.oreInstead).toBeUndefined();
-    }
-    ROUND_END_CARD.oreInstead = 'perMine';
-    const full = { ...zero, players: zero.players.map(p => ({ ...p, inventory: { ...p.inventory, ore: INVENTORY_CAP } })) };
-    const capped = finishRoundEnd(full, p => (p === a ? 'ore' : 'card'));
-    expect(capped.players[a!]!.inventory.ore).toBe(INVENTORY_CAP);
-    expect(capped.freeCards!.dealt[0]!.ore).toBe(0);
-  });
+/** The first round end with at least `mines` Mines in play and nobody over the hand limit. */
+function roundEndWithMines(mines: number, pc: PlayerCount = 3): GameState {
+  for (let seed = 1; seed < 60; seed++) {
+    const s = playUntil(seed, pc, x => x.phase === 'roundEnd' && x.mineCount >= mines && playersOverHandLimit(x).length === 0);
+    if (!s.gameOver && s.phase === 'roundEnd' && s.mineCount === mines) return s;
+  }
+  throw new Error(`no round end with ${mines} Mines`);
+}
 
-  it("'minesPlusOne' gives 1 Ore plus 1 per Mine (2, 3, 4: the price of a card), up to the limit, like the other values", () => {
-    ROUND_END_CARD.oreInstead = 'minesPlusOne';
+describe('Ore instead of the free card (#68)', () => {
+  const withOre = (s: GameState, ore: number): GameState => ({ ...s, players: s.players.map(x => ({ ...x, inventory: { ...x.inventory, ore } })) });
+
+  it('is the rule as shipped: 1 Ore plus 1 per Mine in play (2, 3, 4: the price of a card), listed with the round-end Done', () => {
+    expect(ROUND_END_CARD).toEqual({ enabled: true, oreInstead: 'minesPlusOne' });
     expect([1, 2, 3].map(mineCount => oreInsteadAmount({ mineCount }))).toEqual([2, 3, 4]);
     expect([1, 2, 3].map(mineCount => oreInsteadAmount({ mineCount }))).toEqual([1, 2, 3].map(cardCost));
+    const base = withOre(roundEndOf(), 0);
+    const p = base.turnOrder[base.activePlayerIndex]!;
+    expect(oreListed(base, p)).toBe(true);
+    expect(oreChoiceFor(base, p)).toBe(base.mineCount + 1);
+    // Exactly two Done moves: the plain one (the card) and the one with Ore.
+    // (Taken together, each names its player: `by`.)
+    expect(legalActions(base, p).filter(x => x.type === 'END_ACTIONS').map(x => (x.type === 'END_ACTIONS' ? x.take ?? 'card' : null))).toEqual(['card', 'ore']);
+  });
+
+  it('gives 2, 3 and 4 Ore with 1, 2 and 3 Mines in play at the hand-out; the top card stays for the next player', () => {
+    for (const mines of [1, 2, 3]) {
+      const found = mines === 1 ? roundEndOf() : roundEndWithMines(mines);
+      expect(found.mineCount).toBe(mines);
+      const base = withOre(withHands(found, { 0: [], 1: [], 2: [] }), 0);
+      const [a, b] = base.turnOrder as PlayerId[];
+      const deck: CardType[] = ['sinkHole', 'shortSale', 'embezzlement', ...base.cardDeck];
+      const s = finishRoundEnd({ ...base, cardDeck: deck }, p => (p === a ? 'ore' : 'card'));
+      expect(s.players[a!]!.inventory.ore, `${mines} Mines`).toBe(mines + 1);
+      expect(s.freeCards!.dealt[0]).toEqual({ player: a, card: null, ore: mines + 1 });
+      expect(s.players[a!]!.hand).toEqual([]);
+      expect(s.players[b!]!.hand).toEqual(['sinkHole']); // the top card went to the next player
+      expect(s.oreInstead).toBeUndefined();
+    }
+  });
+
+  it('is capped by the limit on Ore held, and not offered (and refused) to a player who holds the most Ore allowed', () => {
     const base = withHands(roundEndOf(), { 0: [], 1: [], 2: [] });
     const a = base.turnOrder[0]!;
-    const p = base.turnOrder[base.activePlayerIndex]!;
-    // Offered with the round-end Done, as for 'one' and 'perMine'.
-    expect(legalActions(base, p).some(x => x.type === 'END_ACTIONS' && x.take === 'ore')).toBe(true);
-    for (const have of [0, INVENTORY_CAP - 1, INVENTORY_CAP]) {
-      const s = { ...base, players: base.players.map(x => ({ ...x, inventory: { ...x.inventory, ore: have } })) };
-      const done = finishRoundEnd(s, q => (q === a ? 'ore' : 'card'));
+    for (const have of [0, INVENTORY_CAP - 2, INVENTORY_CAP - 1]) {
+      const s = withOre(base, have);
+      expect(oreListed(s, a)).toBe(true);
       const got = Math.min(INVENTORY_CAP, have + base.mineCount + 1) - have;
+      expect(oreChoiceFor(s, a)).toBe(got);
+      const done = finishRoundEnd(s, q => (q === a ? 'ore' : 'card'));
       expect(done.players[a]!.inventory.ore).toBe(have + got);
       expect(done.freeCards!.dealt[0]).toEqual({ player: a, card: null, ore: got });
     }
+    const full = withOre(base, INVENTORY_CAP);
+    expect(oreChoiceFor(full, a)).toBe(0);
+    expect(oreListed(full, a)).toBe(false);
+    const refused = applyAction(full, { type: 'END_ACTIONS', take: 'ore' });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.code).toBe('NO_ORE_CHOICE');
+    // Their plain Done (the card) is still there.
+    expect(legalActions(full, a).some(x => x.type === 'END_ACTIONS' && x.take === undefined)).toBe(true);
+  });
+
+  it('a player who takes Ore draws nothing: no discard with a full hand, no play-on-draw card, the deck as it was for the others', () => {
+    const five: CardType[] = ['sinkHole', 'shortSale', 'embezzlement', 'scoutingDrone', 'rdTaxWriteOff'];
+    const found = roundEndOf();
+    const [a, b, c] = found.turnOrder as PlayerId[];
+    const base = withOre(withHands(found, { [a!]: five, [b!]: [], [c!]: [] }), 0);
+    const deck: CardType[] = ['overstockSupplies', 'changingPriorities', 'sinkHole', ...base.cardDeck];
+    const plain = finishRoundEnd({ ...base, cardDeck: deck.slice(1) });
+    const s = finishRoundEnd({ ...base, cardDeck: deck }, p => (p === a ? 'ore' : 'card'));
+    // a kept their five cards and discarded nothing; the Overstock Supplies on top went to b.
+    expect(s.players[a!]!.hand).toEqual(five);
+    expect(s.players[a!]!.stats).toEqual(base.players[a!]!.stats);
+    expect(playersOverHandLimit(s)).toEqual([]);
+    expect(s.phase).toBe('cardDeal');
+    expect(s.turnOrder[s.activePlayerIndex]).toBe(b);
+    expect(s.overstockPieces.length).toBe(3);
+    expect(s.players[c!]!.hand).toEqual(['changingPriorities']);
+    expect(s.cardDeck).toEqual(deck.slice(2)); // two cards drawn for three players
+    expect(s.cardDiscard).toEqual([...base.cardDiscard, 'overstockSupplies']);
+    // Without the choice a would have drawn the top card instead (and been over the limit).
+    expect(plain.phase).toBe('cardDeal');
+    expect(playersOverHandLimit(plain)).toEqual([a]);
+  });
+
+  it('nobody gets a card or Ore when the game ends at that round end', () => {
+    const base = withOre(roundEndOf(), 0);
+    const a = base.turnOrder[0]!;
+    const empty = { ...base, stacks: base.stacks.map(st => ({ ...st, pieces: [] })) as unknown as GameState['stacks'], unplacedMines: [], pendingMineIds: [] };
+    const s = finishRoundEnd(empty, p => (p === a ? 'ore' : 'card'));
+    expect(s.gameOver).toBe(true);
+    expect(s.players.map(p => p.inventory.ore)).toEqual(empty.players.map(p => p.inventory.ore));
+    expect(s.players.map(p => p.hand)).toEqual(empty.players.map(p => p.hand));
+    expect(s.freeCards).toEqual(base.freeCards);
+    expect(s.oreInstead).toBeUndefined();
   });
 
   it('the choice is the same in both round-end procedures', () => {
-    ROUND_END_CARD.oreInstead = 'one';
-    const base = roundEndOf();
+    const base = withOre(roundEndOf(), 1);
     const a = base.turnOrder[0]!;
+    const c = base.turnOrder[2]!;
+    const take = (p: PlayerId): 'card' | 'ore' => (p === a || p === c ? 'ore' : 'card');
     ROUND_END_PROCEDURE.together = true;
-    const together = finishRoundEnd(base, p => (p === a ? 'ore' : 'card'));
+    const together = finishRoundEnd(base, take);
     ROUND_END_PROCEDURE.together = false;
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
     const { roundEnd: _r, ...plain } = base;
-    const oneByOne = finishRoundEnd(plain, p => (p === a ? 'ore' : 'card'));
+    const oneByOne = finishRoundEnd(plain, take);
     expect(oneByOne).toEqual(together);
+    expect(together.freeCards!.dealt.filter(d => d.ore > 0).map(d => d.player)).toEqual([a, c]);
+    // Taken together, a later player may choose first: the hand-out is still in turn order.
+    ROUND_END_PROCEDURE.together = true;
+    const withRecord = expectOk(applyAction(base, { type: 'END_ACTIONS', by: c, take: 'ore' }));
+    expect(withRecord.oreInstead).toEqual([c]);
+    expect(finishRoundEnd(withRecord, take)).toEqual(together);
+  });
+
+  it("is off with the simulator variant 'none' (the free card only, as first released in 0.2.0)", () => {
+    ROUND_END_CARD.oreInstead = 'none';
+    const base = withOre(roundEndOf(), 0);
+    const p = base.turnOrder[base.activePlayerIndex]!;
+    expect(oreListed(base, p)).toBe(false);
+    expect(oreChoiceFor(base, p)).toBe(0);
+    expect(applyAction(base, { type: 'END_ACTIONS', take: 'ore' }).ok).toBe(false);
+  });
+
+  it("simulator variants: 'one' gives 1 Ore, 'perMine' 1 per Mine", () => {
+    const base = withOre(withHands(roundEndOf(), { 0: [], 1: [], 2: [] }), 0);
+    const a = base.turnOrder[0]!;
+    for (const mode of ['one', 'perMine'] as const) {
+      ROUND_END_CARD.oreInstead = mode;
+      const s = finishRoundEnd(base, p => (p === a ? 'ore' : 'card'));
+      expect(s.players[a]!.inventory.ore).toBe(mode === 'one' ? 1 : base.mineCount);
+      expect(s.freeCards!.dealt[0]).toEqual({ player: a, card: null, ore: mode === 'one' ? 1 : base.mineCount });
+    }
   });
 });
