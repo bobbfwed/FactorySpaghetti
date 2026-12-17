@@ -17,7 +17,6 @@ import { packLink, parseSaveFile, serializeSaveFile, toSave, unpackLink } from '
 import { journalMatches, parseJournal } from '../journal';
 import { normalizeAction } from '../normalize';
 import { defaultDiscard, randomDiscard } from '../discard';
-import { DISCARD_TIMEOUT_MS } from '../../engine/config';
 import { CARD_NAME } from '../describe';
 import { ManualScheduler, findState, join, playingRoom, settle } from './helpers';
 
@@ -137,10 +136,14 @@ describe('bot-played seats discard on their own', () => {
   });
 });
 
-describe(`the time limit for a discard (${DISCARD_TIMEOUT_MS / 1000} s)`, () => {
+// The time to discard is the host's round-end time limit (its full time); not the default here.
+const LIMIT = 25_000;
+const timed = (r: Room): Room => ({ ...r, settings: { ...r.settings, roundEndTimeoutMs: LIMIT } });
+
+describe('the time limit for a discard (the round-end time limit set by the host)', () => {
   /** Bea (seat 1) has bought her sixth card; returns the table and the state just after it. */
   async function boughtSixth(game: GameState = START): Promise<Table & { after: Room }> {
-    const t = await table(game);
+    const t = await table(game, ['human', 'human', 'human'], timed);
     await act(t.bea, { type: 'BUY_CARD' });
     return { ...t, after: t.host.room };
   }
@@ -148,12 +151,12 @@ describe(`the time limit for a discard (${DISCARD_TIMEOUT_MS / 1000} s)`, () => 
   it('runs out: exactly one card of hers, drawn from the seeded stream, the same on every device and every time', async () => {
     const t = await boughtSixth();
     const hand = t.after.game!.players[1]!.hand;
-    expect(t.after.discardDeadlines?.[1]).toBe(t.sched.now() + DISCARD_TIMEOUT_MS);
+    expect(t.after.discardDeadlines?.[1]).toBe(t.sched.now() + LIMIT);
     expect(t.bea.room!.discardDeadlines?.[1]).toBe(t.after.discardDeadlines?.[1]);
     expect(t.after.discardDeadlines?.[0] ?? null).toBeNull();
     const expected = randomDiscard(t.after.game!, 1 as PlayerId, t.after.diceRng)!;
 
-    await t.sched.advance(DISCARD_TIMEOUT_MS - 1);
+    await t.sched.advance(LIMIT - 1);
     expect(t.host.room.game!.players[1]!.hand.length).toBe(6);
     await t.sched.advance(1);
     const g = t.host.room.game!;
@@ -168,7 +171,7 @@ describe(`the time limit for a discard (${DISCARD_TIMEOUT_MS / 1000} s)`, () => 
 
     // The same table again: the same card.
     const again = await boughtSixth();
-    await again.sched.advance(DISCARD_TIMEOUT_MS);
+    await again.sched.advance(LIMIT);
     expect(again.host.journal!.moves.at(-1)).toEqual(expected.action);
   });
 
@@ -178,7 +181,7 @@ describe(`the time limit for a discard (${DISCARD_TIMEOUT_MS / 1000} s)`, () => 
     await act(t.bea, { type: 'DISCARD_CARD', cardType: 'shortSale' });
     expect(t.host.room.discardDeadlines).toBeUndefined();
     const seq = t.host.room.seq;
-    await t.sched.advance(DISCARD_TIMEOUT_MS);
+    await t.sched.advance(LIMIT);
     expect(t.host.room.seq).toBe(seq);
     expect(t.host.room.game!.players[1]!.hand).toEqual(['sinkHole', 'embezzlement', 'scoutingDrone', 'netSurplusSellOff', 'productionIncrease']);
   });
@@ -186,28 +189,48 @@ describe(`the time limit for a discard (${DISCARD_TIMEOUT_MS / 1000} s)`, () => 
   it('two players over the limit each have their own time', async () => {
     // Cy (seat 2) holds six cards from the start (an older save); Bea goes over 10 seconds later.
     const game = withPlayer(START, 2, { hand: [...FIVE, 'assetForfeiture'] });
-    const t = await table(game);
+    const t = await table(game, ['human', 'human', 'human'], timed);
     const t0 = t.sched.now();
-    expect(t.host.room.discardDeadlines?.[2]).toBe(t0 + DISCARD_TIMEOUT_MS);
+    expect(t.host.room.discardDeadlines?.[2]).toBe(t0 + LIMIT);
     // Nothing else moves meanwhile: Bea cannot buy.
     const refused = await t.bea.act({ type: 'BUY_CARD' });
     expect(!refused.ok && refused.error.code).toBe('DISCARD_PENDING');
-    await t.sched.advance(DISCARD_TIMEOUT_MS);
+    await t.sched.advance(LIMIT);
     expect(t.host.room.game!.players[2]!.hand.length).toBe(5);
 
     // Both over the limit at once (a fresh table where Bea and Cy each hold six).
     const both = withPlayer(withPlayer(START, 2, { hand: [...FIVE, 'assetForfeiture'] }), 1, { hand: [...FIVE, 'rdTaxWriteOff'] });
-    const u = await table(both);
+    const u = await table(both, ['human', 'human', 'human'], timed);
     const u0 = u.sched.now();
-    expect(u.host.room.discardDeadlines).toEqual([null, u0 + DISCARD_TIMEOUT_MS, u0 + DISCARD_TIMEOUT_MS]);
+    expect(u.host.room.discardDeadlines).toEqual([null, u0 + LIMIT, u0 + LIMIT]);
     await u.sched.advance(5_000);
     await act(u.cy!, { type: 'DISCARD_CARD', cardType: 'assetForfeiture' });
     // Cy's time stops; Bea's runs on unchanged.
-    expect(u.host.room.discardDeadlines).toEqual([null, u0 + DISCARD_TIMEOUT_MS, null]);
-    await u.sched.advance(DISCARD_TIMEOUT_MS - 5_000);
+    expect(u.host.room.discardDeadlines).toEqual([null, u0 + LIMIT, null]);
+    await u.sched.advance(LIMIT - 5_000);
     expect(u.host.room.game!.players[1]!.hand.length).toBe(5);
     expect(u.host.room.log.some(e => e.text.startsWith('Bea did not choose in time'))).toBe(true);
     expect(u.host.room.log.some(e => e.text.startsWith('Cy did not choose in time'))).toBe(false);
+  });
+
+  it('with the round-end time limit off there is no limit for a discard either', async () => {
+    const t = await table(START); // NO_TIMERS: roundEndTimeoutMs 0
+    await act(t.bea, { type: 'BUY_CARD' });
+    expect(t.host.room.discardDeadlines).toBeUndefined();
+    await t.sched.advance(10 * 60_000);
+    expect(t.host.room.game!.players[1]!.hand.length).toBe(6);
+  });
+
+  it('a changed setting applies to the next discard (a resumed game, changed before it continues)', async () => {
+    const game = withPlayer(START, 1, { hand: [...FIVE, 'rdTaxWriteOff'] });
+    const t = await table(game, ['human', 'human', 'human'], r => ({ ...timed(r), hold: true }));
+    expect(t.host.room.discardDeadlines).toBeUndefined(); // nothing runs on hold
+    expect(await t.ann.configure({ roundEndTimeoutMs: 15_000 })).toEqual({ ok: true });
+    expect(await t.ann.resumeGame()).toEqual({ ok: true });
+    await settle();
+    expect(t.host.room.discardDeadlines?.[1]).toBe(t.sched.now() + 15_000);
+    await t.sched.advance(15_000);
+    expect(t.host.room.game!.players[1]!.hand.length).toBe(5);
   });
 
   it('a save never carries the deadlines; a resumed game starts the time again', async () => {

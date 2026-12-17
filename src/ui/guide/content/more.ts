@@ -1,7 +1,7 @@
 // Mines, bonus Tesseracts, winning, and playing online.
 
 import {
-  BONUS_THRESHOLDS, DISCARD_TIMEOUT_MS, FACTORY_OP_TIMEOUT_MS, LEVERAGE_HAND, MATERIAL_VALUES, MINE_COSTS, ROUND_END_TIMEOUT_MS, TESSERACTS_TO_WIN,
+  BONUS_THRESHOLDS, FACTORY_OP_TIMEOUT_MS, LEVERAGE_HAND, MATERIAL_VALUES, MINE_COSTS, ROUND_END_TIMEOUT_MS, TESSERACTS_TO_WIN,
   bonusesEnabled,
 } from '../../../engine/config';
 import { defaultSettings, roundEndFollowUpMs } from '../../../session/room';
@@ -146,8 +146,7 @@ export const online: Topic = {
     {
       k: 'table', head: ['Timer', 'Normally', 'What it does'], rows: [
         ['Operate timer', secs(FACTORY_OP_TIMEOUT_MS), 'Time to answer for a building of yours activated on someone else\'s turn. When it runs out, the building runs only if it can without your materials, and is skipped otherwise; nothing is taken from your inventory.'],
-        ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, 'Your round-end steps end by themselves if you make no move in time (each player has their own countdown). You have this long for your first move; each move starts the countdown again, at the shorter length.'],
-        ['Discard timer', secs(DISCARD_TIMEOUT_MS), `Time to choose the card to discard when you hold more than ${LEVERAGE_HAND.limit} Leverage cards. When it runs out, one of your cards is discarded at random. Always on.`],
+        ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, `Your round-end steps end by themselves if you make no move in time (each player has their own countdown). You have this long for your first move; each move starts the countdown again, at the shorter length. The first time is also how long you have to choose a card to discard when you hold more than ${LEVERAGE_HAND.limit} Leverage cards; then one is discarded at random.`],
         ['If a player drops', `A bot takes over after ${secs(st.awayGraceMs)}`, 'Or the game waits for the player to come back.'],
       ],
     },

@@ -2,7 +2,7 @@
 // comes from the engine's config, so a tuned value shows up here without editing this file.
 
 import type { Material, PieceType } from '../../engine/config';
-import { DISCARD_TIMEOUT_MS, LEVERAGE_HAND, ROUND_END_PROCEDURE } from '../../engine/config';
+import { LEVERAGE_HAND, ROUND_END_PROCEDURE } from '../../engine/config';
 import { recipesInOrder } from '../../play/recipes';
 import {
   BELT_COST, FACTORY_POWER_COST, GO_BACK_AFTER_ACTIONS, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
@@ -67,7 +67,7 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
       h('li', null, h('b', { text: 'Actions' }), ': buy and lay belts, buy Leverage cards and Mines, place teleporters, exchange materials. A building of yours the roll activated is run or skipped first.'),
       h('li', null, h('b', { text: 'Place meeple' }), ' on one of your buildings or on a Mine point. If it has anywhere to go, it must be placed.'
         + (GO_BACK_AFTER_ACTIONS ? ' Forgot something? Back to actions, until the meeple is placed.' : ''))),
-    h('p', { class: 'muted', text: `Leverage cards: play up to ${MAX_CARDS_PLAYED_PER_TURN} per turn, in any of the four steps of your own turn (before or after your meeple is down), never in another player's turn or the round-end steps. Buy them in step 3. Scouting Drone in step 1 only before you draw. ${W.handLimitRule(LEVERAGE_HAND.limit, Math.round(DISCARD_TIMEOUT_MS / 1000))}` }),
+    h('p', { class: 'muted', text: `Leverage cards: play up to ${MAX_CARDS_PLAYED_PER_TURN} per turn, in any of the four steps of your own turn (before or after your meeple is down), never in another player's turn or the round-end steps. Buy them in step 3. Scouting Drone in step 1 only before you draw. ${W.handLimitRule(LEVERAGE_HAND.limit, Math.round(ctx.room.settings.roundEndTimeoutMs / 1000))}` }),
     h('p', { class: 'muted', text: ROUND_END_PROCEDURE.together
       // The round end taken together (#61): everyone at once, settled in turn order.
       ? `End of the round (after everyone has had a turn): all players take their round-end steps at the same time. Each gets ${plural(mines, 'free upgrade', 'free upgrades')} (one per Mine) for one building, may spend Mine credits, may exchange materials, and may load, run and collect the building their meeple stands on. Doing nothing is fine. Claims, bonus Tesseracts and the win are settled in turn order.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` Each player's round-end steps end by themselves if they make no move in time: ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s for the first move, then ${Math.round(roundEndFollowUpMs(ctx.room.settings.roundEndTimeoutMs) / 1000)} s after each move.` : ''}`

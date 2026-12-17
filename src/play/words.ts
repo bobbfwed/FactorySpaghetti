@@ -159,8 +159,9 @@ export const W = {
     ? `${name} drew Overstock Supplies and is placing ${left === 1 ? '1 piece' : `${left} pieces`}.`
     : 'The free Leverage cards are being dealt with.'),
   /** The hand limit in one sentence, for the rules reference and the guide. */
+  /** `seconds`: the host's round-end time limit (0 or less: none). */
   handLimitRule: (keep: number, seconds: number): string =>
-    `You may hold at most ${keep} Leverage cards. Given one more, you see it, then discard one of your cards (the new one included) within ${seconds} seconds, or one is discarded at random; the game waits meanwhile.`,
+    `You may hold at most ${keep} Leverage cards. Given one more, you see it, then discard one of your cards (the new one included)${seconds > 0 ? ` within the round-end time limit (${seconds} s), or one is discarded at random` : ''}; the game waits meanwhile.`,
 
   // Step 4
   meeplePlace: 'Place your meeple: tap one of your glowing buildings or a Mine point. Every turn ends with this step.',

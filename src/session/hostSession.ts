@@ -8,7 +8,6 @@ import type { GameState, PlayerId } from '../engine/state';
 import { applyAction, createGame, isListedMove, isRoundEndAction, legalActions, playersOverHandLimit } from '../engine';
 import { roundEndSeats, togetherRoundEnd } from './roundEndSeats';
 import { defaultDiscard, randomDiscard } from './discard';
-import { DISCARD_TIMEOUT_MS } from '../engine/config';
 import { withoutGoBack } from '../engine/rules/goBack';
 import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, articled, botById } from '../bots/registry';
 import type { ChatEntry, LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
@@ -1393,12 +1392,15 @@ export class HostSession {
    * The discard time limits (#62), armed or cleared to match the game (null: none may run); returns
    * each seat's deadline, or undefined when none runs. A seat has one while it holds more Leverage
    * cards than the limit and a person plays it (present or away, as the operate timer; a bot or a
-   * seat on autopilot discards at once, nextBotTurn). It runs DISCARD_TIMEOUT_MS from the moment the
+   * seat on autopilot discards at once, nextBotTurn). It runs the round-end time limit's full time
+   * (settings.roundEndTimeoutMs; none when that is off; a new value applies to the next discard) from the moment the
    * seat went over the limit; a discard that leaves the seat still over the limit starts a new one.
    */
   private updateDiscardTimers(g: GameState | null, now: number): Array<number | null> | undefined {
     const r = this.room;
-    const over = new Set(g ? playersOverHandLimit(g) : []);
+    // The host's round-end time limit (its full time) is also the time to discard; off: no limit.
+    const ms = r.settings.roundEndTimeoutMs;
+    const over = new Set(g && ms > 0 ? playersOverHandLimit(g) : []);
     const out: Array<number | null> = r.seats.map(() => null);
     for (const seat of r.seats) {
       const i = seat.index;
@@ -1407,9 +1409,9 @@ export class HostSession {
       const t = this.discardTimers.get(i);
       if (t && t.held === held) { out[i] = t.deadline; continue; }
       this.clearDiscardTimer(i);
-      const handle = this.timer(() => this.onDiscardTimeout(i), DISCARD_TIMEOUT_MS);
-      this.discardTimers.set(i, { handle, held, deadline: now + DISCARD_TIMEOUT_MS });
-      out[i] = now + DISCARD_TIMEOUT_MS;
+      const handle = this.timer(() => this.onDiscardTimeout(i), ms);
+      this.discardTimers.set(i, { handle, held, deadline: now + ms });
+      out[i] = now + ms;
     }
     return out.some(d => d !== null) ? out : undefined;
   }

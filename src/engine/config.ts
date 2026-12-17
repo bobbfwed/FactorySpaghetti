@@ -109,17 +109,13 @@ export const POWER_TOKEN_CAP = 10;
 // Plants and factories). Host-adjustable; default 16 seconds.
 export const FACTORY_OP_TIMEOUT_MS = 16000;
 
-// A player over the Leverage hand limit (LEVERAGE_HAND, RULES_CHANGES.md #62) has this long to
-// choose the card to discard; each player over the limit has their own. When it runs out the host
-// discards one card of their hand drawn at random from the room's seeded dice stream (the move
-// carries the card, so the engine stays free of clocks and chance). Fixed (not a lobby setting).
-export const DISCARD_TIMEOUT_MS = 40_000;
-
 // A player's round-end turn (claiming buildings / upgrading Control Modules) is time-limited
 // so an idle player can't stall the table; on expiry their round-end turn auto-ends. This is
 // the time before the player's first move of the turn (host-adjustable; default 40 s). Each
 // move restarts the countdown at ROUND_END_FOLLOW_UP_MS (20 s; never longer than the host's
 // setting), so an actively-playing player is never cut off.
+// The same setting (its full time) is the time a player over the Leverage hand limit has to choose
+// the card to discard (RULES_CHANGES.md #62): the host then discards a card drawn at random.
 export const ROUND_END_TIMEOUT_MS = 40000;
 export const ROUND_END_FOLLOW_UP_MS = 20000;
 

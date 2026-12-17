@@ -12,7 +12,6 @@ import { h } from '../dom';
 import type { Ctx } from './context';
 import { seatHex } from './context';
 import { cardFace, countdownRing } from './pieces';
-import { DISCARD_TIMEOUT_MS } from '../../engine/config';
 import { W } from '../../play/words';
 
 /** The prompt, or null when I have nothing to discard. */
@@ -29,7 +28,7 @@ export function discardPrompt(ctx: Ctx): HTMLElement | null {
     },
     h('div', { class: 'hd' },
       h('h2', { id: 'tg-discard-title', text: d.title }),
-      deadline !== null ? countdownRing(ctx.ctrl, deadline, DISCARD_TIMEOUT_MS) : null),
+      deadline !== null ? countdownRing(ctx.ctrl, deadline, ctx.room.settings.roundEndTimeoutMs) : null),
     h('p', { id: 'tg-discard-text', class: 'ask', text: d.text }),
     deadline !== null ? h('p', { class: 'timeout muted', text: W.discardTimeout }) : null,
     d.also ? h('p', { class: 'also muted', text: d.also }) : null,
