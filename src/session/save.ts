@@ -228,8 +228,13 @@ function stable(x: unknown): unknown {
  *      0.2.0, so in the same revision: 3 Tesseracts to win and no Belt Weaver with 5 or 6 players
  *      (#66) and the new stacks (#67), which are config data (TESSERACTS_TO_WIN,
  *      BONUS_TESSERACTS_NOT_USED, STACK_COMPOSITION) and change the fingerprint on their own.
+ *   7: Ore instead of the free Leverage card (#68; app 0.2.0 deployed again, rules v0.71): the shipped
+ *      value of ROUND_END_CARD.oreInstead (config data, in the fingerprint on its own) and a new
+ *      legality check in code: the choice is not offered to a player who holds the most Ore allowed.
+ *      Saves, links and replays of the first 0.2.0 deploy open with the "different rules" note and
+ *      play on under the new rule.
  */
-export const RULES_REVISION = 6;
+export const RULES_REVISION = 7;
 
 /**
  * Exports of engine/config.ts that are not rules, left out of the fingerprint on purpose. Every

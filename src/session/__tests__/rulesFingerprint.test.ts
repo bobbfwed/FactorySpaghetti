@@ -41,10 +41,15 @@ describe('the rules fingerprint', () => {
   });
 
   it('covers the rules of v0.71 and their revision', () => {
-    expect(RULES_REVISION).toBe(6);
-    expect(text.revision).toBe(6);
+    expect(RULES_REVISION).toBe(7);
+    expect(text.revision).toBe(7);
     expect(text.LEVERAGE_HAND).toEqual({ limit: config.LEVERAGE_HAND.limit });
     expect(text.ROUND_END_CARD).toEqual({ enabled: config.ROUND_END_CARD.enabled, oreInstead: config.ROUND_END_CARD.oreInstead });
+    // Ore instead of the free card (#68) is in it: the build without the choice has other rules.
+    expect(text.ROUND_END_CARD).toEqual({ enabled: true, oreInstead: 'minesPlusOne' });
+    const was = config.ROUND_END_CARD.oreInstead;
+    config.ROUND_END_CARD.oreInstead = 'none';
+    try { expect(fingerprintText()).not.toBe(JSON.stringify(text)); } finally { config.ROUND_END_CARD.oreInstead = was; }
     expect(text.PLAYER_COUNTS).toEqual([...config.PLAYER_COUNTS]);
     expect(text.MIN_PLAYERS).toBe(config.MIN_PLAYERS);
     expect(text.MAX_PLAYERS).toBe(config.MAX_PLAYERS);
