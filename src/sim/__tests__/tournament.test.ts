@@ -154,6 +154,9 @@ describe('playing a game', () => {
     expect(diceStream(10)).not.toBe(s1);
     // A bot that asks for double sixes every roll still gets the seeded dice.
     const cheat: BotFn = (state, me) => state.phase === 'roll' ? { type: 'ROLL_DICE', rolls: [6, 6, 6].slice(0, state.mineCount) } : bots.get('hoarder')!(state, me);
+    // (The same card valuation as the bot it copies, for the per-card statistics.)
+    const worth = bots.get('hoarder')!.cardWorth;
+    if (worth) cheat.cardWorth = worth;
     const withCheat = new Map(bots);
     withCheat.set('cheat', cheat);
     const r1 = playGame({ seed: 5, playerCount: 2, seats: ['cheat', 'teleporter'] }, withCheat);
