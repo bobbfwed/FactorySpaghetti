@@ -8,7 +8,7 @@ import type { GameState } from '../../../engine/state';
 import type { AnimStep } from '../../../table/transition';
 import type { AnimSpeed } from '../../../table/playback';
 import type { Show, ShowMove, ShowPrep, ShowSpec } from '../reel';
-import { BACKDROP, BackdropPlayer, MINE_1, gameEntry, stagePoint, type BackdropClock, type BackdropDeps, type BackdropTable, type ReelApi } from '../backdrop';
+import { BACKDROP, BackdropPlayer, MINE_1, gameEntry, spacePx, stagePoint, type BackdropClock, type BackdropDeps, type BackdropTable, type ReelApi } from '../backdrop';
 
 // ── Fakes ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -137,26 +137,26 @@ interface Rig {
   deps: BackdropDeps;
   speed: { now: AnimSpeed };
   portals: { on: boolean };
-  column: { now: { left: number; right: number } | null };
+  /** The window's size now (change it, then call player.resize()). */
+  size: { now: { w: number; h: number } };
   /** Let the promises (borrow, reel loading) settle. */
   settle(): Promise<void>;
 }
 
-function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: boolean; column?: { left: number; right: number } | null } = {}): Rig {
+function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: boolean } = {}): Rig {
   const clock = new FakeClock();
   const table = new FakeTable();
   const reel = fakeReel(o);
   const view = { board: false, black: false, log: [] as string[] };
   const speed = { now: 'normal' as AnimSpeed };
   const portals = { on: true };
-  const column = { now: o.column ?? null };
+  const size = { now: o.size ?? { w: 412, h: 915 } };
   const deps: BackdropDeps = {
     clock,
     view: {
       showBoard: (on) => { view.board = on; view.log.push(on ? 'board' : 'noboard'); },
       black: (on) => { if (on !== view.black) view.log.push(on ? 'black' : 'unblack'); view.black = on; },
-      size: () => o.size ?? { w: 412, h: 915 },
-      column: () => column.now,
+      size: () => size.now,
     },
     borrow: () => (o.borrowFails ? Promise.reject(new Error('WebGL unavailable')) : Promise.resolve(table)),
     loadReel: () => Promise.resolve(reel),
@@ -169,7 +169,7 @@ function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: bool
   };
   const player = new BackdropPlayer(deps);
   const settle = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
-  return { clock, table, reel, player, view, deps, speed, portals, column, settle };
+  return { clock, table, reel, player, view, deps, speed, portals, size, settle };
 }
 
 /** Start the player on the menu and bring the first board up. */
@@ -216,13 +216,32 @@ describe('BackdropPlayer', () => {
     expect(r.player.stats.clips.map(c => c.spec.playerCount)).toEqual([2]);
   });
 
-  it('uses the wide size of a space on a desktop, and pins again on a resize', async () => {
+  it('on a desktop pins Mine 1 in the middle at the size for the window, and pins again on a resize', async () => {
     const r = rig({ size: { w: 1440, h: 900 } });
     await boardUp(r);
-    expect(r.table.calls.filter(c => c[0] === 'pin').at(-1)).toEqual(['pin', 720, 450, B.wideSpacePx]);
+    expect(r.table.calls.filter(c => c[0] === 'pin').at(-1)).toEqual(['pin', 720, 450, 180]);
     r.table.calls = [];
     r.player.resize();
-    expect(r.table.calls).toEqual([['resize'], ['pin', 720, 450, B.wideSpacePx]]);
+    expect(r.table.calls).toEqual([['resize'], ['pin', 720, 450, 180]]);
+  });
+
+  it('a resize pins again in the middle at the new size, across the phone/desktop boundary both ways', async () => {
+    const r = rig({ size: { w: 1440, h: 900 } });
+    await boardUp(r);
+    r.size.now = { w: 1920, h: 1080 };
+    r.table.calls = [];
+    r.player.resize();
+    expect(r.table.calls).toEqual([['resize'], ['pin', 960, 540, 216]]);
+    // Narrowed to a phone's width: the phone's size of a space.
+    r.size.now = { w: 800, h: 900 };
+    r.table.calls = [];
+    r.player.resize();
+    expect(r.table.calls).toEqual([['resize'], ['pin', 400, 450, B.phoneSpacePx]]);
+    // And wide again.
+    r.size.now = { w: 900, h: 800 };
+    r.table.calls = [];
+    r.player.resize();
+    expect(r.table.calls).toEqual([['resize'], ['pin', 450, 400, 150]]);
   });
 
   it('animates a move, rests about a second, then the next; moves that show nothing follow at once', async () => {
@@ -528,36 +547,44 @@ describe('BackdropPlayer: the camera follows the play', () => {
     expect(r.table.follow).toBeNull();
   });
 
-  it('on a desktop the play stands beside the menu\'s column, on the other side with each clip', async () => {
-    const r = rig({ size: { w: 1440, h: 900 }, column: { left: 482, right: 958 }, turn: () => true });
+  it('on a desktop the play stays in the middle of the screen, at the size for the window, clip after clip', async () => {
+    const r = rig({ size: { w: 1440, h: 900 }, turn: () => true });
     await boardUp(r);
-    expect(r.table.pinned).toMatchObject({ at: MINE_1, screen: { x: 241, y: 450 }, pxPerSpace: B.wideSpacePx });
-    while (r.player.stats.clips.length < 2) play(r, 200);
-    expect(r.table.pinned).toMatchObject({ at: MINE_1, screen: { x: 1440 - 241, y: 450 } });
+    expect(r.table.pinned).toMatchObject({ at: MINE_1, screen: { x: 720, y: 450 }, pxPerSpace: 180 });
     play(r, 3000);
-    expect(r.table.follow?.screen).toEqual({ x: 1440 - 241, y: 450 });
-    while (r.player.stats.clips.length < 3) play(r, 200);
-    expect(r.table.pinned?.screen).toEqual({ x: 241, y: 450 });
-    // The lobby (a wide column): the middle of the screen; the play drifts there.
-    r.column.now = { left: 114, right: 1326 };
-    play(r, 3000);
-    r.player.layoutChanged();
     expect(r.table.follow?.screen).toEqual({ x: 720, y: 450 });
+    while (r.player.stats.clips.length < 2) play(r, 200);
+    expect(r.table.pinned).toMatchObject({ at: MINE_1, screen: { x: 720, y: 450 }, pxPerSpace: 180 });
+    play(r, 3000);
+    expect(r.table.follow?.screen).toEqual({ x: 720, y: 450 });
+    while (r.player.stats.clips.length < 3) play(r, 200);
+    expect(r.table.pinned?.screen).toEqual({ x: 720, y: 450 });
   });
 });
 
 describe('stagePoint', () => {
-  const cfg = { sideMinPx: B.sideMinPx, widePx: B.widePx };
-  it('a phone, no column, or narrow sides: the middle of the screen', () => {
-    expect(stagePoint({ w: 412, h: 915 }, { left: 16, right: 396 }, 'left', cfg)).toEqual({ x: 206, y: 457.5 });
-    expect(stagePoint({ w: 1440, h: 900 }, null, 'left', cfg)).toEqual({ x: 720, y: 450 });
-    expect(stagePoint({ w: 1000, h: 800 }, { left: 262, right: 738 }, 'left', cfg)).toEqual({ x: 131, y: 400 });
-    expect(stagePoint({ w: 900, h: 800 }, { left: 212, right: 688 }, 'right', cfg)).toEqual({ x: 450, y: 400 });
+  it('the middle of the screen, on a phone and on a desktop', () => {
+    expect(stagePoint({ w: 412, h: 915 })).toEqual({ x: 206, y: 457.5 });
+    expect(stagePoint({ w: 900, h: 800 })).toEqual({ x: 450, y: 400 });
+    expect(stagePoint({ w: 1440, h: 900 })).toEqual({ x: 720, y: 450 });
+    expect(stagePoint({ w: 2560, h: 1440 })).toEqual({ x: 1280, y: 720 });
   });
-  it('a desktop: the middle of the preferred side, or of the other one when only that is wide enough', () => {
-    expect(stagePoint({ w: 1440, h: 900 }, { left: 482, right: 958 }, 'left', cfg)).toEqual({ x: 241, y: 450 });
-    expect(stagePoint({ w: 1440, h: 900 }, { left: 482, right: 958 }, 'right', cfg)).toEqual({ x: 1199, y: 450 });
-    expect(stagePoint({ w: 1440, h: 900 }, { left: 100, right: 576 }, 'left', cfg)).toEqual({ x: 1008, y: 450 });
+});
+
+describe('spacePx: the size of a board space', () => {
+  it('a phone: the phone size, whatever the height', () => {
+    expect(spacePx({ w: 412, h: 915 }, B)).toBe(78);
+    expect(spacePx({ w: 899, h: 2000 }, B)).toBe(B.phoneSpacePx);
+  });
+  it('a desktop: follows the window, between the smallest and the largest size', () => {
+    expect(spacePx({ w: 1440, h: 900 }, B)).toBe(180);
+    expect(spacePx({ w: 1920, h: 1080 }, B)).toBe(216);
+    expect(spacePx({ w: 2560, h: 1440 }, B)).toBe(288);
+    expect(spacePx({ w: 900, h: 800 }, B)).toBe(150);
+    expect(spacePx({ w: 3840, h: 2160 }, B)).toBe(300);
+  });
+  it('a wide but short window: the width does not make the board larger than the height allows', () => {
+    expect(spacePx({ w: 2400, h: 1000 }, B)).toBe(200);
   });
 });
 

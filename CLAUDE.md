@@ -174,9 +174,11 @@ Rules that follow from this:
 - A third exception, decided by the owner on 2026-12-17: 0.2.0 was pushed twice on that day under
   the same number. After the first push (commit 885065f) the owner had the rule "Ore instead of the
   free Leverage card" (RULES_CHANGES.md #68) included "as part of 0.2.00 and 0.71", so the second
-  push carried product code without a bump. The tag `v0.2.00` stays on the first of the two commits
-  (tags are never moved). From then on the steps above apply with no exception: the next release
-  is 0.2.1.
+  push carried product code without a bump. A third push under 0.2.0 followed on the same day, again
+  by the owner's decision ("include this in v0.2.00 since this doesn't affect gameplay"): the start
+  menu's backdrop on a desktop (the play centred behind the menu, the board larger, no shade). The
+  tag `v0.2.00` stays on the first of these commits (tags are never moved). From then on the steps
+  above apply with no exception: the next release is 0.2.1.
 
 ## Release tags
 

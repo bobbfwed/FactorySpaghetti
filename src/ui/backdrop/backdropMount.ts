@@ -1,5 +1,6 @@
 // The backdrop on the page (backdrop.ts): a fixed layer behind the screens holding the shared 3D
-// table's canvas, a black layer for the fades and the shade that keeps the menu readable. The
+// table's canvas, a black layer for the fades and the shade that keeps the menu readable on a
+// phone (none on a desktop, where the menu's glass column blurs the board behind it). The
 // layer takes no input (CSS pointer-events none), so the camera cannot be moved there.
 // While the board shows, <html> carries the class `bd-on` (backdrop.css: the menu's and the lobby's
 // see-through look); without it the menu looks exactly as it always did.
@@ -58,11 +59,6 @@ export function createBackdrop(): Backdrop {
     showBoard: (on) => { root.classList.toggle('bd-on', on); },
     black: (on) => { black.classList.toggle('on', on); },
     size: () => ({ w: stage.clientWidth || window.innerWidth, h: stage.clientHeight || window.innerHeight }),
-    column: () => {
-      const col = document.querySelector<HTMLElement>('.screen-host > .screen.menu, .screen-host > .screen.lobby');
-      const r = col?.getBoundingClientRect();
-      return r && r.width > 0 ? { left: r.left, right: r.right } : null;
-    },
   };
   const deps: BackdropDeps = {
     clock,
@@ -95,11 +91,7 @@ export function createBackdrop(): Backdrop {
   const b: Backdrop = {
     el,
     player,
-    setScreen: (screen) => {
-      player.setActive(screen === 'menu' || screen === 'lobby');
-      // The menu's column and the lobby's are not as wide: the play may have another place.
-      player.layoutChanged();
-    },
+    setScreen: (screen) => { player.setActive(screen === 'menu' || screen === 'lobby'); },
   };
   instance = b;
   if (import.meta.env.DEV) {

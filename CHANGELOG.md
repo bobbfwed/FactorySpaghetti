@@ -22,6 +22,7 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 **Better**
 - The turn line says what the table is waiting for between two rounds: who is choosing a card to discard, and who is placing the pieces of a free Overstock Supplies.
 - The lobby says that the round-end time limit also covers discarding a Leverage card.
+- On a computer, the game that plays behind the start menu is now in the middle of the screen behind the menu, drawn larger, and no longer darkened.
 
 **Fixed**
 - A Leverage card played after "Done with actions" in the last turn of a round could leave material on the board that had not moved along when the round-end steps began. It now moves first.

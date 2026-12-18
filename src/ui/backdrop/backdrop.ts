@@ -1,6 +1,6 @@
 // The start menu's backdrop: real games played by bots on the 3D table behind the start menu and
-// the lobby, the camera drifting slowly after the play (beside the menu's column on a desktop; each
-// clip opens with Mine 1 at that place), one short clip after another with a fade to
+// the lobby, the camera drifting slowly after the play (in the middle of the screen, behind the
+// menu; each clip opens with Mine 1 there), one short clip after another with a fade to
 // black between them (the reel, ./reel.ts, prepares each clip in slices while the page stays
 // responsive). No rules here: each move is drawn with the table's own transition plan. No sound.
 //
@@ -47,10 +47,18 @@ export const BACKDROP = {
   minFrames: 40,
   /** After leaving the menu or lobby, the board can be handed to a game this long; then the table is given back. */
   graceMs: 4000,
-  /** One board space across its flats: on a phone, and on a screen at least WIDE_PX wide. */
+  /** One board space across its flats on a phone (a screen narrower than widePx). */
   phoneSpacePx: 78,
-  wideSpacePx: 135,
+  /** A screen at least this wide counts as wide: the size of a space follows the window (spacePx). */
   widePx: 900,
+  /** On a wide screen about this many spaces fit down the window... */
+  wideSpacesDown: 5,
+  /** ... and about this many across it (the smaller size of the two counts)... */
+  wideSpacesAcross: 7.5,
+  /** ... but a space is never smaller than this (CSS px)... */
+  wideSpaceMinPx: 150,
+  /** ... nor larger than this (CSS px). */
+  wideSpaceMaxPx: 300,
   /** The camera follows the play: the middle of the focuses of this many last moves that showed something... */
   followMoves: 3,
   /** ... approached smoothly over about this long (a critically damped follow)... */
@@ -59,8 +67,6 @@ export const BACKDROP = {
   followMaxPx: 120,
   /** ... and not at all while the aim is closer than this to its place on the screen (CSS px). */
   followDeadPx: 40,
-  /** A side of the screen beside the menu's (or lobby's) column this wide or wider shows the play (CSS px); else the middle of the screen does. */
-  sideMinPx: 220,
   /** Give up for the visit after this many clips the reel could not make. */
   maxErrors: 12,
 };
@@ -94,22 +100,23 @@ export interface BackdropView {
   black(on: boolean): void;
   /** The canvas's size (CSS px). */
   size(): { w: number; h: number };
-  /** Where the screen's column (the menu or the lobby) stands across the canvas (CSS px), or null. */
-  column(): { left: number; right: number } | null;
+}
+
+/** Where on the screen the play is shown (the "stage point"): the middle of the screen, behind the menu, at every width. */
+export function stagePoint(size: { w: number; h: number }): { x: number; y: number } {
+  return { x: size.w / 2, y: size.h / 2 };
 }
 
 /**
- * Where on the screen the play is shown (the "stage point"): beside the column (the menu's glass
- * column on a desktop) when a side at least `sideMinPx` wide is free - side `prefer` if it is, else
- * the other - in that side's middle; otherwise the middle of the screen. Half way down either way.
+ * The size of one board space across its flats (CSS px): `phoneSpacePx` on a phone; on a wide
+ * screen it follows the window, so that about `wideSpacesDown` spaces fit down it and
+ * `wideSpacesAcross` across it (the smaller of the two), between `wideSpaceMinPx` and `wideSpaceMaxPx`.
  */
-export function stagePoint(size: { w: number; h: number }, column: { left: number; right: number } | null, prefer: 'left' | 'right', cfg: Pick<BackdropConfig, 'sideMinPx' | 'widePx'>): { x: number; y: number } {
+export function spacePx(size: { w: number; h: number }, cfg: Pick<BackdropConfig, 'widePx' | 'phoneSpacePx' | 'wideSpacesDown' | 'wideSpacesAcross' | 'wideSpaceMinPx' | 'wideSpaceMaxPx'>): number {
   const { w, h } = size;
-  const mid = { x: w / 2, y: h / 2 };
-  if (!column || w < cfg.widePx) return mid;
-  const left = Math.max(0, column.left), right = Math.max(0, w - column.right);
-  const sides = { left: left >= cfg.sideMinPx ? { x: left / 2, y: h / 2 } : null, right: right >= cfg.sideMinPx ? { x: w - right / 2, y: h / 2 } : null };
-  return sides[prefer] ?? sides[prefer === 'left' ? 'right' : 'left'] ?? mid;
+  if (w < cfg.widePx) return cfg.phoneSpacePx;
+  const fit = Math.min(h / cfg.wideSpacesDown, w / cfg.wideSpacesAcross);
+  return Math.round(Math.min(cfg.wideSpaceMaxPx, Math.max(cfg.wideSpaceMinPx, fit)));
 }
 
 export interface BackdropClock {
@@ -283,7 +290,7 @@ export class BackdropPlayer {
     this.table?.setPortalMotion(this.still ? false : this.deps.portals());
   }
 
-  /** The window changed size or turned: the play back at its place on the screen, at the size for the new width. */
+  /** The window changed size or turned: the play back in the middle of the screen, at the size for the new window (spacePx). */
   resize(): void {
     if (!this.table) return;
     this.table.resize();
@@ -291,15 +298,9 @@ export class BackdropPlayer {
     this.follow();
   }
 
-  /** The screen changed between the menu and the lobby (another column): the play drifts to its new place. */
-  layoutChanged(): void {
-    this.follow();
-  }
-
-  /** Where the play is shown on the screen now (stagePoint; clips alternate between the sides). */
+  /** Where the play is shown on the screen now (stagePoint: the middle). */
   stage(): { x: number; y: number } {
-    const prefer = this.stats.clips.length % 2 === 1 ? 'left' : 'right';
-    return stagePoint(this.deps.view.size(), this.deps.view.column(), prefer, this.cfg);
+    return stagePoint(this.deps.view.size());
   }
 
   /** What the camera aims at: the middle of the last moves' focuses, or Mine 1 before any. */
@@ -511,13 +512,12 @@ export class BackdropPlayer {
 
   // ── Showing clips ─────────────────────────────────────────────────────────────────────────────
 
-  /** The aim (Mine 1 when a clip opens) put at once at its place on the screen, at the size for the width. */
+  /** The aim (Mine 1 when a clip opens) put at once in the middle of the screen, at the size for the window (spacePx). */
   private pin(): void {
     const t = this.table;
     if (!t) return;
-    const { w } = this.deps.view.size();
     t.followView(null);
-    t.pinView({ at: this.aim(), screen: this.stage(), pxPerSpace: w >= this.cfg.widePx ? this.cfg.wideSpacePx : this.cfg.phoneSpacePx });
+    t.pinView({ at: this.aim(), screen: this.stage(), pxPerSpace: spacePx(this.deps.view.size(), this.cfg) });
   }
 
   /** The ready clip's opening position on the table. */
@@ -532,7 +532,7 @@ export class BackdropPlayer {
     t.setGame(null);
     t.setGame(show.start);
     this.shown = show.start;
-    // A new clip (on the other side of the column on a desktop) opens with Mine 1 at its place.
+    // A new clip opens with Mine 1 in the middle of the screen.
     this.stats.clips.push({ spec: show.spec, at: this.deps.clock.now() });
     this.recent = [];
     this.pin();
