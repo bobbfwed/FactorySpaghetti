@@ -18,6 +18,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 - On a phone, the bottom bar follows your finger. A short swipe on its handle, the turn line or the tabs opens or closes it. At rest it is only as tall as what it shows, and the board stays put when your turn starts or ends.
 - On a phone, "Run it or skip it" and the supply choice now pop up above the bar, in full, so they cannot be missed. The countdown at the end of a round is always in view.
 - Holding a phone sideways, the side panel is narrower and the Control Modules fit in one row that you swipe sideways.
+- On a phone, the Control Module tray scrolls by itself to a Control Module you can choose, and its edge glows when more of them are out of view (tap the arrow to see them).
 - Tutorial mode suggests a whole line of belts at once: it shows the line on the table and marks where it starts and ends, so two taps lay all of it. On a phone each tip starts as a short line that keeps clear of what it points at; tap "Why" for the reasons.
 - The board behind the start menu appears almost at once. The first game behind the menu begins from a freshly set-up table, and games further along follow it.
 

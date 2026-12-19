@@ -2,38 +2,42 @@
 
 An online, isometric 3D version of the board game **Factory Spaghetti** (2–6 players). The aim is a game that looks and plays like the physical, 3D-printed game: the same pieces on the table and the same steps in a turn, with only legal moves on offer.
 
-![A Mine seen from above, with belts of all four players winding around it](docs/screens/v0111-belts-mine.png)
+![A Mine with belts of all four players winding around it, each belt arching over the belts it crosses](docs/screens/v0201-belts-mine.png)
 
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
 The digital version is **0.2.01** and it plays **Factory Spaghetti rules v0.71**.
 
-**Status: playable, in development.** A full game can be played against bots or online with a room code on the 3D table, with animation and sound, saved as a link or a file, resumed on another device, and replayed move by move afterwards. It installs from the browser and plays solo offline. It has not yet been tested on real phones or between real networks: [docs/TESTING.md](docs/TESTING.md) is the checklist for that. The plan is in [docs/PLAN.md](docs/PLAN.md).
+**Status: playable, in development.** A full game can be played against bots or online with a room code on the 3D table, with animation and sound, saved as a link or a file, resumed on another device, and replayed move by move afterwards. It installs from the browser and plays solo offline. A full solo game has been played on one real Android phone (0.2.01); it has not yet been tested on other phones or between real networks: [docs/TESTING.md](docs/TESTING.md) is the checklist for that. The plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## The game today
 
-The built game on a desktop, on your Actions step with a building's menu open:
+The start menu, with a game of bots being played on the table behind it:
 
-![The game screen on a desktop](docs/screens/n6-desktop-actions.png)
+![The start menu on a desktop, with a game on the table behind it](docs/screens/v0201-menu-desktop.png)
 
-The spaghetti: late in a game the belts of all four players wind from the Mines through factories and across each other. (This board and the one at the top of the page were made up for the pictures, with every belt laid as a legal move; `dev/spaghetti.html` rebuilds them.)
+The game on a desktop, in the middle of a game on your Actions step: the other players along the top, the turn order and the bank at the sides, and your Control Modules, components, materials and Leverage cards along the bottom.
 
-![A late-game board with belts of four colours crossing between two Mines](docs/screens/v0111-belts-wide.png)
+![The game screen on a desktop](docs/screens/v0201-desktop-actions.png)
 
-On a phone: placing a piece with the legal spaces lit, the bottom sheet pulled up to show the Control Module tray, components and the bank, and the end of a round late in a game, where all players take their round-end steps at the same time.
+The spaghetti: late in a game the belts of all four players wind from the Mines through factories and across each other, and where belts cross, the one laid later arches over the others. (This board and the one at the top of the page were made up for the pictures, with every belt laid as a legal move; `dev/spaghetti.html` rebuilds them.)
+
+![A late-game board with belts of four colours crossing between two Mines](docs/screens/v0201-belts-wide.png)
+
+On a phone: a question that pops up above the compact bottom bar when another player's roll activates one of your buildings (run it or skip it, with its countdown); the bar pulled up to show the Control Module tray, components and the bank; and the end of a round with the bar swiped down for a full view of the board, where symbols above your buildings show what you can still do there.
 
 <p>
-<img src="docs/screens/n6-phone-place.png" width="32%" alt="Phone: placing a piece">
-<img src="docs/screens/n6-phone-sheet.png" width="32%" alt="Phone: tray and bank">
-<img src="docs/screens/v0111-phone-round-end.png" width="32%" alt="Phone: the end of a round">
+<img src="docs/screens/v0201-phone-question.png" width="32%" alt="Phone: run it or skip it, a question above the bottom bar">
+<img src="docs/screens/v0201-phone-tray.png" width="32%" alt="Phone: the bar pulled up on the tray and the bank">
+<img src="docs/screens/v0201-phone-round-end.png" width="32%" alt="Phone: the end of a round with the bar hidden">
 </p>
 
-New in 0.1.11: at the end of a round each building you can act on shows symbols for what can be done there (here: run and collect, and upgrade); a tap on any part of the board that offers no move opens a short information card with a link into the game guide; and a tap on the discard pile shows the Leverage cards that were played and how.
+At the end of a round each building you can act on shows symbols for what can be done there (here: run and collect, and upgrade); a tap on any part of the board that offers no move opens a short information card with a link into the game guide (here: another player's Tesseract Factory); and a tap on the discard pile shows the Leverage cards that were played and how.
 
 <p>
-<img src="docs/screens/v0111-round-end-symbols.png" width="32%" alt="The end of a round with symbols above the buildings">
-<img src="docs/screens/v0111-information-card.png" width="32%" alt="An information card for a Plate Factory">
-<img src="docs/screens/v0111-cards-played.png" width="32%" alt="The Leverage cards played">
+<img src="docs/screens/v0201-round-end-symbols.png" width="32%" alt="The end of a round with symbols above the buildings">
+<img src="docs/screens/v0201-information-card.png" width="32%" alt="An information card for a Tesseract Factory">
+<img src="docs/screens/v0201-cards-played.png" width="32%" alt="The Leverage cards played">
 </p>
 
 More screens of the built game are in [docs/screens](docs/screens); the converted piece models are shown in [docs/models/gallery.png](docs/models/gallery.png).

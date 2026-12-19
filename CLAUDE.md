@@ -179,6 +179,12 @@ Rules that follow from this:
   menu's backdrop on a desktop (the play centred behind the menu, the board larger, no shade). The
   tag `v0.2.00` stays on the first of these commits (tags are never moved). From then on the steps
   above apply with no exception: the next release is 0.2.1.
+- A fourth exception, decided by the owner on 2026-12-19: 0.2.1 was pushed twice on that day under
+  the same number. After the first push (commit a774cb5) the owner had two to-dos completed "under
+  version 0.2.01": the Control Module tray on a phone (it scrolls to a choosable Control Module and
+  lights its edge) and new screenshots in the README, so the second push carried product code
+  without a bump. The tag `v0.2.01` stays on the first of the two commits. From then on the steps
+  above apply with no exception: the next release is 0.2.2.
 
 ## Release tags
 
@@ -238,13 +244,4 @@ system sounds (`System.Media.SystemSounds`) and `System.Windows.Media.MediaPlaye
 error but stayed silent on this PC, so do not use them.
 
 ## To-do:
-(Added by the owner on 2026-12-19, after 0.2.01.)
-- **Update the README's screenshots** to the current game.
-- **Control Module tray on a phone, when Control Modules can be chosen** (they light up as options):
-  - Held sideways (the one-row tray that scrolls sideways): scroll the tray by itself to the nearest
-    Control Module that can be chosen.
-  - Show that more choosable Control Modules lie out of view to one side or the other, in the same
-    way the board's edge is lit for things out of view (the edge hints, `src/ui/game/edgeHints.ts`):
-    a glow at that end of the tray, only when a module that can be chosen is beyond it.
-  - Do the same in the upright layout (the bar's tray), when it is scrolled so that choosable
-    Control Modules are out of view above or below.
+- Nothing open. (Done in 0.2.01: fresh screenshots in the README, and on a phone the Control Module tray scrolls to a choosable Control Module and lights its edge when more are out of view.)
