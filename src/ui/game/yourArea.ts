@@ -308,15 +308,38 @@ export function phoneSheet(ctx: Ctx): HTMLElement {
     ctx.redraw();
   };
   const cards = ctx.view.hand.length;
+  // Hidden (sheetDrag.ts): upright only the strip with its handle; sideways the panel slides off to
+  // the right but for a strip. While a finger drags it, the bar shows its content.
+  const hidden = ctx.ui.sheetHidden && !ctx.ui.sheetDragging;
+  const show = (): void => { ctx.ui.sheetHidden = false; ctx.redraw(); };
+  if (hidden && !ctx.landscape) {
+    return h('div', { class: 'tg-sheet tray hidden', attrs: { 'aria-label': 'Your area' } },
+      h('button', {
+        class: 'tg-grab', title: 'Pull up or tap to show your turn and tray',
+        attrs: { 'aria-expanded': 'false', 'aria-label': 'Show your tray', 'data-grab': '1', 'data-sheetdrag': 'handle' },
+        onclick: show,
+      }, h('span', { class: 'bar' })));
+  }
   const grab = ctx.landscape ? null : h('button', {
     class: 'tg-grab', title: open ? 'Pull down' : 'Pull up for your tray, cards, log and rules',
     attrs: { 'aria-expanded': String(open), 'aria-label': open ? 'Close your tray' : 'Open your tray, cards, log and rules', 'data-grab': '1', 'data-sheetdrag': 'handle' },
     onclick: toggle,
   }, h('span', { class: 'bar' }));
+  // Sideways: a handle on the panel's left edge hides the panel to a strip at the right edge, and
+  // brings it back (a tap, or a swipe right or left).
+  const sideGrab = !ctx.landscape ? null : h('button', {
+    class: 'tg-sidegrab', title: hidden ? 'Swipe left or tap to show your turn and tray' : 'Swipe right or tap to hide your tray',
+    attrs: { 'aria-expanded': String(!hidden), 'aria-label': hidden ? 'Show your tray' : 'Hide your tray', 'data-grab': 'side', 'data-sheetdrag': 'side' },
+    onclick: () => {
+      ctx.ui.sheetHidden = !hidden;
+      if (ctx.ui.sheetHidden) ctx.ui.sheetOpen = false;
+      ctx.redraw();
+    },
+  }, h('span', { class: 'bar' }));
   // Pulled up, the sheet covers part of the table; one tap on its handle (or on the table) puts it away.
   // Decisions (run it or skip it) float outside it (prompts.ts askCard).
   return h('div', { class: `tg-sheet tray${open ? ' open' : ''}`, attrs: { 'aria-label': 'Your area', ...(open && !ctx.landscape ? { 'data-dismiss': 'handle' } : {}) } },
-    grab,
+    sideGrab ?? grab,
     open ? storageStrip(ctx) : null,
     ctx.landscape ? stepLine(ctx) : null,
     open

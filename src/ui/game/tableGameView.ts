@@ -64,7 +64,7 @@ import { gameOverCard } from './gameOver';
 import { ringDash } from './pieces';
 import { buildingMenu, cardModal, choicesPanel } from './popovers';
 import { askCard, placeAskCard, promptCards } from './prompts';
-import { attachSheetDrag, insetsReframe, naturalSheetHeight, settledInset } from './sheetDrag';
+import { BAR_HIDDEN, attachSheetDrag, barNeeds, comesBack, insetsReframe, naturalSheetHeight, settledInset, type BarNeeds } from './sheetDrag';
 import { keepTurnChipInView, seatChips, seatDetails, seatPlates } from './seats';
 import { edgeTabs, sidePanel } from './sidePanel';
 import { confirmBar, turnBar } from './turnBar';
@@ -794,6 +794,7 @@ export function tableGameView(ctrl: AppController): View {
     phone = isPhoneLayout();
     const ctx = context();
     if (!ctx) return;
+    if (phone) syncBarHidden(ctx);
     // The connection was closed by the host (this player was removed, the room ended, ...): the
     // table stays as a still picture behind a panel that says why, with the ways on. No turn
     // bar, prompts or controls: nothing here is live any more.
@@ -843,6 +844,8 @@ export function tableGameView(ctrl: AppController): View {
     root.classList.toggle('landscape', ctx.landscape);
     // No glide of the bottom bar with animation off (reduced motion: game.css).
     root.classList.toggle('tg-still', feelState.speed === 'off');
+    // The bar or side panel hidden to a strip (sheetDrag.ts, sheet.css).
+    root.classList.toggle('bar-hidden', phone && ui.sheetHidden);
     if (phone && !ctx.landscape) syncSheetRest();
     if (!phone) fitHand(hud.querySelector<HTMLElement>('.tg-yours'));
     observeControls();
@@ -1061,8 +1064,11 @@ export function tableGameView(ctrl: AppController): View {
     // pulling it up does not move the table), whose height is followed only when it changed by more
     // than SHEET_REFRAME_PX (the bar fits its content, which changes all the time).
     if (upright && !dragging) restInUse = settledInset(restInUse, restPx, SHEET_REFRAME_PX);
-    const bottom = landscape ? H - 8 : upright ? hb.bottom - (restInUse ?? restPx) - 8 : topOf('.tg-turnbar', H) - 8;
-    const sideLeft = landscape ? topOfLeft('.tg-sheet', W) : phone ? W : topOfLeft('.tg-side', W);
+    // The bar hidden to a strip (sheetDrag.ts): the board may use the room down to its handle, or
+    // sideways up to the handle at the right edge (where it rests, not where a glide has got to).
+    const barHidden = phone && ui.sheetHidden;
+    const bottom = landscape ? H - 8 : upright ? hb.bottom - (barHidden ? BAR_HIDDEN.handlePx : restInUse ?? restPx) - 8 : topOf('.tg-turnbar', H) - 8;
+    const sideLeft = landscape ? sidePanelLeft(barHidden) : phone ? W : topOfLeft('.tg-side', W);
     const base = { left: 8 + Math.max(0, hb.left), top, right: Math.min(hb.right - 8, sideLeft - 8), bottom: Math.max(top + 80, bottom) };
     // Panels that float just above the bottom panel or sheet read its height from here; on a phone
     // they also stay above the question card (prompts.ts askCard), which stands on the bar. Upright,
@@ -1072,7 +1078,7 @@ export function tableGameView(ctrl: AppController): View {
     // panels are measured below, which stand on it (0.2.01: they were measured where the last height
     // had put them, so the edge hints sat behind the belt's chip after the bar changed height).
     if (!dragging) {
-      let panelsBottom = upright ? (ui.sheetOpen ? hb.top + 100 : hb.bottom - restPx) - 8 : bottom;
+      let panelsBottom = upright ? (ui.sheetOpen ? hb.top + 100 : hb.bottom - (barHidden ? BAR_HIDDEN.handlePx : restPx)) - 8 : bottom;
       if (phone) panelsBottom = Math.min(panelsBottom, topOf('.tg-ask:not(.at-top)', H) - 8);
       root.style.setProperty('--bottom-h', `${Math.round(H - panelsBottom - 8)}px`);
     }
@@ -1387,7 +1393,7 @@ export function tableGameView(ctrl: AppController): View {
   /** Phone held upright, the bar closed: its height from its content, on the root as --sheet-rest (game.css glides to it). */
   function syncSheetRest(): void {
     const sheet = hud.querySelector<HTMLElement>('.tg-sheet');
-    if (!sheet || sheet.classList.contains('open') || root.classList.contains('sheet-dragging')) return;
+    if (!sheet || sheet.classList.contains('open') || sheet.classList.contains('hidden') || root.classList.contains('sheet-dragging')) return;
     // The bar reaches under the gesture area (safe-area inset), which its own padding fills.
     const safe = Math.max(0, sheet.getBoundingClientRect().bottom - hud.getBoundingClientRect().bottom);
     const need = naturalSheetHeight(sheet) - safe;
@@ -1396,29 +1402,69 @@ export function tableGameView(ctrl: AppController): View {
     // At its tallest with more to say, the middle scrolls; a drag may not start there then.
     sheet.querySelector('.tg-sheetmid')?.classList.toggle('scrolls', need > next + 1);
   }
+  // The hidden bar's strip sizes, for the stylesheet (sheet.css): one source, BAR_HIDDEN.
+  root.style.setProperty('--strip-h', `${BAR_HIDDEN.stripH}px`);
+  root.style.setProperty('--strip-w', `${BAR_HIDDEN.stripW}px`);
+  root.style.setProperty('--grab-h', `${BAR_HIDDEN.handlePx}px`);
+  root.style.setProperty('--handle-out', `${BAR_HIDDEN.handleOut}px`);
+  /** What the game wanted of this player at the last look, to bring the hidden bar back when that changes (sheetDrag.ts). */
+  let lastNeeds: BarNeeds | null = null;
+  /** Before drawing (phone): pulled up is never hidden; the hidden bar comes back when the game needs the player. */
+  function syncBarHidden(ctx: Ctx): void {
+    if (ui.sheetOpen && !ui.sheetDragging) ui.sheetHidden = false;
+    // While the picture catches up, only the end of the game counts (the panels show the past).
+    const now = barNeeds(ctx.view, ctx.game);
+    const needs = ctx.busy && lastNeeds ? { ...lastNeeds, over: now.over } : now;
+    if (comesBack(lastNeeds, needs) && !ui.sheetDragging) ui.sheetHidden = false;
+    lastNeeds = needs;
+  }
+  /** Sideways: where the side panel's left edge rests (hidden: the strip at the right edge), less its handle. */
+  function sidePanelLeft(hidden: boolean): number {
+    const W = window.innerWidth;
+    const el = hud.querySelector<HTMLElement>('.tg-sheet');
+    if (!el) return W;
+    // Measured without its slide (offsetWidth), so a glide under way does not count.
+    const safe = Math.max(0, W - hud.getBoundingClientRect().right);
+    return (hidden ? W - safe - BAR_HIDDEN.stripW : W - el.offsetWidth) - BAR_HIDDEN.handleOut;
+  }
   const offDrag = attachSheetDrag({
     root,
-    enabled: () => phone && !isLandscapePhone(),
+    mode: () => (!phone ? null : isLandscapePhone() ? 'sideways' : 'upright'),
     sheet: () => hud.querySelector<HTMLElement>('.tg-sheet'),
-    open: () => ui.sheetOpen,
-    heights: () => {
+    stops: (mode) => {
       const hb = hud.getBoundingClientRect();
-      const sb = hud.querySelector<HTMLElement>('.tg-sheet')?.getBoundingClientRect();
+      const el = hud.querySelector<HTMLElement>('.tg-sheet');
+      if (mode === 'sideways') {
+        // How much of the panel is in view: the strip (and the safe area) hidden, all of it shown.
+        const safe = Math.max(0, window.innerWidth - hb.right);
+        const full = el?.offsetWidth ?? 300;
+        return { stops: [BAR_HIDDEN.stripW + safe, full], at: ui.sheetHidden ? 0 : 1 };
+      }
+      const sb = el?.getBoundingClientRect();
       const safe = sb ? Math.max(0, sb.bottom - hb.bottom) : 0;
       // The open height is the stylesheet's calc(100% - 100px) of the HUD.
-      return { rest: restPx + safe, open: Math.max(restPx + safe, hb.height - 100) };
+      const open = Math.max(restPx + safe, hb.height - 100);
+      return { stops: [BAR_HIDDEN.stripH + safe, restPx + safe, open], at: ui.sheetOpen ? 2 : ui.sheetHidden ? 0 : 1 };
     },
-    preview: (open) => {
-      ui.sheetOpen = open;
-      if (open) { ui.menuOpen = false; ui.seat = null; }
+    preview: (at, mode) => {
+      // The finger is on the bar: it shows its content (not the strip), pulled-up content past halfway up.
+      ui.sheetDragging = true;
+      if (mode === 'upright') {
+        ui.sheetOpen = at === 2;
+        if (ui.sheetOpen) { ui.menuOpen = false; ui.seat = null; }
+      }
       schedule();
     },
-    settle: (open, wasOpen) => {
+    settle: (at, from, mode) => {
+      ui.sheetDragging = false;
+      const open = mode === 'upright' && at === 2;
+      const wasOpen = mode === 'upright' && from === 2;
+      ui.sheetHidden = at === 0;
       ui.sheetOpen = open;
       if (!open && wasOpen) ui.sheetUserClosed = true;
       if (open) { ui.menuOpen = false; ui.seat = null; } // one large panel at a time
       if (open !== wasOpen) autoOpened = false;
-      // Drawn at once, so the bar glides from the finger's height straight to the new one.
+      // Drawn at once, so the bar glides from the finger's place straight to the new one.
       if (queued) { cancelAnimationFrame(queued); queued = 0; }
       render();
     },

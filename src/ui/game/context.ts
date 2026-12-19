@@ -21,6 +21,10 @@ export interface UiState {
   side: SideTab | null;
   /** Phone: the bottom sheet is pulled up. */
   sheetOpen: boolean;
+  /** Phone: the bottom bar (upright) or the side panel (sideways) is hidden to a slim strip; one flag for both, so turning the phone keeps it (sheetDrag.ts). */
+  sheetHidden: boolean;
+  /** Phone: a finger is dragging the bar now (it shows its content, not the hidden strip, meanwhile). */
+  sheetDragging: boolean;
   sheetTab: SheetTab;
   /** The hand card shown large. */
   card: CardType | null;
@@ -62,7 +66,7 @@ export interface UiState {
 }
 
 export function initialUi(): UiState {
-  return { menuOpen: false, side: null, sheetOpen: false, sheetTab: 'tray', card: null, seat: null, overHidden: false, topDown: false, diceRolling: false, sheetUserClosed: false, storeDismissed: false, rollOutcome: null, rollNotes: {}, queueOpen: false, handOpen: false, announce: null, rollOpen: false, bonus: null, plays: null, about: null, aboutOffSeed: null, aboutOffTold: false, instrOpen: false };
+  return { menuOpen: false, side: null, sheetOpen: false, sheetHidden: false, sheetDragging: false, sheetTab: 'tray', card: null, seat: null, overHidden: false, topDown: false, diceRolling: false, sheetUserClosed: false, storeDismissed: false, rollOutcome: null, rollNotes: {}, queueOpen: false, handOpen: false, announce: null, rollOpen: false, bonus: null, plays: null, about: null, aboutOffSeed: null, aboutOffTold: false, instrOpen: false };
 }
 
 /** What the interface may ask of the play controller (the moves a player makes). */

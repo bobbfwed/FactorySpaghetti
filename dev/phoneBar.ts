@@ -32,13 +32,14 @@ import { packLink, serializeSaveFile, toSave } from '../src/session/save';
 import type { Room } from '../src/session/room';
 import type { GameDebug } from '../src/ui/game/tableGameView';
 
-type Case = 'watch' | 'ask' | 'supply' | 'mine';
-const CASES: readonly Case[] = ['watch', 'ask', 'supply', 'mine'];
+type Case = 'watch' | 'ask' | 'supply' | 'mine' | 'askNext';
+const CASES: readonly Case[] = ['watch', 'ask', 'supply', 'mine', 'askNext'];
 const WORDS: Record<Case, string> = {
   watch: 'another player\'s turn; the bots keep playing',
   ask: 'my building was activated on another player\'s turn: run it or skip it',
   supply: 'the same with my teleporter on its input: the supply chooser',
   mine: 'my actions step',
+  askNext: 'the move before the ask case: another player is about to roll and the roll activates my building (with delay=5000 the bot waits 5 s first)',
 };
 
 declare global {
@@ -51,11 +52,14 @@ const me = 0 as PlayerId;
 const activeOf = (s: GameState): PlayerId => s.turnOrder[s.activePlayerIndex]!;
 
 /** Smart Bots in every seat from `seed` until `stop` says so (round 2 or later). */
-function playUntil(seed: number, players: PlayerCount, stop: (s: GameState) => boolean): { state: GameState; diceRng: RngState; moves: number } | null {
+function playUntil(seed: number, players: PlayerCount, stop: (s: GameState) => boolean, before = false): { state: GameState; diceRng: RngState; moves: number } | null {
   let s = createGame(seed, players);
   let rng = diceRngFromSeed(seed);
+  let prev: { state: GameState; diceRng: RngState; moves: number } | null = null;
   for (let n = 0; n < 6000 && !s.gameOver; n++) {
-    if (s.round >= 2 && stop(s)) return { state: s, diceRng: rng, moves: n };
+    // before: the position one move earlier (the roll that led to it), when that move was a roll.
+    if (s.round >= 2 && stop(s)) return before ? (prev && prev.state.phase === 'roll' ? prev : null) : { state: s, diceRng: rng, moves: n };
+    prev = { state: s, diceRng: rng, moves: n };
     const who = s.pendingFactoryOps[0]?.ownerId ?? activeOf(s);
     let act: Action = smartBot(s, who);
     if (act.type === 'ROLL_DICE') { const [d, next] = rollDice(rng, s.mineCount); rng = next; act = { type: 'ROLL_DICE', rolls: d }; }
@@ -83,14 +87,18 @@ function prepare(c: Case, seed: number, players: PlayerCount): { room: Room; tex
     used = seed + k;
     if (c === 'mine') found = playUntil(used, players, s => s.phase === 'actions' && activeOf(s) === me && s.pendingFactoryOps.length === 0);
     else if (c === 'watch') found = playUntil(used, players, s => others(s) && s.phase === 'placePiece');
+    else if (c === 'askNext') found = playUntil(used, players, s => myDecision(s, false), true);
     else found = playUntil(used, players, s => myDecision(s, c === 'supply'));
   }
   if (!found) return `No such position for seeds from ${seed} with ${players} players.`;
   const g = found.state;
   const moment = { state: g, diceRng: found.diceRng, moves: found.moves } as unknown as Moment;
   const room = momentRoom(moment);
-  const timer = params.get('timer') !== '0' && (c === 'ask' || c === 'supply');
-  const timed: Room = timer ? { ...room, settings: { ...room.settings, factoryOpTimeoutMs: FACTORY_OP_TIMEOUT_MS * 8 } } : room;
+  const timer = params.get('timer') !== '0' && (c === 'ask' || c === 'supply' || c === 'askNext');
+  let timed: Room = timer ? { ...room, settings: { ...room.settings, factoryOpTimeoutMs: FACTORY_OP_TIMEOUT_MS * 8 } } : room;
+  // delay=ms: the bots at the Fast speed with this pause (up to 5 s), time to set something up first.
+  const delay = Number(params.get('delay') ?? 0);
+  if (delay > 0) timed = { ...timed, settings: { ...timed.settings, botSpeed: 'fast', botDelayMs: Math.min(5000, delay) } };
   return { room: timed, text: `seed ${used}, round ${g.round}, ${g.phase}` };
 }
 

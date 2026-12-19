@@ -32,6 +32,43 @@
 /* The cost badges stick out of a cell's top right corner: room for them inside the scrolling row. */
 .tg.landscape .tg-modwrap.phone .tg-modtray { padding-top: 12px; }
 
+/* ---- hidden (sheetDrag.ts; the root has .bar-hidden, one flag for both ways of holding the phone) ----
+   The strip sizes come from BAR_HIDDEN (tableGameView.ts sets --strip-h, --strip-w, --grab-h,
+   --handle-out on the root). */
+
+/* Upright: only a slim strip at the bottom with its handle. The handle's 44 px touch target reaches
+   over the board above the strip; the bar on it sits in the strip. */
+.tg:not(.landscape) .tg-sheet.hidden { height: calc(var(--strip-h) + env(safe-area-inset-bottom, 0px)); padding: 0; border-radius: 12px 12px 0 0; overflow: visible; }
+.tg:not(.landscape) .tg-sheet.hidden .tg-grab {
+  position: absolute; left: 0; right: 0; top: calc(var(--strip-h) - var(--grab-h)); height: var(--grab-h); margin: 0;
+  place-items: end center; padding-bottom: calc((var(--strip-h) - 5px) / 2);
+}
+.tg:not(.landscape) .tg-sheet.hidden .tg-grab .bar { background: var(--gold); }
+/* The question card stands above the handle, not on the bar's rest height, and its room (askCard.css)
+   reaches down to there; at the top of its room (.at-top, prompts.ts placeAskCard) it stays there. */
+.tg.bar-hidden:not(.landscape) .tg-hud.phone:not(.sheet-open) .tg-ask:not(.at-top) { bottom: calc(var(--grab-h) + 4px); }
+.tg.bar-hidden:not(.landscape) .tg-hud.phone:not(.sheet-open) .tg-ask { max-height: calc(100% - var(--grab-h) - 4px - var(--ask-top, 64px)); }
+
+/* Sideways: the panel slides off to the right but for a strip, its handle hanging out of its left
+   edge (half over the table: a 44 px target, a slim vertical bar). The panel keeps its width
+   (--panel-w, the same value game.css gives --side-w); --side-w, which keeps the floating buttons,
+   notices and cards clear of the panel, takes in the handle, and shrinks to the strip when hidden,
+   so the table area is (mostly) the whole screen. */
+.tg.landscape { --panel-w: min(300px, 36vw); --side-w: calc(var(--panel-w) + var(--handle-out)); }
+.tg.landscape.bar-hidden { --side-w: calc(var(--strip-w) + var(--handle-out)); }
+.tg.landscape .tg-sheet { width: calc(var(--panel-w) + env(safe-area-inset-right, 0px)); padding-left: calc(var(--handle-out) + 4px); transition: transform 0.2s ease; }
+.tg.landscape.bar-hidden .tg-sheet { transform: translateX(calc(100% - var(--strip-w) - env(safe-area-inset-right, 0px))); }
+.tg.landscape.sheet-dragging .tg-sheet { transform: translateX(calc(100% - var(--sheet-drag))) !important; transition: none !important; }
+.tg.tg-still.landscape .tg-sheet { transition: none; }
+@media (prefers-reduced-motion: reduce) { .tg.landscape .tg-sheet { transition: none; } }
+.tg-sidegrab {
+  position: absolute; left: calc(-1 * var(--handle-out)); top: 50%; transform: translateY(-50%); z-index: 1;
+  width: var(--grab-h); height: 96px; display: grid; place-items: center start; padding: 0 0 0 calc(var(--handle-out) - 8px);
+  touch-action: none; background: none;
+}
+.tg-sidegrab .bar { width: 5px; height: 48px; border-radius: 3px; background: #57544f; box-shadow: 0 0 0 3px rgba(20, 20, 22, 0.85); }
+.tg.bar-hidden .tg-sidegrab .bar { background: var(--gold); }
+
 /* Sideways, what the roll did stays in the table area, short of the two columns of camera buttons
    (8 + 96 + 12 px): it ran on under the side panel in one line, cut off, over the buttons. */
 .tg.landscape .tg-hud.phone .tg-roll.has-line { max-width: calc(100% - var(--side-w) - 124px); }
