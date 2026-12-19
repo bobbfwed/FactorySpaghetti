@@ -238,4 +238,13 @@ system sounds (`System.Media.SystemSounds`) and `System.Windows.Media.MediaPlaye
 error but stayed silent on this PC, so do not use them.
 
 ## To-do:
-- Nothing open. (Done in 0.1.13: the first-time player's introduction, the animated setup of the board, and the introduction's animations at half speed.)
+(Added by the owner on 2026-12-19, after 0.2.01.)
+- **Update the README's screenshots** to the current game.
+- **Control Module tray on a phone, when Control Modules can be chosen** (they light up as options):
+  - Held sideways (the one-row tray that scrolls sideways): scroll the tray by itself to the nearest
+    Control Module that can be chosen.
+  - Show that more choosable Control Modules lie out of view to one side or the other, in the same
+    way the board's edge is lit for things out of view (the edge hints, `src/ui/game/edgeHints.ts`):
+    a glow at that end of the tray, only when a module that can be chosen is beyond it.
+  - Do the same in the upright layout (the bar's tray), when it is scrolled so that choosable
+    Control Modules are out of view above or below.
