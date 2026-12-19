@@ -271,7 +271,42 @@ describe('playing', () => {
     expect(a.ctrl.state.saves.map(s => s.code)).toContain(code);
   }, 60_000);
 
-  it('a solo game has no time limit for each step (a hosted game has 90 seconds); its other timers stay', async () => {
+  it('a solo game with the time limit for each step switched on in its set-up: used, kept through a player count and a save', async () => {
+    const w = world();
+    const saves = memoryStore();
+    const a = device(w, { name: 'Ann', saves });
+    await run(w, a.ctrl.solo());
+    await until(w, () => lobbyInfo(a.ctrl.room!, 0).canStart);
+    expect(a.ctrl.room!.settings.stepTimeoutMs).toBe(0);
+    // The player switches it on (the solo set-up's stepper), then changes the player count: it stays.
+    await run(w, a.ctrl.configure({ stepTimeoutMs: 60_000 }));
+    await until(w, () => a.ctrl.room!.settings.stepTimeoutMs === 60_000);
+    await run(w, a.ctrl.configure({ playerCount: 2 }));
+    await until(w, () => a.ctrl.room!.seats.length === 2 && lobbyInfo(a.ctrl.room!, 0).canStart);
+    expect(a.ctrl.room!.settings.stepTimeoutMs).toBe(60_000);
+    expect(await run(w, a.ctrl.start())).toBe(true);
+    await until(w, () => a.ctrl.screen === 'game' && activeSeat(a.ctrl.room!.game) === 0 && a.ctrl.room!.stepDeadline !== undefined);
+    expect(a.ctrl.room!.stepDeadline!.seat).toBe(0);
+    expect(a.ctrl.room!.stepDeadline!.at - w.clock.now()).toBeLessThanOrEqual(60_000);
+    // Played on for a while (past the first roll, so the game is kept), then left.
+    a.ctrl.toggleAutoplay();
+    await until(w, () => (a.ctrl.room?.seq ?? 0) >= 30);
+    a.ctrl.toggleAutoplay();
+    await until(w, () => w.hub.inFlight === 0 && !a.ctrl.state.online!.client.pending);
+    a.ctrl.leave();
+
+    // Resumed from the device: the saved setting, and the clock runs on the player's turn.
+    const b = device(w, { name: 'Ann', saves });
+    b.ctrl.resumeStored(b.ctrl.state.saves[0]!.key);
+    await run(w, b.ctrl.hostResume());
+    expect(b.ctrl.state.solo).toBe(true);
+    expect(b.ctrl.room!.settings.stepTimeoutMs).toBe(60_000);
+    expect(await run(w, b.ctrl.continueGame())).toBe(true);
+    await until(w, () => b.ctrl.screen === 'game' && b.ctrl.room!.stepDeadline?.seat === 0);
+    b.ctrl.leave();
+  }, 60_000);
+
+  it('a solo game starts with no time limit for each step (a hosted game has 90 seconds); its other timers stay', async () => {
     const w = world();
     const h = device(w, { name: 'Hal' });
     await run(w, h.ctrl.host());

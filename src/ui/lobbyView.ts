@@ -283,9 +283,14 @@ function timerSteppers(ctrl: AppController, st: RoomSettings): HTMLElement[] {
     // The follow-up is ROUND_END_FOLLOW_UP_MS, never longer than the setting (roundEndFollowUpMs).
     stepper('Round-end timer', `Each player's time for their round-end steps: the first move, then ${durationWords(st.roundEndTimeoutMs > 0 ? roundEndFollowUpMs(st.roundEndTimeoutMs) : ROUND_END_FOLLOW_UP_MS)} after each move. Also the time to discard a Leverage card`,
       st.roundEndTimeoutMs, ROUND_END_STEPS, v => cfg({ roundEndTimeoutMs: v })),
-    stepper(STEP_TIMER_NAME, 'Setup, the dice, placing a piece and each action. When it runs out, the game makes the simplest move for you',
-      st.stepTimeoutMs, STEP_STEPS, v => cfg({ stepTimeoutMs: v })),
+    stepTimerStepper(ctrl, st),
   ];
+}
+
+/** "Time limit for each step" (the lobby, a saved game before it continues, and the solo set-up). */
+function stepTimerStepper(ctrl: AppController, st: RoomSettings): HTMLElement {
+  return stepper(STEP_TIMER_NAME, 'Setup, the dice, placing a piece and each action. When it runs out, the game makes the simplest move for you',
+    st.stepTimeoutMs, STEP_STEPS, v => ctrl.configure({ stepTimeoutMs: v }));
 }
 
 /** A saved game's timers: the host may change them while the game is on hold; anyone else reads them. */
@@ -317,7 +322,7 @@ function settingsBlock(ctrl: AppController, room: Room, isHost: boolean): HTMLEl
           ? (st.awayGraceMs > 0
             ? `Their seat keeps its pieces; after ${durationWords(st.awayGraceMs)} a bot plays it until they come back`
             : 'Their seat keeps its pieces; a bot plays it at once until they come back')
-          : 'Nobody plays their seat: the game waits until they come back',
+          : 'Nobody plays their seat: the game waits until they come back (only the operate and round-end timers still run)',
       })),
       h('div', { class: 'v' },
         seg((['bot', 'wait'] as const).map(v => ({ v, label: AWAY_POLICY_LABEL[v] })), st.awayPolicy, v => cfg({ awayPolicy: v }), 'If a player drops'),
@@ -357,6 +362,8 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
           h('div', { class: 'v' }, seg([
             { v: 'instant' as const, label: 'Instant' }, { v: 'fast' as const, label: 'Fast' }, { v: 'normal' as const, label: 'Normal' },
           ], botSpeedOf(st), v => ctrl.setBotSpeed(v), 'Bot speed'))),
+        // Off when a solo game starts; the player may switch it on.
+        stepTimerStepper(ctrl, st),
         h('div', { class: 'set wide' },
           h('div', { class: 'k' }, 'Your colour'),
           h('div', { class: 'v swatches' }, swatches)),

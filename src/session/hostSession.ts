@@ -1098,6 +1098,8 @@ export class HostSession {
       });
     } else {
       const wasAway = !s.connected;
+      // Under "wait for the player" the step limit waited for them: it starts again with the full time.
+      if (wasAway && r.settings.awayPolicy === 'wait' && this.stepFollowUp?.seat === seat) this.stepFollowUp = null;
       this.patchSeat(seat, { connected: true, awaySince: null, autopilot: false, botId: null });
       if (wasAway) this.note(seat, `${s.name} is back.`);
     }
@@ -1838,7 +1840,8 @@ const STEP_MOVE_TYPES: Partial<Record<GameState['phase'], readonly Action['type'
 
 /**
  * What the time limit for each step waits for now, or null when it does not run: the active seat,
- * played by a person (present or away; not a bot, not a seat on autopilot), in one of the steps no
+ * played by a person (present, or away under the rule "a bot takes over" until the bot does; not a
+ * bot, not a seat on autopilot; under "wait for the player" only while connected), in one of the steps no
  * other limit covers (STEP_PHASES: not the round end, not the time between the rounds), while no
  * discard over the hand limit is due and no building of another player waits for its owner's answer
  * (those have their own limits, and the player can only wait). `key` names the wait (the seat, the
@@ -1848,6 +1851,9 @@ function stepWaitOf(room: Room, g: GameState): { seat: number; key: string; turn
   if (!STEP_PHASES.has(g.phase)) return null;
   const seat = activeSeat(g);
   if (seat === null || !isHumanControlled(room.seats[seat])) return null;
+  // "If a player drops: wait for the player": the table waits for a player who is not connected
+  // (their steps are not timed; the older limits, round end and operate, still are).
+  if (room.settings.awayPolicy === 'wait' && !room.seats[seat]!.connected) return null;
   if (playersOverHandLimit(g).length > 0 || g.pendingFactoryOps.some(e => e.ownerId !== seat)) return null;
   const setup = g.phase === 'setupClaimPF' || g.phase === 'setupClaimPP';
   const turn = setup ? `${g.phase}:${g.activePlayerIndex}` : `turn:${g.round}:${g.activePlayerIndex}`;

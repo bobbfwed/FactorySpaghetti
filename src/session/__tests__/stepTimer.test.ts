@@ -11,7 +11,7 @@ import { HostSession } from '../hostSession';
 import { ClientSession } from '../clientSession';
 import type { Room, RoomSettings } from '../room';
 import { activeSeat, defaultSettings, stepDeadlineOf, stepFollowUpMs } from '../room';
-import { ManualScheduler, findState, join, playingRoom, settle } from './helpers';
+import { ManualScheduler, findState, join, playingRoom, rejoin, settle, type Joined } from './helpers';
 
 const STEP = STEP_TIMEOUT_MS;
 const FOLLOW = ROUND_END_FOLLOW_UP_MS;
@@ -20,7 +20,7 @@ const NAMES = ['Ann', 'Bea'];
 /** No other limit runs unless a test asks for it; nobody is taken over by a bot when away. */
 const QUIET: Partial<RoomSettings> = { factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, awayPolicy: 'wait', botDelayMs: 0 };
 
-interface Table { host: HostSession; sched: ManualScheduler; clients: Record<number, ClientSession>; t0: number }
+interface Table { host: HostSession; sched: ManualScheduler; clients: Record<number, ClientSession>; t0: number; bea: Joined }
 
 /** Ann hosts in seat 0, Bea joins in seat 1; both connected. */
 async function table(game: GameState, settings: Partial<RoomSettings> = {}, room?: (r: Room) => Room): Promise<Table> {
@@ -29,9 +29,9 @@ async function table(game: GameState, settings: Partial<RoomSettings> = {}, room
   if (room) r = room(r);
   const host = new HostSession({ code: 'ROOMA', hostName: 'Ann', hostToken: 'tok-ann-0123456789', room: r, mode: 'takeover', hostSeat: 0, scheduler: sched });
   const ann = new ClientSession(host.connectLocal(), { name: 'Ann', token: 'tok-ann-0123456789', now: (): number => sched.now() });
-  const bea = join(host, 'Bea', 'tok-bea-0123456789').client;
+  const bea = join(host, 'Bea', 'tok-bea-0123456789');
   await settle();
-  return { host, sched, clients: { 0: ann, 1: bea }, t0: sched.now() };
+  return { host, sched, clients: { 0: ann, 1: bea.client }, t0: sched.now(), bea };
 }
 
 /** An actions step with nothing open, after which the player has somewhere to put their meeple. */
@@ -430,4 +430,87 @@ describe('a game of bots and one person who does nothing', () => {
     console.log(`silent player: the game ended after ${Math.round((sched.now() - t0) / 60_000)} minutes of game time, ${host.room.seq} moves; time-outs ${JSON.stringify([...kinds])}`);
     host.dispose();
   }, 240_000);
+});
+
+describe('"If a player drops: wait for the player" pauses the time limit for each step', () => {
+  /** Bea's (seat 1) actions step with nothing open. */
+  const beasActions = (): GameState => findState(2, s => s.phase === 'actions' && activeSeat(s) === 1
+    && s.pendingFactoryOps.length === 0 && s.overstockPieces.length === 0 && s.round >= 2);
+  const drop = async (t: Table): Promise<void> => { t.bea.clientEnd.close(); await settle(); };
+
+  it('a dropped player: no deadline, no countdown for anyone, nothing played for them; back: the full time', async () => {
+    const game = beasActions();
+    const t = await table(game, { awayPolicy: 'wait' });
+    expect(t.host.room.stepDeadline).toEqual({ seat: 1, at: t.t0 + STEP });
+    await t.sched.advance(30_000);
+    await drop(t);
+    expect(t.host.room.seats[1]!.connected).toBe(false);
+    // A drop in the middle of a running clock clears it.
+    expect(t.host.room.stepDeadline).toBeUndefined();
+    expect(t.clients[0]!.room!.stepDeadline).toBeUndefined();
+    await t.sched.advance(30 * 60_000);
+    expect(t.host.room.seq).toBe(0);
+    expect(t.host.room.game).toEqual(game);
+    // Back: the full time from now.
+    t.bea = rejoin(t.host, t.bea);
+    await settle();
+    expect(t.host.room.seats[1]!.connected).toBe(true);
+    expect(t.host.room.stepDeadline).toEqual({ seat: 1, at: t.sched.now() + STEP });
+    expect(t.clients[0]!.room!.stepDeadline).toEqual({ seat: 1, at: t.sched.now() + STEP });
+  });
+
+  it('a player who drops during the follow-up gets the full time back, not the follow-up', async () => {
+    const t = await table(beasActions(), { awayPolicy: 'wait' });
+    await t.sched.advance(STEP); // the actions ran out while Bea was there: the meeple step has the follow-up
+    expect(t.host.room.game!.phase).toBe('placeMeeple');
+    expect(t.host.room.stepDeadline).toEqual({ seat: 1, at: t.sched.now() + FOLLOW });
+    await drop(t);
+    expect(t.host.room.stepDeadline).toBeUndefined();
+    await t.sched.advance(10 * 60_000);
+    t.bea = rejoin(t.host, t.bea);
+    await settle();
+    expect(t.host.room.stepDeadline).toEqual({ seat: 1, at: t.sched.now() + STEP });
+  });
+
+  it('a dropped player in the setup: the claim waits for them too', async () => {
+    // A Plate Factory claim of Bea's (seat 1).
+    const game = findState(2, s => s.phase === 'setupClaimPF' && activeSeat(s) === 1);
+    const t = await table(game, { awayPolicy: 'wait' });
+    await drop(t);
+    await t.sched.advance(10 * STEP);
+    expect(t.host.room.seq).toBe(0);
+    expect(t.host.room.stepDeadline).toBeUndefined();
+    expect(t.host.room.game!.phase).toBe(game.phase);
+    expect(activeSeat(t.host.room.game)).toBe(1);
+  });
+
+  it('under "a bot takes over" nothing changes: the clock runs on through the grace time', async () => {
+    const t = await table(beasActions(), { awayPolicy: 'bot', awayGraceMs: 10 * 60_000 });
+    await drop(t);
+    expect(t.host.room.seats[1]).toMatchObject({ connected: false, autopilot: false });
+    expect(t.host.room.stepDeadline).toEqual({ seat: 1, at: t.t0 + STEP });
+    await t.sched.advance(STEP);
+    expect(t.host.room.log.some(e => e.text === 'Bea\'s actions timed out.')).toBe(true);
+  });
+
+  it('the older limits still run for a dropped player under "wait": the operate timer answers for them', async () => {
+    // Ann's roll activated Bea's factory; Bea has dropped.
+    const game = findState(2, s => s.phase === 'actions' && activeSeat(s) === 0 && s.pendingFactoryOps.some(e => e.ownerId === 1)
+      && s.pendingFactoryOps.every(e => e.ownerId === 0 || s.board.find(b => b.id === e.pieceId)?.type !== 'powerPlant'));
+    const t = await table(game, { awayPolicy: 'wait', factoryOpTimeoutMs: 8000 });
+    await drop(t);
+    expect(t.host.room.opDeadline).not.toBeNull();
+    await t.sched.advance(8000);
+    expect(t.host.room.game!.pendingFactoryOps.some(e => e.ownerId === 1)).toBe(false);
+    expect(t.host.room.log.some(e => e.text === 'Bea did not choose in time.')).toBe(true);
+  });
+
+  it('the older limits still run for a dropped player under "wait": the round-end limit ends their steps', async () => {
+    const game = findState(2, s => s.phase === 'roundEnd' && s.roundEnd != null && !s.roundEnd.done.includes(1 as PlayerId));
+    const t = await table(game, { awayPolicy: 'wait', roundEndTimeoutMs: 30_000 });
+    await drop(t);
+    expect(t.host.room.roundEndDeadlines?.[1] ?? t.host.room.roundEndDeadline).not.toBeNull();
+    await t.sched.advance(30_000);
+    expect(t.host.room.log.some(e => /^Bea's round-end (steps|turn) timed out\.$/.test(e.text))).toBe(true);
+  });
 });

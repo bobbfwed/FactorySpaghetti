@@ -611,6 +611,10 @@ export class AppController {
     if (!name) return;
     const online = await this.connect('Setting up the table…', null, () => OnlineRoom.host(this.options('solo', name)), true);
     if (!online) return;
+    // A solo game starts with no time limit for each step (nobody waits for the player); the solo
+    // set-up has the stepper to switch it on, and what the player chooses then stands. The round-end
+    // and operate timers stay as they are. A solo game resumed from a save keeps what was saved.
+    if (online.client.room?.settings.stepTimeoutMs !== 0) await online.client.configure({ stepTimeoutMs: 0 });
     await this.fillSolo();
   }
 
@@ -618,10 +622,6 @@ export class AppController {
     const online = this.state.online;
     const room = online?.client.room;
     if (!online || !room || room.phase !== 'lobby') return;
-    // No time limit for each step in a solo game: nobody waits for the player, and the solo set-up
-    // has no control to switch it off (the round-end and operate timers stay as they are). A solo
-    // game resumed from a save keeps what was saved (it is not in the lobby then).
-    if (room.settings.stepTimeoutMs !== 0) await online.client.configure({ stepTimeoutMs: 0 });
     for (const s of room.seats) {
       if (s.kind === 'open') await online.client.setSeat(s.index, 'bot', DEFAULT_BOT_ID);
     }
