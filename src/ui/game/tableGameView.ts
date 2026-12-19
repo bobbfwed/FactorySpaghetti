@@ -85,6 +85,7 @@ import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
 import { discardPrompt, syncDiscardFocus } from './discardPrompt';
 import { freeCardNotice } from './freeCardNotice';
 import { rowAt, rowBoxes, symbolPills } from './symbolPills';
+import { EdgeHints, edgeFeed, plainArea, type FreeArea } from './edgeHints';
 import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
 import { aboutPanel, aboutTap, askAbout, hurriedBetweenRounds, phoneCardHalf, syncAboutFocus } from './aboutCard';
 
@@ -100,6 +101,8 @@ const ROLL_OPEN_MS = 6000;
 const DESK_PANELS = '.tg-roll.has-line, .tg-bank, .tg-choices, .tg-confirm.docked, .tg-tutor, .tg-bstrip';
 // On the phone the column of camera buttons is cut away too, so no lit target ends up under one.
 const PHONE_PANELS = '.tg-roll.has-line, .tg-choices, .tg-confirm.docked, .tg-hud.phone .tg-cam, .tg-tutor';
+/** Besides those panels, the hints at the edge for lit things out of view keep clear of these (edgeHints.ts). */
+const EDGE_KEEP_CLEAR = '.tg-edgetabs, .tg-queue.desk .tg-qlist';
 /** Below this room (px) a desktop information card takes its compact form (one-row footer, small picture). */
 const ABOUT_TIGHT_PX = 360;
 /** Smallest tile size when framing on a phone, so tiles stay comfortable to tap (pinch out for more). */
@@ -333,6 +336,23 @@ export function tableGameView(ctrl: AppController): View {
   // The piece to place, pictured in the bottom-right corner (placePreview.ts).
   const placePreview = new PlacePreview({ azimuth: (): number => table?.azimuth?.() ?? 0, point: (t): { x: number; y: number } | null => debug.point(t), redraw: (): void => schedule() });
   offs.push(() => placePreview.dispose());
+  // Hints at the screen's edge for lit things out of view (edgeHints.ts), under the interface panels.
+  /** Where the canvas (and the hints' layer) starts on the page, measured on each redraw. */
+  let canvasAt = { x: 0, y: 0 };
+  /** The free area as measured (measureFree): between the bars, its floating panels, and both carved. */
+  let freeArea: FreeArea = plainArea(free);
+  const edge = new EdgeHints({
+    point: (t): { x: number; y: number } | null => { const p = table?.screenPosition(t); return p ? { x: p.x + canvasAt.x, y: p.y + canvasAt.y } : null; },
+    glide: (t, to, ms): number => {
+      // The player asked to look there: the camera is theirs now (no automatic re-framing).
+      if (!table?.pinView({ at: t, screen: { x: to.x - canvasAt.x, y: to.y - canvasAt.y }, glideMs: ms })) return 0;
+      userCamera = true;
+      return ms;
+    },
+    still: (): boolean => feelState.speed === 'off' || prefersReducedMotion(),
+  });
+  hud.before(edge.el);
+  offs.push(() => edge.dispose());
 
   function onPlayChange(): void {
     const v = play.view;
@@ -820,6 +840,7 @@ export function tableGameView(ctrl: AppController): View {
     placeTutorCard(hud, phone, litBoxes(ctx.view.targets, t => debug.point(t)));
     measureFree();
     placeAnchors();
+    syncEdge(ctx, ended);
     placePreview.place(hud, phone);
     placeTipEdges(hud);
     // The tray chooser (moduleChooser.ts) keeps clear of the building being claimed or upgraded.
@@ -831,6 +852,13 @@ export function tableGameView(ctrl: AppController): View {
     syncTable(ctx);
     tick();
     promptCue(ctx);
+  }
+
+  /** The edge hints follow what is lit now and the free area just measured (edgeHints.ts). */
+  function syncEdge(ctx: Ctx, ended: boolean): void {
+    const r = canvas.getBoundingClientRect();
+    canvasAt = { x: r.left, y: r.top };
+    edge.set(ended || !table ? null : edgeFeed(ctx, seatHex(ctx.room, ctx.me)), freeArea, canvasAt);
   }
 
   /** Record what each move control shows now (double-tap guard) and mark the one sending. */
@@ -1018,7 +1046,10 @@ export function tableGameView(ctrl: AppController): View {
     const base = { left: 8 + Math.max(0, hb.left), top, right: Math.min(hb.right - 8, sideLeft - 8), bottom: Math.max(top + 80, bottom) };
     // Opaque panels floating over the board are cut out of its area (freeArea.ts), so the board
     // is framed clear of them and no lit target sits underneath one.
-    free = carve(base, panelRects(phone ? PHONE_PANELS : DESK_PANELS));
+    const panels = panelRects(phone ? PHONE_PANELS : DESK_PANELS);
+    free = carve(base, panels);
+    // The edge hints tell a target under a panel from one beside it, and keep clear of both (edgeHints.ts).
+    freeArea = { base, panels, free, keepClear: panelRects(EDGE_KEEP_CLEAR) };
     // The information card's room (aboutCard.ts): the same area, also clear of the side tabs, the
     // player's own panel and the bank; its height caps the card, whose middle part scrolls beyond it.
     // Not carved like the board's area (that may cut a whole band off the top): the full height
@@ -1393,6 +1424,7 @@ export function tableGameView(ctrl: AppController): View {
       offs.push(t.onFrame(placeAnchors));
       offs.push(t.onFrame(() => placePreview.onFrame()));
       offs.push(t.onFrame(() => placeTipEdges(hud)));
+      offs.push(t.onFrame(() => edge.frame()));
       measureFree();
       if (room) {
         if (!colorsHeld) {

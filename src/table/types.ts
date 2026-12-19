@@ -125,11 +125,12 @@ export interface Table {
   setTopDown(on: boolean): void;
   /**
    * Put a point of the table at a point of the canvas (CSS px from its top left) at a given size of
-   * one board space (`pxPerSpace`: across its flats, in CSS px), keeping the view's angle. `at`: a
-   * target (placed the way screenPosition measures it) or a table point in millimetres. `glideMs`
-   * > 0 glides there. False when the target is not on the table (nothing moves).
+   * one board space (`pxPerSpace`: across its flats, in CSS px; absent: the size it has now),
+   * keeping the view's angle. `at`: a target (placed the way screenPosition measures it) or a table
+   * point in millimetres. `glideMs` > 0 glides there. False when the target is not on the table
+   * (nothing moves).
    */
-  pinView(opts: { at: Target | { x: number; y: number; z: number }; screen: { x: number; y: number }; pxPerSpace: number; glideMs?: number }): boolean;
+  pinView(opts: { at: Target | { x: number; y: number; z: number }; screen: { x: number; y: number }; pxPerSpace?: number; glideMs?: number }): boolean;
   /**
    * Whether the camera moves by itself (default on). Off: showing another game, recenter,
    * keepInView and the turn of setHomeView leave the camera where it is (pinView and the player's

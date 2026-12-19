@@ -1,0 +1,86 @@
+/* Hints at the edge of the board's free area for lit things out of view (edgeHints.ts): a soft glow
+   in the player's highlight colour hugging the edge, with a small arrow button, and at the round end
+   the building's symbol as a chip. The layer lies over the table and under every interface panel;
+   only the 44 px buttons take a tap, the glow never does. */
+
+.tg-edge { position: absolute; inset: 0; pointer-events: none; overflow: hidden; --hint: #8fb1ea; }
+
+/* Each hint is a zero-size box at the point on the edge; its parts are placed round it per side. */
+.tg-edgeglow, .tg-edgechipw {
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+}
+.tg-edgeglow.on, .tg-edgechipw.on { opacity: 1; visibility: visible; transition: opacity 0.3s ease; }
+
+/* The glow: about 120 px along the edge and 13 px deep, brightest at the edge, fading inwards and at
+   both ends, with a slow gentle pulse. */
+.tg-edgeglow .bar {
+  position: absolute; display: block; opacity: 0.8;
+  animation: tg-edge-pulse 2.4s ease-in-out infinite alternate;
+}
+.tg-edgeglow[data-side="top"] .bar, .tg-edgeglow[data-side="bottom"] .bar { left: -60px; width: 120px; height: 13px; }
+.tg-edgeglow[data-side="left"] .bar, .tg-edgeglow[data-side="right"] .bar { top: -60px; width: 13px; height: 120px; }
+.tg-edgeglow[data-side="top"] .bar { top: 0; background: linear-gradient(to bottom, var(--hint) 0 3px, color-mix(in srgb, var(--hint) 55%, transparent) 4px, transparent); }
+.tg-edgeglow[data-side="bottom"] .bar { top: -13px; background: linear-gradient(to top, var(--hint) 0 3px, color-mix(in srgb, var(--hint) 55%, transparent) 4px, transparent); }
+.tg-edgeglow[data-side="left"] .bar { left: 0; background: linear-gradient(to right, var(--hint) 0 3px, color-mix(in srgb, var(--hint) 55%, transparent) 4px, transparent); }
+.tg-edgeglow[data-side="right"] .bar { left: -13px; background: linear-gradient(to left, var(--hint) 0 3px, color-mix(in srgb, var(--hint) 55%, transparent) 4px, transparent); }
+.tg-edgeglow[data-side="top"] .bar, .tg-edgeglow[data-side="bottom"] .bar {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 32%, #000 68%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 32%, #000 68%, transparent);
+}
+.tg-edgeglow[data-side="left"] .bar, .tg-edgeglow[data-side="right"] .bar {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 32%, #000 68%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 32%, #000 68%, transparent);
+}
+@keyframes tg-edge-pulse { from { opacity: 0.6; } to { opacity: 1; } }
+
+/* The arrow button: a 44 px touch target, its middle 24 px in from the edge; visually a small dark
+   disc with a chevron pointing out of the screen. */
+.tg-edgebtn, .tg-edgechip {
+  position: absolute; width: 44px; height: 44px; display: grid; place-items: center;
+  background: none; border: 0; padding: 0; margin: 0; color: var(--hint); touch-action: manipulation;
+}
+.tg-edgeglow.on .tg-edgebtn, .tg-edgechipw.on .tg-edgechip { pointer-events: auto; }
+.tg-edgeglow[data-side="top"] .tg-edgebtn { left: -22px; top: 2px; }
+.tg-edgeglow[data-side="bottom"] .tg-edgebtn { left: -22px; top: -46px; }
+.tg-edgeglow[data-side="left"] .tg-edgebtn { left: 2px; top: -22px; }
+.tg-edgeglow[data-side="right"] .tg-edgebtn { left: -46px; top: -22px; }
+.tg-edgebtn .dot {
+  width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(16, 16, 18, 0.78); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--hint) 70%, transparent), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.tg-edgebtn .ic { width: 18px; height: 18px; display: block; }
+.tg-edgebtn .ic svg { width: 100%; height: 100%; display: block; }
+.tg-edgeglow[data-side="top"] .tg-edgebtn .ic { transform: rotate(180deg); }
+.tg-edgeglow[data-side="left"] .tg-edgebtn .ic { transform: rotate(90deg); }
+.tg-edgeglow[data-side="right"] .tg-edgebtn .ic { transform: rotate(-90deg); }
+
+/* A round-end chip: the building's symbol (and a count when several merged) in the round-end pill's
+   look (game.css .tg-syms), with a small caret pointing out of the screen. */
+.tg-edgechip { width: auto; min-width: 44px; height: 44px; padding: 0 2px; }
+/* The chip sits a few px in from the edge, so its caret points at it. */
+.tg-edgechipw[data-side="top"] .tg-edgechip { top: 6px; transform: translateX(-50%); }
+.tg-edgechipw[data-side="bottom"] .tg-edgechip { top: -50px; transform: translateX(-50%); }
+.tg-edgechipw[data-side="left"] .tg-edgechip { left: 6px; top: -22px; }
+.tg-edgechipw[data-side="right"] .tg-edgechip { right: 6px; top: -22px; }
+.tg-edgechip .pill {
+  position: relative; display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 8px; border-radius: 15px;
+  background: rgba(20, 20, 22, 0.92); color: var(--gold); white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgba(232, 183, 48, 0.6), 0 0 10px color-mix(in srgb, var(--gold) 35%, transparent), 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.tg-edgechip .tg-sym { width: 19px; height: 19px; display: block; }
+.tg-edgechip .tg-sym svg { width: 100%; height: 100%; display: block; }
+.tg-edgechip .n { font-size: 13px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.tg-edgechip .caret { position: absolute; width: 0; height: 0; border: 5px solid transparent; }
+.tg-edgechipw[data-side="top"] .caret { top: -9px; left: calc(50% - 5px); border-bottom-color: var(--gold); }
+.tg-edgechipw[data-side="bottom"] .caret { bottom: -9px; left: calc(50% - 5px); border-top-color: var(--gold); }
+.tg-edgechipw[data-side="left"] .caret { left: -9px; top: calc(50% - 5px); border-right-color: var(--gold); }
+.tg-edgechipw[data-side="right"] .caret { right: -9px; top: calc(50% - 5px); border-left-color: var(--gold); }
+
+/* No pulse and no fades with reduced motion, or with the game's animation speed set to off. */
+.tg-edge.still .bar { animation: none; }
+.tg-edge.still .tg-edgeglow, .tg-edge.still .tg-edgechipw { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tg-edgeglow .bar { animation: none; }
+  .tg-edgeglow, .tg-edgechipw { transition: none; }
+}

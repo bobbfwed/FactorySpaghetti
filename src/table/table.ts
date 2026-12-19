@@ -650,8 +650,10 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     keepInView,
     pinView(opts) {
       const at = 'kind' in opts.at ? targetAnchor(game, table.side, heights, opts.at) : opts.at;
-      if (!at || !(opts.pxPerSpace > 0)) return false;
-      rig.pin(at, opts.screen, ACROSS_FLATS / opts.pxPerSpace, opts.glideMs ?? 0);
+      // No size given: the view keeps its scale (the edge hints' glide, edgeHints.ts).
+      const scale = opts.pxPerSpace === undefined ? rig.scale : ACROSS_FLATS / opts.pxPerSpace;
+      if (!at || !(scale > 0)) return false;
+      rig.pin(at, opts.screen, scale, opts.glideMs ?? 0);
       invalidate();
       return true;
     },
