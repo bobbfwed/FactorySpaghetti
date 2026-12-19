@@ -8,6 +8,7 @@ import { partsOf, type ModelLib, type ModelPart } from './models';
 import { teleportersOf } from '../engine/rules/teleporters';
 import type { Leaving, SceneFx } from './animator';
 import { arrowEnds, beltHeadMap } from './beltArrows';
+import { beltLifts, liftAt, orientLift, slopeAt, type LiftProfile } from './beltLift';
 import {
   BELT_SPILL, BELT_TUCK, BUFFER_MATERIAL_SCALE, CARD, DIE_SIZE, HEX_RADIUS, PENDING_MINE_LIFT,
   POINT_INSET, REVEAL_LIFT, TELEPORTER_SCALE, TILE_MODEL, TILE_TOP,
@@ -897,6 +898,8 @@ export interface BeltItem {
   readonly from: number;
   readonly to: number;
   readonly color: THREE.Color;
+  /** How the belt arches over earlier belts it crosses, read from `from` to `to` (beltLift.ts); none: flat. */
+  readonly lift?: LiftProfile;
 }
 
 /** Deform the belt model (length along Z) along every belt's curve; one merged geometry. */
@@ -909,9 +912,14 @@ export function bendBelts(
   heads: ReadonlyMap<string, number> = beltHeadMap(game),
 ): THREE.BufferGeometry {
   const items: BeltItem[] = [];
+  // Arches come from all of `game` (laying order), so a belt drawn alone is arched as on the board.
+  const lifts = beltLifts(game);
   for (const b of draw) {
     const piece = game.board.find(p => p.id === b.pieceId);
-    if (piece) items.push({ piece, ...arrowEnds(b, heads.get(b.id)), color: colorOf(b.ownerId) });
+    if (!piece) continue;
+    const ends = arrowEnds(b, heads.get(b.id));
+    const lift = lifts.get(b.id);
+    items.push({ piece, ...ends, color: colorOf(b.ownerId), ...(lift && lift.max > 0 ? { lift: orientLift(lift, b, ends.from) } : {}) });
   }
   return bendBeltItems(base, items);
 }
@@ -950,10 +958,17 @@ export function bendBeltItems(base: THREE.BufferGeometry, items: readonly BeltIt
     const zA = pa.c + h, zB = pb.c - h;
     const col = b.color;
     const o = k * vCount;
+    // An arch over earlier belts (beltLift.ts): its profile runs along the hole-to-hole centre line;
+    // the drawn line is the rigid end (h), the curve, the other rigid end, mapped onto it in proportion.
+    const lift = b.lift && b.lift.max > 0 ? b.lift : null;
+    const curveLen = sample.len[sample.len.length - 1]!;
+    const toProfile = lift ? lift.len / (2 * h + curveLen) : 0;
     for (let i = 0; i < vCount; i++) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
       // Centre line point (cx, cz) and unit direction of model +Z there (tx, tz).
       let cx: number, cz: number, tx: number, tz: number, past = 0;
+      // Lift above the tile and the pitch of the chain's cross-section there (cos, sin).
+      let up = 0, cos = 1, sin = 0;
       if (z <= zA || z >= zB) {
         const atA = z <= zA;
         const peg = atA ? pa : pb;
@@ -966,24 +981,35 @@ export function bendBeltItems(base: THREE.BufferGeometry, items: readonly BeltIt
         tx = atA ? -n.x : n.x; tz = atA ? -n.z : n.z;
         past = e - POINT_INSET;
       } else {
-        const f = curveFrameAt(sample, (z - zA) / (zB - zA));
+        const u = (z - zA) / (zB - zA);
+        const f = curveFrameAt(sample, u);
         cx = f.p.x; cz = f.p.z; tx = f.t.x; tz = f.t.z;
+        if (lift) {
+          const s = (h + Math.min(Math.max(u, 0), 1) * curveLen) * toProfile;
+          up = liftAt(lift, s);
+          const m = slopeAt(lift, s) * toProfile;
+          cos = 1 / Math.sqrt(1 + m * m); sin = m * cos;
+        }
       }
       // Turned over about the length axis (a rotation, not a mirror): model X -> -lateral,
       // model Y -> down. Lateral is (t.z, -t.x).
       const lx = tz, lz = -tx;
       const j = (o + i) * 3;
-      P[j] = cx - lx * x;
-      P[j + 2] = cz - lz * x;
-      // Chain on the tile top; pegs squeezed into the tile's thickness, down to the table.
-      let wy = y <= shape.chainTop ? TILE_TOP + (shape.chainTop - y) : TILE_TOP - (y - shape.chainTop) * pegScale + 0.02;
+      // Chain on the tile top (raised by `up` and tilted up or down the arch about its bottom, so
+      // links follow the ramp instead of shearing); pegs squeezed into the tile's thickness.
+      const v = y <= shape.chainTop ? shape.chainTop - y : 0;
+      P[j] = cx - lx * x - tx * v * sin;
+      P[j + 2] = cz - lz * x - tz * v * sin;
+      let wy = y <= shape.chainTop ? TILE_TOP + up + v * cos : TILE_TOP - (y - shape.chainTop) * pegScale + 0.02;
       if (past > 0) wy -= BELT_TUCK * Math.min(1, past / BELT_SPILL);
       P[j + 1] = wy;
       if (nor) {
         const nx = -nor.getX(i), ny = -nor.getY(i), nz = nor.getZ(i);
-        N[j] = lx * nx + tx * nz;
-        N[j + 1] = ny;
-        N[j + 2] = lz * nx + tz * nz;
+        // Along the belt and up, tilted by the arch's pitch.
+        const na = nz * cos - ny * sin, nu = nz * sin + ny * cos;
+        N[j] = lx * nx + tx * na;
+        N[j + 1] = nu;
+        N[j + 2] = lz * nx + tz * na;
       }
       C[j] = col.r; C[j + 1] = col.g; C[j + 2] = col.b;
     }

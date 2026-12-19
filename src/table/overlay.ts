@@ -14,6 +14,7 @@ import {
 } from './layout';
 import type { SideHeights } from './pick';
 import { teleporterOn } from '../engine/rules/teleporters';
+import { beltLift, liftAtFraction } from './beltLift';
 
 /** Flat ring geometry with soft alpha: rings[i] = [radius factor, alpha]; `sides` 6 = pointy-top hex. */
 export function softRing(sides: number, rings: ReadonlyArray<readonly [number, number]>, radius: number): THREE.BufferGeometry {
@@ -170,7 +171,9 @@ export class Overlay {
       const s = sampleCurve(beltCurve(piece, b.fromPoint, b.toPoint), 32);
       const len = s.len[s.len.length - 1]!;
       const n = Math.max(2, Math.round(len / 3));
-      for (let i = 0; i <= n; i++) { const f = curveFrameAt(s, i / n); spot(f.p.x, TILE_TOP + BELT_THICKNESS + 0.2, f.p.z, 4.5); }
+      // On the chain's top, over its arches too (beltLift.ts).
+      const lift = beltLift(game, b.id);
+      for (let i = 0; i <= n; i++) { const f = curveFrameAt(s, i / n); spot(f.p.x, TILE_TOP + BELT_THICKNESS + 0.2 + liftAtFraction(lift, i / n), f.p.z, 4.5); }
       return;
     }
     const piece = game.board.find(p => p.id === t.pieceId);

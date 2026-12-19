@@ -9,6 +9,7 @@ import {
   pointWorld, portalWorld, teleporterPlacement, worldToAxial, axialToWorld, type SideLayout,
 } from './layout';
 import { teleporterOn } from '../engine/rules/teleporters';
+import { LIFT_LEVEL, beltLift, beltLifts, closestOnBelt, liftAt, liftAtFraction } from './beltLift';
 
 export interface V3 { readonly x: number; readonly y: number; readonly z: number }
 
@@ -88,10 +89,31 @@ export function boardCandidates(
     const bias = role === 'input_buffer' || role === 'output_buffer' ? 0.2 : 0;
     if (d < R_POINT) out.push({ target: { kind: 'point', pieceId: piece.id, point: pos }, score: d / R_POINT + bias });
   }
+  const lifts = beltLifts(game);
   for (const b of game.belts) {
     if (b.pieceId !== piece.id) continue;
-    const d = distanceToCurve(beltCurve(piece, b.fromPoint, b.toPoint), beltAt.x, beltAt.z);
-    if (d < R_BELT) out.push({ target: { kind: 'belt', beltId: b.id }, score: d / R_BELT + 0.05 });
+    const lift = lifts.get(b.id);
+    if (!lift || lift.max <= 0) {
+      const d = distanceToCurve(beltCurve(piece, b.fromPoint, b.toPoint), beltAt.x, beltAt.z);
+      if (d < R_BELT) out.push({ target: { kind: 'belt', beltId: b.id }, score: d / R_BELT + 0.05 });
+      continue;
+    }
+    // A belt arching over others (beltLift.ts) is hit where the tap ray crosses its raised top:
+    // along the ray through (x, z) at the tile top and beltAt at BELT_PICK_Y, a little higher.
+    const line = { piece, from: b.fromPoint, to: b.toPoint };
+    let hit = closestOnBelt(line, beltAt.x, beltAt.z);
+    let up = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      up = liftAt(lift, (hit.s / hit.len) * lift.len);
+      const k = (BELT_THICKNESS + up) / BELT_THICKNESS;
+      hit = closestOnBelt(line, x + (beltAt.x - x) * k, z + (beltAt.z - z) * k);
+    }
+    up = liftAt(lift, (hit.s / hit.len) * lift.len);
+    if (hit.d >= R_BELT) continue;
+    // Where it lies over another belt, a tap on it means this belt, not the one underneath (the
+    // higher of two raised belts wins).
+    const score = hit.d / R_BELT + 0.05;
+    out.push({ target: { kind: 'belt', beltId: b.id }, score: up >= LIFT_LEVEL / 2 ? Math.min(score, 0.05) - up * 0.01 : score });
   }
   for (const which of ['input', 'output'] as const) {
     const buf = which === 'input' ? piece.input : piece.output;
@@ -223,7 +245,7 @@ export function targetAnchor(game: GameState | null, side: SideLayout, h: SideHe
     const piece = b && game.board.find(p => p.id === b.pieceId);
     if (!b || !piece) return null;
     const m = bezierAt(beltCurve(piece, b.fromPoint, b.toPoint), 0.5);
-    return { x: m.x, y: BELT_PICK_Y, z: m.z };
+    return { x: m.x, y: BELT_PICK_Y + liftAtFraction(beltLift(game, b.id), 0.5), z: m.z };
   }
   const piece = game.board.find(p => p.id === t.pieceId);
   if (!piece) return null;

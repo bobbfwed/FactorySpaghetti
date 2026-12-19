@@ -12,12 +12,19 @@ import { directFlowAllowed, isReservedPoint, teleporterCutsOff } from '../engine
 import {
   beltCurve, bufferSlotWorld, pointWorld, positionsWithRole, sampleCurve, type XZ,
 } from './layout';
+import { beltLift, liftAtFraction } from './beltLift';
 
 /** Two connection points closer than this (mm, on the tile edges) are the same hole pair. */
 const SAME_POINT_MM = 3;
+/** Points along one belt of a drawn way: a flat belt, and a belt arching over another (finer, to follow the arch). */
+const FLAT_SEGMENTS = 12;
+const ARCHED_SEGMENTS = 32;
+
+/** A point of a drawn way; `lift`: how far a belt arching over another raises it there (mm, beltLift.ts). */
+export interface FlowPoint extends XZ { readonly lift?: number }
 
 export interface FlowSource { readonly pieceId: string; readonly kind: 'mine' | 'output'; readonly slot: number }
-export interface FlowTrace { readonly source: number; readonly points: XZ[]; readonly belts: number }
+export interface FlowTrace { readonly source: number; readonly points: FlowPoint[]; readonly belts: number }
 
 type Game = Pick<GameState, 'board' | 'belts'>;
 
@@ -105,7 +112,7 @@ export function traceFlow(game: Game, toPieceId: string, slot: number, sources: 
   if (!found) return null;
 
   // Points from the source to the input: the chain is stored input-first, so walk it backwards.
-  const points: XZ[] = [startOf(found.src)];
+  const points: FlowPoint[] = [startOf(found.src)];
   let n: Node | null = found.node;
   let count = 0;
   while (n) {
@@ -113,7 +120,13 @@ export function traceFlow(game: Game, toPieceId: string, slot: number, sources: 
     // The stored fromPoint -> toPoint order only gives the curve's sampling order here; the way the
     // material runs comes from the walk itself (source to input), so it always agrees with the
     // arrows the table draws (beltDirections) on a chain that links a source to an input.
-    const curve = sampleCurve(beltCurve(x.piece, x.b.fromPoint, x.b.toPoint), 12).pts;
+    // Over an arch (beltLift.ts) each point carries the belt's lift there, more finely sampled.
+    const lift = beltLift(game, x.b.id);
+    const sample = sampleCurve(beltCurve(x.piece, x.b.fromPoint, x.b.toPoint), lift.max > 0 ? ARCHED_SEGMENTS : FLAT_SEGMENTS);
+    const total = sample.len[sample.len.length - 1]! || 1;
+    const curve: FlowPoint[] = lift.max > 0
+      ? sample.pts.map((p, i) => ({ x: p.x, z: p.z, lift: liftAtFraction(lift, sample.len[i]! / total) }))
+      : sample.pts;
     // The material enters this belt at the end away from the input (`enter` is the input side).
     const ordered = n.enter === 1 ? curve : [...curve].reverse();
     points.push(...ordered);
@@ -131,8 +144,8 @@ export function pathLength(points: readonly XZ[]): number {
   return len;
 }
 
-/** Point at fraction t (0..1) of a polyline's length. */
-export function pointAlong(points: readonly XZ[], t: number): XZ {
+/** Point at fraction t (0..1) of a polyline's length (with its lift over an arch, when the points have one). */
+export function pointAlong(points: readonly FlowPoint[], t: number): FlowPoint {
   if (points.length === 0) return { x: 0, z: 0 };
   if (points.length === 1 || t <= 0) return points[0]!;
   const total = pathLength(points);
@@ -140,7 +153,12 @@ export function pointAlong(points: readonly XZ[], t: number): XZ {
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!, b = points[i]!;
     const d = Math.hypot(b.x - a.x, b.z - a.z);
-    if (target <= d && d > 0) return { x: a.x + (b.x - a.x) * (target / d), z: a.z + (b.z - a.z) * (target / d) };
+    if (target <= d && d > 0) {
+      const k = target / d;
+      const p = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
+      if (a.lift === undefined && b.lift === undefined) return p;
+      return { ...p, lift: (a.lift ?? 0) + ((b.lift ?? 0) - (a.lift ?? 0)) * k };
+    }
     target -= d;
   }
   return points[points.length - 1]!;

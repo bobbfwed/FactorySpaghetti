@@ -9,7 +9,8 @@ import type { Material } from '../../engine/config';
 import { resolveDirectAdjacency } from '../../engine/rules/flow';
 import { createGame } from '../../engine/rules/setup';
 import { withTeleporter } from '../../engine/rules/teleporters';
-import { traceFlow } from '../flowPath';
+import { pointAlong, traceFlow } from '../flowPath';
+import { LIFT_LEVEL } from '../beltLift';
 import { bufferSlotWorld } from '../layout';
 
 type Claims = BoardPiece['claims'];
@@ -137,5 +138,29 @@ describe('flow display: a belt end facing a building it may not serve is a dead 
       const mineSide = t.points[1]!, factorySide = t.points[t.points.length - 2]!;
       expect(factorySide.x).toBeGreaterThan(mineSide.x);
     }
+  });
+});
+
+describe('flow display over belts that arch over others (beltLift.ts)', () => {
+  // Belt A carries ore from the Mine to F; an earlier belt across A's tile makes A arch over it.
+  const under: Belt = { id: 'under', ownerId: 1, pieceId: 'A', fromPoint: 3, toPoint: 9 };
+
+  it('the drawn way rises over the arch, and is flat where the belt lies on the tile', () => {
+    const board = [MINE, A, F(P0)];
+    const flat = traceFlow({ board, belts: [beltA] }, 'F', 0, fromMine)!;
+    expect(flat.points.every(p => (p.lift ?? 0) === 0)).toBe(true);
+    const arched = traceFlow({ board, belts: [under, beltA] }, 'F', 0, fromMine)!;
+    const lifts = arched.points.map(p => p.lift ?? 0);
+    expect(Math.max(...lifts)).toBeCloseTo(LIFT_LEVEL, 6);
+    expect(lifts[0]).toBe(0);
+    expect(lifts[lifts.length - 1]).toBe(0);
+    // Laid the other way round, belt A lies flat under the other one.
+    const below = traceFlow({ board, belts: [beltA, under] }, 'F', 0, fromMine)!;
+    expect(below.points.every(p => (p.lift ?? 0) === 0)).toBe(true);
+  });
+
+  it('a point along the way carries the lift there', () => {
+    expect(pointAlong([{ x: 0, z: 0, lift: 0 }, { x: 10, z: 0, lift: 2 }], 0.25)).toEqual({ x: 2.5, z: 0, lift: 0.5 });
+    expect(pointAlong([{ x: 0, z: 0 }, { x: 10, z: 0 }], 0.5)).toEqual({ x: 5, z: 0 });
   });
 });

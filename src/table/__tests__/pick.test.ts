@@ -1,10 +1,11 @@
 // Picking without WebGL: a tap where a target is drawn must resolve to that target.
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import type { BoardPiece, GameState, PlayerId } from '../../engine/state';
+import type { Belt, BoardPiece, GameState, PlayerId } from '../../engine/state';
 import { createBotGame, playUntil } from '../botGame';
 import { boardCandidates, choose, rayBox, resolvePick, sideBoxes, targetAnchor, targetKey, BELT_PICK_Y, R_SLOT, TELEPORTER_PICK_Y, type SideHeights } from '../pick';
-import { ACROSS_FLATS, boardBounds, mineSlotWorld, sideLayout, pointCount, pointRole, teleporterPlacement, TILE_TOP } from '../layout';
+import { ACROSS_FLATS, BELT_THICKNESS, axialToWorld, boardBounds, mineSlotWorld, sideLayout, pointCount, pointRole, pointWorld, teleporterPlacement, TILE_TOP } from '../layout';
+import { LIFT_LEVEL } from '../beltLift';
 import type { Target } from '../types';
 
 let game: GameState;
@@ -256,5 +257,45 @@ describe('picking', () => {
     // Anything else beside the board keeps its place; no hit at all is the board.
     expect(resolvePick([{ t: 2, target: deck }, { t: 5, target: discard }], () => cell, none)).toEqual(deck);
     expect(resolvePick([], () => cell, none)).toEqual(cell);
+  });
+});
+
+describe('belts arching over each other (beltLift.ts)', () => {
+  // One blank tile: belt a runs west to east (points 0 -> 6), belt b north-west to south-east
+  // (3 -> 9); they cross at right angles in the middle of the tile.
+  const T: BoardPiece = { id: 'T', type: 'blank', coord: { q: 0, r: 0 }, rotation: 0, claims: [], input: null, output: null };
+  const a: Belt = { id: 'a', ownerId: 0, pieceId: 'T', fromPoint: 0, toPoint: 6 };
+  const b: Belt = { id: 'b', ownerId: 1, pieceId: 'T', fromPoint: 3, toPoint: 9 };
+  const centre = axialToWorld(T.coord);
+  const pickAt = (belts: Belt[], x: number, z: number, beltAt?: { x: number; z: number }): Target | null =>
+    choose(boardCandidates({ board: [T], belts }, x, z, beltAt), new Set());
+  /** Unit direction of belt a at the crossing (along it, west to east). */
+  const along = ((): { x: number; z: number } => { const p = pointWorld(T, 0), q = pointWorld(T, 6); const d = Math.hypot(q.x - p.x, q.z - p.z); return { x: (q.x - p.x) / d, z: (q.z - p.z) / d }; })();
+
+  it('a tap on the crossing picks the belt on top: the one laid later', () => {
+    expect(pickAt([a, b], centre.x, centre.z)).toEqual({ kind: 'belt', beltId: 'b' });
+    expect(pickAt([b, a], centre.x, centre.z)).toEqual({ kind: 'belt', beltId: 'a' });
+  });
+
+  it('on the upper belt beside the crossing it still picks the upper belt; further along the lower one, the lower belt', () => {
+    // 2 mm along a from the crossing: on a's centre line, but under b's chain (b is 6.6 mm wide).
+    expect(pickAt([a, b], centre.x + along.x * 2, centre.z + along.z * 2)).toEqual({ kind: 'belt', beltId: 'b' });
+    expect(pickAt([a, b], centre.x + along.x * 9, centre.z + along.z * 9)).toEqual({ kind: 'belt', beltId: 'a' });
+  });
+
+  it('in a tilted view the raised belt is hit where the tap ray meets its raised top', () => {
+    // A ray through the top of b over the crossing, leaning along a: lower down it meets the tile
+    // top and belt height further along a.
+    const top = TILE_TOP + BELT_THICKNESS + LIFT_LEVEL;
+    const at = (y: number): { x: number; z: number } => ({ x: centre.x + along.x * (top - y), z: centre.z + along.z * (top - y) });
+    const g = at(TILE_TOP), beltAt = at(BELT_PICK_Y);
+    expect(pickAt([a, b], g.x, g.z, beltAt)).toEqual({ kind: 'belt', beltId: 'b' });
+  });
+
+  it('the anchor of a raised belt (its glow, a popover) is on its raised middle', () => {
+    const game = { ...createBotGame(1, 2).state, board: [T], belts: [a, b] };
+    const side = sideLayout(boardBounds(game.board), game.mineCount);
+    expect(targetAnchor(game, side, heights, { kind: 'belt', beltId: 'a' })!.y).toBe(BELT_PICK_Y);
+    expect(targetAnchor(game, side, heights, { kind: 'belt', beltId: 'b' })!.y).toBeCloseTo(BELT_PICK_Y + LIFT_LEVEL, 6);
   });
 });

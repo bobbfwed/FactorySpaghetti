@@ -12,6 +12,7 @@ import { partsOf, type ModelLib } from './models';
 import { bendBeltItems, type BeltItem, type TableScene } from './scene';
 import { softRing } from './overlay';
 import { orientRoute } from './beltArrows';
+import { plannedLifts, type LiftProfile } from './beltLift';
 import {
   HEX_RADIUS, PENDING_MINE_LIFT, TILE_TOP, axialToWorld, buildingMeepleWorld, ghostPlacement,
   minePileAt, mineSlotWorld, modelFor, pieceCells, pointCount, pointWorld, type XZ,
@@ -196,13 +197,15 @@ export class PreviewLayer {
       const start = startPiece && p.start && p.start.point >= 0 && p.start.point < pointCount(startPiece) ? { piece: startPiece, point: p.start.point } : null;
       const key = segs.map(s => `${s.pieceId}/${s.from}/${s.to}`).join('|') + `#${p.planned ? 1 : 0}#${r.color.getHexString()}#`
         + (start ? `${start.piece.id}/${start.point}` : '') + '#'
-        + [...segs.map(s => s.pieceId), ...(start ? [start.piece.id] : [])].map(id => { const q = board.find(b => b.id === id)!; return `${q.coord.q},${q.coord.r},${q.rotation ?? 0}`; }).join('|');
+        + [...segs.map(s => s.pieceId), ...(start ? [start.piece.id] : [])].map(id => { const q = board.find(b => b.id === id)!; return `${q.coord.q},${q.coord.r},${q.rotation ?? 0}`; }).join('|')
+        + '#' + beltsUnder(game, segs);
       if (key === r.key) continue;
       r.key = key;
       for (const o of r.objects) { this.root.remove(o); if (o instanceof THREE.Mesh && o.geometry !== this.spotGlowGeo) o.geometry.dispose(); }
       r.objects = [];
       if (segs.length > 0) {
-        const geo = bendBeltItems(this.beltBase, segs.map(s => ({ piece: board.find(b => b.id === s.pieceId)!, from: s.from, to: s.to, color: r.color })));
+        const lifts = plannedLifts(game, segs);
+        const geo = bendBeltItems(this.beltBase, segs.map((s, i) => withLift({ piece: board.find(b => b.id === s.pieceId)!, from: s.from, to: s.to, color: r.color }, lifts[i])));
         r.objects.push(...translucentPair(geo, p.planned ? this.seatMats.planned : this.seatMats.looking, 8));
       }
       if (start) {
@@ -241,17 +244,20 @@ export class PreviewLayer {
     const segs = this.orientedFor.segs;
     const key = segs.map(s => `${s.pieceId}/${s.from}/${s.to}/${s.tier}`).join('|') + '#' + this.routeColor.getHexString()
       + (this.faint ? '#faint' : '')
-      + '#' + segs.map(s => { const p = board.find(b => b.id === s.pieceId)!; return `${p.coord.q},${p.coord.r},${p.rotation ?? 0}`; }).join('|');
+      + '#' + segs.map(s => { const p = board.find(b => b.id === s.pieceId)!; return `${p.coord.q},${p.coord.r},${p.rotation ?? 0}`; }).join('|')
+      + '#' + beltsUnder(game, segs);
     if (key === this.routeKey) return;
     this.routeKey = key;
     for (const m of this.routeMeshes) { this.root.remove(m); m.geometry.dispose(); }
     this.routeMeshes.length = 0;
     this.cantShown = false;
+    // The planned belts are the newest on their pieces: they arch over the belts already there.
+    const lifts = plannedLifts(game, segs);
     for (const tier of ['own', 'buy', 'cant'] as const) {
       const color = tier === 'own' ? this.routeColor : tier === 'buy' ? ROUTE_BUY_COLOR : ROUTE_CANT_COLOR;
-      const items: BeltItem[] = segs.filter(s => s.tier === tier).map(s => ({
+      const items: BeltItem[] = segs.flatMap((s, i) => s.tier !== tier ? [] : [withLift({
         piece: board.find(b => b.id === s.pieceId)!, from: s.from, to: s.to, color,
-      }));
+      }, lifts[i])]);
       if (items.length === 0) continue;
       const geo = bendBeltItems(this.beltBase, items);
       if (this.faint) {
@@ -574,6 +580,18 @@ export function placedBetween(prev: GameState | null, next: GameState | null): s
   if (!prev || !next) return [];
   const before = new Set(prev.board.map(b => b.id));
   return next.board.filter(b => !before.has(b.id)).map(b => b.id);
+}
+
+/** The belts already on the pieces of a planned route (a planned belt arches over them), for a rebuild key. */
+function beltsUnder(game: GameState | null, segs: readonly { readonly pieceId: string }[]): string {
+  if (!game || segs.length === 0) return '';
+  const pieces = new Set(segs.map(s => s.pieceId));
+  return game.belts.filter(b => pieces.has(b.pieceId)).map(b => b.id).join(',');
+}
+
+/** A belt to draw, arched when its profile lifts it anywhere. */
+function withLift(item: BeltItem, lift: LiftProfile | undefined): BeltItem {
+  return lift && lift.max > 0 ? { ...item, lift } : item;
 }
 
 function meepleSpot(piece: BoardPiece, slot: 0 | 1 | null): XZ {

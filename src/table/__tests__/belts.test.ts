@@ -6,13 +6,14 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
-import type { BoardPiece } from '../../engine/state';
+import type { Belt, BoardPiece } from '../../engine/state';
 import { parseGlb } from '../glb';
 import { beltShape, bendBeltItems, bendBelts } from '../scene';
 import {
   APOTHEM, BELT_SPILL, BELT_THICKNESS, BELT_TUCK, POINT_INSET, STUB_END_INSET, TILE_TOP, axialToWorld,
-  pointNormal, pointWorld, type XZ,
+  beltCurve, distanceToCurve, pointNormal, pointWorld, type XZ,
 } from '../layout';
+import { BELT_CLEARANCE, BELT_WIDTH, LIFT_END, LIFT_LEVEL } from '../beltLift';
 
 const MODELS_DIR = join(__dirname, '..', '..', '..', 'public', 'models');
 
@@ -185,6 +186,44 @@ describe('belts on a tile', () => {
         expect(Math.hypot(tip.x - east.x, tip.z - east.z)).toBeLessThan(10);
       });
     }
+  });
+
+  it('a belt laid across an earlier one arches over it; the earlier belt and both ends stay as they were', () => {
+    const piece = tile(0, 0);
+    const lower: Belt = { id: 'a', pieceId: piece.id, ownerId: 0, fromPoint: 0, toPoint: 6 };
+    const upper: Belt = { id: 'b', pieceId: piece.id, ownerId: 1, fromPoint: 3, toPoint: 9 };
+    const n = (base.getAttribute('position') as THREE.BufferAttribute).count;
+    const both = verts(bendBelts(base, { board: [piece], belts: [lower, upper] }, () => WHITE));
+    const lowerAlone = verts(bendBelts(base, { board: [piece], belts: [lower] }, () => WHITE));
+    const upperAlone = verts(bendBelts(base, { board: [piece], belts: [upper] }, () => WHITE));
+    // The earlier belt is drawn exactly as before.
+    expect(both.slice(0, n)).toEqual(lowerAlone);
+    const up = both.slice(n);
+    const curve = beltCurve(piece, lower.fromPoint, lower.toPoint);
+    let over = 0;
+    up.forEach((v, i) => {
+      const flat = upperAlone[i]!;
+      // Pegs and the rigid ends (near either hole) do not move.
+      const nearHole = [upper.fromPoint, upper.toPoint].some(pos => { const h = pointWorld(piece, pos); return Math.hypot(flat.x - h.x, flat.z - h.z) < LIFT_END - 0.5; });
+      if (flat.y < TILE_TOP - BELT_TUCK - 0.05 || nearHole) expect(v).toEqual(flat);
+      // Nothing of the upper chain dips into the lower belt where it lies over it.
+      if (distanceToCurve(curve, v.x, v.z, 64) < BELT_WIDTH / 2) {
+        over++;
+        expect(v.y).toBeGreaterThanOrEqual(TILE_TOP + BELT_THICKNESS + BELT_CLEARANCE - 1e-4);
+      }
+    });
+    expect(over).toBeGreaterThan(50);
+    // Raised by one level over the crossing: its top is a level above a flat belt's top.
+    expect(Math.max(...up.map(v => v.y))).toBeCloseTo(TILE_TOP + BELT_THICKNESS + LIFT_LEVEL, 2);
+  });
+
+  it('a belt drawn alone (dropping in, or leaving) is arched as it is on the board', () => {
+    const piece = tile(0, 0);
+    const belts: Belt[] = [{ id: 'a', pieceId: piece.id, ownerId: 0, fromPoint: 0, toPoint: 6 }, { id: 'b', pieceId: piece.id, ownerId: 1, fromPoint: 3, toPoint: 9 }];
+    const n = (base.getAttribute('position') as THREE.BufferAttribute).count;
+    const all = verts(bendBelts(base, { board: [piece], belts }, () => WHITE));
+    const alone = verts(bendBelts(base, { board: [piece], belts }, () => WHITE, [belts[1]!]));
+    expect(alone).toEqual(all.slice(n));
   });
 
   it('a belt on a piece that is not on the board is left out', () => {

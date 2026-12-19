@@ -284,8 +284,8 @@ export class Animator implements SceneFx {
       } else if (s.kind === 'flow' && p > 0 && p < 1) {
         const e = easeInOut(p);
         const at = pointAlong(s.path, e);
-        // Drawn a little larger than a buffered piece, hopping along the belt, so it can be followed.
-        this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + 1.5 + 4 * Math.abs(Math.sin(Math.PI * 4 * e)), z: at.z, yaw: e * 6, s: 1.1 });
+        // Drawn a little larger than a buffered piece, hopping along the belt (over its arches), so it can be followed.
+        this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + 1.5 + (at.lift ?? 0) + 4 * Math.abs(Math.sin(Math.PI * 4 * e)), z: at.z, yaw: e * 6, s: 1.1 });
       } else if (s.kind === 'pulse' && p > 0 && p < 1) {
         const piece = this.next?.board.find(b => b.id === s.pieceId);
         if (piece) ring = this.drawPulse(ring, piece, s.owner, p);
