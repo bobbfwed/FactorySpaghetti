@@ -5,7 +5,7 @@ export type {
 } from './room';
 export {
   NAME_MAX, RECENT_PER_SEAT, SEAT_COLORS, STAND_IN_BOT, activeSeat, defaultSettings, introPending, introWaitingSeats, isBotControlled,
-  isHumanControlled,
+  isHumanControlled, isPaused,
 } from './room';
 export type { ClientMsg, ClosedWhy, HostMsg, SessionErrorCode, WireError } from './protocol';
 export { CLOSED_WHY, PROTOCOL } from './protocol';

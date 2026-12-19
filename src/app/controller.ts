@@ -17,7 +17,8 @@ import { DEFAULT_BOT_ID } from './lobby';
 import type { ActResult, ChatRefusal, ChatSend } from '../session/clientSession';
 import { chooseSuccessor } from '../session/seating';
 import type { ChatEntry, Room, RoomSettings, SeatColor } from '../session/room';
-import { NAME_MAX, botRoleOf, cleanName, introPending, introWaitingSeats, sameName, seatBotId } from '../session/room';
+import { NAME_MAX, botRoleOf, cleanName, introPending, introWaitingSeats, isPaused, sameName, seatBotId } from '../session/room';
+import { mayPause } from '../session/hostSession';
 import type { SaveEnvelope, SaveErrorKind } from '../session/save';
 import {
   SaveError, compressedSaveJson, isCompressedSaveText, oldSavesText, packLink, packSaveFile, parseSaveFile, readSaveFile, sameRules, saveFromHash,
@@ -165,6 +166,11 @@ export interface Banner {
   text: string;
   actions: ('host-copy' | 'menu' | 'reload' | 'rejoin')[];
 }
+
+/** The time limits a new solo game starts with: all three off (the solo set-up can switch them on). */
+export const SOLO_TIMERS: Pick<RoomSettings, 'factoryOpTimeoutMs' | 'roundEndTimeoutMs' | 'stepTimeoutMs'> = {
+  factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, stepTimeoutMs: 0,
+};
 
 export const NAME_KEY = 'fs.name';
 export const TOKEN_KEY = 'fs.token';
@@ -611,10 +617,14 @@ export class AppController {
     if (!name) return;
     const online = await this.connect('Setting up the table…', null, () => OnlineRoom.host(this.options('solo', name)), true);
     if (!online) return;
-    // A solo game starts with no time limit for each step (nobody waits for the player); the solo
-    // set-up has the stepper to switch it on, and what the player chooses then stands. The round-end
-    // and operate timers stay as they are. A solo game resumed from a save keeps what was saved.
-    if (online.client.room?.settings.stepTimeoutMs !== 0) await online.client.configure({ stepTimeoutMs: 0 });
+    // A solo game starts with no time limits at all (nobody waits for the player): no operate timer,
+    // no round-end timer and no time limit for each step. Set once here: the solo set-up has the same
+    // three steppers as the lobby, and what the player chooses there stands (also through a change of
+    // the player count). A solo game resumed from a save keeps what was saved.
+    const st = online.client.room?.settings;
+    if (st && (st.factoryOpTimeoutMs !== 0 || st.roundEndTimeoutMs !== 0 || st.stepTimeoutMs !== 0)) {
+      await online.client.configure(SOLO_TIMERS);
+    }
     await this.fillSolo();
   }
 
@@ -893,6 +903,46 @@ export class AppController {
   takeSeatBack(): Promise<boolean> {
     const seat = this.mySeat;
     return this.command(seat === null ? null : this.client?.setAutopilot(seat, false) ?? null);
+  }
+
+  // ── Pausing a solo game ─────────────────────────────────────────────────────────
+
+  /**
+   * "Pause game" is offered: a solo game under way on this device (started, not over, not waiting
+   * in its lobby or for the introduction), not paused yet. Never in a game with other people. (Also
+   * while the replay viewer is open over the game: a hidden page then pauses the game under it.)
+   */
+  get canPause(): boolean {
+    return this.state.solo && !!this.state.online?.hostSession && mayPause(this.room) && !this.paused;
+  }
+
+  /** The solo game on screen is paused (Room.paused): the "Game paused" panel shows, with Resume. */
+  get paused(): boolean {
+    return this.state.solo && isPaused(this.room);
+  }
+
+  /**
+   * Pause the solo game: the bots stop and no time limit runs until resume(); no move can be made
+   * meanwhile. Does nothing in any other game.
+   */
+  pause(): void {
+    if (!this.canPause) return;
+    this.state.online?.hostSession?.setPaused(true);
+  }
+
+  /** Play on after a pause: every time limit starts again with its full time, and the bots carry on. */
+  resume(): void {
+    if (!this.paused) return;
+    this.state.online?.hostSession?.setPaused(false);
+  }
+
+  /**
+   * The page was hidden (another app or tab, the screen turned off): a solo game under way pauses
+   * itself, so no time limit can run out unseen and the player finds the game where it stood. It
+   * stays paused when the player comes back, until they press Resume. A game with other people goes on.
+   */
+  pageHidden(): void {
+    this.pause();
   }
 
   // ── Saving ──────────────────────────────────────────────────────────────────────
@@ -1258,7 +1308,8 @@ export class AppController {
 
   /** A game is on screen and running: the screen should stay on (see wakeLock.ts). */
   get wantsScreenOn(): boolean {
-    return this.screen === 'game' && !this.room?.game?.gameOver;
+    // Not while a solo game is paused: nothing happens until the player presses Resume.
+    return this.screen === 'game' && !this.room?.game?.gameOver && !this.paused;
   }
 
   /** After the room was lost: host the last room this device holds, as a resumed game. */

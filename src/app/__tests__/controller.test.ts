@@ -302,23 +302,30 @@ describe('playing', () => {
     expect(b.ctrl.state.solo).toBe(true);
     expect(b.ctrl.room!.settings.stepTimeoutMs).toBe(60_000);
     expect(await run(w, b.ctrl.continueGame())).toBe(true);
-    await until(w, () => b.ctrl.screen === 'game' && b.ctrl.room!.stepDeadline?.seat === 0);
+    await until(w, () => b.ctrl.screen === 'game');
+    // (The game may first wait for an answer of hers that no limit covers in a solo game, such as her
+    // round-end steps: she plays on with autoplay until a step of hers is timed.)
+    let timed = b.ctrl.room!.stepDeadline?.seat === 0;
+    const off = b.ctrl.subscribe(() => { if (b.ctrl.room?.stepDeadline?.seat === 0) timed = true; });
+    if (!timed) b.ctrl.toggleAutoplay();
+    await until(w, () => timed);
+    off();
     b.ctrl.leave();
   }, 60_000);
 
-  it('a solo game starts with no time limit for each step (a hosted game has 90 seconds); its other timers stay', async () => {
+  it('a solo game starts with no time limits at all (a hosted game has its operate, round-end and step timers)', async () => {
     const w = world();
     const h = device(w, { name: 'Hal' });
     await run(w, h.ctrl.host());
-    expect(h.ctrl.room!.settings.stepTimeoutMs).toBe(90_000);
+    expect(h.ctrl.room!.settings).toMatchObject({ stepTimeoutMs: 90_000, roundEndTimeoutMs: 40_000, factoryOpTimeoutMs: 16_000 });
     const a = device(w, { name: 'Ann' });
     await run(w, a.ctrl.solo());
     await until(w, () => lobbyInfo(a.ctrl.room!, 0).canStart);
-    expect(a.ctrl.room!.settings).toMatchObject({ stepTimeoutMs: 0, roundEndTimeoutMs: 40_000, factoryOpTimeoutMs: 16_000 });
-    // Another player count keeps it off.
+    expect(a.ctrl.room!.settings).toMatchObject({ stepTimeoutMs: 0, roundEndTimeoutMs: 0, factoryOpTimeoutMs: 0 });
+    // Another player count keeps them off.
     await run(w, a.ctrl.configure({ playerCount: 2 }));
     await until(w, () => a.ctrl.room!.seats.length === 2 && lobbyInfo(a.ctrl.room!, 0).canStart);
-    expect(a.ctrl.room!.settings.stepTimeoutMs).toBe(0);
+    expect(a.ctrl.room!.settings).toMatchObject({ stepTimeoutMs: 0, roundEndTimeoutMs: 0, factoryOpTimeoutMs: 0 });
     expect(await run(w, a.ctrl.start())).toBe(true);
     await until(w, () => a.ctrl.screen === 'game' && activeSeat(a.ctrl.room!.game) === 0);
     const room = a.ctrl.room!;

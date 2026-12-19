@@ -1,0 +1,41 @@
+/* A paused solo game (pausePanel.ts): the board stays in view, dimmed, behind a panel with one large
+   Resume button. The veil takes every tap meant for the table and its panels. On the table it lies
+   above every panel and the effects (a "Your turn" cue still fading, z-index 45 and 46), below the
+   connection banners and notices (50); the game menu and its button are lifted above it while it is
+   there, so the menu stays reachable (save, guide, leave, "Resume game"). */
+
+.pause-veil {
+  inset: 0; display: grid; place-items: center; padding: 16px;
+  background: rgba(0, 0, 0, 0.5);
+}
+/* The 3D table: inside the HUD. */
+.pause-veil.table { position: absolute; z-index: 47; }
+/* The text view: over the page, under the sticky header with the menu button (z-index 20). */
+.pause-veil.text { position: fixed; z-index: 15; }
+
+.pause-card {
+  width: min(380px, 100%); padding: 20px 20px 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
+  box-shadow: 0 0 0 2px var(--gold), 0 24px 60px rgba(0, 0, 0, 0.7);
+}
+.pause-card .pause-ic { width: 34px; height: 34px; color: var(--gold); }
+.pause-card h2 { margin: 0; font-size: 24px; font-weight: 800; color: var(--text); text-transform: none; letter-spacing: 0; }
+.pause-card p { margin: 0 0 6px; color: var(--text-2); font-size: 14.5px; line-height: 1.4; }
+.pause-card .pause-resume { width: 100%; min-height: 56px; }
+.pause-card .pause-resume .ic { width: 20px; height: 20px; }
+
+/* The game menu and its button above the veil. The desktop's button stands on its own; the phone's
+   sits in the top row (whose seat chips stay under the veil), so it is lifted where it stands. */
+.tg-hud:has(.pause-veil) .tg-menu { z-index: 48; }
+.tg-hud:has(.pause-veil) .tg-menubtn { z-index: 49; }
+.tg-hud.phone:has(.pause-veil) .tg-menubtn { position: relative; top: 0; left: 0; }
+
+/* A phone held sideways: the panel in the middle of the board, left of the side panel (also dimmed). */
+.tg.landscape .tg-hud.phone .pause-veil.table { padding-right: calc(var(--side-w) + 16px); }
+
+/* A short screen (a phone held sideways): a smaller panel that still fits. */
+@media (max-height: 420px) {
+  .pause-card { padding: 14px 16px; gap: 6px; }
+  .pause-card .pause-ic { width: 26px; height: 26px; }
+  .pause-card h2 { font-size: 19px; }
+  .pause-card p { font-size: 13.5px; margin-bottom: 4px; }
+}

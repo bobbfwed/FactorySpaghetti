@@ -1,4 +1,4 @@
-// The game menu (save link, save file, share, autoplay, text view, leave) and the camera buttons.
+// The game menu (pause a solo game, save link, save file, share, autoplay, text view, leave) and the camera buttons.
 
 import type { Child } from '../dom';
 import { actionButton, h } from '../dom';
@@ -11,6 +11,7 @@ import { askLeave } from '../common';
 import { versionTag } from '../version';
 import { guideRoundButton, openGuide } from '../guide/open';
 import { tutorButton } from './tutor';
+import { pauseMenuItem } from './pausePanel';
 
 export function menuButton(ctx: Ctx): HTMLElement {
   return h('button', {
@@ -27,7 +28,10 @@ export function gameMenu(ctx: Ctx): HTMLElement | null {
   const c = ctx.ctrl;
   const close = (): void => { ctx.ui.menuOpen = false; ctx.redraw(); };
   const seat = ctx.me === null ? undefined : ctx.room.seats[ctx.me];
+  // A solo game under way: "Pause game" ("Resume game" while paused), first (pausePanel.ts).
+  const pause = pauseMenuItem(c, close, 'item');
   const items: Child[] = [
+    pause, pause ? h('hr') : null,
     actionButton([icon('link'), 'Copy save link'], 'item', async () => { await c.copySaveLink(); close(); }),
     h('button', { class: 'item', onclick: () => { void c.downloadSave(); close(); } }, icon('download'), 'Download save file'),
     c.canShare ? actionButton([icon('share'), 'Share save…'], 'item', async () => { await c.shareSave(); close(); }) : null,

@@ -6,7 +6,7 @@ import { botById } from '../bots/registry';
 import { playersOverHandLimit } from '../engine';
 import type { ClientSession } from '../session/clientSession';
 import type { Room } from '../session/room';
-import { activeSeat, introPending } from '../session/room';
+import { activeSeat, introPending, isPaused } from '../session/room';
 import { seatMayAct } from '../session/roundEndSeats';
 import type { Scheduler } from '../session/scheduler';
 import { realScheduler } from '../session/scheduler';
@@ -23,8 +23,9 @@ export interface AutoplayOptions {
 
 /** Whether `seat` owes a move in `room` right now (its own factory choice, or its turn). */
 export function seatMustAct(room: Room | null, seat: number | null): boolean {
-  // Nothing is owed while a resumed game is on hold or the game waits for the introduction.
-  if (!room || seat === null || room.phase !== 'playing' || room.hold || introPending(room) || !room.game || room.game.gameOver) return false;
+  // Nothing is owed while a resumed game is on hold, the game waits for the introduction or a solo
+  // game is paused (autoplay carries on when it resumes).
+  if (!room || seat === null || room.phase !== 'playing' || room.hold || introPending(room) || isPaused(room) || !room.game || room.game.gameOver) return false;
   const s = room.seats[seat];
   if (!s || s.kind !== 'human' || s.autopilot) return false; // the host's bot plays an autopilot seat
   const g = room.game;

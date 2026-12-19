@@ -21,7 +21,8 @@ import type { GameState, PieceType, PlayerId } from '../../engine/state';
 import { PlayController, reshuffledBy, targetKey } from '../../play';
 import type { Room } from '../../session/room';
 import { withStepDeadlineOf, withoutIntroWait } from '../../session/room';
-import { busyView, introWaitView, lockReasonOf, type LockReason } from './lockedView';
+import { busyView, introWaitView, lockReasonOf, pausedView, type LockReason } from './lockedView';
+import { pausePanel } from './pausePanel';
 import type { PlayerColor, RouteSegment, Table, Target, ViewInsets } from '../../table/types';
 import { connectionBanner } from '../common';
 import type { Child } from '../dom';
@@ -753,6 +754,8 @@ export function tableGameView(ctrl: AppController): View {
     if (stage.settingUp) view = { ...view, instruction: W.settingUp, notes: [] };
     // The game waits for the introduction (Room.introWait): say so instead.
     if (lock === 'intro') view = introWaitView(view);
+    // A solo game is paused (Room.paused): nothing to press (the panel has Resume: pausePanel.ts).
+    if (lock === 'paused') view = pausedView(view);
     const game = ahead ? newest.game! : shown.game;
     return {
       ctrl, room: r, game, me, view, play: lock ? lockedInput : busy ? busyInput : liveInput, ui, phone, landscape: phone && isLandscapePhone(),
@@ -820,7 +823,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('choices', choicesPanel(ctx)), slot('chooser', moduleChooser(ctx)), slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)), slot('sheet', phoneSheet(ctx)),
         slot('ask', askCard(ctx)),
         slot('over', gameOverCard(ctx)), slot('discard', discardPrompt(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)), slot('about', aboutPanel(ctx, showToast)),
-        slot('place', placePreview.view(ctx)),
+        slot('place', placePreview.view(ctx)), slot('paused', pausePanel(ctrl, 'table')),
       ]
       : [
         slot('banner', connectionBanner(ctrl)), slot('err', notes(ctx)),
@@ -834,7 +837,7 @@ export function tableGameView(ctrl: AppController): View {
         slot('tutor', tut && tutorCard(ctx, tut)), slot('tipmarks', tut && tutorMarkers(tut)),
         slot('turnbar', turnBar(ctx)), slot('yours', yourPanel(ctx)), slot('handpop', handPopover(ctx)),
         slot('over', gameOverCard(ctx)), slot('discard', discardPrompt(ctx)), slot('modal', cardModal(ctx)), slot('plays', cardPlaysPanel(ctx)), slot('about', aboutPanel(ctx, showToast)),
-        slot('place', placePreview.view(ctx)),
+        slot('place', placePreview.view(ctx)), slot('paused', pausePanel(ctrl, 'table')),
         // The chat button (chat/chatDock.ts) sits left of the camera buttons.
         slot('chat', ctrl.chatAvailable ? chatSlot('desk') : null),
       ];

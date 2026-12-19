@@ -13,8 +13,9 @@ import { withoutGoBack } from '../engine/rules/goBack';
 import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, articled, botById } from '../bots/registry';
 import type { ChatEntry, LogEntry, Room, RoomSettings, Seat, StepDeadline, TableEvent } from './room';
 import {
-  NAME_MAX, STAND_IN_BOT, TIMER_RANGES, activeSeat, appendLog, cleanName, clipName, introPending, isBotControlled,
+  NAME_MAX, STAND_IN_BOT, TIMER_RANGES, activeSeat, appendLog, cleanName, clipName, introPending, isBotControlled, isPaused,
   botRoleOf, isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndFollowUpMs, sameName, seatBotId, stepFollowUpMs, withoutIntroWait,
+  withoutPause,
 } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, WireError } from './protocol';
 import { PROTOCOL, parseClientMsg } from './protocol';
@@ -121,6 +122,8 @@ const err = (code: string, message: string): WireError => ({ code, message });
 export const INTRO_PENDING_TEXT = 'The game starts when everyone has finished the introduction.';
 /** The table-wide log line when the last person has finished the introduction. */
 export const INTRO_DONE_TEXT = 'Everyone is ready. The game begins.';
+/** The refusal of a move while a solo game is paused (Room.paused). */
+export const PAUSED_TEXT = 'The game is paused. Press Resume to play on.';
 
 export class HostSession {
   room: Room;
@@ -208,7 +211,9 @@ export class HostSession {
     // A room from a save or taken over from another host never brings the record for going back
     // to the actions (#59): it would restore a state this host never checked. (A host taking over
     // makes it again itself from its own journal: goBackFromJournal.)
-    const given = opts.room;
+    // Nor the pause of a solo game (Room.paused): it belongs to the host that paused it. A game loaded
+    // from a save waits for "Continue game" instead.
+    const given = withoutPause(opts.room);
     const base = given.game?.actionsUndo ? { ...given, game: withoutGoBack(given.game) } : given;
     const now = this.sched.now();
     if (mode === 'resume') {
@@ -321,6 +326,39 @@ export class HostSession {
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => { this.listeners.delete(fn); };
+  }
+
+  /**
+   * Pause or resume a solo game (Room.paused). A call of the host's own device, never a message: only
+   * a solo game is paused, whose one person is the host (mayPause). Pausing stops the bots and every
+   * time limit (afterChange finds nothing live and clears them; a move of anyone is refused). Resuming
+   * starts each limit that applies again with its full time, as when a held game continues, and the
+   * bots carry on. Returns true when the room changed.
+   */
+  setPaused(on: boolean): boolean {
+    const r = this.room;
+    if (this.disposed || on === isPaused(r) || (on && !mayPause(r))) return false;
+    let changed = false;
+    this.guard(() => {
+      this.room = on ? { ...r, paused: true } : withoutPause(r);
+      if (on) this.clearTimer('bot');
+      else this.forgetTimeUsed();
+      changed = true;
+      this.afterChange();
+    });
+    return changed;
+  }
+
+  /**
+   * Forget how much of each time limit was used (after a pause), so every limit starts again with
+   * its full time: no follow-up lengths, and nothing kept of a round-end limit that a discard stopped.
+   */
+  private forgetTimeUsed(): void {
+    this.roundEndMovedKey = null;
+    this.seatMovedRound.clear();
+    this.roundEndPaused = null;
+    this.seatPausedLeft.clear();
+    this.stepFollowUp = null;
   }
 
   /** Stop everything. With `notify`, clients are told the room ended; otherwise they just lose the host. */
@@ -670,6 +708,7 @@ export class HostSession {
     if (r.phase !== 'playing' || !r.game) { this.nope(conn, msg.id, err('NOT_PLAYING', 'No game is in progress.')); return; }
     if (r.hold) { this.nope(conn, msg.id, err('ON_HOLD', 'The game is paused until the host continues it.')); return; }
     if (introPending(r)) { this.nope(conn, msg.id, err('INTRO_PENDING', INTRO_PENDING_TEXT)); return; }
+    if (isPaused(r)) { this.nope(conn, msg.id, err('PAUSED', PAUSED_TEXT)); return; }
 
     const game = r.game;
     if (!read) { this.nope(conn, msg.id, err('BAD_ACTION', 'That move could not be read.')); return; }
@@ -745,6 +784,8 @@ export class HostSession {
     if (!game) return { ok: false, error: err('NOT_PLAYING', 'No game is in progress.') };
     // Nothing moves while the game waits for the introduction (bots and timers are held back too).
     if (introPending(r)) return { ok: false, error: err('INTRO_PENDING', INTRO_PENDING_TEXT) };
+    // Nor while a solo game is paused: no move of the player's, a bot's or a time limit's.
+    if (isPaused(r)) return { ok: false, error: err('PAUSED', PAUSED_TEXT) };
     // Bots and timers too: only a well-formed move is applied and kept in the journal.
     const clean = normalizeAction(action);
     if (!clean) return { ok: false, error: err('BAD_ACTION', 'That move could not be read.') };
@@ -1249,7 +1290,7 @@ export class HostSession {
   private nextBotTurn(): BotTurn | null {
     const r = this.room;
     const g = r.game;
-    if (r.phase !== 'playing' || r.hold || introPending(r) || !g || g.gameOver) return null;
+    if (r.phase !== 'playing' || r.hold || introPending(r) || isPaused(r) || !g || g.gameOver) return null;
     // A hand over the limit (#62) comes first: a bot-played seat discards, on anyone's turn; while
     // only people are choosing, nobody else moves.
     const over = playersOverHandLimit(g);
@@ -1363,8 +1404,9 @@ export class HostSession {
   private updateTimers(): void {
     const r = this.room;
     const g = r.game;
-    // No timer runs while a resumed game is on hold or the game waits for the introduction.
-    const live = r.phase === 'playing' && !r.hold && !introPending(r) && !!g && !g.gameOver;
+    // No timer runs while a resumed game is on hold, the game waits for the introduction or a solo
+    // game is paused.
+    const live = r.phase === 'playing' && !r.hold && !introPending(r) && !isPaused(r) && !!g && !g.gameOver;
     const now = this.sched.now();
     const active = activeSeat(g);
     let { opDeadline, roundEndDeadline } = r;
@@ -1480,7 +1522,7 @@ export class HostSession {
     const r = this.room;
     const g = r.game;
     const seat = armed.seat;
-    const live = r.phase === 'playing' && !r.hold && !introPending(r) && !!g && !g.gameOver;
+    const live = r.phase === 'playing' && !r.hold && !introPending(r) && !isPaused(r) && !!g && !g.gameOver;
     const wait = live && r.settings.stepTimeoutMs > 0 ? stepWaitOf(r, g) : null;
     if (wait && wait.seat === seat && wait.key === armed.key && r.seq === armed.seq) {
       this.stepFollowUp = { seat, turn: wait.turn };
@@ -1886,6 +1928,16 @@ function unreadyOthers(seats: readonly Seat[], hostSeat: number): Seat[] {
 export function onlyHostPlays(room: Room): boolean {
   const humans = room.seats.filter(s => s.kind === 'human');
   return humans.length === 1 && humans[0]!.index === room.hostSeat;
+}
+
+/**
+ * Whether a game may be paused now (HostSession.setPaused): a solo game (the host is the only person
+ * at the table) under way: started, not over, not on hold in its lobby and not waiting for the
+ * introduction (nothing runs then anyway).
+ */
+export function mayPause(room: Room | null | undefined): boolean {
+  if (!room || room.phase !== 'playing' || room.hold || introPending(room) || !room.game || room.game.gameOver) return false;
+  return onlyHostPlays(room);
 }
 
 /** The first line of a game's log: who goes first, as the rulebook decides it, by a roll. */

@@ -12,7 +12,7 @@ import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME, STACK_ORDINAL } from '../sessi
 import { whereLabel, whereWords } from '../session/where';
 import { W, supplyWords } from '../play/words';
 import type { Room } from '../session/room';
-import { activeSeat, introPending } from '../session/room';
+import { activeSeat, introPending, isPaused } from '../session/room';
 
 /** The current step, worded as in the rulebook. */
 export function phaseWords(game: GameState): string {
@@ -221,8 +221,9 @@ function actionKey(a: Action): string {
  */
 export function optionGroups(room: Room, seat: number | null): OptionGroup[] {
   const game = room.game;
-  // None while a resumed game is on hold or the game waits for the introduction (Room.introWait).
-  if (!game || seat === null || game.gameOver || room.hold || introPending(room) || room.phase !== 'playing') return [];
+  // None while a resumed game is on hold, the game waits for the introduction (Room.introWait) or a
+  // solo game is paused (Room.paused).
+  if (!game || seat === null || game.gameOver || room.hold || introPending(room) || isPaused(room) || room.phase !== 'playing') return [];
   const names = room.seats.map(s => s.name);
   const actions: Action[] = legalActions(game, seat as PlayerId)
     .filter(a => a.type !== 'OPERATE_BUILDING' || game.phase === 'roundEnd')
@@ -460,6 +461,7 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   NOT_PLAYING: 'No game is in progress.',
   ON_HOLD: 'The game is paused until the host continues it.',
   INTRO_PENDING: 'The game starts when everyone has finished the introduction.',
+  PAUSED: 'The game is paused. Press Resume to play on.',
   NO_SEAT: 'You do not have a seat in this game.',
   NOT_YOUR_TURN: 'It is not your turn.',
   NOT_YOUR_MOVE: 'That move belongs to another player.',

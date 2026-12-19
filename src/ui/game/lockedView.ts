@@ -3,10 +3,13 @@
 
 import type { PlayView } from '../../play';
 import type { Room } from '../../session/room';
-import { introPending } from '../../session/room';
+import { introPending, isPaused } from '../../session/room';
 import { INTRO_PENDING_TEXT } from '../../session/hostSession';
 
-export type LockReason = 'closed' | 'intro' | 'sending' | 'bot' | null;
+/** The heading of the panel while a solo game is paused (pausePanel.ts), and the instruction line then. */
+export const PAUSED_TITLE = 'Game paused';
+
+export type LockReason = 'closed' | 'intro' | 'paused' | 'sending' | 'bot' | null;
 
 export interface LockFacts {
   /** The host closed this device's connection. */
@@ -21,7 +24,7 @@ export interface LockFacts {
 
 /**
  * Why input is locked now: the host closed the connection, the game waits for the introduction,
- * a bot (autoplay or the host's stand-in) plays my seat, or a move is in flight. Null: unlocked.
+ * a solo game is paused, a bot (autoplay or the host's stand-in) plays my seat, or a move is in flight. Null: unlocked.
  */
 export function lockReasonOf(f: LockFacts): LockReason {
   // The game shown is no longer live, and nothing can be sent.
@@ -29,6 +32,8 @@ export function lockReasonOf(f: LockFacts): LockReason {
   // The game waits until everyone has finished the introduction: no claim target is lit or
   // confirmable, also when the setup animation is not shown (speed Off, a guest who joins later).
   if (introPending(f.room)) return 'intro';
+  // A solo game paused by its player (Room.paused): nothing moves until Resume (pausePanel.ts).
+  if (isPaused(f.room)) return 'paused';
   if (f.mySeat === null) return null;
   if (f.autoplay || f.room?.seats[f.mySeat]?.autopilot) return 'bot';
   if (f.sending) return 'sending';
@@ -57,4 +62,9 @@ export const INTRO_WAIT_LABEL = 'Waiting for the introduction';
  */
 export function introWaitView(v: PlayView): PlayView {
   return { ...busyView(v), primary: null, instruction: INTRO_PENDING_TEXT, notes: [] };
+}
+
+/** While a solo game is paused: nothing offered, and the instruction line says so (the panel has Resume). */
+export function pausedView(v: PlayView): PlayView {
+  return { ...busyView(v), instruction: PAUSED_TITLE, notes: [] };
 }

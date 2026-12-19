@@ -188,7 +188,7 @@ export const starting: Topic = {
         '**Start with the introduction** (the host\'s switch): every player watches the introduction for new players before the first move, and the game waits until all have finished or skipped it; the host can press **Start without waiting**. In a solo game it is on to begin with until you have seen the introduction once.',
       ],
     },
-    { k: 'p', t: 'A solo game opens on its **Game set-up** screen instead: the number of players, the bot speed, your colour, and the level of each opponent (Easy, Medium or Hard; Medium to begin with), then **Start**.' },
+    { k: 'p', t: 'A solo game opens on its **Game set-up** screen instead: the number of players, the bot speed, the three timers (all off to begin with), your colour, and the level of each opponent (Easy, Medium or Hard; Medium to begin with), then **Start**. During a solo game, **Pause game** in the game menu stops everything until you press **Resume**.' },
     { k: 'h', t: 'What the game sets up for you', id: 'setup' },
     {
       k: 'steps', items: [

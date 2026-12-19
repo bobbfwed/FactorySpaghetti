@@ -275,7 +275,7 @@ const BOT_SPEED_HINT: Record<BotSpeed, string> = {
   instant: 'Bots move at once',
 };
 
-/** The operate timer, the round-end timer and the time limit for each step (the lobby, and a saved game before it continues). */
+/** The operate timer, the round-end timer and the time limit for each step (the lobby, a saved game before it continues, and the solo set-up). */
 function timerSteppers(ctrl: AppController, st: RoomSettings): HTMLElement[] {
   const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
   return [
@@ -331,7 +331,7 @@ function settingsBlock(ctrl: AppController, room: Room, isHost: boolean): HTMLEl
 
 /**
  * A solo game's set-up: nothing about rooms, codes or ready flags (nobody else joins). Players,
- * bot speed, your colour, and Start.
+ * bot speed, the three timers (off to begin with), your colour, the bots' levels, and Start.
  */
 function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobbyInfo>): Child[] {
   const st = room.settings;
@@ -362,8 +362,8 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
           h('div', { class: 'v' }, seg([
             { v: 'instant' as const, label: 'Instant' }, { v: 'fast' as const, label: 'Fast' }, { v: 'normal' as const, label: 'Normal' },
           ], botSpeedOf(st), v => ctrl.setBotSpeed(v), 'Bot speed'))),
-        // Off when a solo game starts; the player may switch it on.
-        stepTimerStepper(ctrl, st),
+        // The same three timers as the lobby, all off when a solo game starts; the player may switch them on.
+        timerSteppers(ctrl, st),
         h('div', { class: 'set wide' },
           h('div', { class: 'k' }, 'Your colour'),
           h('div', { class: 'v swatches' }, swatches)),

@@ -48,6 +48,7 @@ export type SessionErrorCode =
   | 'NOT_PLAYING'     // a move or play command outside a game in progress
   | 'ON_HOLD'         // a resumed game waits for the host to continue
   | 'INTRO_PENDING'   // the game waits until everyone has finished the introduction (Room.introWait)
+  | 'PAUSED'          // a solo game is paused by its player (Room.paused, only ever on the host's own device)
   | 'NO_SEAT'         // the sender has no seat (a waiting visitor)
   | 'NOT_YOUR_TURN'   // a move from a seat that may not act now
   | 'BAD_SETTINGS'

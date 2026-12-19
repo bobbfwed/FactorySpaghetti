@@ -6,6 +6,14 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
+## 0.2.02 · 19 December 2026
+
+**New**
+- Pause a solo game from the game menu. The bots and every timer stop until you press Resume. A solo game also pauses by itself when you switch to another app or the screen turns off.
+
+**Better**
+- A new solo game starts with no timers at all. You can switch on the operate, round-end and step timers in the solo set-up.
+
 ## 0.2.01 · 19 December 2026
 
 **New**

@@ -109,6 +109,10 @@ window.addEventListener('hashchange', () => {
 // may be closed or frozen (a phone switching apps).
 window.addEventListener('pagehide', () => ctrl.flushJournal());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ctrl.flushJournal(); });
+// A solo game pauses itself when the page is hidden (another app or tab, the screen turned off), so
+// no time limit runs out unseen; it stays paused until the player presses Resume.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ctrl.pageHidden(); });
+window.addEventListener('pagehide', () => ctrl.pageHidden());
 
 // ── Installing: Chrome's install button, or a "how to install" note, or nothing when installed ──
 const standalone = (): boolean => window.matchMedia?.('(display-mode: standalone)').matches

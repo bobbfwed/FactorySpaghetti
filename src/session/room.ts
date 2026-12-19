@@ -132,6 +132,30 @@ export interface Room {
   // is present the host accepts no move, plays no bot and runs no timer, and every table keeps the
   // opening of the game back. Absent in every other room. See introPending.
   introWait?: number[];
+  // A solo game paused by its player ("Pause game" in the game menu, or by itself when the page was
+  // hidden): present (true) only while paused. Meanwhile the host accepts no move, plays no bot and
+  // runs no time limit; on "Resume" the field goes and every limit starts again with its full time.
+  // Only in a solo game (one person, the host, and bots), so no other device ever receives it. Not
+  // the same as `hold` (a resumed game waiting in its lobby for "Continue game"). Like a timer it is
+  // never in a save, a link or a room another host takes over: a loaded game waits for "Continue game".
+  paused?: true;
+}
+
+/**
+ * True while a solo game is paused by its player (Room.paused). Separate from `room.hold` (a
+ * resumed game waiting in its lobby for the host's "Continue game") and from the wait for the
+ * introduction (introPending): a caller that must stop for every one of them checks all three.
+ */
+export function isPaused(room: Pick<Room, 'paused'> | null | undefined): boolean {
+  return room?.paused === true;
+}
+
+/** The room without the solo pause (the room itself when it is not paused). */
+export function withoutPause<R extends Pick<Room, 'paused'>>(room: R): R {
+  if (room.paused === undefined) return room;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+  const { paused: _p, ...rest } = room;
+  return rest as R;
 }
 
 /** The running time limit for each step (Room.stepDeadline): whose it is and when it ends. */

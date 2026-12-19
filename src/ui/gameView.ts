@@ -31,6 +31,8 @@ import { INTRO_PENDING_TEXT } from '../session/hostSession';
 import { chatSlot } from './chat/chatDock';
 import { textFeelItems } from './reminder/textMenu';
 import { cardPlaysBlock } from './game/cardPlaysPanel';
+import { pauseMenuItem, pausePanel } from './game/pausePanel';
+import { PAUSED_TITLE } from './game/lockedView';
 import { busyAtRoundEnd, cardDealFacts, claimWaitingFor, namesOf, roundEndFacts, roundEndNotes, seatDeadline, waitingLine } from '../play/roundEnd';
 
 const LOG_LINES = 15;
@@ -80,6 +82,8 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
     : together ? (busyMe ? me : null) : turn;
 
   const menuItems = ui.menuOpen ? h('div', { class: 'game-menu tray', attrs: { role: 'menu' } },
+    // A solo game under way: "Pause game" ("Resume game" while paused).
+    pauseMenuItem(ctrl, () => { ui.menuOpen = false; redraw(); }, 'menu-item'),
     actionButton([icon('link'), 'Copy save link'], 'menu-item', () => ctrl.copySaveLink()),
     h('button', { class: 'menu-item', onclick: () => { void ctrl.downloadSave(); } }, icon('download'), 'Download save file (.fsgame)'),
     ctrl.canShare ? actionButton([icon('share'), 'Share save…'], 'menu-item', () => ctrl.shareSave()) : null,
@@ -136,6 +140,8 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
         handBlock(room, me),
         cardPlaysBlock(room),
         logBlock(room))),
+    // A paused solo game: the panel with Resume over the dimmed page (the header and its menu stay above).
+    live ? pausePanel(ctrl, 'text') : null,
   ];
 }
 
@@ -298,7 +304,8 @@ function optionsBlock(ctrl: AppController, room: Room, ui: UiState, redraw: () =
       const turn = activeSeat(g);
       const together = roundEndFacts(g, me);
       const discarding = playersOverHandLimit(g);
-      const waitingOn = discarding.length > 0 ? W.waitingDiscard(discarding.map(nameOf))
+      const waitingOn = ctrl.paused ? `${PAUSED_TITLE}.`
+        : discarding.length > 0 ? W.waitingDiscard(discarding.map(nameOf))
         : g.pendingFactoryOps.length > 0 ? 'Waiting for operate-or-skip choices.'
         : together ? (together.mine?.finished
           ? `${W.roundEndFinished} ${waitingLine(g, me, nameOf) ?? ''}`.trim()

@@ -141,9 +141,12 @@ export function toSave(
   // game resumed from a save never waits for it, and the setting only matters in the lobby. Saves
   // keep the shape they had before it (old builds and the compact link form read them unchanged).
   // The discard deadlines (#62) likewise: a resumed game starts the time again. So is the time limit
-  // for each step (its deadline; the setting itself is kept).
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
-  const { chat, cardPlays, roundEndDeadlines: _deadlines, discardDeadlines: _discard, stepDeadline: _step, introWait: _intro, ...rest } = room;
+  // for each step (its deadline; the setting itself is kept). The pause of a solo game (Room.paused)
+  // is never saved either: a loaded game waits for "Continue game" (saves keep their shape).
+  const {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+    chat, cardPlays, roundEndDeadlines: _deadlines, discardDeadlines: _discard, stepDeadline: _step, introWait: _intro, paused: _paused, ...rest
+  } = room;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
   const { intro: _introSetting, ...settings } = room.settings;
   const clean: Room = {
@@ -779,6 +782,10 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   const introWait = room.phase === 'playing' ? checkedIntroWait(room.introWait, pc) : undefined;
   if (introWait === undefined) delete (current as Obj).introWait;
   else (current as Obj).introWait = introWait;
+  // The pause of a solo game (Room.paused, app 0.2.2) is never part of a save (toSave): one found in a
+  // save is dropped. Kept (when it is `true`) only in a room the host sends during play, which is
+  // also when `keepGoBack` is set (acceptHostRoom).
+  if (!(keepGoBack && room.phase === 'playing' && room.paused === true)) delete (current as Obj).paused;
   if (settings.intro !== undefined && typeof settings.intro !== 'boolean') {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
     const { intro: _i, ...plain } = settings;
