@@ -100,10 +100,12 @@ describe('one drag', () => {
 });
 
 describe('the bar comes back by itself when the game needs the player', () => {
-  const view = (o: Partial<{ myTurn: boolean; step: string; prompts: string[]; discard: boolean; ore: boolean }> = {}): Parameters<typeof barNeeds>[0] => ({
+  const view = (o: Partial<{ myTurn: boolean; step: string; prompts: string[]; discard: boolean; ore: boolean; auto: 'roll' | 'endTurn'; finishAsk: boolean }> = {}): Parameters<typeof barNeeds>[0] => ({
     myTurn: o.myTurn ?? false, step: (o.step ?? 'waiting') as never,
     prompts: (o.prompts ?? []).map(id => ({ id })) as never, discard: (o.discard ? {} : null) as never,
     oreInstead: (o.ore ? { enabled: true } : null) as never,
+    autoStep: o.auto ? { step: o.auto, key: o.auto } : null,
+    choices: o.finishAsk ? { title: 'Finish?', items: [{ id: 'finish:yes', label: 'Finish', enabled: true }, { id: 'finish:no', label: 'Back', enabled: true }] } : null,
   });
   const game = (o: Partial<{ round: number; phase: string; over: boolean }> = {}): Parameters<typeof barNeeds>[1] => ({ round: o.round ?? 3, phase: (o.phase ?? 'actions') as never, gameOver: o.over ?? false });
   const back = (a: BarNeeds | null, b: BarNeeds): boolean => comesBack(a, b);
@@ -128,6 +130,13 @@ describe('the bar comes back by itself when the game needs the player', () => {
     expect(back(barNeeds(view({ prompts: ['op:a'] }), game()), barNeeds(view({ prompts: ['op:a', 'op:b'] }), game()))).toBe(true);
     expect(back(quiet, barNeeds(view({ discard: true }), game({ phase: 'cardDeal' })))).toBe(true);
     expect(back(quiet, barNeeds(view({ ore: true }), game()))).toBe(true);
+  });
+
+  it('the end of my turn begins to count down (the meeple placed), and the question before finishing the round end appears', () => {
+    const meeple = barNeeds(view({ myTurn: true, step: 'meeple' }), game({ phase: 'placeMeeple' }));
+    expect(back(meeple, barNeeds(view({ myTurn: true, step: 'meeple', auto: 'endTurn' }), game({ phase: 'placeMeeple' })))).toBe(true);
+    const roundEnd = barNeeds(view({ myTurn: true, step: 'roundEnd' }), game({ phase: 'roundEnd' }));
+    expect(back(roundEnd, barNeeds(view({ myTurn: true, step: 'roundEnd', finishAsk: true }), game({ phase: 'roundEnd' })))).toBe(true);
   });
 
   it('the game ends', () => {

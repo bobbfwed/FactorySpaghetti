@@ -252,16 +252,19 @@ export function attachSheetDrag(host: SheetDragHost): () => void {
 
 /**
  * What the game wants of this player now, to bring a hidden bar back: the step they owe (null when
- * it is not their move), the questions for them (run it or skip it, the supply choice, a discard,
- * Ore instead of the free card), and whether the game is over.
+ * it is not their move; the end of the turn, once the big button counts down, counts as a step of
+ * its own), the questions for them (run it or skip it, the supply choice, a discard, Ore instead of
+ * the free card, finishing the round end with something left), and whether the game is over.
  */
 export interface BarNeeds { step: string | null; asks: readonly string[]; over: boolean }
 
-export function barNeeds(v: Pick<PlayView, 'myTurn' | 'step' | 'prompts' | 'discard' | 'oreInstead'>, g: Pick<GameState, 'round' | 'phase' | 'gameOver'>): BarNeeds {
+export function barNeeds(v: Pick<PlayView, 'myTurn' | 'step' | 'prompts' | 'discard' | 'oreInstead' | 'autoStep' | 'choices'>, g: Pick<GameState, 'round' | 'phase' | 'gameOver'>): BarNeeds {
   const asks = v.prompts.map(p => p.id);
   if (v.discard) asks.push('discard');
   if (v.oreInstead?.enabled) asks.push('ore');
-  return { step: v.myTurn && !g.gameOver ? `${g.round}|${g.phase}|${v.step}` : null, asks, over: g.gameOver };
+  if (v.choices?.items.some(i => i.id === 'finish:yes')) asks.push('finish');
+  const auto = v.autoStep ? `|${v.autoStep.step}` : '';
+  return { step: v.myTurn && !g.gameOver ? `${g.round}|${g.phase}|${v.step}${auto}` : null, asks, over: g.gameOver };
 }
 
 /**

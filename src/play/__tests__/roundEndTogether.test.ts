@@ -30,6 +30,10 @@ function ctl(s: GameState, me: PlayerId): { c: PlayController; sent: Action[] } 
 }
 const item = (c: PlayController, id: string): ReturnType<typeof allItems>[number] | undefined => allItems(c.view).find(i => i.id === id);
 const BEA = 1 as PlayerId;
+/** Bea's free upgrade already used: Finish asks nothing about upgrades (finishAsk.test.ts covers that question). */
+const noFreeUpgrade = (s: GameState): GameState => ({ ...s, players: s.players.map((p, i) => (i === BEA ? { ...p, freeUpgradesRemaining: 0 } : p)) });
+const notFirstNoUpgrade = (): GameState => noFreeUpgrade(caseNotFirst());
+const claimWaitsNoUpgrade = (): GameState => noFreeUpgrade(caseClaimWaits());
 
 describe('a player who is not the pointer takes their round-end steps', () => {
   it('gets the round-end view, with the same-time wording and the Finish button', () => {
@@ -166,7 +170,8 @@ describe('a free claim that waits for an earlier player', () => {
   });
 
   it('Finish asks once whether to give the claim up', () => {
-    const s = caseClaimWaits();
+    // Bea's free upgrade used up, so the question is about the claim alone (finishAsk.test.ts has both).
+    const s = claimWaitsNoUpgrade();
     const { c, sent } = ctl(s, BEA);
     c.primary();
     expect(sent).toEqual([]);
@@ -179,17 +184,17 @@ describe('a free claim that waits for an earlier player', () => {
     expect(sent).toEqual([by(END, BEA)]);
   });
 
-  it('without a waiting claim Finish sends at once', () => {
-    const { c, sent } = ctl(caseNotFirst(), BEA);
+  it('without a waiting claim (and no free upgrade left) Finish sends at once', () => {
+    const { c, sent } = ctl(notFirstNoUpgrade(), BEA);
     c.primary();
     expect(sent).toEqual([by(END, BEA)]);
   });
 
   it('the Ore button (#68) sends Done with the Ore at once, or after the same question while a claim waits', () => {
-    const plain = ctl(caseNotFirst(), BEA);
+    const plain = ctl(notFirstNoUpgrade(), BEA);
     plain.c.choose('roundEnd:ore');
     expect(plain.sent).toEqual([{ type: 'END_ACTIONS', take: 'ore', by: BEA }]);
-    const s = caseClaimWaits();
+    const s = claimWaitsNoUpgrade();
     expect(oreChoiceFor(s, BEA)).toBeGreaterThan(0);
     const { c, sent } = ctl(s, BEA);
     c.choose('roundEnd:ore');

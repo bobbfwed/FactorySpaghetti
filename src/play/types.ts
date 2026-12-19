@@ -5,6 +5,9 @@ import type { PieceType, PlayerId } from '../engine/state';
 import type { Ghost, Target } from '../table/types';
 import type { TileSymbol, TileSymbolRow } from './tileSymbols';
 
+/** The steps whose big button the device presses by itself after a countdown (autoContinue.ts). */
+export type AutoStep = 'roll' | 'endTurn';
+
 export interface Item {
   id: string;
   label: string;
@@ -108,6 +111,12 @@ export interface PlayView {
   tileSymbols?: TileSymbolRow[];
   /** The big button. */
   primary: { label: string; enabled: boolean; hint?: string } | null;
+  /**
+   * My roll step or my end of turn with nothing picked up: the big button is the only thing left to
+   * press, so the device may press it after a countdown (autoContinue.ts). `key` names this step of
+   * this turn (a new key starts a new countdown). Absent otherwise.
+   */
+  autoStep?: { step: AutoStep; key: string } | null;
   /** Everything that should glow on the table. */
   targets: Target[];
   /**

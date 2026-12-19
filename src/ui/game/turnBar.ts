@@ -17,6 +17,7 @@ import { shownRound } from '../../session/rounds';
 import { introPending } from '../../session/room';
 import { INTRO_WAIT_LABEL } from './lockedView';
 import { introWaitNotice } from '../intro/gameStart';
+import { autoCount, autoName, autoWaitButton, runningAuto } from './autoContinueUi';
 import type { GameState } from '../../engine/state';
 
 /**
@@ -214,12 +215,19 @@ export function primaryButton(ctx: Ctx, cls = ''): HTMLElement | null {
   }
   if (p) {
     const why = !p.enabled && p.hint ? p.hint : null;
-    return h('button', {
-      class: `btn btn-gold btn-lg tg-primary${p.enabled ? '' : ' is-disabled'}${why ? ' has-why' : ''} ${cls}`,
+    // The countdown that presses it by itself (autoContinueUi.ts): the seconds after the label, and
+    // "Wait" beside it. The move control's name (data-act) stays the same as the number changes.
+    const auto = p.enabled ? runningAuto(ctx.auto, v) : null;
+    const btn = h('button', {
+      class: `btn btn-gold btn-lg tg-primary${p.enabled ? '' : ' is-disabled'}${why ? ' has-why' : ''}${auto ? ' has-auto' : ''} ${cls}`,
       title: p.enabled ? p.label : p.hint ?? p.label,
-      attrs: { 'aria-disabled': String(!p.enabled), 'data-primary': '1', 'data-act': `primary:${p.label}`, 'data-strict': '1' },
+      attrs: {
+        'aria-disabled': String(!p.enabled), 'data-primary': '1', 'data-act': `primary:${p.label}`, 'data-strict': '1',
+        ...(auto ? { 'aria-label': autoName(p.label, auto) } : {}),
+      },
       onclick: () => ctx.play.primary(),
-    }, h('span', { class: 'lbl', text: p.label }), why ? h('small', { class: 'why', text: why }) : null);
+    }, h('span', { class: 'lbl', text: p.label }), auto ? autoCount(auto) : null, why ? h('small', { class: 'why', text: why }) : null);
+    return auto ? h('div', { class: 'tg-autorow' }, btn, autoWaitButton(auto, () => ctx.auto?.wait())) : btn;
   }
   if (ctx.game.gameOver) return null;
   const a = activePlayer(ctx.game);

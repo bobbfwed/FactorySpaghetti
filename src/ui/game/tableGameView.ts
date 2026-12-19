@@ -78,7 +78,9 @@ import { syncMarquees } from './marquee';
 import { carve } from './freeArea';
 import { icon } from '../icons';
 import { applyTutorMarks, foldPhoneTip, placeTipEdges, placeTutorCard, tutorCard, tutorMarkers, tutorNow, tutorRoute, type TutorNow } from './tutor';
-import { onTutorModeChange } from '../tutorPref';
+import { onTutorModeChange, tutorMode } from '../tutorPref';
+import { AutoContinue, type AutoFacts } from '../../play/autoContinue';
+import { autoFacts } from './autoContinueUi';
 import { W } from '../../play/words';
 import { PlacePreview, litBoxes } from './placePreview';
 import { beltWire, routeFromWire } from './beltPreview';
@@ -346,6 +348,18 @@ export function tableGameView(ctrl: AppController): View {
   offs.push(play.subscribe(() => { onPlayChange(); schedule(); }));
   // Tutorial mode switched on or off (here or on another screen): the tip appears or goes at once.
   offs.push(onTutorModeChange(() => schedule()));
+  // The countdown that rolls the dice or ends the turn by itself (autoContinue.ts): looked at on
+  // every redraw and when the page is hidden or shown; it presses the big button as a tap would.
+  const auto = new AutoContinue({
+    facts: (): AutoFacts => autoFacts({
+      view: play.view, room: room ?? { hold: false }, gameOver: !!room?.game?.gameOver, ui,
+      uprightPhone: phone && !isLandscapePhone(), busy: !inputOpen(), locked: lockReason() !== null,
+      tutor: tutorMode(), hidden: document.hidden, covered: isGuideOpen() || isIntroOpen(),
+    }),
+    press: (): void => context()?.play.primary(),
+    changed: (): void => schedule(),
+  });
+  offs.push(() => auto.dispose());
   // The piece to place, pictured in the bottom-right corner (placePreview.ts).
   const placePreview = new PlacePreview({ azimuth: (): number => table?.azimuth?.() ?? 0, point: (t): { x: number; y: number } | null => debug.point(t), redraw: (): void => schedule() });
   offs.push(() => placePreview.dispose());
@@ -394,6 +408,8 @@ export function tableGameView(ctrl: AppController): View {
     else if (phone && !lit && autoOpened) { ui.sheetOpen = false; autoOpened = false; }
     // A flow that needs the table closes the sheet so the glowing targets can be seen.
     if (phone && ui.sheetOpen && !lit && (v.ghost || (v.selection && v.targets.length > 0 && !v.menu && !v.choices))) ui.sheetOpen = false;
+    // The question before finishing the round end floats over the table: the sheet makes way for it.
+    if (phone && ui.sheetOpen && v.choices?.items.some(i => i.id === 'finish:yes')) { ui.sheetOpen = false; autoOpened = false; }
   }
 
   function showToast(text: string): void {
@@ -806,6 +822,8 @@ export function tableGameView(ctrl: AppController): View {
     phone = isPhoneLayout();
     const ctx = context();
     if (!ctx) return;
+    auto.sync();
+    ctx.auto = auto;
     if (phone) syncBarHidden(ctx);
     // The connection was closed by the host (this player was removed, the room ended, ...): the
     // table stays as a still picture behind a panel that says why, with the ways on. No turn
@@ -1518,8 +1536,12 @@ export function tableGameView(ctrl: AppController): View {
   }
 
   let ticker: ReturnType<typeof setInterval> | null = null;
-  /** A hidden page shows the newest state when it comes back (nothing animates unseen). */
-  const onVisibility = (): void => { if (document.hidden) stage.skip(); };
+  /**
+   * A hidden page shows the newest state when it comes back (nothing animates unseen). The countdown
+   * on the big button stops while the page is hidden and starts again from the full time when it is
+   * shown (drawing waits for the page, so it is looked at here).
+   */
+  const onVisibility = (): void => { if (document.hidden) stage.skip(); auto.sync(); schedule(); };
 
   async function startTable(): Promise<void> {
     // Coming from the start menu or the lobby: the board shown behind them. When this game's setup

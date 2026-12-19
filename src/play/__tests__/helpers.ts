@@ -225,7 +225,11 @@ export function gesturesFor(c: PlayController, a: Action): void {
     case 'PLACE_OVERSTOCK_PIECE': placeAt(c, a.coord, a.rotation); return;
     case 'BUY_MINE': pick(c, 'bank:buyMine'); placeAt(c, a.coord, a.rotation); return;
     // The round-end Done with Ore instead of the free card (#68) is its own button.
-    case 'END_ACTIONS': if (a.take === 'ore') pick(c, 'roundEnd:ore'); else press(c); return;
+    // At a round end Finish may ask first (a free upgrade left, a claim that waits): finish anyway.
+    case 'END_ACTIONS':
+      if (a.take === 'ore') pick(c, 'roundEnd:ore'); else press(c);
+      if (hasItem(c, 'finish:yes')) pick(c, 'finish:yes');
+      return;
     case 'ROLL_DICE': case 'END_TURN': press(c); return;
     case 'PLACE_MEEPLE':
       if (a.slotIndex === undefined) tapLit(c, { kind: 'piece', pieceId: a.pieceId });

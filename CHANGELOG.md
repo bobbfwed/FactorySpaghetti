@@ -10,9 +10,16 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 
 **New**
 - Pause a solo game from the game menu. The bots and every timer stop until you press Resume. A solo game also pauses by itself when you switch to another app or the screen turns off.
+- When rolling the dice is what is left, they roll by themselves after 20 seconds, and when "End turn" is what is left, the turn ends after 10 seconds. The button counts down, and "Wait" stops it for that step. Not in Tutorial mode.
+- Finishing the end of a round with a free upgrade you could still use asks first: "You still have 1 free upgrade. Finish without using it?"
 
 **Better**
+- Laying a belt: a tap near a glowing connection point now picks the nearest one, and no information card opens while you lay belts.
+- On a phone, a planned belt route is cancelled with the round ✕, as with other placements. When part of the route is already down, it says the laid belts stay.
 - A new solo game starts with no timers at all. You can switch on the operate, round-end and step timers in the solo set-up.
+
+**Fixed**
+- On a phone, the question before finishing the end of a round no longer hides behind the pulled-up bar.
 
 ## 0.2.01 · 19 December 2026
 

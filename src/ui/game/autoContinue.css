@@ -1,0 +1,10 @@
+/* The countdown on the big button and the small "Wait" beside it (autoContinueUi.ts). The row takes
+   the big button's place and height; the number has figures of one width and room for two of them,
+   so nothing moves as it counts down. */
+.tg-autorow { display: flex; align-items: stretch; gap: 6px; width: 100%; min-width: 0; }
+/* Where the label and the number do not fit on one line (a narrow panel), the number goes under the label. */
+.tg-autorow .btn.tg-primary { flex: 1 1 auto; min-width: 0; width: auto; padding-left: 10px; padding-right: 10px; flex-wrap: wrap; align-content: center; column-gap: 6px; row-gap: 0; line-height: 1.1; }
+.tg-autorow .btn.tg-primary .lbl { min-width: 0; }
+.tg-autocount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tg-autocount .n { display: inline-block; min-width: 2ch; text-align: left; }
+.tg-autorow .btn.tg-autowait { flex: none; height: auto; min-height: 44px; min-width: 56px; padding: 0 10px; font-size: 14px; font-weight: 700; }

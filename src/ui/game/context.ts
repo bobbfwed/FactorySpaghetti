@@ -6,6 +6,7 @@ import type { AppController } from '../../app/controller';
 import type { CardType } from '../../engine/config';
 import type { GameState, PlayerId } from '../../engine/state';
 import type { PlayController, PlayView } from '../../play';
+import type { AutoView } from '../../play/autoContinue';
 import type { Room, SeatColor } from '../../session/room';
 import type { Target } from '../../table/types';
 import { COLORS } from '../icons';
@@ -104,6 +105,8 @@ export interface Ctx {
   redraw(): void;
   /** Camera controls (no-ops until the table has loaded). */
   camera: { rotate(steps: 1 | -1): void; recenter(): void; topDown(on: boolean): void };
+  /** The countdown that presses the big button by itself (autoContinueUi.ts); absent where none runs. */
+  auto?: { view: AutoView | null; wait(): void } | null;
 }
 
 export function seatColor(room: Room, seat: number | null | undefined): SeatColor {

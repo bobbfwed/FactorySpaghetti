@@ -128,6 +128,15 @@ export const W = {
   rollNoPieces: 'The pieces have run out, so there is no piece to place: roll the dice (one die for each Mine in play).',
   rollLabel: (n: number): string => `Roll ${n} ${n === 1 ? 'die' : 'dice'}`,
 
+  // The countdowns that press the big button by themselves (src/play/autoContinue.ts)
+  /** The big button's name for screen readers, said once: "Roll 1 die. Rolls by itself in 20 seconds". */
+  autoSoon: (step: 'roll' | 'endTurn', seconds: number): string =>
+    (step === 'roll' ? `Rolls by itself in ${seconds} seconds` : `Your turn ends by itself in ${seconds} seconds`),
+  /** The small control beside it that stops the countdown for this step. */
+  autoWait: 'Wait',
+  autoWaitDetail: (step: 'roll' | 'endTurn'): string =>
+    (step === 'roll' ? 'Wait: do not roll by itself this time' : 'Wait: do not end the turn by itself this time'),
+
   // Step 3
   actionsIdle: 'Take any actions you want, then press Done with actions.',
   actionsDone: 'Done with actions',
@@ -249,6 +258,21 @@ export const W = {
   finishAskYesDetail: 'Your round-end steps end now',
   finishAskNo: 'Keep waiting to claim',
   finishAskNoDetail: 'Your other round-end steps stay open meanwhile',
+  /** Finishing with free upgrades left that could be used now (`n`: the free upgrades left). */
+  finishUpgradesTitle: (n: number): string => `You still have ${plural(n, 'free upgrade', 'free upgrades')}. Finish without using ${n === 1 ? 'it' : 'them'}?`,
+  finishUpgradesYes: 'Finish without upgrading',
+  finishUpgradesNo: 'Go back and upgrade',
+  /** Free upgrades left and the free claim waiting: one question for both. */
+  finishBothTitle: (n: number): string =>
+    `You still have ${plural(n, 'free upgrade', 'free upgrades')}, and your claim is still waiting. Finish without using ${n === 1 ? 'it' : 'them'} or claiming? Your Mine credits are lost at the end of the round.`,
+  finishBothYes: 'Finish without upgrading or claiming',
+  finishBothNo: 'Go back',
+  /** What the "finish" answer ends: all players together (#61), or this player's round-end turn. */
+  finishEnds: (together: boolean): string => (together ? 'Your round-end steps end now' : 'Your round-end turn ends now'),
+  /** What finishing takes, when the player chose between the free Leverage card and the Ore (#68). */
+  finishTakesCard: 'you take the unseen Leverage card',
+  finishTakesOre: (n: number): string => `you take ${n} Ore instead of the free Leverage card`,
+  finishBackDetail: 'Your round-end steps stay open',
   /** A building the player was about to claim was claimed by another player first. */
   claimTakenBy: (name: string, building: string): string => `${name} claimed the ${building} first, so your choice was put back.`,
 

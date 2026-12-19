@@ -27,7 +27,7 @@ import type { RoutePoint } from '../engine/routing';
 import { refusalText } from '../app/gameText';
 import { drawnTiers, placement, planningState as planningStateOf, planRoute, reachableEnds, refusalNow, remaining, routeEnds, stillPossible, tiers, type RouteSeg, type Seg } from './route';
 import type { Ghost, Target } from '../table/types';
-import type { Item, PlayView, Prompt, Selection, SupplyView, TrayEntry } from './types';
+import type { AutoStep, Item, PlayView, Prompt, Selection, SupplyView, TrayEntry } from './types';
 import {
   EXCHANGE_GETS, MATERIALS, actionKey, activeId, canSupply, collectable, exchangeOutcome, factoryRunCost, inputWaitsForFeed, inventoryValue, isBuilding,
   legalFor, neededSets, nextMinePrice, paymentWithChange, pieceById, runBlock, runPreview, teleporterSpotFree,
@@ -75,7 +75,10 @@ type Mode =
   | { k: 'drone' }
   | { k: 'meeple'; pieceId: string; slot: 0 | 1 | null }
   | { k: 'pi' }
-  /** Finish pressed at a round end taken together while the free claim waits: asked once (#61). `take`: the Done pressed (the card or the Ore, #68). */
+  /**
+   * Finish pressed at a round end while the free claim waits (taken together, #61) or with free
+   * upgrades left that could be used now: asked once. `take`: the Done pressed (the card or the Ore, #68).
+   */
   | { k: 'finishAsk'; take?: Action }
   /** "Run and collect" on the meeple's building with several ways to run it: which supply first. */
   | { k: 'runCollect'; pieceId: string }
@@ -1032,6 +1035,8 @@ export class PlayController {
     v.primary = { label: W.rollLabel(g.mineCount), enabled: true };
     b.onPrimary = (): void => this.send({ type: 'ROLL_DICE', rolls: [] });
     if (isExtraMode(this.mode)) return this.buildExtra(b, g, me, player, legal);
+    // Nothing picked up: rolling is what is left, so the device may roll by itself (autoContinue.ts).
+    if (this.mode.k === 'idle') v.autoStep = { step: 'roll', key: autoKey('roll', g, me) };
     return this.mode.k === 'idle';
   }
 
@@ -1923,6 +1928,8 @@ export class PlayController {
       v.primary = { label: placed ? W.endTurn : W.noMeepleSpotEnd, enabled: !!end };
       if (end) b.onPrimary = (): void => this.send(end);
       if (isExtraMode(this.mode)) return this.buildExtra(b, g, me, player, legal);
+      // Nothing picked up: ending the turn is what is left, so the device may end it by itself.
+      if (end && this.mode.k === 'idle') v.autoStep = { step: 'endTurn', key: autoKey('endTurn', g, me) };
       return this.mode.k === 'idle';
     }
     v.primary = { label: W.meepleChoose, enabled: false, hint: W.meepleChooseWhy };
@@ -1991,9 +1998,12 @@ export class PlayController {
     const card = oreEnd !== undefined && freeCardComing(g);
     v.primary = { label: card ? W.roundEndDoneCard : together ? W.roundEndDoneTogether : W.roundEndDone, enabled: !!end };
     if (card && ore > 0) v.notes = [...v.notes, W.roundEndChoiceNote(ore, oreInsteadAmount(g))];
-    // Finishing while the free claim still waits for an earlier player gives the claim up: ask once.
+    // Finishing while the free claim still waits for an earlier player gives the claim up, and
+    // finishing with free upgrades left that the engine lets me use now gives them up: ask once,
+    // naming both when both apply.
     const claimWaits = claimWaitingFor(g, me) !== null;
-    const finish = (a: Action): void => { if (claimWaits) this.setMode({ k: 'finishAsk', take: a }); else this.send(a); };
+    const upLeft = this.freeUpgradesUsable(player, legal);
+    const finish = (a: Action): void => { if (claimWaits || upLeft > 0) this.setMode({ k: 'finishAsk', take: a }); else this.send(a); };
     if (end) b.onPrimary = (): void => finish(end);
     if (oreEnd && ore > 0) {
       v.oreInstead = { ...b.item({ id: 'roundEnd:ore', label: W.roundEndDoneOreLabel(ore), enabled: true }, () => finish(oreEnd)), ore };
@@ -2054,12 +2064,20 @@ export class PlayController {
       case 'finishAsk': {
         // The Done chosen (the card, or the Ore), if the engine still lists it.
         const take = cur.take && legal.some(a => sameMove(a, cur.take!)) ? cur.take : end;
-        if (!take || !claimWaits) return false;
+        if (!take || (!claimWaits && upLeft === 0)) return false;
+        // The answer that finishes keeps the choice made with the button pressed: the card or the Ore.
+        const takes = take.type === 'END_ACTIONS' && take.take === 'ore' ? W.finishTakesOre(ore) : card ? W.finishTakesCard : null;
+        const ends = `${W.finishEnds(together)}${takes ? `: ${takes}` : ''}`;
+        const [title, yes, yesDetail, no, noDetail] = upLeft === 0
+          ? [W.finishAskTitle, W.finishAskYes, takes ? ends : W.finishAskYesDetail, W.finishAskNo, W.finishAskNoDetail]
+          : claimWaits
+            ? [W.finishBothTitle(upLeft), W.finishBothYes, ends, W.finishBothNo, W.finishBackDetail]
+            : [W.finishUpgradesTitle(upLeft), W.finishUpgradesYes, ends, W.finishUpgradesNo, W.finishBackDetail];
         v.choices = {
-          title: W.finishAskTitle,
+          title,
           items: [
-            b.item({ id: 'finish:yes', label: W.finishAskYes, detail: W.finishAskYesDetail, enabled: true, danger: true }, () => this.send(take)),
-            b.item({ id: 'finish:no', label: W.finishAskNo, detail: W.finishAskNoDetail, enabled: true }, () => { this.mode = IDLE; }),
+            b.item({ id: 'finish:yes', label: yes, detail: yesDetail, enabled: true, danger: true }, () => this.send(take)),
+            b.item({ id: 'finish:no', label: no, detail: noDetail, enabled: true }, () => { this.mode = IDLE; }),
           ],
         };
         v.confirmBar = { confirm: false, rotate: false, cancel: true };
@@ -2084,6 +2102,15 @@ export class PlayController {
     const meeple = player.meepleOnPieceId === null || player.meepleSlotIndex !== null ? undefined : pieceById(g, player.meepleOnPieceId);
     if (meeple && isBuilding(meeple) && meeple.claims.some(c => c.ownerId === player.id)) parts.push(W.meepleBuildingPart);
     return W.roundEndIntro(together, parts);
+  }
+
+  /**
+   * My free upgrades of this round end, when the engine lists at least one upgrade I could make with
+   * them now; 0 when none is left or there is nothing to spend them on.
+   */
+  private freeUpgradesUsable(player: Player, legal: readonly Action[]): number {
+    if (player.freeUpgradesRemaining <= 0) return 0;
+    return ofType(legal, 'UPGRADE_BUILDING').some(a => upSrc(a) === 'endOfRound') ? player.freeUpgradesRemaining : 0;
   }
 
   /** My buildings whose Control Module cannot be rolled but can be upgraded now: one line each. */
@@ -2307,6 +2334,11 @@ export class PlayController {
 }
 
 // ── Module-level helpers ──────────────────────────────────────────────────────
+
+/** Names one step of one turn of one seat, for the countdown that presses its button (PlayView.autoStep). */
+function autoKey(step: AutoStep, g: GameState, me: PlayerId): string {
+  return `${step}|${g.round}|${g.activePlayerIndex}|${me}`;
+}
 
 /** The round-end symbol of a building menu entry, by its id (tileSymbols.ts), or null. */
 function menuSymbol(id: string): TileSymbol | null {
