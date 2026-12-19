@@ -6,7 +6,8 @@
 // see-through look); without it the menu looks exactly as it always did.
 //
 // Started after the menu's first paint, in idle time: the 3D code, the models and the reel (the
-// bots) are loaded only then, as chunks of their own.
+// bots) are loaded only then, as chunks of their own, all three side by side. Performance marks
+// (bd:*, table:*) time the start-up steps for checks.
 
 import './backdrop.css';
 import { h } from '../dom';
@@ -17,7 +18,8 @@ import { deviceStorage, loadFeel, prefersReducedMotion } from '../game/feel';
 import { isGuideOpen, onGuideOpen } from '../guide/open';
 import { isIntroOpen, onIntroOpen } from '../intro/open';
 import { movingPortals, onPortalMotionChange } from '../portalPref';
-import { BackdropPlayer, type BackdropClock, type BackdropDeps, type BackdropView } from './backdrop';
+import { BackdropPlayer, type BackdropClock, type BackdropDeps, type BackdropView, type ReelApi } from './backdrop';
+import type { Show, ShowPrep } from './reel';
 
 export interface Backdrop {
   /** The layer, to put behind the screens. */
@@ -28,6 +30,11 @@ export interface Backdrop {
 }
 
 let instance: Backdrop | null = null;
+
+/** A named moment of the backdrop's start (performance marks, read by the start-up checks). */
+function mark(name: string): void {
+  try { performance.mark(name); } catch { /* no performance marks here */ }
+}
 
 /** The page's backdrop, or null before mount.ts has made it (tests, other pages). */
 export function pageBackdrop(): Backdrop | null {
@@ -56,15 +63,29 @@ export function createBackdrop(): Backdrop {
   const root = document.documentElement;
 
   const view: BackdropView = {
-    showBoard: (on) => { root.classList.toggle('bd-on', on); },
+    showBoard: (on) => { if (on) mark('bd:on'); root.classList.toggle('bd-on', on); },
     black: (on) => { black.classList.toggle('on', on); },
     size: () => ({ w: stage.clientWidth || window.innerWidth, h: stage.clientHeight || window.innerHeight }),
   };
   const deps: BackdropDeps = {
     clock,
     view,
-    borrow: (onLost) => borrowTable(stage, { label: '', onLost }),
-    loadReel: () => import('./reel'),
+    borrow: (onLost) => { mark('bd:borrow'); return borrowTable(stage, { label: '', onLost }).then((t) => { mark('bd:table'); return t; }); },
+    loadReel: () => {
+      mark('bd:reel-load');
+      return import('./reel').then((r): ReelApi => {
+        mark('bd:reel');
+        return {
+          createSpecPicker: r.createSpecPicker,
+          startShow: (seed): Show => { mark('bd:start-show'); return r.startShow(seed); },
+          prepareShow: (spec): ShowPrep => {
+            mark('bd:prep');
+            const p = r.prepareShow(spec);
+            return { step: (ms): Show | null => { const s = p.step(ms); if (s) mark('bd:prep-done'); return s; } };
+          },
+        };
+      });
+    },
     plan: (prev, next, events) => planTransition(prev, next, events).steps.filter(isTableStep),
     speed: () => loadFeel(deviceStorage(), prefersReducedMotion()).speed,
     portals: () => movingPortals(),
@@ -86,7 +107,7 @@ export function createBackdrop(): Backdrop {
   onPortalMotionChange(() => player.portalsChanged());
 
   // After the menu's first paint, when the page is idle.
-  requestAnimationFrame(() => { window.setTimeout(() => { clock.idle(() => player.start()); }, 0); });
+  requestAnimationFrame(() => { window.setTimeout(() => { clock.idle(() => { mark('bd:start'); player.start(); }); }, 0); });
 
   const b: Backdrop = {
     el,

@@ -8,6 +8,9 @@
 // the stage's condition holds. From there every seat is played by the Show Bot (long belts, the
 // next Mine, Teleporters), so the continuation is not the recorded game; it is a legal one.
 //
+// The visit's first clip does not wait for a recorded game: it opens on a newly set-up game
+// (startShow), made at once, and the richer clips above follow it.
+//
 // Everything is reproducible from the ShowSpec: the game's seed, the dice (a seeded stream as in
 // table/botGame.ts), where the clip opens and every move after it. A move the engine refuses is a
 // bug and throws; it is never skipped.
@@ -23,7 +26,8 @@ import { moveEvents } from '../../session/events';
 import type { TableEvent } from '../../session/room';
 
 export type ShowStage = 'early' | 'mid' | 'late';
-export interface ShowSpec { seed: number; playerCount: 2 | 3 | 4; stage: ShowStage }
+/** `stage` 'start': a newly set-up game (startShow), made at once without a recorded game. */
+export interface ShowSpec { seed: number; playerCount: 2 | 3 | 4; stage: ShowStage | 'start' }
 
 /** One move of a clip, with everything needed to animate it. */
 export interface ShowMove {
@@ -42,7 +46,7 @@ export interface ShowOrigin {
   readonly gameSeed: number;
   /** Moves of the recorded game before the clip's opening position. */
   readonly openAt: number;
-  /** Moves of the whole recorded game. */
+  /** Moves of the whole recorded game (a newly set-up game, startShow: only the setup claims, nothing is recorded). */
   readonly length: number;
 }
 
@@ -179,6 +183,11 @@ export function chooseOpening<M extends Mark>(marks: readonly M[], length: numbe
 // ── Preparing a clip ──────────────────────────────────────────────────────────
 
 export function prepareShow(spec: ShowSpec): ShowPrep {
+  if (spec.stage === 'start') {
+    const s = openFresh(spec);
+    return { step: () => s };
+  }
+  const stage: ShowStage = spec.stage;
   let attempt = 0;
   let gameSeed = spec.seed >>> 0;
   let rec: Game | null = null;
@@ -194,12 +203,12 @@ export function prepareShow(spec: ShowSpec): ShowPrep {
   /** The recorded game is over: open the clip, or move on to the next game. */
   const finish = (r: Game): Show | null => {
     const [u] = nextUint32(createRng(derive(spec.seed, 1000 + attempt)));
-    const { from, to } = STAGES[spec.stage];
+    const { from, to } = STAGES[stage];
     const target = from + (to - from) * (u / 4294967296);
-    const open = chooseOpening(marks, r.moves, spec.stage, target);
+    const open = chooseOpening(marks, r.moves, stage, target);
     if (open) return makeShow(spec, open, { gameSeed, openAt: open.at, length: r.moves });
     attempt++;
-    if (attempt >= MAX_GAMES) throw new Error(`Show reel: no ${spec.stage} opening in ${MAX_GAMES} games for ${JSON.stringify(spec)}`);
+    if (attempt >= MAX_GAMES) throw new Error(`Show reel: no ${stage} opening in ${MAX_GAMES} games for ${JSON.stringify(spec)}`);
     rec = null;
     return null;
   };
@@ -222,6 +231,35 @@ export function prepareShow(spec: ShowSpec): ShowPrep {
       return null;
     },
   };
+}
+
+// ── A newly set-up game ───────────────────────────────────────────────────────
+
+/** Player counts of a clip that opens on a newly set-up game (the more players, the more pieces round Mine 1). */
+export const START_PLAYERS: readonly (3 | 4)[] = [3, 4];
+/** The setup claims of a fresh game are never more than this many moves (a guard). */
+const MAX_CLAIMS = 12;
+
+/**
+ * A clip that opens on a newly set-up game (Mine 1 with the starting pieces round it), made at
+ * once: no game is recorded first. The setup claims (a Control Module on each player's starting
+ * Plate Factory and Power Plant, a few milliseconds) are played before it opens, so it opens at the
+ * first turn of round 1; from there every seat is played by the Show Bot. For the visit's first
+ * board, which must not wait for a recorded game.
+ */
+export function startShow(seed: number): Show {
+  const s = derive(seed >>> 0, 2000);
+  return openFresh({ seed: s, playerCount: START_PLAYERS[s % START_PLAYERS.length]!, stage: 'start' });
+}
+
+function openFresh(spec: ShowSpec): Show {
+  const gameSeed = spec.seed >>> 0;
+  const g = new Game(createGame(gameSeed, spec.playerCount), createRng(gameSeed ^ 0x5eed), showBot);
+  while (!g.state.gameOver && g.state.phase !== 'placePiece') {
+    if (g.moves >= MAX_CLAIMS) throw new Error(`Show reel: the setup claims did not end for ${JSON.stringify(spec)}`);
+    g.step();
+  }
+  return makeShow(spec, { state: g.state, rng: g.rng, at: g.moves }, { gameSeed, openAt: g.moves, length: g.moves });
 }
 
 function makeShow(spec: ShowSpec, open: Mark, origin: ShowOrigin): Show {

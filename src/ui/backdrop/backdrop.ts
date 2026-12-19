@@ -7,10 +7,14 @@
 // DOM-free and clock-free, so it is tested with a fake table and a fake clock; backdropMount.ts
 // wires it to the page (the layer behind the screens, the shared table, the browser's clock).
 //
-//   loading   the table is borrowed and the first clip prepared in idle time; until then (and for
-//             good if the table cannot be made) the menu looks as it always did
+//   loading   the table is borrowed and the reel loaded, side by side; the visit's first clip opens
+//             on a newly set-up game, made at once, so the board shows as soon as the table can draw
+//             (with Animation Off the one still picture is a game under way, prepared in idle time
+//             as the later clips are); until then (and for good if the table cannot be made) the
+//             menu looks as it always did
 //   playing   moves at normal speed, a rest after each move that showed something; after about
-//             CLIP_MS the clip ends at the next start of a turn (HARD_MS at most, or the game's end)
+//             clipMs (startClipMs for the newly set-up game) the clip ends at the next start of a
+//             turn, once the next clip is ready (hardMs at most, or the game's end)
 //   switching fade to black, the next clip's opening position, fade back in
 //   still     animation Off (or a device too slow to keep up): one position, nothing moves
 //   paused    the tab hidden, the guide or the introduction open, or another screen: nothing runs
@@ -29,6 +33,8 @@ import type { Show, ShowPrep, ShowSpec } from './reel';
 export const BACKDROP = {
   /** A clip plays at least this long, then ends at the next start of a turn. */
   clipMs: 35_000,
+  /** ... but a clip that opens on a newly set-up game (the visit's first) only this long, if the next clip is ready. */
+  startClipMs: 12_000,
   /** ... and at most this long (if the next clip is ready). */
   hardMs: 60_000,
   /** Rest after a move that showed something. */
@@ -41,6 +47,8 @@ export const BACKDROP = {
   firstMs: 900,
   /** Work slices of the clip preparation. */
   sliceMs: 6,
+  /** ... while no board shows (nothing animates yet): longer, but well under the 50 ms that would make the menu feel stuck. */
+  quietSliceMs: 25,
   /** Average time between frames while moves animate above which the device counts as too slow. */
   slowFrameMs: 40,
   /** ... measured over at least this many frames. */
@@ -130,6 +138,8 @@ export interface BackdropClock {
 export interface ReelApi {
   createSpecPicker(seed: number): () => ShowSpec;
   prepareShow(spec: ShowSpec): ShowPrep;
+  /** A clip that opens on a newly set-up game, made at once (reel.ts startShow). */
+  startShow(seed: number): Show;
 }
 
 export interface BackdropDeps {
@@ -196,6 +206,10 @@ export class BackdropPlayer {
   private reel: ReelApi | null = null;
   private reelLoading = false;
   private picker: (() => ShowSpec) | null = null;
+  /** Newly set-up games opened so far (each gets its own seed). */
+  private starts = 0;
+  /** Making a newly set-up game failed once: not tried again this visit. */
+  private noStart = false;
   private prep: { spec: ShowSpec; prep: ShowPrep } | null = null;
   private ready: Show | null = null;
   private clip: Clip | null = null;
@@ -370,8 +384,16 @@ export class BackdropPlayer {
 
   private sync(): void {
     if (!this.running()) return;
-    if (!this.table) { this.borrow(); return; }
+    // The table and the reel load side by side: neither waits for the other.
+    if (!this.reel) this.loadReel();
+    if (!this.table) {
+      this.borrow();
+      // A still board shows a game under way, prepared as before: that can start now.
+      if (!this.moving()) this.prepare();
+      return;
+    }
     if (!this.clip) {
+      if (!this.ready) this.opening();
       if (this.ready) this.present(); else this.prepare();
       return;
     }
@@ -469,20 +491,45 @@ export class BackdropPlayer {
 
   // ── Preparing clips ───────────────────────────────────────────────────────────────────────────
 
+  private loadReel(): void {
+    if (this.reel || this.reelLoading) return;
+    this.reelLoading = true;
+    this.deps.loadReel().then((r) => {
+      this.reel = r;
+      this.picker = r.createSpecPicker(this.deps.seed);
+      this.reelLoading = false;
+      this.sync();
+    }, () => { this.reelLoading = false; this.fail(); });
+  }
+
+  /** The board will move (not Animation Off, not a device found too slow): a newly set-up game can open the show. */
+  private moving(): boolean {
+    return this.deps.speed() !== 'off' && this.still !== 'slow';
+  }
+
+  /**
+   * No clip is ready and a board is wanted: a newly set-up game, made at once (a few ms), so the
+   * board shows as soon as the table can draw; the richer clips are prepared while it plays. Not
+   * for a still board: its one picture is a game under way, prepared as before.
+   */
+  private opening(): void {
+    if (!this.reel || !this.moving() || this.noStart) return;
+    const c = this.deps.clock;
+    const t0 = c.now();
+    try {
+      this.ready = this.reel.startShow((this.deps.seed + this.starts++) >>> 0);
+    } catch {
+      // A bug in a bot: clips are prepared the usual way instead, for the rest of the visit.
+      this.stats.errors++;
+      this.noStart = true;
+    }
+    this.block(c.now() - t0, 'slice');
+  }
+
   private prepare(): void {
     // A still board needs no next clip (only a first one).
     if (this.ready || this.cancelPrep || (this.still && this.clip)) return;
-    if (!this.reel) {
-      if (this.reelLoading) return;
-      this.reelLoading = true;
-      this.deps.loadReel().then((r) => {
-        this.reel = r;
-        this.picker = r.createSpecPicker(this.deps.seed);
-        this.reelLoading = false;
-        this.sync();
-      }, () => { this.reelLoading = false; this.fail(); });
-      return;
-    }
+    if (!this.reel) { this.loadReel(); return; }
     this.cancelPrep = this.deps.clock.idle(() => { this.cancelPrep = null; this.slice(); });
   }
 
@@ -493,7 +540,7 @@ export class BackdropPlayer {
     const t0 = c.now();
     let show: Show | null = null;
     try {
-      show = this.prep.prep.step(this.cfg.sliceMs);
+      show = this.prep.prep.step(this.visible ? this.cfg.sliceMs : this.cfg.quietSliceMs);
     } catch {
       // The engine refused a move of this clip (a bug in a bot): on to another one.
       this.prep = null;
@@ -560,8 +607,14 @@ export class BackdropPlayer {
     if (!c || this.fade) return;
     if (c.frames >= this.cfg.minFrames) {
       this.stats.frameMs = c.frameMs / c.frames;
-      // Too slow to animate well: the board stays as it is, still, for the rest of the visit.
-      if (this.stats.frameMs > this.cfg.slowFrameMs) { this.still = 'slow'; this.portalsChanged(); this.unfollow(); return; }
+      // Too slow to animate well: the board stays still for the rest of the visit, as it is, or
+      // (after a newly set-up game) on the opening position of the game under way that is ready.
+      if (this.stats.frameMs > this.cfg.slowFrameMs) {
+        this.still = 'slow';
+        this.portalsChanged();
+        this.unfollow();
+        if (c.show.spec.stage !== 'start' || !this.ready) return;
+      }
     }
     this.halt();
     this.unfollow();
@@ -601,7 +654,8 @@ export class BackdropPlayer {
     const t = this.table;
     if (!this.running() || !c || !t || this.still || this.fade || this.animating) return;
     const el = this.elapsed(c);
-    if (this.ready && (el >= this.cfg.hardMs || (el >= this.cfg.clipMs && c.turnStart))) { this.endClip(); return; }
+    const least = c.show.spec.stage === 'start' ? this.cfg.startClipMs : this.cfg.clipMs;
+    if (this.ready && (el >= this.cfg.hardMs || (el >= least && c.turnStart))) { this.endClip(); return; }
     const clock = this.deps.clock;
     const t0 = clock.now();
     let m = null;

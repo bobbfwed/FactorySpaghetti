@@ -163,13 +163,36 @@ describe('tableHost', () => {
     expect(made).toHaveLength(1);
   });
 
-  it('without WebGL 2 the 3D code is not loaded; asked again on the next borrow', async () => {
+  it('the model files are fetched as the 3D code is asked for, not after it, and handed to the table', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => { asked.push(url); return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(4)) }); });
+    const h = await host();
+    const { createTable } = await import('../../table');
+    vi.mocked(createTable).mockClear();
+    let open!: () => void;
+    gate = new Promise(r => { open = r; });
+    const p = h.borrowTable(el() as unknown as HTMLElement, { label: 'menu' });
+    // Asked at once, while the 3D code is still on its way.
+    expect(asked).toContain('./models/mine-1.glb');
+    expect(asked).toHaveLength(16);
+    open();
+    await p;
+    const opts = vi.mocked(createTable).mock.calls[0]![1] as { modelsBase: string; models: ReadonlyMap<string, Promise<ArrayBuffer | null>> };
+    expect(opts.modelsBase).toBe('./models');
+    expect([...opts.models.keys()]).toHaveLength(16);
+    expect(await opts.models.get('belt')).toBeInstanceOf(ArrayBuffer);
+  });
+
+  it('without WebGL 2 the 3D code is not loaded (nor the models); asked again on the next borrow', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => { asked.push(url); return Promise.resolve({ ok: false }); });
     const h = await host();
     const { createTable } = await import('../../table');
     vi.mocked(createTable).mockClear();
     webgl = false;
     await expect(h.borrowTable(el() as unknown as HTMLElement, { label: 'menu' })).rejects.toThrow(/WebGL/);
     expect(createTable).not.toHaveBeenCalled();
+    expect(asked).toEqual([]);
     webgl = true;
     expect(await h.borrowTable(el() as unknown as HTMLElement, { label: 'game' })).not.toBeNull();
     expect(createTable).toHaveBeenCalledTimes(1);

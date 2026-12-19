@@ -1,7 +1,8 @@
 // The start menu's backdrop player (backdrop.ts) with a fake table, a fake reel and a fake clock:
-// loading, the moves and their rests, where a clip is cut (a start of a turn after the clip time,
-// the hard limit, the game's end), the fade to black between clips, pausing, still mode (Animation
-// Off, a slow device), a clip the reel cannot make, and handing the board to a game.
+// loading (the table and the reel side by side, the first clip a newly set-up game made at once),
+// the moves and their rests, where a clip is cut (a start of a turn after the clip time, the hard
+// limit, the game's end), the fade to black between clips, pausing, still mode (Animation Off, a
+// slow device), a clip the reel cannot make, and handing the board to a game.
 
 import { describe, it, expect } from 'vitest';
 import type { GameState } from '../../../engine/state';
@@ -101,13 +102,23 @@ interface ReelOpts {
   moves?: number;
   anim?: (i: number) => boolean;
   turn?: (i: number) => boolean;
+  /** Making a newly set-up game throws. */
+  noStart?: boolean;
 }
 
-function fakeReel(o: ReelOpts = {}): ReelApi & { dealt: ShowSpec[] } {
+function fakeReel(o: ReelOpts = {}): ReelApi & { dealt: ShowSpec[]; starts: number[] } {
   const combos: Array<[2 | 3 | 4, ShowSpec['stage']]> = [[2, 'early'], [3, 'mid'], [4, 'late'], [2, 'mid'], [3, 'late']];
   const dealt: ShowSpec[] = [];
+  const starts: number[] = [];
   return {
     dealt,
+    starts,
+    // A newly set-up game: clips named s0, s1, ...
+    startShow(seed: number): Show {
+      if (o.noStart) throw new Error('Show reel: the setup claims did not end');
+      starts.push(seed);
+      return fakeShow({ seed, playerCount: 4, stage: 'start' }, `s${starts.length - 1}`, o.moves ?? 1000, o.anim ?? ((): boolean => true), o.turn ?? ((i: number): boolean => i % 4 === 0));
+    },
     createSpecPicker: () => () => {
       const [playerCount, stage] = combos[dealt.length % combos.length]!;
       const spec: ShowSpec = { seed: dealt.length + 1, playerCount, stage };
@@ -195,25 +206,87 @@ function play(r: Rig, ms: number, frameMs = 16): void {
 const B = BACKDROP;
 
 describe('BackdropPlayer', () => {
-  it('borrows the table, prepares the first clip in slices, shows it with Mine 1 pinned at the centre', async () => {
+  it('borrows the table and loads the reel side by side, opens at once on a newly set-up game with Mine 1 pinned at the centre', async () => {
     const r = rig({ slices: 4 });
+    let reelAsked = 0;
+    let tableAsked = 0;
+    const loadReel = r.deps.loadReel;
+    const borrow = r.deps.borrow;
+    // Neither answers until both have been asked.
+    let go: () => void = () => undefined;
+    const both = new Promise<void>(res => { go = res; });
+    r.deps.loadReel = async (): Promise<ReelApi> => { reelAsked++; await both; return loadReel(); };
+    r.deps.borrow = async (onLost): Promise<BackdropTable | null> => { tableAsked++; await both; return borrow(onLost); };
     r.player.setActive(true);
     expect(r.table.calls).toEqual([]);
     r.player.start();
-    await r.settle();
-    expect(r.table.calls[0]).toEqual(['autoFrame', false]);
+    expect([reelAsked, tableAsked]).toEqual([1, 1]);
     expect(r.player.phase).toBe('loading');
     expect(r.view.board).toBe(false);
-    r.clock.advance(2);
+    go();
     await r.settle();
-    r.clock.advance(20);
+    await r.settle();
+    // No clock time passed: nothing was prepared in slices, the board is up.
+    expect(r.clock.t).toBe(0);
+    expect(r.table.calls[0]).toEqual(['autoFrame', false]);
     expect(r.view.board).toBe(true);
     expect(r.player.phase).toBe('playing');
     // Emptied first, then the clip's opening position, then the Mine to the middle at the phone's scale.
-    const k = r.table.calls.findIndex(c => c[0] === 'setGame' && c[1] === 'c0:0');
+    const k = r.table.calls.findIndex(c => c[0] === 'setGame' && c[1] === 's0:0');
     expect(r.table.calls[k - 1]).toEqual(['setGame', null]);
     expect(r.table.calls[k + 1]).toEqual(['pin', 206, 457.5, B.phoneSpacePx]);
-    expect(r.player.stats.clips.map(c => c.spec.playerCount)).toEqual([2]);
+    expect(r.player.stats.clips.map(c => c.spec.stage)).toEqual(['start']);
+    expect(r.reel.starts).toEqual([7]);
+    // The next clip (a game under way) is prepared in slices only now, while the first one plays.
+    expect(r.reel.dealt).toHaveLength(0);
+    r.clock.advance(10);
+    expect(r.reel.dealt.map(s => `${s.playerCount}/${s.stage}`)).toEqual(['2/early']);
+  });
+
+  it('a newly set-up game is made only when no clip is ready, and never twice with the same seed', async () => {
+    const r = rig();
+    await boardUp(r);
+    expect(r.reel.starts).toEqual([7]);
+    // A game takes the table; back on the menu, the clip prepared meanwhile opens (no new set-up game).
+    r.player.setActive(false);
+    r.clock.advance(B.graceMs + 1);
+    r.player.setActive(true);
+    await r.settle();
+    r.clock.advance(50);
+    expect(r.player.stats.clips.map(c => c.spec.stage)).toEqual(['start', 'early']);
+    expect(r.reel.starts).toEqual([7]);
+
+    // Back on the menu before the next clip was ready: another newly set-up game, with its own seed.
+    const s = rig({ slices: 1_000_000 });
+    await boardUp(s);
+    s.player.setActive(false);
+    s.clock.advance(B.graceMs + 1);
+    s.player.setActive(true);
+    await s.settle();
+    s.clock.advance(50);
+    expect(s.player.stats.clips.map(c => c.spec.stage)).toEqual(['start', 'start']);
+    expect(s.reel.starts).toEqual([7, 8]);
+  });
+
+  it('a newly set-up game that cannot be made: the first clip is prepared the usual way instead', async () => {
+    const r = rig({ noStart: true });
+    await boardUp(r);
+    expect(r.view.board).toBe(true);
+    expect(r.player.stats.errors).toBe(1);
+    expect(r.player.stats.clips.map(c => c.spec.stage)).toEqual(['early']);
+  });
+
+  it('while no board shows, the preparation works in longer slices; once it shows, in short ones', async () => {
+    const r = rig({ noStart: true });
+    const asked: number[] = [];
+    const prepareShow = r.reel.prepareShow.bind(r.reel);
+    r.reel.prepareShow = (spec): ShowPrep => { const p = prepareShow(spec); return { step: (ms): Show | null => { asked.push(ms); return p.step(ms); } }; };
+    await boardUp(r);
+    play(r, 1000);
+    // The first clip before the board showed, the next one while it plays.
+    expect(asked[0]).toBe(B.quietSliceMs);
+    expect(asked.at(-1)).toBe(B.sliceMs);
+    expect(B.quietSliceMs).toBeLessThan(50);
   });
 
   it('on a desktop pins Mine 1 in the middle at the size for the window, and pins again on a resize', async () => {
@@ -249,48 +322,61 @@ describe('BackdropPlayer', () => {
     await boardUp(r);
     r.table.calls = [];
     r.clock.advance(B.firstMs);
-    expect(r.table.calls).toEqual([['animateTo', 'c0:1:a', 1]]);
+    expect(r.table.calls).toEqual([['animateTo', 's0:1:a', 1]]);
     r.table.end();
     r.clock.advance(B.restMs - 1);
     expect(r.table.calls).toHaveLength(1);
     // Moves 2 and 3 show nothing: drawn at once, one after another without a rest (each on its own
     // zero-delay timer, so the page can breathe between them); move 4 animates.
     r.clock.advance(1);
-    expect(r.table.calls.slice(1)).toEqual([['setGame', 'c0:2'], ['setGame', 'c0:3'], ['animateTo', 'c0:4:a', 1]]);
+    expect(r.table.calls.slice(1)).toEqual([['setGame', 's0:2'], ['setGame', 's0:3'], ['animateTo', 's0:4:a', 1]]);
   });
 
-  it('cuts a clip at the first start of a turn after the clip time, with a fade to black between clips', async () => {
+  it('cuts a clip at the first start of a turn after its time (the set-up game: startClipMs; a game under way: clipMs), with a fade to black between clips', async () => {
     // Turns start only every 10th move; each move takes a frame and a rest.
     const r = rig({ turn: i => i % 10 === 0 });
     await boardUp(r);
-    play(r, B.clipMs - 2000);
+    /** Play until the fade to black begins; the moves made by then. */
+    const untilBlack = (): number => {
+      let moves = -1;
+      while (!r.view.black && r.clock.t < 10 * B.hardMs) {
+        play(r, 1, 1);
+        if (r.view.black) moves = r.player.stats.moves;
+      }
+      return moves;
+    };
+    play(r, B.startClipMs - 2000);
     expect(r.player.stats.clips).toHaveLength(1);
     expect(r.view.log).toEqual(['board']);
-    let movesAtFade = -1;
     r.table.calls = [];
-    while (!r.view.black && r.clock.t < B.hardMs + 10_000) {
-      play(r, 1, 1);
-      if (r.view.black) movesAtFade = r.player.stats.moves;
-    }
-    const fadedAt = r.clock.t;
-    expect(fadedAt - r.player.stats.clips[0]!.at).toBeGreaterThanOrEqual(B.clipMs);
-    expect(movesAtFade % 10).toBe(0);
+    const firstMoves = untilBlack();
+    const firstLasted = r.clock.t - r.player.stats.clips[0]!.at;
+    // The newly set-up game is cut early (the next clip is ready), but not before startClipMs.
+    expect(firstLasted).toBeGreaterThanOrEqual(B.startClipMs);
+    expect(firstLasted).toBeLessThan(B.clipMs);
+    expect(firstMoves % 10).toBe(0);
     expect(r.player.phase).toBe('fading');
     // Black: no moves; after the fade the next game's opening position is put on, then the fade back in.
     r.table.calls = [];
     r.clock.advance(B.fadeMs - 2);
     expect(r.table.calls.filter(c => c[0] === 'animateTo' || c[0] === 'setGame')).toEqual([]);
     r.clock.advance(2);
-    expect(r.table.calls.filter(c => c[0] === 'setGame')).toEqual([['setGame', null], ['setGame', 'c1:0']]);
+    expect(r.table.calls.filter(c => c[0] === 'setGame')).toEqual([['setGame', null], ['setGame', 'c0:0']]);
     expect(r.view.log).toEqual(['board', 'black', 'unblack']);
     expect(r.player.stats.fades).toBe(1);
     r.clock.advance(B.fadeMs);
     expect(r.player.phase).toBe('playing');
     play(r, 3000);
-    expect(r.table.calls.some(c => c[0] === 'animateTo' && String(c[1]).startsWith('c1:'))).toBe(true);
-    // The next clip is another kind of game (the picker deals them).
-    const [a, b] = r.player.stats.clips.map(c => c.spec);
-    expect(`${a!.playerCount}/${a!.stage}`).not.toBe(`${b!.playerCount}/${b!.stage}`);
+    expect(r.table.calls.some(c => c[0] === 'animateTo' && String(c[1]).startsWith('c0:'))).toBe(true);
+    // A game under way plays at least clipMs, and is cut at a start of a turn too.
+    const secondMoves = untilBlack();
+    expect(r.clock.t - r.player.stats.clips[1]!.at).toBeGreaterThanOrEqual(B.clipMs);
+    expect((secondMoves - firstMoves) % 10).toBe(0);
+    // The clips are different kinds of game (the picker deals them).
+    r.clock.advance(B.fadeMs);
+    const [a, b, c] = r.player.stats.clips.map(c => c.spec);
+    expect(a!.stage).toBe('start');
+    expect(`${b!.playerCount}/${b!.stage}`).not.toBe(`${c!.playerCount}/${c!.stage}`);
   });
 
   it('ends a clip at the hard limit when no turn starts', async () => {
@@ -306,7 +392,7 @@ describe('BackdropPlayer', () => {
     const r = rig({ moves: 5 });
     await boardUp(r);
     play(r, 10_000);
-    expect(r.table.calls.filter(c => c[0] === 'animateTo' && String(c[1]).startsWith('c0:'))).toHaveLength(5);
+    expect(r.table.calls.filter(c => c[0] === 'animateTo' && String(c[1]).startsWith('s0:'))).toHaveLength(5);
     expect(r.player.stats.fades).toBe(1);
     expect(r.player.stats.clips).toHaveLength(2);
   });
@@ -336,7 +422,7 @@ describe('BackdropPlayer', () => {
     expect(r.player.stats.moves).toBeGreaterThan(m2);
   });
 
-  it('Animation Off: one still position, no moves, no other games', async () => {
+  it('Animation Off: one still position of a game under way (not a newly set-up one), no moves, no other games', async () => {
     const r = rig();
     r.speed.now = 'off';
     await boardUp(r);
@@ -346,28 +432,48 @@ describe('BackdropPlayer', () => {
     play(r, B.hardMs * 3);
     expect(r.player.stats.moves).toBe(0);
     expect(r.player.stats.fades).toBe(0);
-    expect(r.player.stats.clips).toHaveLength(1);
+    expect(r.player.stats.clips.map(c => c.spec.stage)).toEqual(['early']);
     expect(r.reel.dealt).toHaveLength(1);
+    expect(r.reel.starts).toEqual([]);
   });
 
-  it('a device that cannot keep up: still for the rest of the visit after the first clip', async () => {
-    const r = rig({ turn: () => true });
-    await boardUp(r);
-    // 60 ms between frames while moves animate.
-    const end = r.clock.t + B.clipMs + 5000;
+  /** Moves animate with 60 ms between frames until the player finds the device too slow. */
+  function slowFrames(r: Rig, ms: number): void {
+    const end = r.clock.t + ms;
     while (r.clock.t < end && r.player.stillReason === null) {
       r.clock.advance(60);
       if (r.table.animating) {
-        for (let k = 0; k < 3; k++) { r.table.frame(); r.clock.advance(60); }
+        for (let k = 0; k < 6; k++) { r.table.frame(); r.clock.advance(60); }
         r.table.end();
       }
     }
+  }
+
+  it('a device that cannot keep up: after the newly set-up game, still on the opening position of the game under way that is ready', async () => {
+    const r = rig({ turn: () => true });
+    await boardUp(r);
+    slowFrames(r, B.clipMs + 5000);
     expect(r.player.stillReason).toBe('slow');
     expect(r.player.stats.frameMs).toBeGreaterThan(B.slowFrameMs);
     const moves = r.player.stats.moves;
     play(r, B.hardMs * 2);
     expect(r.player.stats.moves).toBe(moves);
+    expect(r.player.stats.fades).toBe(1);
+    expect(r.player.stats.clips.map(c => c.spec.stage)).toEqual(['start', 'early']);
+    expect(r.table.shown && name(r.table.shown)).toBe('c0:0');
+    expect(r.player.phase).toBe('still');
+  });
+
+  it('a device that cannot keep up: after a game under way, still as it is for the rest of the visit', async () => {
+    const r = rig({ turn: () => true, noStart: true });
+    await boardUp(r);
+    slowFrames(r, B.clipMs + 5000);
+    expect(r.player.stillReason).toBe('slow');
+    const moves = r.player.stats.moves;
+    play(r, B.hardMs * 2);
+    expect(r.player.stats.moves).toBe(moves);
     expect(r.player.stats.fades).toBe(0);
+    expect(r.player.stats.clips).toHaveLength(1);
   });
 
   it('a clip the reel cannot make is skipped for the next one', async () => {
@@ -376,7 +482,8 @@ describe('BackdropPlayer', () => {
     r.clock.advance(50);
     expect(r.player.stats.errors).toBe(1);
     expect(r.view.board).toBe(true);
-    expect(r.player.stats.clips.map(c => c.spec.seed)).toEqual([2]);
+    while (r.player.stats.clips.length < 2) play(r, 200);
+    expect(r.player.stats.clips.map(c => c.spec.seed)).toEqual([7, 2]);
   });
 
   it('no table (no WebGL): the menu stays as it was, nothing is tried again', async () => {

@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { applyAction } from '../../../engine/reducer';
 import type { GameState } from '../../../engine/state';
 import {
-  LATE_MOVES_LEFT, STAGES, createSpecPicker, prepareShow,
+  LATE_MOVES_LEFT, STAGES, START_PLAYERS, createSpecPicker, prepareShow, startShow,
   type Show, type ShowMove, type ShowSpec, type ShowStage,
 } from '../reel';
 
@@ -118,6 +118,56 @@ describe('show reel', () => {
     expect(show.origin).toEqual(clips[0]!.show.origin);
     const again = take(show, CLIP);
     expect(again.map(m => m.action)).toEqual(clips[0]!.moves.map(m => m.action));
+  });
+});
+
+describe('a newly set-up game (the visit\'s first clip)', () => {
+  it('opens at once on the first turn of round 1: Mine 1, the starting pieces, the setup claims made', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const t0 = performance.now();
+      const show = startShow(seed);
+      // Made at once: no game is recorded first (a few ms; generous for a busy machine).
+      expect(performance.now() - t0).toBeLessThan(400);
+      const s = show.start;
+      expect(show.spec.stage).toBe('start');
+      expect(START_PLAYERS).toContain(s.playerCount);
+      expect(show.spec.playerCount).toBe(s.playerCount);
+      expect(s.round).toBe(1);
+      expect(atTurnStart(s)).toBe(true);
+      expect(s.board.some(p => p.id === 'mine-1')).toBe(true);
+      // Every player's starting Plate Factory and Power Plant carry their Control Module.
+      for (let p = 0; p < s.playerCount; p++) {
+        expect(s.board.filter(b => b.claims.some(c => c.ownerId === p))).toHaveLength(2);
+      }
+      expect(show.origin.openAt).toBe(2 * s.playerCount);
+    }
+  });
+
+  it('plays on with legal moves, and is reproducible from its seed', () => {
+    const a = startShow(42);
+    const b = startShow(42);
+    expect(b.start).toEqual(a.start);
+    const ma = take(a, CLIP);
+    const mb = take(b, CLIP);
+    expect(ma).toHaveLength(CLIP);
+    expect(mb.map(m => m.action)).toEqual(ma.map(m => m.action));
+    let s = a.start;
+    for (const m of ma) {
+      expect(m.prev).toBe(s);
+      const r = applyAction(m.prev, m.action);
+      expect(r.ok).toBe(true);
+      s = m.next;
+    }
+    // Another seed, another game.
+    expect(startShow(43).start).not.toEqual(a.start);
+  });
+
+  it('as a spec, it is ready at the first step', () => {
+    const show = startShow(9);
+    const prep = prepareShow(show.spec);
+    const ready = prep.step(0);
+    expect(ready).not.toBeNull();
+    expect(ready!.start).toEqual(show.start);
   });
 });
 

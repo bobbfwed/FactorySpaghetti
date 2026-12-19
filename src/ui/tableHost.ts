@@ -7,9 +7,19 @@
 // onLost is called, its listeners are removed, its calls do nothing from then on). Disposing the
 // lease gives the table back: it is emptied (Table.reset) and waits for the next borrower. The
 // shared table itself is never disposed while the page lives. The 3D code is loaded on the first
-// borrow (dynamic import), so nothing here weighs on the start menu's first paint.
+// borrow (dynamic import), so nothing here weighs on the start menu's first paint; the model files
+// are fetched at the same moment, beside the code rather than after it.
 
 import type { Table } from '../table/types';
+import { fetchModels } from '../table/modelFiles';
+
+/** The folder of the piece models, relative to the page (the table's default). */
+const MODELS_BASE = './models';
+
+/** A named moment of the table's start (performance marks, read by the start-up checks). */
+function mark(name: string): void {
+  try { performance.mark(name); } catch { /* no performance marks here */ }
+}
 
 export interface BorrowOptions {
   /** The canvas's accessible name while this screen has it. */
@@ -51,11 +61,15 @@ function webglAvailable(): boolean {
 
 function load(): Promise<Table> {
   if (!loading) {
+    mark('table:probe');
     if (!webglAvailable()) return Promise.reject(new Error('This browser or device does not offer WebGL 2.'));
+    mark('table:probed');
     const c = document.createElement('canvas');
     c.className = 'shared-table';
     canvas = c;
-    loading = import('../table').then(m => m.createTable(c)).catch((err: unknown) => {
+    // The model files and the 3D code are fetched side by side: the models do not wait for the code.
+    const models = fetchModels(MODELS_BASE);
+    loading = import('../table').then(m => m.createTable(c, { modelsBase: MODELS_BASE, models })).catch((err: unknown) => {
       // Another try (a later borrow) starts over with a new canvas.
       loading = null;
       canvas = null;

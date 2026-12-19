@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import type { GameState } from '../engine/state';
 import { farDetail, loadModels, partsOf } from './models';
+import type { ModelFetches } from './modelFiles';
 import { CameraRig, glideTime } from './camera';
 import { TableScene } from './scene';
 import { Animator, type PiecePose } from './animator';
@@ -36,11 +37,19 @@ export const PORTAL_FPS = 15;
 /** After the wheel last turned, the hovered target is picked again after this long (ms). */
 const HOVER_WHEEL_REST_MS = 150;
 
-export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions): Promise<Table> {
-  const lib = await loadModels(opts?.modelsBase ?? './models');
+/** A named moment of the table's start (performance marks, read by the start-up checks). */
+function mark(name: string): void {
+  try { performance.mark(name); } catch { /* no performance marks here */ }
+}
+
+/** `models`: the model files, already being fetched by the page (modelFiles.ts fetchModels, from the same `modelsBase`). */
+export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions & { models?: ModelFetches }): Promise<Table> {
+  const lib = await loadModels(opts?.modelsBase ?? './models', undefined, opts?.models);
+  mark('table:models');
   // Zoomed out, a finished board (~97 tiles x 2,500 triangles + ~55 belts x 1,500) would exceed the
   // 300,000-triangle budget, so tile/mine bodies and belts switch to lighter copies.
   const farLib = await farDetail(lib, FAR_KEEP);
+  mark('table:far');
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -220,6 +229,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       frameMs: performance.now() - t0,
       frames: stats.frames + 1,
     };
+    if (stats.frames === 1) mark('table:first-frame');
     for (const fn of [...frameListeners]) fn();
     if (wasAnimating && !animator.active) for (const fn of [...animEndListeners]) fn();
     // The camera came to rest (a turn, a re-centre): what is under a resting pointer may have changed.

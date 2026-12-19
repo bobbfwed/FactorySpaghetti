@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Material } from '../engine/config';
 import { MATERIAL_COLOR, MATERIAL_SURFACE } from './materialColors';
+import { MODEL_NAMES, modelUrl, type ModelFetches } from './modelFiles';
 
 export interface ModelPart {
   readonly material: string;
@@ -15,10 +16,7 @@ export interface ModelPart {
 
 export type ModelLib = ReadonlyMap<string, readonly ModelPart[]>;
 
-export const MODEL_NAMES = [
-  'tile-blank', 'tile-plate-factory', 'tile-sphere-factory', 'tile-tesseract-factory', 'tile-power-plant',
-  'mine-1', 'mine-2', 'mine-3', 'belt', 'meeple', 'control-module', 'ore', 'plate', 'sphere', 'tesseract', 'teleporter',
-] as const;
+export { MODEL_NAMES };
 
 const isMaterial = (name: string): name is Material => Object.prototype.hasOwnProperty.call(MATERIAL_COLOR, name);
 
@@ -35,11 +33,16 @@ export function materialLook(mat: THREE.MeshStandardMaterial, m: Material): void
   mat.emissive.set(MATERIAL_COLOR[m]).multiplyScalar(s.emissive);
 }
 
-export async function loadModels(base: string, names: readonly string[] = MODEL_NAMES): Promise<ModelLib> {
+/**
+ * Loads the models. `fetched`: files already being fetched (modelFiles.ts fetchModels, started
+ * before the 3D code arrived); a model not among them, or whose fetch failed, is fetched here.
+ */
+export async function loadModels(base: string, names: readonly string[] = MODEL_NAMES, fetched?: ModelFetches): Promise<ModelLib> {
   const loader = new GLTFLoader();
   const root = base.replace(/\/+$/, '');
   const entries = await Promise.all(names.map(async (name): Promise<[string, ModelPart[]]> => {
-    const gltf = await loader.loadAsync(`${root}/${name}.glb`);
+    const bytes = await fetched?.get(name);
+    const gltf = bytes ? await loader.parseAsync(bytes, `${root}/`) : await loader.loadAsync(modelUrl(root, name));
     gltf.scene.updateMatrixWorld(true);
     const parts: ModelPart[] = [];
     gltf.scene.traverse((o) => {

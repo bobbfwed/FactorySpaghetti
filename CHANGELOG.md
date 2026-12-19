@@ -6,6 +6,11 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
+## 0.2.01 · 18 December 2026
+
+**Better**
+- The board behind the start menu appears almost at once. The first game behind the menu begins from a freshly set-up table, and games further along follow it.
+
 ## 0.2.00 · 17 December 2026
 
 This release changes how the game is played: it follows rules v0.71. The rule changes are listed in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Games saved with 0.1.14 or earlier can no longer be opened.
