@@ -10,7 +10,7 @@ import type { GameState, PlayerId } from '../../engine/state';
 import { applyAction, createGame, legalActions } from '../../engine';
 import { PlayController } from '../../play';
 import type { Room } from '../../session/room';
-import { momentRoom } from '../../advice/moments';
+import { findMoment, momentRoom } from '../../advice/moments';
 import { toSave, serializeSaveFile } from '../../session/save';
 import { advise } from '../../advice';
 import { playersOverHandLimit } from '../../engine/rules/handLimit';
@@ -179,6 +179,63 @@ describe('the top-right button, the card and the marks', () => {
     expect(tutorNow({ ...base, busy: true }, d.play.gesture).advice).toBeNull();
     expect(tutorNow(base, d.play.gesture).advice).not.toBeNull();
   });
+
+  it('a line of belts: drawn on the table and marked step by step; while its belts are being laid the tip stays as it was, unmarked, with no tip for each belt on the way', async () => {
+    fakeDocument();
+    vi.stubGlobal('localStorage', memory({ 'fs.tutor': 'on' }));
+    const { tutorNow, tutorRoute } = await import('../game/tutor');
+    const m = findMoment('line', 202, 3);
+    expect(m).not.toBeNull();
+    let game = m!.state;
+    const sent: Action[] = [];
+    const play = new PlayController({ send: (a): void => { sent.push(a); } });
+    play.update(game, 0 as PlayerId);
+    const room = momentRoom(m!);
+    const ctxOf = (): Parameters<typeof tutorNow>[0] => ({
+      ctrl: { state: { autoplay: false } }, room, game, me: 0, view: play.view, busy: false, redraw: (): void => undefined,
+    }) as unknown as Parameters<typeof tutorNow>[0];
+    const t0 = tutorNow(ctxOf(), play.gesture, play.layingBelts);
+    const line = t0.advice!.line!;
+    expect(line.belts.length).toBeGreaterThanOrEqual(2);
+    expect(t0.advice!.headline).toBe(`Lay a line of ${line.belts.length} belts between the marked points`);
+    // The whole line on the table before the first tap, as a route looked at (its tiers: own, to buy).
+    expect(tutorRoute(t0)).toEqual(line.belts.map(b => ({ pieceId: b.pieceId, from: b.from, to: b.to, tier: b.tier })));
+    expect(t0.marks?.items).toEqual(['bank:placeBelt']);
+    // Lay a belt, the start, the far end: the route planned is the line; then its button.
+    play.choose('bank:placeBelt');
+    const t1 = tutorNow(ctxOf(), play.gesture, play.layingBelts);
+    expect(t1.marks?.targets).toEqual([{ kind: 'point', pieceId: line.start.pieceId, point: line.start.point }]);
+    play.tap(t1.marks!.targets[0]!);
+    const t2 = tutorNow(ctxOf(), play.gesture, play.layingBelts);
+    expect(t2.marks?.targets).toEqual([{ kind: 'point', pieceId: line.end.pieceId, point: line.end.point }]);
+    play.tap(t2.marks!.targets[0]!);
+    expect(play.view.route?.map(x => `${x.pieceId}:${x.from}-${x.to}`)).toEqual(line.belts.map(b => `${b.pieceId}:${b.from}-${b.to}`));
+    const t3 = tutorNow(ctxOf(), play.gesture, play.layingBelts);
+    if (t3.marks?.primary) play.primary(); else { expect(t3.marks?.items).toEqual(['route:buy']); play.choose('route:buy'); }
+    // The host takes each move; the interface sends the next one when it shows. Meanwhile the tip is
+    // the one shown when the line was chosen, with nothing marked and no line drawn over the route.
+    let steps = 0;
+    while (sent.length > 0 && steps++ < 20) {
+      const r = applyAction(game, sent.shift()!);
+      expect(r.ok).toBe(true);
+      if (r.ok) game = r.state;
+      play.update(game, 0 as PlayerId);
+      if (play.layingBelts) {
+        const held = tutorNow(ctxOf(), play.gesture, true);
+        expect(held.advice).toBe(t0.advice);
+        expect(held.marks).toBeNull();
+        expect(tutorRoute(held)).toBeNull();
+      }
+    }
+    expect(play.layingBelts).toBe(false);
+    // (The interface sends each belt as the engine lists it, which may name its two points the other way round.)
+    const same = (x: { fromPoint: number; toPoint: number }, b: { from: number; to: number }): boolean =>
+      (x.fromPoint === b.from && x.toPoint === b.to) || (x.fromPoint === b.to && x.toPoint === b.from);
+    for (const b of line.belts) expect(game.belts.some(x => x.ownerId === 0 && x.pieceId === b.pieceId && same(x, b))).toBe(true);
+    // All laid: the next tip is worked out afresh.
+    const after = tutorNow(ctxOf(), play.gesture, play.layingBelts);
+    expect(after.advice).not.toBe(t0.advice);
+  }, 120_000);
 
   it('the start menu and lobby switch is labelled, says what it does, and flips the setting', async () => {
     fakeDocument();

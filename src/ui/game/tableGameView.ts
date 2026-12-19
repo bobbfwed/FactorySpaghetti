@@ -22,7 +22,7 @@ import { PlayController, reshuffledBy, targetKey } from '../../play';
 import type { Room } from '../../session/room';
 import { withStepDeadlineOf, withoutIntroWait } from '../../session/room';
 import { busyView, introWaitView, lockReasonOf, type LockReason } from './lockedView';
-import type { PlayerColor, Table, Target, ViewInsets } from '../../table/types';
+import type { PlayerColor, RouteSegment, Table, Target, ViewInsets } from '../../table/types';
 import { connectionBanner } from '../common';
 import type { Child } from '../dom';
 import { h, morph } from '../dom';
@@ -75,7 +75,7 @@ import { fitHand } from './handFit';
 import { syncMarquees } from './marquee';
 import { carve } from './freeArea';
 import { icon } from '../icons';
-import { applyTutorMarks, placeTipEdges, placeTutorCard, tutorCard, tutorMarkers, tutorNow } from './tutor';
+import { applyTutorMarks, placeTipEdges, placeTutorCard, tutorCard, tutorMarkers, tutorNow, tutorRoute } from './tutor';
 import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
 import { PlacePreview, litBoxes } from './placePreview';
@@ -797,7 +797,7 @@ export function tableGameView(ctrl: AppController): View {
     // bar, prompts or controls: nothing here is live any more.
     const ended = lockReason() === 'closed';
     // Tutorial mode: the suggestion for this seat and where it is marked (tutor.ts).
-    const tut = ended ? null : tutorNow(ctx, play.gesture);
+    const tut = ended ? null : tutorNow(ctx, play.gesture, play.layingBelts);
     const parts: Child[] = ended
       ? [slot('ended', h('div', { class: 'tg-ended' }, connectionBanner(ctrl)))]
       : phone
@@ -859,7 +859,7 @@ export function tableGameView(ctrl: AppController): View {
       phone, reduced: feelState.speed === 'off' || prefersReducedMotion(), r: tilePx() * 0.6,
       building: gest.k === 'claim' || gest.k === 'upgrade' ? debug.point({ kind: 'piece', pieceId: gest.pieceId }) : null,
     });
-    syncTable(ctx);
+    syncTable(ctx, tutorRoute(tut));
     tick();
     promptCue(ctx);
   }
@@ -921,7 +921,7 @@ export function tableGameView(ctrl: AppController): View {
     if (!ctx.busy) promptIds = ids;
   }
 
-  function syncTable(ctx: Ctx): void {
+  function syncTable(ctx: Ctx, tipLine: RouteSegment[] | null = null): void {
     if (!table) return;
     const v = ctx.view;
     const color = seatColor(ctx.room, ctx.me) as PlayerColor;
@@ -933,9 +933,9 @@ export function tableGameView(ctrl: AppController): View {
     const gk = JSON.stringify(ghost);
     if (gk !== ghostKey) { ghostKey = gk; table.setGhost(ghost); }
     // My planned route; or, with a belt's start chosen, the route to the end point under the mouse,
-    // lighter (only looked at, not planned yet).
-    const ownRoute = v.route ?? v.hoverRoute;
-    const faint = !v.route && !!v.hoverRoute;
+    // lighter (only looked at, not planned yet); or else the tutorial's suggested line, as light.
+    const ownRoute = v.route ?? v.hoverRoute ?? tipLine;
+    const faint = !v.route && (!!v.hoverRoute || !!tipLine);
     const rk = JSON.stringify(ownRoute) + color + (faint ? '~' : '');
     if (rk !== routeKey) { routeKey = rk; table.setRoute(ownRoute, color, faint); }
     syncOwnPreview(ctx);

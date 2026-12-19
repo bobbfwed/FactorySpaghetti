@@ -12,15 +12,16 @@ import { defaultSettings, SEAT_COLORS, type Room, type Seat } from '../session/r
 import { advise, deciding } from './advise';
 import type { Advice } from './types';
 
-export type MomentKind = 'place' | 'bonus' | 'belt' | 'meeple' | 'run' | 'end';
+export type MomentKind = 'place' | 'bonus' | 'belt' | 'line' | 'meeple' | 'run' | 'end';
 
-export const MOMENT_KINDS: readonly MomentKind[] = ['place', 'bonus', 'belt', 'meeple', 'run', 'end'];
+export const MOMENT_KINDS: readonly MomentKind[] = ['place', 'bonus', 'belt', 'line', 'meeple', 'run', 'end'];
 
 /** What each moment is, in words (for the dev page). */
 export const MOMENT_WORDS: Record<MomentKind, string> = {
   place: 'placing a piece',
   bonus: 'a claim or upgrade at the round end with a Bonus Tesseract within reach',
   belt: 'the actions step with a belt suggestion',
+  line: 'the actions step with a suggestion to lay a line of belts',
   meeple: 'the meeple step',
   run: 'an activated factory to run or skip',
   end: 'a step where the advice is to end the step',
@@ -33,7 +34,8 @@ function matches(kind: MomentKind, s: GameState, a: Advice): boolean {
     case 'bonus':
       return s.phase === 'roundEnd' && (t === 'CLAIM_BUILDING' || t === 'UPGRADE_BUILDING')
         && a.tags.some(x => x === 'bonus:factoryEmpire' || x === 'bonus:investor');
-    case 'belt': return t === 'PLACE_BELT' && a.tags.some(x => x === 'belt:feeds' || x === 'belt:route');
+    case 'belt': return t === 'PLACE_BELT' && !a.line && a.tags.some(x => x === 'belt:feeds' || x === 'belt:route');
+    case 'line': return !!a.line;
     case 'meeple': return t === 'PLACE_MEEPLE';
     case 'run': return (t === 'OPERATE_BUILDING' || t === 'SKIP_FACTORY_ROLL') && s.pendingFactoryOps.some(e => e.ownerId === 0);
     case 'end': return t === 'END_ACTIONS' && s.phase === 'actions' && a.tags.includes('end:saving');

@@ -17,7 +17,7 @@ import { teleporterOn } from '../engine/rules/teleporters';
 import { chooseAction as smartBot } from '../bots/greedyBot';
 import { longRoute, thisTurnChainEnd } from '../bots/styles/routes';
 import {
-  across, hexDistance, isBuilding, outputFeedsMine, owns, unfedInputs, MATS,
+  across, feedAt, hexDistance, isBuilding, outputFeedsMine, owns, unfedInputs, MATS,
 } from '../bots/styles/analysis';
 import { runPreview, neededSets, collectable } from '../play/info';
 import { CARD_NAME } from '../session/describe';
@@ -28,11 +28,14 @@ import {
   productOf, someOf, topModule, usefulFeeds, waysToRoll, allRolls, worth, yourName, type Names,
 } from './facts';
 import { empireTarget, investorTarget, weaverTarget } from './plan';
+import { beltLine, joinedUp, type BeltLine } from './line';
 
 export interface Explained {
   headline: string;
   reasons: string[];
   tags: string[];
+  /** A belt (or a belt to buy) that starts a line the tutor would lay this turn: the line (line.ts). */
+  line?: BeltLine;
 }
 
 interface X {
@@ -706,14 +709,17 @@ function collect(x: X, pieceId: string): Explained {
 
 // ── Belts ─────────────────────────────────────────────────────────────────────
 
-/** One move of the belt plan: the state after it, and the belts laid and bought so far (this move included). */
-interface PlanStep { readonly state: GameState; readonly belts: number; readonly buys: number }
+/** One move of the belt plan: the move, the state after it, and the belts laid and bought so far (this move included). */
+interface PlanStep { readonly action: Action; readonly state: GameState; readonly belts: number; readonly buys: number }
+
+/** Moves the belt plan looks ahead at most: a line of 8 belts, each one bought first. */
+const BELT_PLAN_MOVES = 16;
 
 /**
  * The moves the tutor would suggest next from `s`, this turn, while they buy and lay belts (at most
  * `max`), starting with `first`: each step, the state it reaches (`state` and `belts`: the last).
  */
-function beltPlan(s: GameState, me: PlayerId, first: Action, max = 10): { state: GameState; belts: number; steps: PlanStep[] } {
+function beltPlan(s: GameState, me: PlayerId, first: Action, max = BELT_PLAN_MOVES): { state: GameState; belts: number; steps: PlanStep[] } {
   let state = s;
   let belts = 0;
   let buys = 0;
@@ -725,11 +731,46 @@ function beltPlan(s: GameState, me: PlayerId, first: Action, max = 10): { state:
     if (!r.ok) break;
     state = r.state;
     if (a.type === 'PLACE_BELT') belts++; else buys++;
-    steps.push({ state, belts, buys });
-    if (state.phase !== 'actions' || state.turnOrder[state.activePlayerIndex] !== me) break;
+    steps.push({ action: a, state, belts, buys });
+    if (i + 1 >= max || state.phase !== 'actions' || state.turnOrder[state.activePlayerIndex] !== me) break;
     try { a = smartBot(state, me); } catch { a = null; }
   }
   return { state, belts, steps };
+}
+
+/**
+ * The line the tutor's next belts make (line.ts): the belts of `steps` that join up end to end
+ * from the first one laid, as far as the interface plans and lays the same line now.
+ */
+function lineOf(s: GameState, me: PlayerId, steps: readonly PlanStep[]): BeltLine | null {
+  const laid = steps.flatMap(st => (st.action.type === 'PLACE_BELT' ? [st.action] : []));
+  return laid.length < 2 ? null : beltLine(s, me, joinedUp(s, laid));
+}
+
+/** "this line of 3 belts", "this line of 3 belts and 2 more": a line of `n` belts among `total` laid this turn. */
+function lineWords(n: number, total: number): string {
+  return total > n ? `this line of ${n} belts and ${total - n} more` : `this line of ${n} belts`;
+}
+
+/**
+ * "This line carries Ore from a Mine to the input of your Plate Factory." or "... across 3 pieces.":
+ * what reaches the start of `line` (feedAt: a Mine's ore exit, an output, the end of a belt chain)
+ * and what its far end faces. Null when nothing reaches its start.
+ */
+function lineCarries(s: GameState, me: PlayerId, line: BeltLine): string | null {
+  const first = pieceOf(s, line.start.pieceId);
+  const last = pieceOf(s, line.end.pieceId);
+  const f = first ? feedAt(s, first, line.start.point, me) : null;
+  if (!f || !last) return null;
+  const end = across(s.board, last.coord, last.rotation ?? 0, line.end.point);
+  if (end && end.role === 'input_buffer') return `This line carries ${feedWords(s, f, me)} to the input of ${yourName(end.piece, me)}.`;
+  const pieces = new Set(line.belts.map(b => b.pieceId)).size;
+  return `This line carries ${feedWords(s, f, me)} across ${countOf(pieces, 'piece')}.`;
+}
+
+/** What laying a line takes from the player's belts: their own, or how many to buy (layThisTurn). */
+function lineSupply(own: number, line: BeltLine): string {
+  return line.buys === 0 ? `They come from your own belts (you have ${own}).` : layThisTurn(own, line.belts.length);
 }
 
 function newFeeds(before: GameState, after: GameState, me: PlayerId): Array<{ piece: BoardPiece; feedText: string; material: Material }> {
@@ -775,10 +816,11 @@ function priced(n: number, which: string): string {
 
 const countOf = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-function beltReasons(x: X, first: Action): { reasons: string[]; tags: string[] } {
+function beltReasons(x: X, first: Action): { reasons: string[]; tags: string[]; line: BeltLine | null } {
   const { s, me, after, names } = x;
   const reasons: string[] = [];
   const tags: string[] = [];
+  let line: BeltLine | null = null;
   const now = after && first.type === 'PLACE_BELT' ? newFeeds(s, after, me) : [];
   if (now.length > 0) {
     const f = now[0]!;
@@ -792,26 +834,34 @@ function beltReasons(x: X, first: Action): { reasons: string[]; tags: string[] }
     const plan = beltPlan(s, me, first);
     const reach = plan.steps.find(st => newFeeds(s, st.state, me).length > 0) ?? null;
     const later = reach ? newFeeds(s, reach.state, me) : [];
+    // The line: the belts that join up from this one, up to where they first feed a new input.
+    line = lineOf(s, me, reach ? plan.steps.slice(0, plan.steps.indexOf(reach) + 1) : plan.steps);
+    const n = line?.belts.length ?? 0;
+    // "this belt and 2 more", "this line of 3 belts and 2 more": the first `total` belts laid this turn.
+    const words = (total: number): string => (line ? lineWords(n, total) : beltsWords(lay, total));
     const weave = later.length === 0 ? weaverRoute(s, me, first) : null;
     if (reach && later.length > 0 && reach.belts > 0) {
       const f = later[0]!;
-      const n = reach.belts;
-      reasons.push(`With ${beltsWords(lay, n)}, ${f.feedText} ${f.material === 'ore' ? 'reaches' : 'reach'} the input of ${yourName(f.piece, me)}, which nothing feeds yet.`);
-      reasons.push(layThisTurn(own, n));
+      const m = reach.belts;
+      reasons.push(`With ${words(m)}, ${f.feedText} ${f.material === 'ore' ? 'reaches' : 'reach'} the input of ${yourName(f.piece, me)}, which nothing feeds yet.`);
+      reasons.push(layThisTurn(own, m));
       tags.push('belt:route');
     } else if (weave) {
       const to = weave.dest ? yourName(weave.dest, me) : 'one of your buildings';
       const on = weave.continues ? ', after this turn\'s belts' : '';
-      reasons.push(lay
-        ? `This belt is the first of ${weave.toLay} in one chain to the input of ${to}${on}: ${weave.target} in one chain earn ${BONUS_NAME.beltWeaver}.`
-        : `The belt you buy is for a chain of ${weave.toLay} to the input of ${to}${on}: ${weave.target} in one chain earn ${BONUS_NAME.beltWeaver}.`);
+      const earn = `${weave.target} in one chain earn ${BONUS_NAME.beltWeaver}`;
+      reasons.push(line && n <= weave.toLay
+        ? `This line of ${n} belts is ${n === weave.toLay ? 'one chain' : `the first ${n} of ${weave.toLay} in one chain`} to the input of ${to}${on}: ${earn}.`
+        : lay
+          ? `This belt is the first of ${weave.toLay} in one chain to the input of ${to}${on}: ${earn}.`
+          : `The belt you buy is for a chain of ${weave.toLay} to the input of ${to}${on}: ${earn}.`);
       const supply = weaveSupply(own, weave.toLay);
       if (supply) reasons.push(supply);
       tags.push('belt:weaver');
     }
     const gains = !s.players[me]!.bonusTesseracts.beltWeaver && plan.state.players[me]!.bonusTesseracts.beltWeaver;
     const c1 = chainOf(plan.state, me);
-    const laid = beltsWords(lay, plan.belts);
+    const laid = words(plan.belts);
     if (gains && plan.belts > 0) {
       reasons.push(`Laying ${laid} this turn makes your longest chain ${c1}: you would take ${BONUS_NAME.beltWeaver}, a Bonus Tesseract.`);
       tags.push('belt:weaver');
@@ -824,14 +874,20 @@ function beltReasons(x: X, first: Action): { reasons: string[]; tags: string[] }
       }
     }
   }
-  if (first.type === 'PLACE_BELT') {
-    const piece = pieceOf(s, first.pieceId);
-    if (piece && (beltEndpointFacesOreExit(piece, first.fromPoint, s.board) || beltEndpointFacesOreExit(piece, first.toPoint, s.board))) {
-      reasons.push('Only one belt facing a Mine\'s ore exit may be laid each turn: this is it.');
+  const facesOre = (pieceId: string, from: number, to: number): boolean => {
+    const piece = pieceOf(s, pieceId);
+    return !!piece && (beltEndpointFacesOreExit(piece, from, s.board) || beltEndpointFacesOreExit(piece, to, s.board));
+  };
+  if (line) {
+    if (line.belts.some(b => facesOre(b.pieceId, b.from, b.to))) {
+      reasons.push('Only one belt facing a Mine\'s ore exit may be laid each turn: this line has it.');
       tags.push('rule:mineBelt');
     }
+  } else if (first.type === 'PLACE_BELT' && facesOre(first.pieceId, first.fromPoint, first.toPoint)) {
+    reasons.push('Only one belt facing a Mine\'s ore exit may be laid each turn: this is it.');
+    tags.push('rule:mineBelt');
   }
-  return { reasons, tags };
+  return { reasons, tags, line };
 }
 
 /**
@@ -862,8 +918,25 @@ function weaverRoute(s: GameState, me: PlayerId, first: Action): { toLay: number
 /** The Smart Bot's search budget for a Belt Weaver chain (its weaveBudget). */
 const WEAVE_BUDGET = 1500;
 
+/**
+ * A line of belts (the suggested belt, or the belt to buy, starts it): laid with two taps and the
+ * route's Place button, buying what the player's own belts do not cover.
+ */
+function lineAdvice(x: X, r: { reasons: string[]; tags: string[] }, line: BeltLine): Explained {
+  // Without a sentence about where the line leads (a new input, a Belt Weaver chain): what it carries, and to where.
+  if (!r.tags.includes('belt:route') && !r.tags.includes('belt:weaver')) {
+    const says = lineCarries(x.s, x.me, line);
+    if (says) r.reasons.unshift(says);
+  }
+  if (r.reasons.length === 0) r.reasons.push('The line feeds nothing new yet.');
+  // The player's belts are counted once (a route's or a chain's sentence may already count them).
+  if (!r.reasons.some(t => /^You (have|can lay)\b/.test(t))) r.reasons.push(lineSupply(x.p.beltsRemaining, line));
+  return { ...out(`Lay a line of ${line.belts.length} belts between the marked points`, r.reasons, ['belt', 'belt:line', ...r.tags]), line };
+}
+
 function belt(x: X, a: Extract<Action, { type: 'PLACE_BELT' }>): Explained {
   const r = beltReasons(x, a);
+  if (r.line) return lineAdvice(x, r, r.line);
   if (r.reasons.length === 0) r.reasons.push('It feeds nothing new yet.');
   const left = x.p.beltsRemaining;
   r.reasons.push(`It comes from your own belts (you have ${left}).`);
@@ -872,6 +945,8 @@ function belt(x: X, a: Extract<Action, { type: 'PLACE_BELT' }>): Explained {
 
 function buyBelt(x: X): Explained {
   const r = beltReasons(x, { type: 'BUY_BELT' });
+  // The belt to buy is for a line: the route buys it as part of laying the line.
+  if (r.line) return lineAdvice(x, r, r.line);
   r.reasons.unshift(`You have ${x.p.beltsRemaining === 0 ? 'no belts' : countOf(x.p.beltsRemaining, 'belt')} of your own; one more costs ${BELT_COST} (an Ore, or change from a bigger material).`);
   return out(`Buy a belt (${BELT_COST})`, r.reasons, ['belt:buy', ...r.tags]);
 }

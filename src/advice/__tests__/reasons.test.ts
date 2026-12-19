@@ -389,7 +389,7 @@ describe('belts and ending a step', () => {
   }, 240_000);
 
   it('a belt route: the player lays the belts; how many, and the ones to buy at the belt price, as the tutor\'s plan has them', () => {
-    let routes = 0, buying = 0;
+    let routes = 0, buying = 0, lines = 0;
     sweep([...GAMES, [5, 2], [6, 3]], 2000, (s, p) => {
       if (s.phase !== 'actions' || active(s) !== p || s.pendingFactoryOps.length > 0) return;
       const pick = hardBot(s, p);
@@ -397,12 +397,12 @@ describe('belts and ending a step', () => {
       const adv = adviceFor(s, p, pick)!;
       const t = adv.reasons.join(' ');
       expect(t).not.toMatch(/tutor (brings|is laying|lays)|tutor's next belt/);
-      const said = adv.reasons.find(r => /^With (this belt|the belt you buy)\b.*, which nothing feeds yet\./.test(r));
-      // Independently: the tutor's plan (the Hard Bot's next belts this turn) up to the first input of
-      // mine newly fed; the belts laid until then, this one included.
+      const said = adv.reasons.find(r => /^With (this belt|the belt you buy|this line of \d+ belts)\b.*, which nothing feeds yet\./.test(r));
+      // Independently: the tutor's plan (the Hard Bot's next belts this turn, 16 moves at most) up to
+      // the first input of mine newly fed; the belts laid until then, this one included.
       const before = fedKeys(s, p);
       let st = s, a: Action = pick, laid = 0, reached = false;
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 16; i++) {
         const r = applyAction(st, a);
         if (!r.ok) break;
         st = r.state;
@@ -418,9 +418,12 @@ describe('belts and ending a step', () => {
         return;
       }
       expect(reached && !feedsNow, said).toBe(true);
-      const m = /^With (?:this belt|the belt you buy)(?: and (\d+) more)?, .+, which nothing feeds yet\.$/.exec(said);
+      // A belt and how many more, or the line of belts advised (its length) and how many more.
+      const m = /^With (?:this belt|the belt you buy|this line of (\d+) belts)(?: and (\d+) more)?, .+, which nothing feeds yet\.$/.exec(said);
       expect(m, said).not.toBeNull();
-      expect(1 + Number(m![1] ?? 0), said).toBe(laid);
+      expect(Number(m![1] ?? 1) + Number(m![2] ?? 0), said).toBe(laid);
+      expect(m![1] === undefined ? undefined : Number(m![1]), said).toBe(adv.line?.belts.length);
+      if (adv.line) lines++;
       // The next reason, one short sentence: they can all be laid this turn, buying what is missing.
       const next = adv.reasons[adv.reasons.indexOf(said) + 1];
       const which = laid === 1 ? 'it' : laid === 2 ? 'both' : `all ${laid}`;
@@ -435,7 +438,7 @@ describe('belts and ending a step', () => {
     });
     expect(routes).toBeGreaterThan(3);
     // eslint-disable-next-line no-console
-    console.log(`belt routes checked: ${routes}, with belts to buy: ${buying}`);
+    console.log(`belt routes checked: ${routes}, with belts to buy: ${buying}, advised as a line: ${lines}`);
   }, 240_000);
 
   it('"Keep your materials": the recipe really can be completed, or is one material short', () => {

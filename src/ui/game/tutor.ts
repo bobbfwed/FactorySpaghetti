@@ -2,13 +2,14 @@
 // table and in the interface (the next thing to tap for the suggested move), and the top-right
 // button that turns the mode on and off. The advice comes from src/advice (the Smart Bot's move
 // for this seat, explained from facts); nothing here decides what is legal: marks only land on
-// what the play controller already offers.
+// what the play controller already offers. A line of belts is also drawn on the table (tutorRoute).
 
 import './tutor.css';
 import type { PlayGesture } from '../../play';
 import { advise, deciding, hasMarks, marksFor, type Advice, type Marks } from '../../advice';
+import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
-import type { Target } from '../../table/types';
+import type { RouteSegment, Target } from '../../table/types';
 import { introPending } from '../../session/room';
 import { h } from '../dom';
 import { icon } from '../icons';
@@ -34,16 +35,25 @@ const OFF: TutorNow = { on: false, advice: null, marks: null, waitingFor: null }
 
 let memo: { game: GameState; me: number; names: string; view: unknown; gesture: unknown; out: TutorNow } | null = null;
 
+const isBeltMove = (a: Action): boolean => a.type === 'PLACE_BELT' || a.type === 'BUY_BELT';
+
 /**
  * The tutor's state for this redraw. Advice is worked out once per game state (advise memoises on
  * the state object), marks once per change of the view or gesture; never per frame.
+ * `layingBelts`: the play controller is still sending belt moves the player chose (a route): the
+ * belt tip shown when they chose it stays, unmarked, and no new one is worked out until they are
+ * all on the board (no tip for each belt on the way).
  */
-export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>): TutorNow {
+export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>, layingBelts = false): TutorNow {
   if (!tutorMode() || ctx.me === null || ctx.game.gameOver) return OFF;
   const me = ctx.me as PlayerId;
   const seat = ctx.room.seats[me];
   // A bot plays this seat (autoplay, or the host's stand-in): nothing to suggest to anyone.
   if (ctx.ctrl.state.autoplay || seat?.autopilot) return OFF;
+  if (layingBelts) {
+    const held = memo && memo.me === me && memo.out.advice && isBeltMove(memo.out.advice.action) ? memo.out : null;
+    return held ? { ...held, marks: null } : { on: true, advice: null, marks: null, waitingFor: null };
+  }
   // While the picture catches up with the newest state, or the game waits for the introduction
   // (nobody may move yet), the tip waits.
   if (ctx.busy || introPending(ctx.room)) return { on: true, advice: null, marks: null, waitingFor: null };
@@ -54,7 +64,7 @@ export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>): TutorNow {
   if (memo && memo.game === ctx.game && memo.me === me && memo.names === key && memo.view === ctx.view && memo.gesture === gesture) return memo.out;
   const who = deciding(ctx.game, [me]);
   const advice = who === null ? null : advise(ctx.game, who, { names });
-  const marks = advice ? marksFor(advice.action, gesture, ctx.view) : null;
+  const marks = advice ? marksFor(advice.action, gesture, ctx.view, advice.line) : null;
   const active = activePlayer(ctx.game);
   // A round end taken together (#61): while I take my steps nobody is waited for; once I have
   // finished, everyone still busy.
@@ -177,6 +187,17 @@ export function tutorMarkers(t: TutorNow): HTMLElement[] {
   }, h('span', { class: 'ring' }), h('span', { class: 'lbl' }, bulb(), 'Tip'),
   // Shown instead when the marked thing is off the screen: an arrow at the edge pointing to it.
   h('span', { class: 'edge', hidden: true }, h('span', { class: 'arr' }), h('span', { class: 'elbl' }, bulb(), 'Drag the table'))));
+}
+
+/**
+ * The suggested line of belts, to draw on the table the way a route looked at before it is planned
+ * is drawn (lighter, see-through), so the player sees where it will run. Null without a line, or
+ * while the player is in the middle of another move.
+ */
+export function tutorRoute(t: TutorNow | null): RouteSegment[] | null {
+  const line = t?.advice?.line;
+  if (!line || !t.marks || t.marks.offPath) return null;
+  return line.belts.map(b => ({ pieceId: b.pieceId, from: b.from, to: b.to, tier: b.tier }));
 }
 
 /** Offset of the "Tip" label above a mark's centre (tutor.css: top -54 px, -42 px for small rings). */

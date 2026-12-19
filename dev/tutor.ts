@@ -3,7 +3,8 @@
 // Bots, with tutorial mode switched ON on this device (tutor=0 leaves it off). The moment is found
 // by playing a seeded game of Smart Bots until seat 0 has that kind of decision (src/advice/moments.ts).
 // Run: npx vite --port 5199, then open /dev/tutor.html (a list of links), or directly:
-//   /dev/tutor.html?moment=place|bonus|belt|meeple|run|end&players=3&seed=7&n=1&tutor=1
+//   /dev/tutor.html?moment=place|bonus|belt|line|meeple|run|end&players=3&seed=7&n=1&tutor=1
+// (belt: a single belt; line: a line of belts laid at once.)
 // Sets window.__ready once the game is on screen; window.__app is the app controller.
 
 import '../src/app/style.css';

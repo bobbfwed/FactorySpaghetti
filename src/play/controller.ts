@@ -274,6 +274,15 @@ export class PlayController {
    */
   get gesture(): Readonly<PlayGesture> { return this.mode; }
 
+  /**
+   * Belt moves the player has already chosen (a route being laid, bought for or taken back) are
+   * still being sent one by one. Read-only: the tutorial holds its next belt tip back meanwhile.
+   */
+  get layingBelts(): boolean {
+    return [...this.queue, ...(this.queueSent ? [this.queueSent] : [])]
+      .some(a => a.type === 'PLACE_BELT' || a.type === 'BUY_BELT' || a.type === 'REMOVE_BELT');
+  }
+
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => { this.listeners.delete(fn); };

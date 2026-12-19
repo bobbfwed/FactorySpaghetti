@@ -7,6 +7,7 @@ import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { applyAction, legalActions } from '../engine/reducer';
 import { listedForm } from '../engine/rules/legalActions';
+import { adjAt, getRole } from '../engine/rules/flow';
 import { chooseAction as smartBot } from '../bots/greedyBot';
 import type { Advice, AdviseOptions } from './types';
 import { explain } from './explain';
@@ -65,15 +66,42 @@ export function advise(state: GameState, me: PlayerId, opts: AdviseOptions = {})
   return result;
 }
 
-function compute(state: GameState, me: PlayerId, opts: AdviseOptions): Advice | null {
-  if (!state.players[me] || !hasDecision(state, me)) return null;
+/**
+ * `s` as the bot reads a chain of belts begun this turn. The bot goes on from the far end of the
+ * last belt laid (the point it names second), and lays its own belts that way round; the interface
+ * sends a belt as the engine lists it, lower point first, which is the same belt by the rules (it is
+ * stored as given). So when only the second point of the player's last belt this turn joins up
+ * (with a belt of theirs, or a Mine's ore exit or an output behind it) and the first is free, the
+ * bot is shown that belt the other way round, and goes on from its free end, as the player will.
+ * Only for asking the bot: the advice is for `s`, and every move is the same move in both.
+ */
+export function asTheBotReadsIt(s: GameState, me: PlayerId): GameState {
+  const id = s.beltsPlacedThisTurn[s.beltsPlacedThisTurn.length - 1];
+  const b = id === undefined ? undefined : s.belts.find(x => x.id === id);
+  const piece = b ? s.board.find(p => p.id === b.pieceId) : undefined;
+  if (!b || !piece || b.ownerId !== me) return s;
+  const joins = (pos: number): boolean => {
+    const n = adjAt(piece.coord, piece.rotation ?? 0, pos, s.board);
+    if (!n) return false;
+    const role = getRole(n.piece, n.pos);
+    if (role === 'ore_output' || role === 'output_buffer') return true;
+    return role === 'belt' && s.belts.some(x => x.ownerId === me && x.id !== b.id && x.pieceId === n.piece.id && (x.fromPoint === n.pos || x.toPoint === n.pos));
+  };
+  if (!joins(b.toPoint) || joins(b.fromPoint)) return s;
+  return { ...s, belts: s.belts.map(x => (x.id === b.id ? { ...x, fromPoint: x.toPoint, toPoint: x.fromPoint } : x)) };
+}
+
+function compute(real: GameState, me: PlayerId, opts: AdviseOptions): Advice | null {
+  if (!real.players[me] || !hasDecision(real, me)) return null;
+  const state = asTheBotReadsIt(real, me);
   const raw = smartBot(state, me);
   // Going back from the meeple step to the actions step is a digital-game allowance, never advice.
   if (raw.type === 'UNDO_END_ACTIONS') return null;
   // The roll's dice are the host's: the suggestion is "roll", not a particular roll. A belt keeps
   // the direction the bot lays it in (the engine stores it as given, and the bot continues a chain
-  // from its far end), so the interface marks its first point first; anything else is compared in
-  // the form legalActions lists it (a Scouting Drone names the first piece of its kind).
+  // from its far end), so the interface marks its first point first (and a line of belts its start
+  // before its far end); anything else is compared in the form legalActions lists it (a Scouting
+  // Drone names the first piece of its kind).
   const action: Action = raw.type === 'ROLL_DICE' ? { type: 'ROLL_DICE', rolls: [] }
     : raw.type === 'PLACE_BELT' ? raw : listedForm(state, raw);
   return adviceFor(state, me, action, opts);
@@ -135,5 +163,6 @@ export function adviceFor(state: GameState, me: PlayerId, action: Action, opts: 
     reasons: reasons.slice(0, MAX_REASONS),
     plan: plan?.text ?? null,
     tags,
+    ...(ex.line ? { line: ex.line } : {}),
   };
 }

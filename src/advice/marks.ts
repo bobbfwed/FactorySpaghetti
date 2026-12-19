@@ -3,7 +3,7 @@
 // gesture of one or more taps (choose a stack, a space, a rotation; a building, a menu entry, a
 // Control Module; two connection points). This reads what the play controller offers now (its
 // view, and which gesture step it is in) and picks, among the things it already offers, the one
-// that leads to the suggested action. It never decides what is legal: a mark only ever lands on a
+// that leads to the suggested action (or, for a line of belts, to the whole line: line.ts). It never decides what is legal: a mark only ever lands on a
 // lit target, an enabled item, the primary button, confirm or rotate that the view offers.
 
 import type { Action, PlayCardAction } from '../engine/actions';
@@ -11,6 +11,7 @@ import type { Material } from '../engine/state';
 import type { PlayGesture, PlayView } from '../play';
 import { targetKey } from '../play';
 import type { Target } from '../table/types';
+import type { BeltLine } from './line';
 
 export interface Marks {
   /** Things on the table to mark (each one lit by the play controller). */
@@ -117,11 +118,51 @@ function first(...ms: Marks[]): Marks {
 const sameBelt = (x: { pieceId: string; from: number; to: number }, a: { pieceId: string; fromPoint: number; toPoint: number }): boolean =>
   x.pieceId === a.pieceId && ((x.from === a.fromPoint && x.to === a.toPoint) || (x.from === a.toPoint && x.to === a.fromPoint));
 
+/** What to tap for a line of belts: its start, then its far end (the route between them follows). */
+const LINE_WORDS = {
+  start: 'Tap the marked connection point where the line starts.',
+  end: 'Tap the marked connection point where the line ends.',
+} as const;
+
+/** The route the play controller shows is exactly the line (same belts, same order and direction). */
+function isLine(route: PlayView['route'], line: BeltLine): boolean {
+  return !!route && route.length === line.belts.length
+    && route.every((x, i) => { const b = line.belts[i]!; return x.pieceId === b.pieceId && x.from === b.from && x.to === b.to; });
+}
+
+/**
+ * A line of belts (advice.line): "Lay a belt", its start point, its far end, then the route's
+ * button that lays all of it (Place, or Buy and place when belts are bought for it). A start the
+ * player has chosen elsewhere is not fought; a different route shown leads back to the line's start.
+ */
+function lineMarks(line: BeltLine, g: Readonly<PlayGesture>, v: PlayView): Marks {
+  if (g.k === 'idle' || (g.k === 'place' && g.auto)) return item(v, 'bank:placeBelt');
+  if (g.k === 'belt' && g.start === null) {
+    const m = target(v, { kind: 'point', pieceId: line.start.pieceId, point: line.start.point });
+    return hasMarks(m) ? { ...m, next: LINE_WORDS.start } : m;
+  }
+  if (g.k === 'belt' && g.start) {
+    if (g.start.pieceId !== line.start.pieceId || g.start.position !== line.start.point) return OFF;
+    const m = target(v, { kind: 'point', pieceId: line.end.pieceId, point: line.end.point });
+    return hasMarks(m) ? { ...m, next: LINE_WORDS.end } : m;
+  }
+  if (g.k === 'route') {
+    if (isLine(v.route, line)) return v.route!.every(x => x.tier === 'own') ? primary(v) : item(v, 'route:buy');
+    // Another route is shown (one planned earlier, or the rest of a line the tip now sees going
+    // further): a tap on the line's start plans the line instead, as the route's own points offer.
+    const m = target(v, { kind: 'point', pieceId: line.start.pieceId, point: line.start.point });
+    return hasMarks(m) ? { ...m, next: LINE_WORDS.start } : OFF;
+  }
+  return OFF;
+}
+
 /**
  * The marks for suggested action `a`, given the controller's gesture `g` and view `v`. Nothing is
  * marked when the view offers no step towards `a` (for example while the picture is catching up).
+ * With `line` (the advice's line of belts, when `a` starts one), the marks lead to the whole line.
  */
-export function marksFor(a: Action, g: Readonly<PlayGesture>, v: PlayView): Marks {
+export function marksFor(a: Action, g: Readonly<PlayGesture>, v: PlayView, line?: BeltLine | null): Marks {
+  if (line && line.belts.length > 1 && (a.type === 'PLACE_BELT' || a.type === 'BUY_BELT')) return lineMarks(line, g, v);
   // A placement the step itself starts (the only pile's piece, an Overstock piece) is no choice of
   // the player's: anything else may still be done from it.
   const idle = g.k === 'idle' || (g.k === 'place' && g.auto);

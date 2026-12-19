@@ -1,7 +1,8 @@
 // Tutorial mode over whole seeded games: at every decision of every player the tutor suggests a
 // move the engine lists (or nothing when the player has no decision), never throws, never changes
 // the state, and never shows an internal name. Following the interface marks step by step makes
-// the play controller send exactly the suggested move.
+// the play controller send exactly the suggested move (for a line of belts, the line's first move:
+// a belt it buys first, else the suggested belt).
 
 import { describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
@@ -10,8 +11,8 @@ import { applyAction, createGame, isListedMove, sameMove } from '../../engine';
 import { chooseAction as smartBot } from '../../bots/greedyBot';
 import { diceRngFromSeed, rollDice } from '../../session/dice';
 import { PlayController } from '../../play';
-import { advise, hasDecision, hasMarks, marksFor } from '..';
-import type { Advice } from '..';
+import { advise, hasDecision, hasMarks, lineMoves, marksFor } from '..';
+import type { Advice, BeltLine } from '..';
 import { checkBonus, checkDice } from './truth';
 import { playersOverHandLimit } from '../../engine/rules/handLimit';
 
@@ -59,12 +60,12 @@ function play(seed: number, players: 2 | 3 | 4, maxActions: number, visit: (s: G
 }
 
 /** Follow the marks with a fresh play controller until it sends a move; returns that move. */
-function followMarks(s: GameState, me: PlayerId, a: Action): Action | null {
+function followMarks(s: GameState, me: PlayerId, a: Action, line?: BeltLine): Action | null {
   const sent: Action[] = [];
   const c = new PlayController({ send: (x): void => { sent.push(x); } });
   c.update(s, me);
   for (let step = 0; step < 14 && sent.length === 0; step++) {
-    const m = marksFor(a, c.gesture, c.view);
+    const m = marksFor(a, c.gesture, c.view, line);
     if (m.offPath || !hasMarks(m)) throw new Error(`no mark at step ${step} for ${JSON.stringify(a)} (gesture ${c.gesture.k}, phase ${s.phase})`);
     if (m.confirm) c.confirm();
     else if (m.rotate) c.rotate(1);
@@ -82,6 +83,7 @@ describe('tutorial mode over seeded Smart Bot games', () => {
     it(`seed ${seed}, ${players} players: listed, pure, in rulebook words, and the marks lead to the move`, () => {
       let decisions = 0;
       let followed = 0;
+      let lines = 0;
       const kinds = new Set<string>();
       play(seed, players, 900, (s0) => {
         const s = deepFreeze(s0);
@@ -107,9 +109,12 @@ describe('tutorial mode over seeded Smart Bot games', () => {
           }
           // The interface: only for whoever may act now (a decision on someone else's roll included).
           if (actors(s).includes(p)) {
-            const sent = followMarks(s, p, a.action);
+            const sent = followMarks(s, p, a.action, a.line);
             expect(sent, JSON.stringify(a.action)).not.toBeNull();
-            const want = a.action.type === 'ROLL_DICE' ? { type: 'ROLL_DICE', rolls: [] } as Action : a.action;
+            // A line of belts: the route's first move (a belt it buys first, else the suggested belt).
+            if (a.line) lines++;
+            const want = a.line ? lineMoves(s, p, a.line)[0]! : a.action.type === 'ROLL_DICE' ? { type: 'ROLL_DICE', rolls: [] } as Action : a.action;
+            if (a.line && a.action.type === 'PLACE_BELT' && want.type === 'PLACE_BELT') expect(sameMove(want, a.action)).toBe(true);
             expect(sameMove(sent!, want), `${JSON.stringify(sent)} vs ${JSON.stringify(want)}`).toBe(true);
             followed++;
           }
@@ -119,6 +124,8 @@ describe('tutorial mode over seeded Smart Bot games', () => {
       expect(decisions).toBeGreaterThan(100);
       expect(followed).toBeGreaterThan(100);
       expect(kinds.has('PLACE_PIECE') && kinds.has('ROLL_DICE') && kinds.has('PLACE_MEEPLE')).toBe(true);
+      // eslint-disable-next-line no-console
+      console.log(`seed ${seed}: ${decisions} decisions, ${followed} followed, ${lines} lines of belts`);
     }, 240_000);
   }
 

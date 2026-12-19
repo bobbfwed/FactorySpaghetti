@@ -1,6 +1,7 @@
 // Tutorial mode: what the tutor says about one decision. Pure data, no DOM.
 
 import type { Action } from '../engine/actions';
+import type { BeltLine } from './line';
 
 /**
  * One suggestion: the move the game's strongest bot would make for this player now, and why, in
@@ -21,6 +22,13 @@ export interface Advice {
    * 'odds', 'feed:mine', 'bonus:factoryEmpire', 'nothing-special'.
    */
   readonly tags: readonly string[];
+  /**
+   * When the suggested move (a belt, or a belt to buy) starts a line of two or more belts the tutor
+   * would lay this turn: the whole line, laid with two taps (its start, then its far end) and the
+   * route's Place button. `action` stays the bot's one move; the headline and the marks are for the
+   * line. Absent otherwise.
+   */
+  readonly line?: BeltLine;
 }
 
 export interface AdviseOptions {
