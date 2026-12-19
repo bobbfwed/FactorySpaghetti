@@ -232,8 +232,10 @@ simple ding on this PC when, and only when:
 Do not play it when a single helper agent finishes, at a merge, at a status update, or at any other
 step in between. One ding per occasion, not a series.
 
-How (PowerShell tool): `(New-Object System.Media.SoundPlayer 'C:\Windows\Media\ding.wav').PlaySync()`.
-If that file is missing, use `[console]::beep(880,300)`.
+How (PowerShell tool): `[console]::beep(880,400)`. This plain beep is the only method the owner could
+hear when it was tested on 2026-12-18: playing a `.wav` file (`System.Media.SoundPlayer`), the Windows
+system sounds (`System.Media.SystemSounds`) and `System.Windows.Media.MediaPlayer` all ran without an
+error but stayed silent on this PC, so do not use them.
 
 ## To-do:
 - Nothing open. (Done in 0.1.13: the first-time player's introduction, the animated setup of the board, and the introduction's animations at half speed.)
