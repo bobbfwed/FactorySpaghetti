@@ -1,0 +1,33 @@
+/* The phone's bottom bar (sheetDrag.ts, yourArea.ts phoneSheet), held upright: it follows a finger
+   and glides to its new height, and at rest it is as tall as its content (--sheet-rest, set by
+   tableGameView.ts from the content, at most min(350px, 47vh)). Held sideways it is the side panel. */
+
+/* A change of height (pulled up, put away, content that grew or shrank) glides; none with reduced
+   motion or with animation off (.tg-still). */
+.tg:not(.landscape) .tg-sheet { transition: height 0.2s ease; }
+.tg.tg-still .tg-sheet { transition: none; }
+@media (prefers-reduced-motion: reduce) { .tg:not(.landscape) .tg-sheet { transition: none; } }
+/* While a finger drags it, its top edge is the finger's (sheetDrag.ts sets --sheet-drag on the root). */
+.tg.sheet-dragging:not(.landscape) .tg-sheet { height: var(--sheet-drag) !important; transition: none !important; }
+/* The handle, the header (step line, instruction, materials) and the tab row take a drag: the
+   browser must not take the finger as a scroll there. The middle scrolls only when the bar is at its
+   tallest and its text is longer (.scrolls); a drag cannot start there then. */
+.tg-sheet [data-sheetdrag], .tg-sheet [data-sheetdrag] button { touch-action: none; }
+.tg-sheet .tg-sheetmid { touch-action: none; }
+.tg-sheet .tg-sheetmid.scrolls { touch-action: pan-y; }
+/* The bar on the handle a little longer, so it reads as something to pull. */
+.tg:not(.landscape) .tg-sheet .tg-grab .bar { width: 56px; }
+
+/* ---- held sideways: the side panel (game.css: --side-w) ----
+   The Control Module tray is one row that scrolls sideways (cells stay 44 px), above the
+   components, so it takes about a fifth of the panel's height instead of most of it. */
+.tg.landscape .tg-trayrow { flex-direction: column; gap: 10px; }
+.tg.landscape .tg-trayrow > div:first-child { min-width: 0; }
+.tg.landscape .tg-modwrap.phone { align-items: stretch; }
+.tg.landscape .tg-modwrap.phone .tg-modtray {
+  grid-auto-flow: column; grid-template-columns: none; grid-template-rows: var(--m); grid-auto-columns: var(--m);
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: thin;
+  --mg: 5px; padding: 8px 7px;
+}
+/* The cost badges stick out of a cell's top right corner: room for them inside the scrolling row. */
+.tg.landscape .tg-modwrap.phone .tg-modtray { padding-top: 12px; }

@@ -1,6 +1,6 @@
 // The bottom of the game screen keeps still (0.1.12): its outer boxes have fixed sizes in the CSS,
-// the HUD carries no class that a global style changes, the phone sheet at rest has one height
-// with a middle that takes up whatever text varies, and the texts that live there fit it.
+// the HUD carries no class that a global style changes, the phone sheet at rest fits its content up
+// to a fixed most height (0.2.01) with a middle that scrolls beyond it, and the texts that live there fit it.
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -44,11 +44,18 @@ describe('the bottom of the game screen keeps still', () => {
     }
   });
 
-  it('phone held upright: the sheet has one height at rest and one pulled up; the middle takes up the rest and scrolls', () => {
+  it('phone held upright: at rest the sheet is as tall as its content (at most 350 px or 47% of the window), gliding to a new height; the middle takes up any rest and scrolls', () => {
     expect(rule(game, '.tg:not(.landscape) .tg-sheet:not(.open)')).toMatch(/height:\s*calc\(var\(--sheet-rest\)/);
     expect(rule(game, '.tg:not(.landscape) .tg-sheet.open')).toMatch(/height:\s*calc\(100% - 100px\)/);
     expect(rule(game, '.tg')).toBeDefined();
+    // The stylesheet's value until the content is measured, and the most the measured value may be (0.2.01).
     expect(game).toMatch(/--sheet-rest:\s*min\(350px, 47vh\)/);
+    expect(view).toMatch(/const SHEET_REST_MAX = \{ px: 350, share: 0\.47 \}/);
+    expect(view).toMatch(/root\.style\.setProperty\('--sheet-rest'/);
+    // A change of height glides (not while a finger drags it).
+    const sheet = read('../sheet.css');
+    expect(rule(sheet, '.tg:not(.landscape) .tg-sheet')).toMatch(/transition: height 0\.2s/);
+    expect(rule(sheet, '.tg.sheet-dragging:not(.landscape) .tg-sheet')).toMatch(/transition: none !important/);
     const mid = rule(game, '.tg-sheetmid');
     expect(mid).toMatch(/flex:\s*1 1 auto/);
     expect(mid).toMatch(/min-height:\s*0/);
@@ -87,7 +94,7 @@ describe('the bottom of the game screen keeps still', () => {
     expect(lines(step), step).toBeLessThanOrEqual(linesQuick);
     expect(lines(chosen), chosen).toBeLessThanOrEqual(linesChosen);
     // (The one longer text, a teleporter on one input of a Sphere or Tesseract Factory, about 7
-    // lines, scrolls by a line inside the middle; the sheet keeps its height.)
+    // lines, scrolls by a line inside the middle of the sheet at its tallest.)
   });
 
   it('the phone countdown says the same as the desktop one in a line that fits the sheet', () => {

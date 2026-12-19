@@ -1,9 +1,11 @@
 // Operate-or-skip prompts: a card anchored to each activated building of mine (also on other
 // players' turns), with what running it costs and makes and a countdown ring while another
 // player's turn waits on me. A building with my teleporter on its input shows the supply chooser
-// (supply.ts): what it needs, my materials and one button per way to run it. The phone sheet
-// lists them too, so they cannot be missed.
+// (supply.ts): what it needs, my materials and one button per way to run it. On a phone the
+// building only gets a short tag and the decisions float in one card outside the bottom bar
+// (askCard), so they are read in full and cannot be missed.
 
+import './askCard.css';
 import type { Prompt } from '../../play';
 import type { Child } from '../dom';
 import { h } from '../dom';
@@ -50,17 +52,17 @@ function others(ctx: Ctx): Child {
 export function promptCards(ctx: Ctx): HTMLElement[] {
   const menuOn = ctx.view.menu ? JSON.stringify(ctx.view.menu.anchor) : null;
   const shown = ctx.view.prompts.filter(p => JSON.stringify(p.anchor) !== menuOn);
-  // Phone: the sheet (or the side panel held sideways) already holds the whole decision with its
-  // buttons and timer, so the table only points at the building, with a short tag. Two full
-  // copies covered most of a small screen, the top row included.
+  // Phone: the question card (askCard below) holds the whole decision with its buttons and timer,
+  // so the table only points at the building, with a short tag. Two full copies covered most of a
+  // small screen, the top row included.
   if (ctx.phone) {
     return shown.map(p => h('div', {
-      class: 'tg-prompt tray compact tg-ptag',
+      class: 'tg-prompt tray compact tg-asktag',
       attrs: { 'data-anchor': JSON.stringify(p.anchor), 'data-place': 'side', role: 'note', 'aria-label': p.title },
     },
     h('span', { class: 'tg-ptr' }),
     h('div', { class: 't', text: 'This building was activated' }),
-    h('div', { class: 'where', text: ctx.landscape ? 'Run it or skip it in the panel on the right.' : 'Run it or skip it in the panel below.' })));
+    h('div', { class: 'where', text: PHONE_TAG_ASK })));
   }
   return shown.map(p => h('div', {
     class: `tg-prompt tray${ctx.phone ? ' compact' : ''}${p.supply ? ' has-supply' : ''}`,
@@ -74,13 +76,23 @@ export function promptCards(ctx: Ctx): HTMLElement[] {
   ctx.phone ? null : others(ctx)));
 }
 
-/** Phone sheet: the same decisions as a list at the top of the sheet. */
-export function promptList(ctx: Ctx): HTMLElement | null {
+/** The phone's tag on the table says what to do; the question itself is in the card. */
+export const PHONE_TAG_ASK = 'Run it or skip it?';
+
+/**
+ * Phone (upright or sideways): the decisions as one floating card outside the bottom bar, read in
+ * full with their buttons and countdown (askCard.css places it: just above the closed bar, at the
+ * bottom of the screen over the open bar, or at the bottom of the table area beside the side
+ * panel). It slides in so it is noticed, and is not part of the board's free area, so the board
+ * does not move when it comes.
+ */
+export function askCard(ctx: Ctx): HTMLElement | null {
   if (!ctx.phone || ctx.view.prompts.length === 0) return null;
-  return h('div', { class: 'tg-promptlist', attrs: { role: 'group', 'aria-label': 'Decisions' } },
-    ctx.view.prompts.map(p => h('div', { class: 'tg-pitem well' },
+  const still = ctx.feel?.settings.speed === 'off';
+  return h('div', { class: `tg-ask tray${still ? ' still' : ''}`, attrs: { role: 'group', 'aria-label': 'Decisions', 'data-ask': '1' } },
+    ctx.view.prompts.map(p => h('div', { class: `tg-askitem${p.supply ? ' has-supply' : ''}` },
       h('div', { class: 't', text: p.title }),
-      p.supply ? supplyBlock(p.supply, true) : h('div', { class: 'd muted', text: p.detail }),
+      p.supply ? supplyBlock(p.supply, true) : h('div', { class: 'd', text: p.detail }),
       buttons(ctx, p),
       timeoutLine(ctx, p))),
     others(ctx));

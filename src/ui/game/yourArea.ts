@@ -14,7 +14,6 @@ import type { Ctx, SheetTab } from './context';
 import { seatColor, seatHex, seatName } from './context';
 import { MATERIAL_ICON, MATERIAL_LIST, cardFace, count, materialWell, sectionHead, totalValue } from './pieces';
 import { homeModuleTray } from './moduleChooser';
-import { promptList } from './prompts';
 import { storageStrip } from './feedback';
 import { bonusLabels, tallyRow } from './bonusUi';
 import { cachedBonuses, cachedLog, cachedRules } from './memo';
@@ -276,18 +275,24 @@ function handTitle(ctx: Ctx): string {
 }
 
 /**
- * Phone held upright, the sheet at rest: one fixed height (game.css), so it never moves when the
- * text changes. Rows of fixed height (the step line, the materials strip, the quick row, the big
- * button) around one flexible middle (.tg-sheetmid) holding everything whose length varies: the
- * storage notice, decisions, the last-round note, the instruction with its countdown and notes.
- * The middle takes the room left over and scrolls when its text is longer.
+ * Phone held upright, the sheet at rest: as tall as its content needs, up to min(350px, 47vh)
+ * (tableGameView.ts measures it and sets --sheet-rest; game.css glides to a new height). Rows of
+ * fixed height (the step line, the materials strip, the quick row, the big button) around one
+ * middle (.tg-sheetmid) holding everything whose length varies: the storage notice, the last-round
+ * note, the instruction with its countdown and notes; it scrolls when the bar is at its tallest and
+ * the text is longer. Decisions (run it or skip it) are not here: they float above the bar
+ * (prompts.ts askCard). The step line, the middle and the strip are where a drag of the bar may
+ * start (sheetDrag.ts), besides the handle.
  */
 function restingRows(ctx: Ctx): Child[] {
   const [line, final, instr, wait] = stepLine(ctx);
+  if (line && typeof line === 'object' && 'dataset' in line) (line as HTMLElement).dataset.sheetdrag = 'header';
+  const mats = ctx.me !== null ? strip(ctx) : null;
+  if (mats) mats.dataset.sheetdrag = 'header';
   return [
     line ?? null,
-    h('div', { class: 'tg-sheetmid' }, storageStrip(ctx), promptList(ctx), final ?? null, instr ?? null, wait ?? null),
-    ctx.me !== null ? strip(ctx) : null,
+    h('div', { class: 'tg-sheetmid', attrs: { 'data-sheetdrag': 'header' } }, storageStrip(ctx), final ?? null, instr ?? null, wait ?? null),
+    mats,
     quickRow(ctx),
   ];
 }
@@ -305,20 +310,20 @@ export function phoneSheet(ctx: Ctx): HTMLElement {
   const cards = ctx.view.hand.length;
   const grab = ctx.landscape ? null : h('button', {
     class: 'tg-grab', title: open ? 'Pull down' : 'Pull up for your tray, cards, log and rules',
-    attrs: { 'aria-expanded': String(open), 'aria-label': open ? 'Close your tray' : 'Open your tray, cards, log and rules', 'data-grab': '1' },
+    attrs: { 'aria-expanded': String(open), 'aria-label': open ? 'Close your tray' : 'Open your tray, cards, log and rules', 'data-grab': '1', 'data-sheetdrag': 'handle' },
     onclick: toggle,
   }, h('span', { class: 'bar' }));
   // Pulled up, the sheet covers part of the table; one tap on its handle (or on the table) puts it away.
+  // Decisions (run it or skip it) float outside it (prompts.ts askCard).
   return h('div', { class: `tg-sheet tray${open ? ' open' : ''}`, attrs: { 'aria-label': 'Your area', ...(open && !ctx.landscape ? { 'data-dismiss': 'handle' } : {}) } },
     grab,
     open ? storageStrip(ctx) : null,
     ctx.landscape ? stepLine(ctx) : null,
-    open ? promptList(ctx) : null,
     open
       ? [
         // The last round stays said while the sheet is pulled up (closed, the step line says it).
         ctx.landscape ? null : finalRoundNote(ctx, 'tg-final phone'),
-        h('div', { class: 'tg-tabs well', attrs: { role: 'tablist' } }, TABS.map(t => h('button', {
+        h('div', { class: 'tg-tabs well', attrs: { role: 'tablist', ...(ctx.landscape ? {} : { 'data-sheetdrag': 'tabs' }) } }, TABS.map(t => h('button', {
           class: ctx.ui.sheetTab === t.id ? 'on' : '',
           attrs: { role: 'tab', 'aria-selected': String(ctx.ui.sheetTab === t.id), 'data-tab': t.id },
           onclick: () => { ctx.ui.sheetTab = t.id; ctx.redraw(); },
