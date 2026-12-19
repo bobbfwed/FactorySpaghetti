@@ -618,6 +618,10 @@ export class AppController {
     const online = this.state.online;
     const room = online?.client.room;
     if (!online || !room || room.phase !== 'lobby') return;
+    // No time limit for each step in a solo game: nobody waits for the player, and the solo set-up
+    // has no control to switch it off (the round-end and operate timers stay as they are). A solo
+    // game resumed from a save keeps what was saved (it is not in the lobby then).
+    if (room.settings.stepTimeoutMs !== 0) await online.client.configure({ stepTimeoutMs: 0 });
     for (const s of room.seats) {
       if (s.kind === 'open') await online.client.setSeat(s.index, 'bot', DEFAULT_BOT_ID);
     }

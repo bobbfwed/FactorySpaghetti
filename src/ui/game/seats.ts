@@ -9,6 +9,7 @@ import { icon } from '../icons';
 import type { Ctx } from './context';
 import { activePlayer, seatHex } from './context';
 import { MATERIAL_LIST, MATERIAL_ICON, count, countdownText, tallyPips } from './pieces';
+import { stepClockInline } from './stepClock';
 import { heldBonuses, tessTally } from './bonusInfo';
 import { bonusLabels, tallyRow } from './bonusUi';
 import { nextSeat } from './queueView';
@@ -111,6 +112,9 @@ export function status(ctx: Ctx, s: Seat, short = false): { text: Child[]; warn:
       if (d !== null) out.push(' ', countdownText(ctx.ctrl, d, '', 'tg-cd-inline'));
     } else if (s.index === a) out.push(out.length ? ' · their turn' : 'their turn');
     else if (s.index === nextSeat(ctx)) out.push(out.length ? ' · ' : '', h('span', { class: 'tg-nexttag', text: 'next' }));
+    // The time limit for each step of the player whose turn it is (stepClock.ts).
+    const step = stepClockInline(ctx, s.index);
+    if (step) out.push(' ', step);
   }
   return { text: out, warn, online };
 }

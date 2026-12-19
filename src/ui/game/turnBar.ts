@@ -8,6 +8,7 @@ import { icon } from '../icons';
 import type { Ctx } from './context';
 import { activePlayer, seatHex, seatName } from './context';
 import { countdownText } from './pieces';
+import { stepClock } from './stepClock';
 import { chooserOpen } from './moduleChooser';
 import { freeCardComing, piecesExhausted } from '../../engine';
 import { W } from '../../play/words';
@@ -124,6 +125,9 @@ function roundEndClock(ctx: Ctx): Child {
   // On a phone the shorter wording (W.countdownMinePhone), which fits the sheet's width.
   // With Ore instead of the free card mine to choose (#68), the timer's Done takes the card: said.
   if (ctx.game.gameOver) return null;
+  // The time limit for each step, where the round end's does not run (stepClock.ts).
+  const step = stepClock(ctx);
+  if (step) return step;
   const card = ctx.view.oreInstead && freeCardComing(ctx.game) ? W.timeoutTakesCard : '';
   if (roundEndFacts(ctx.game, ctx.me)) {
     if (ctx.me === null || !busyAtRoundEnd(ctx.game, ctx.me)) return null;

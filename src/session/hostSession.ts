@@ -11,10 +11,10 @@ import { roundEndSeats, togetherRoundEnd } from './roundEndSeats';
 import { defaultDiscard, randomDiscard } from './discard';
 import { withoutGoBack } from '../engine/rules/goBack';
 import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, articled, botById } from '../bots/registry';
-import type { ChatEntry, LogEntry, Room, RoomSettings, Seat, TableEvent } from './room';
+import type { ChatEntry, LogEntry, Room, RoomSettings, Seat, StepDeadline, TableEvent } from './room';
 import {
-  NAME_MAX, STAND_IN_BOT, activeSeat, appendLog, cleanName, clipName, introPending, isBotControlled,
-  botRoleOf, isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndFollowUpMs, sameName, seatBotId, withoutIntroWait,
+  NAME_MAX, STAND_IN_BOT, TIMER_RANGES, activeSeat, appendLog, cleanName, clipName, introPending, isBotControlled,
+  botRoleOf, isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndFollowUpMs, sameName, seatBotId, stepFollowUpMs, withoutIntroWait,
 } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, WireError } from './protocol';
 import { PROTOCOL, parseClientMsg } from './protocol';
@@ -103,13 +103,17 @@ const TOKEN_MIN = 16;
 const TOKEN_MAX = 64;
 
 const SETTING_RANGES = {
-  factoryOpTimeoutMs: [0, 120_000],
-  roundEndTimeoutMs: [0, 600_000],
+  ...TIMER_RANGES,
   awayGraceMs: [0, 3_600_000],
   botDelayMs: [0, 5_000],
 } as const;
 /** Settings the host may change while a game is on hold (a resumed game before it continues). */
-const HELD_SETTINGS: readonly string[] = ['botSpeed', 'factoryOpTimeoutMs', 'roundEndTimeoutMs'];
+const HELD_SETTINGS: readonly string[] = ['botSpeed', 'factoryOpTimeoutMs', 'roundEndTimeoutMs', 'stepTimeoutMs'];
+
+/** The steps the time limit for each step covers (the round end and the time between the rounds have their own). */
+const STEP_PHASES: ReadonlySet<GameState['phase']> = new Set(['setupClaimPF', 'setupClaimPP', 'placePiece', 'roll', 'actions', 'placeMeeple']);
+/** At most this many moves are made for a player whose actions step ran out (the forced ones, then Done). */
+const STEP_TIMEOUT_MOVES = 40;
 
 const err = (code: string, message: string): WireError => ({ code, message });
 
@@ -151,6 +155,15 @@ export class HostSession {
   // (its turn key) and, in a round end taken together, each seat's.
   private roundEndPaused: { key: string; left: number } | null = null;
   private readonly seatPausedLeft = new Map<number, number>();
+  // The time limit for each step (settings.stepTimeoutMs): its timer, the wait it was armed for
+  // (stepWaitOf: seat, step and turn) and the seat; and the turn in which a step of a seat ran out
+  // (its next steps in that turn get the follow-up length, until it makes a move of its own).
+  private stepTimer: unknown = null;
+  private stepKey: string | null = null;
+  private stepSeat: number | null = null;
+  private stepFollowUp: { seat: number; turn: string } | null = null;
+  /** The wait and move counter at which no move could be made when the time ran out (none is armed again there). */
+  private stepStuck: string | null = null;
   private botTimer: unknown = null;
   private readonly awayTimers = new Map<number, unknown>();
   /**
@@ -317,6 +330,7 @@ export class HostSession {
     this.clearTimer('op');
     this.clearTimer('roundEnd');
     this.clearTimer('bot');
+    this.clearTimer('step');
     for (const seat of [...this.discardTimers.keys()]) this.clearDiscardTimer(seat);
     for (const h of this.awayTimers.values()) this.sched.clearTimeout(h);
     this.awayTimers.clear();
@@ -811,6 +825,12 @@ export class HostSession {
       this.roundEndMovedKey = roundEndTurnKey(game);
       this.clearTimer('roundEnd');
     }
+    // A move of the player's own restarts their time limit for each step (the full time again, also
+    // after one of their steps ran out: updateTimers re-arms it). An undo is a move too.
+    if (source === 'human') {
+      if (this.stepSeat === seat) this.clearTimer('step');
+      if (this.stepFollowUp?.seat === seat) this.stepFollowUp = null;
+    }
     return { ok: true };
   }
 
@@ -867,7 +887,7 @@ export class HostSession {
         if (!next) return err('BAD_SETTINGS', 'Those settings are not valid.');
         if (r.phase !== 'lobby') {
           // During a game only the bot speed may change; it applies from the next bot move. While a
-          // resumed game waits for the host (on hold, no timer runs), the two timers may change too.
+          // resumed game waits for the host (on hold, no timer runs), the three timers may change too.
           const changeable = r.hold ? HELD_SETTINGS : ['botSpeed'];
           if (Object.keys(msg.settings).some(k => !changeable.includes(k))) return err('NOT_IN_LOBBY', 'Settings can only change in the lobby.');
           this.room = { ...r, settings: next };
@@ -1320,7 +1340,13 @@ export class HostSession {
 
   // --- Timers ----------------------------------------------------------------------
 
-  private clearTimer(which: 'op' | 'roundEnd' | 'bot'): void {
+  private clearTimer(which: 'op' | 'roundEnd' | 'bot' | 'step'): void {
+    if (which === 'step') {
+      if (this.stepTimer !== null) this.sched.clearTimeout(this.stepTimer);
+      this.stepTimer = null;
+      this.stepKey = null;
+      this.stepSeat = null;
+    }
     if (which === 'op' && this.opTimer !== null) { this.sched.clearTimeout(this.opTimer); this.opTimer = null; }
     if (which === 'roundEnd' && this.roundEndTimer !== null) {
       this.sched.clearTimeout(this.roundEndTimer);
@@ -1397,12 +1423,149 @@ export class HostSession {
     // A hand over the Leverage limit (#62): each person who must discard has their own time.
     const discardDeadlines = this.updateDiscardTimers(live ? g : null, now);
 
+    // The time limit for each step: whatever else a person owes that no limit above covers.
+    const stepDeadline = this.updateStepTimer(live ? g : null, now);
+
     const deadlinesChanged = JSON.stringify(roundEndDeadlines ?? null) !== JSON.stringify(r.roundEndDeadlines ?? null)
-      || JSON.stringify(discardDeadlines ?? null) !== JSON.stringify(r.discardDeadlines ?? null);
+      || JSON.stringify(discardDeadlines ?? null) !== JSON.stringify(r.discardDeadlines ?? null)
+      || JSON.stringify(stepDeadline ?? null) !== JSON.stringify(r.stepDeadline ?? null);
     if (opDeadline !== r.opDeadline || roundEndDeadline !== r.roundEndDeadline || deadlinesChanged) {
       const next: Room = withoutSeatDeadlines({ ...r, opDeadline, roundEndDeadline });
-      this.room = { ...next, ...(roundEndDeadlines ? { roundEndDeadlines } : {}), ...(discardDeadlines ? { discardDeadlines } : {}) };
+      this.room = {
+        ...next, ...(roundEndDeadlines ? { roundEndDeadlines } : {}), ...(discardDeadlines ? { discardDeadlines } : {}),
+        ...(stepDeadline ? { stepDeadline } : {}),
+      };
     }
+  }
+
+  /**
+   * The time limit for each step (settings.stepTimeoutMs), armed or cleared to match the game (null:
+   * none may run); returns its deadline, or undefined when none runs. It runs for the seat the game
+   * waits for (stepWaitOf) from the moment the wait began; a move of the seat's own, or a change of
+   * what the game waits for, starts it again. After a step of the seat ran out, its next steps in the
+   * same turn get the follow-up length (stepFollowUpMs) until it makes a move itself.
+   */
+  private updateStepTimer(g: GameState | null, now: number): StepDeadline | undefined {
+    const r = this.room;
+    const ms = r.settings.stepTimeoutMs;
+    const wait = g && ms > 0 ? stepWaitOf(r, g) : null;
+    if (!wait) { this.clearTimer('step'); return undefined; }
+    if (this.stepTimer !== null && this.stepKey === wait.key && r.stepDeadline?.seat === wait.seat) return r.stepDeadline;
+    this.clearTimer('step');
+    // No move could be made when the time last ran out here: none is tried again until the game moves.
+    if (this.stepStuck === `${wait.key}@${r.seq}`) return undefined;
+    const follow = this.stepFollowUp;
+    const len = follow && follow.seat === wait.seat && follow.turn === wait.turn ? stepFollowUpMs(ms) : ms;
+    const armed = { seat: wait.seat, key: wait.key, seq: r.seq };
+    this.stepKey = wait.key;
+    this.stepSeat = wait.seat;
+    this.stepTimer = this.timer(() => this.onStepTimeout(armed), len);
+    return { seat: wait.seat, at: now + len };
+  }
+
+  /**
+   * A seat's time limit for this step ran out: the host makes the simplest legal move for it (see
+   * stepTimeoutMoves) and the seat's next steps in this turn get the follow-up length. Nothing is
+   * done when the game no longer waits for what the limit was armed for (`armed`: the seat, the wait
+   * and the move counter then). When no move can be made, one log line says the game waits for the
+   * player, and no limit runs again until the game moves.
+   */
+  private onStepTimeout(armed: { seat: number; key: string; seq: number }): void {
+    if (this.stepKey !== armed.key || this.stepSeat !== armed.seat) return; // a stale timer
+    this.stepTimer = null;
+    this.stepKey = null;
+    this.stepSeat = null;
+    const r = this.room;
+    const g = r.game;
+    const seat = armed.seat;
+    const live = r.phase === 'playing' && !r.hold && !introPending(r) && !!g && !g.gameOver;
+    const wait = live && r.settings.stepTimeoutMs > 0 ? stepWaitOf(r, g) : null;
+    if (wait && wait.seat === seat && wait.key === armed.key && r.seq === armed.seq) {
+      this.stepFollowUp = { seat, turn: wait.turn };
+      if (this.stepTimeoutMoves(seat, g!)) {
+        this.room = { ...this.room, lastEvents: this.mergeEvents([{ kind: 'timeout', seat, what: 'step' }]) };
+      } else {
+        this.stepStuck = `${wait.key}@${this.room.seq}`;
+        this.note(seat, `The game waits for ${this.seatName(seat)}: no move could be made for them.`);
+      }
+    }
+    this.afterChange();
+  }
+
+  /**
+   * The simplest legal move for a seat whose time for this step ran out; true when a move was made.
+   *  - The roll: the dice are rolled.
+   *  - The actions step, where everything is optional: the turn moves on (Done with actions); nothing
+   *    is bought or built. What must be finished first is finished first: the seat's own buildings
+   *    activated by its roll are answered as the host answers an off-turn one (run from their own
+   *    input when they can, never with anything from the inventory, else skipped), and the pieces of
+   *    an Overstock Supplies are placed as the seat's stand-in bot would place them.
+   *  - Any other step (a setup claim, drawing and placing a piece, placing a Mine, the meeple): the move the
+   *    seat's stand-in bot would make, if it is one of that step's own moves (never a Leverage card or
+   *    a Production Increase), else the first such move the engine lists. With the meeple down the
+   *    turn then ends (what is left is optional).
+   * The first move's log lines come after a line that says the time ran out.
+   */
+  private stepTimeoutMoves(seat: number, g0: GameState): boolean {
+    const who = this.seatName(seat);
+    let preface: string | undefined = stepTimeoutText(g0, who);
+    let moved = false;
+    const apply = (a: Action): boolean => {
+      const ok = this.applyMove(seat, a, null, 'auto', preface).ok;
+      if (ok) { moved = true; preface = undefined; }
+      return ok;
+    };
+    if (g0.phase === 'roll') return apply({ type: 'ROLL_DICE', rolls: [] });
+    if (g0.phase !== 'actions') {
+      const move = this.forcedMove(seat, g0, STEP_MOVE_TYPES[g0.phase] ?? []);
+      if (move === null || !apply(move)) return false;
+      // A piece drawn from one of several stacks is placed in the same time-out: drawing and placing
+      // are one step.
+      const drawn = this.room.game;
+      if (move.type === 'DRAW_PIECE' && drawn && !drawn.gameOver && drawn.phase === 'placePiece' && activeSeat(drawn) === seat) {
+        const place = this.forcedMove(seat, drawn, ['PLACE_PIECE', 'PLACE_MINE']);
+        if (place) apply(place);
+      }
+      // The meeple step ends with the turn: with the meeple down, only Leverage cards are left, which
+      // are optional, so the turn moves on as after the actions.
+      const g = this.room.game;
+      if (move.type === 'PLACE_MEEPLE' && g && !g.gameOver && g.phase === 'placeMeeple' && activeSeat(g) === seat
+        && legalActions(g, seat as PlayerId).some(a => a.type === 'END_TURN')) apply({ type: 'END_TURN' });
+      return true;
+    }
+    for (let i = 0; i < STEP_TIMEOUT_MOVES; i++) {
+      const g = this.room.game;
+      if (!g || g.gameOver || g.phase !== 'actions' || activeSeat(g) !== seat || playersOverHandLimit(g).length > 0) break;
+      const own = g.pendingFactoryOps.find(e => e.ownerId === seat);
+      if (own) {
+        const runs = apply({ type: 'OPERATE_BUILDING', pieceId: own.pieceId, ownerId: seat as PlayerId })
+          || apply({ type: 'SKIP_FACTORY_ROLL', pieceId: own.pieceId, ownerId: seat as PlayerId });
+        if (!runs) break;
+        continue;
+      }
+      if (g.overstockPieces.length > 0) {
+        const move = this.forcedMove(seat, g, ['PLACE_OVERSTOCK_PIECE']);
+        if (!move || !apply(move)) break;
+        continue;
+      }
+      // Another player's building still waits for its owner's answer (it has its own time limit).
+      if (g.pendingFactoryOps.length > 0) break;
+      apply({ type: 'END_ACTIONS' });
+      break;
+    }
+    return moved;
+  }
+
+  /**
+   * The move of one of `types` for `seat`: the seat's stand-in bot's choice when it is one of them,
+   * else the first one the engine lists; null when there is none.
+   */
+  private forcedMove(seat: number, g: GameState, types: readonly Action['type'][]): Action | null {
+    const s = this.room.seats[seat];
+    let move: Action | null = null;
+    try { move = s ? botById(seatBotId(s)).fn(g, seat as PlayerId) : null; } catch { move = null; }
+    if (move && types.includes(move.type) && isListedMove(g, seat as PlayerId, move)) return move;
+    return legalActions(g, seat as PlayerId).find(a => types.includes(a.type)) ?? null;
   }
 
   /**
@@ -1655,13 +1818,57 @@ export class HostSession {
 
 /**
  * The room without per-seat round-end deadlines (they belong to a running round end taken together,
- * #61) and without the discard deadlines (#62): timers of the host that set them.
+ * #61), without the discard deadlines (#62) and without the time limit for this step: timers of the
+ * host that set them.
  */
 function withoutSeatDeadlines(room: Room): Room {
-  if (room.roundEndDeadlines === undefined && room.discardDeadlines === undefined) return room;
+  if (room.roundEndDeadlines === undefined && room.discardDeadlines === undefined && room.stepDeadline === undefined) return room;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
-  const { roundEndDeadlines: _d, discardDeadlines: _x, ...rest } = room;
+  const { roundEndDeadlines: _d, discardDeadlines: _x, stepDeadline: _s, ...rest } = room;
   return rest;
+}
+
+/** The moves of each step a time-out may make for a player (stepTimeoutMoves; the roll and the actions are handled apart). */
+const STEP_MOVE_TYPES: Partial<Record<GameState['phase'], readonly Action['type'][]>> = {
+  setupClaimPF: ['SETUP_CLAIM'],
+  setupClaimPP: ['SETUP_CLAIM'],
+  placePiece: ['DRAW_PIECE', 'PLACE_PIECE', 'PLACE_MINE'],
+  placeMeeple: ['PLACE_MEEPLE', 'END_TURN'],
+};
+
+/**
+ * What the time limit for each step waits for now, or null when it does not run: the active seat,
+ * played by a person (present or away; not a bot, not a seat on autopilot), in one of the steps no
+ * other limit covers (STEP_PHASES: not the round end, not the time between the rounds), while no
+ * discard over the hand limit is due and no building of another player waits for its owner's answer
+ * (those have their own limits, and the player can only wait). `key` names the wait (the seat, the
+ * step and the turn); `turn` names the seat's turn (a setup claim is a turn of its own).
+ */
+function stepWaitOf(room: Room, g: GameState): { seat: number; key: string; turn: string } | null {
+  if (!STEP_PHASES.has(g.phase)) return null;
+  const seat = activeSeat(g);
+  if (seat === null || !isHumanControlled(room.seats[seat])) return null;
+  if (playersOverHandLimit(g).length > 0 || g.pendingFactoryOps.some(e => e.ownerId !== seat)) return null;
+  const setup = g.phase === 'setupClaimPF' || g.phase === 'setupClaimPP';
+  const turn = setup ? `${g.phase}:${g.activePlayerIndex}` : `turn:${g.round}:${g.activePlayerIndex}`;
+  return { seat, key: `${seat}:${g.phase}:${turn}`, turn };
+}
+
+/** The log line before the move a time-out makes for a player, in the words of the step that ran out. */
+function stepTimeoutText(g: GameState, who: string): string {
+  switch (g.phase) {
+    case 'setupClaimPF': return `${who} did not claim a Plate Factory in time.`;
+    case 'setupClaimPP': return `${who} did not claim a Power Plant in time.`;
+    case 'placePiece': return g.pendingMineIds.length > 0 ? `${who} did not place the Mine in time.` : `${who} did not place a piece in time.`;
+    case 'roll': return `${who} did not roll in time.`;
+    case 'placeMeeple': {
+      // With the meeple already down, only the end of the turn was left.
+      const seat = activeSeat(g);
+      const down = seat !== null && !legalActions(g, seat).some(a => a.type === 'PLACE_MEEPLE');
+      return down ? `${who}'s turn timed out.` : `${who} did not place their meeple in time.`;
+    }
+    default: return `${who}'s actions timed out.`;
+  }
 }
 
 /** Every seat's ready flag cleared, except the host's own. */

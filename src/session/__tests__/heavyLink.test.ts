@@ -57,7 +57,8 @@ describe('heavy 4-player late games from legal play', () => {
   // The stacks of #67 (34 a stack with 4 players, a different game) and 3 Tesseracts to win with 5 or 6
   // players (in the fingerprint): 5565, 6129, 7261 before. Ore instead of the free Leverage card (#68;
   // a different game, the choice in the fingerprint, RULES_REVISION 7): 5647, 6222, 7314 before.
-  for (const [beltsEach, v1Length] of [[30, 5626], [40, 6135], [60, 7315]] as const) {
+  // The time limit for each step (app 0.2.1, one more setting in the room): 5626, 6135, 7315 before.
+  for (const [beltsEach, v1Length] of [[30, 5637], [40, 6147], [60, 7325]] as const) {
     it(`${beltsEach} belts per player: the link is far under ${LIMIT} characters, and it round-trips`, async () => {
       const s = heavyGame(beltsEach);
       // The room's timers as they were when these lengths were measured (8 s and 20 s then).

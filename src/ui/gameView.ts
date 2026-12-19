@@ -10,7 +10,7 @@ import type { PlayerId } from '../engine/state';
 import { tesseractCount } from '../engine/rules/scoring';
 import { tesseractsToWin } from '../engine/config';
 import type { Room, Seat } from '../session/room';
-import { activeSeat, introPending } from '../session/room';
+import { activeSeat, introPending, stepDeadlineOf } from '../session/room';
 import { shownRound } from '../session/rounds';
 import { CARD_NAME, CARD_TEXT, W } from '../play/words';
 import { piecesExhausted, playersOverHandLimit } from '../engine';
@@ -209,6 +209,9 @@ function seatState(ctrl: AppController, room: Room, s: Seat): Child[] {
     }
     const d = seatDeadline(room, g, s.index);
     if (d !== null && !st?.finished) out.push(h('span', { class: 'countdown', text: seconds(ctrl.msLeft(d)) }));
+    // The time limit for each step of the player whose turn it is.
+    const step = stepDeadlineOf(room, s.index);
+    if (step !== null) out.push(h('span', { class: 'countdown', text: seconds(ctrl.msLeft(step)) }));
   }
   return out;
 }

@@ -7,8 +7,8 @@ import { BOT_SPEEDS, botSpeedOf } from '../session/pacing';
 import type { AppController } from '../app/controller';
 import type { SettingLine } from '../app/lobby';
 import {
-  AWAY_POLICY_LABEL, BOT_SPEED_LABEL, GRACE_STEPS, OPERATE_STEPS, ROUND_END_STEPS, botKindOf, canRemovePlayer, colorChoices, durationWords,
-  graceWords, lobbyInfo, lobbySettingLines, stepValue, timerSettingLines, timerWords,
+  AWAY_POLICY_LABEL, BOT_SPEED_LABEL, GRACE_STEPS, OPERATE_STEPS, ROUND_END_STEPS, STEP_STEPS, STEP_TIMER_NAME, botKindOf, canRemovePlayer,
+  colorChoices, durationWords, graceWords, lobbyInfo, lobbySettingLines, stepValue, timerSettingLines, timerWords,
 } from '../app/lobby';
 import type { Room, RoomSettings, Seat } from '../session/room';
 import { roundEndFollowUpMs } from '../session/room';
@@ -275,7 +275,7 @@ const BOT_SPEED_HINT: Record<BotSpeed, string> = {
   instant: 'Bots move at once',
 };
 
-/** The operate timer and the round-end timer (the lobby, and a saved game before it continues). */
+/** The operate timer, the round-end timer and the time limit for each step (the lobby, and a saved game before it continues). */
 function timerSteppers(ctrl: AppController, st: RoomSettings): HTMLElement[] {
   const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
   return [
@@ -283,6 +283,8 @@ function timerSteppers(ctrl: AppController, st: RoomSettings): HTMLElement[] {
     // The follow-up is ROUND_END_FOLLOW_UP_MS, never longer than the setting (roundEndFollowUpMs).
     stepper('Round-end timer', `Each player's time for their round-end steps: the first move, then ${durationWords(st.roundEndTimeoutMs > 0 ? roundEndFollowUpMs(st.roundEndTimeoutMs) : ROUND_END_FOLLOW_UP_MS)} after each move. Also the time to discard a Leverage card`,
       st.roundEndTimeoutMs, ROUND_END_STEPS, v => cfg({ roundEndTimeoutMs: v })),
+    stepper(STEP_TIMER_NAME, 'Setup, the dice, placing a piece and each action. When it runs out, the game makes the simplest move for you',
+      st.stepTimeoutMs, STEP_STEPS, v => cfg({ stepTimeoutMs: v })),
   ];
 }
 

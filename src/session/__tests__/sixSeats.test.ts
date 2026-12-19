@@ -122,7 +122,7 @@ function fakeSix(): Room {
       index: i, kind: i === 0 || i === 3 || i === 5 ? 'human' as const : 'bot' as const, name, color: SEAT_COLORS[i]!,
       botId: i === 0 || i === 3 || i === 5 ? null : 'greedy', connected: true, ready: false, awaySince: null, autopilot: false,
     })),
-    waiting: [], settings: { playerCount: 6, factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, awayPolicy: 'bot', awayGraceMs: 0, botDelayMs: 0, botSpeed: 'instant', intro: false },
+    waiting: [], settings: { playerCount: 6, factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, awayPolicy: 'bot', awayGraceMs: 0, botDelayMs: 0, botSpeed: 'instant', intro: false, stepTimeoutMs: 0 },
     game: null, seq: 0, diceRng: 0, recent: [], log: [], lastEvents: [], opDeadline: null, roundEndDeadline: null, chat: [],
   };
 }

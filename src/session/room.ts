@@ -7,7 +7,7 @@ import type { GameState, PlayerId } from '../engine/state';
 import type { CardType, Material, PieceType, PlayerCount } from '../engine/config';
 import type { RngState } from '../engine/rng';
 import {
-  FACTORY_OP_TIMEOUT_MS, ROUND_END_FOLLOW_UP_MS, ROUND_END_TIMEOUT_MS,
+  FACTORY_OP_TIMEOUT_MS, ROUND_END_FOLLOW_UP_MS, ROUND_END_TIMEOUT_MS, STEP_TIMEOUT_MS,
 } from '../engine/config';
 import type { BotSpeed } from './pacing';
 import type { CardPlay } from './cardPlays';
@@ -34,6 +34,12 @@ export interface RoomSettings {
   playerCount: PlayerCount;
   factoryOpTimeoutMs: number;   // off-turn operate-or-skip default; <= 0 disables
   roundEndTimeoutMs: number;    // idle round-end turn auto-ends: time before the first move (see roundEndFollowUpMs); <= 0 disables
+  // "Time limit for each step" (app 0.2.1): every wait for a person that no limit above covers (the
+  // setup claims, the roll, placing a piece, the actions, the meeple). On expiry the host makes the
+  // simplest legal move; the seat's next steps in the same turn get the follow-up length (stepFollowUpMs)
+  // until it moves itself. <= 0 disables. Missing (a save of app 0.2.0 or older): 0, so such a game
+  // goes on as it was (pacing.ts normalizeSettings).
+  stepTimeoutMs: number;
   awayPolicy: 'bot' | 'wait';   // what happens to a seat whose player dropped
   awayGraceMs: number;          // how long an away seat waits before a bot plays it
   botDelayMs: number;           // the pause at "fast" bot speed (see pacing.ts)
@@ -80,7 +86,7 @@ export type TableEvent =
    * `card` named only when it is played as soon as it is drawn; `ore` taken instead (#68).
    */
   | { kind: 'freeCard'; seat: number; card: CardType | null; playedOnDraw: boolean; got: boolean; ore: number }
-  | { kind: 'timeout'; seat: number; what: 'factory-op' | 'round-end' | 'discard' }
+  | { kind: 'timeout'; seat: number; what: 'factory-op' | 'round-end' | 'discard' | 'step' }
   | { kind: 'gameOver'; winner: number | null; tied: number[]; reason: 'tesseracts' | 'boardExhausted' | null };
 
 export interface Room {
@@ -111,7 +117,12 @@ export interface Room {
   // a seeded stream of its own, never the dice stream). A timer, like the other deadlines: never in
   // a save, a link or a room another host takes over.
   discardDeadlines?: Array<number | null>;
-  chat: ChatEntry[];            // the last CHAT_CAP chat messages (see chat.ts); never part of the game
+  // The time limit for each step (settings.stepTimeoutMs): the seat it runs for and when it ends
+  // (host clock ms). Present only while it runs: one person at a time, the active player, when no
+  // other limit covers what the game waits for. A timer like the others: never in a save, a link or
+  // a room another host takes over (that host starts it again).
+  stepDeadline?: StepDeadline;
+  chat: ChatEntry[];           // the last CHAT_CAP chat messages (see chat.ts); never part of the game
   // The last CARD_PLAYS_CAP Leverage cards played and how each was used (cardPlays.ts), built by the
   // host. Absent in a room from before app 0.1.11 or from a save link: an empty record.
   cardPlays?: CardPlay[];
@@ -121,6 +132,27 @@ export interface Room {
   // is present the host accepts no move, plays no bot and runs no timer, and every table keeps the
   // opening of the game back. Absent in every other room. See introPending.
   introWait?: number[];
+}
+
+/** The running time limit for each step (Room.stepDeadline): whose it is and when it ends. */
+export interface StepDeadline {
+  seat: number;
+  at: number; // host clock ms
+}
+
+/** The deadline of `seat`'s time limit for this step, or null when none runs for that seat. */
+export function stepDeadlineOf(room: Pick<Room, 'stepDeadline'> | null | undefined, seat: number | null): number | null {
+  const d = room?.stepDeadline;
+  return d && seat !== null && d.seat === seat ? d.at : null;
+}
+
+/** `room` with the time limit for each step of `from` (none when `from` has none). */
+export function withStepDeadlineOf<R extends Pick<Room, 'stepDeadline'>>(room: R, from: Pick<Room, 'stepDeadline'>): R {
+  if (from.stepDeadline) return { ...room, stepDeadline: from.stepDeadline };
+  if (room.stepDeadline === undefined) return room;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+  const { stepDeadline: _d, ...rest } = room;
+  return rest as R;
 }
 
 /** True while the game is held back for the introduction (Room.introWait is present). */
@@ -198,6 +230,25 @@ export function seatBotId(seat: Seat): string {
   return seat.botId ?? STAND_IN_BOT;
 }
 
+/**
+ * The ranges of the three time limits (ms), as the lobby offers them (app/lobby.ts OPERATE_STEPS,
+ * ROUND_END_STEPS, STEP_STEPS): the host clamps every setting to them, also one read from a save
+ * (pacing.ts normalizeSettings), so a damaged or made-up save cannot ask for a timer the browser
+ * would run at once (more than 2^31 - 1 ms).
+ */
+export const TIMER_RANGES = {
+  factoryOpTimeoutMs: [0, 120_000],
+  roundEndTimeoutMs: [0, 600_000],
+  stepTimeoutMs: [0, 300_000],
+} as const;
+
+/** A time limit within its range; anything that is not a finite number is 0 (off). */
+export function clampTimer(key: keyof typeof TIMER_RANGES, v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 0;
+  const [lo, hi] = TIMER_RANGES[key];
+  return Math.min(hi, Math.max(lo, v));
+}
+
 export function defaultSettings(): RoomSettings {
   return {
     playerCount: DEFAULT_PLAYER_COUNT,
@@ -208,6 +259,9 @@ export function defaultSettings(): RoomSettings {
     botDelayMs: 300,
     botSpeed: DEFAULT_BOT_SPEED,
     intro: false,
+    // Last: a save link writes it after the bot speed (linkCodec.ts revision 7), and a save must
+    // read back with its keys in the same order.
+    stepTimeoutMs: STEP_TIMEOUT_MS,
   };
 }
 
@@ -219,6 +273,15 @@ export function defaultSettings(): RoomSettings {
 export function roundEndFollowUpMs(firstMs: number): number {
   if (firstMs <= 0) return 0;
   return Math.min(firstMs, ROUND_END_FOLLOW_UP_MS);
+}
+
+/**
+ * The time limit for a step after a step of the same seat ran out in this turn, for a setting of
+ * `stepMs`: the same follow-up length as the round end (ROUND_END_FOLLOW_UP_MS), never longer than
+ * the setting. 0 while the limit is off.
+ */
+export function stepFollowUpMs(stepMs: number): number {
+  return roundEndFollowUpMs(stepMs);
 }
 
 export function openSeat(index: number, color: SeatColor): Seat {

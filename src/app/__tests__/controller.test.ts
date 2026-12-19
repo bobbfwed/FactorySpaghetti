@@ -271,6 +271,30 @@ describe('playing', () => {
     expect(a.ctrl.state.saves.map(s => s.code)).toContain(code);
   }, 60_000);
 
+  it('a solo game has no time limit for each step (a hosted game has 90 seconds); its other timers stay', async () => {
+    const w = world();
+    const h = device(w, { name: 'Hal' });
+    await run(w, h.ctrl.host());
+    expect(h.ctrl.room!.settings.stepTimeoutMs).toBe(90_000);
+    const a = device(w, { name: 'Ann' });
+    await run(w, a.ctrl.solo());
+    await until(w, () => lobbyInfo(a.ctrl.room!, 0).canStart);
+    expect(a.ctrl.room!.settings).toMatchObject({ stepTimeoutMs: 0, roundEndTimeoutMs: 40_000, factoryOpTimeoutMs: 16_000 });
+    // Another player count keeps it off.
+    await run(w, a.ctrl.configure({ playerCount: 2 }));
+    await until(w, () => a.ctrl.room!.seats.length === 2 && lobbyInfo(a.ctrl.room!, 0).canStart);
+    expect(a.ctrl.room!.settings.stepTimeoutMs).toBe(0);
+    expect(await run(w, a.ctrl.start())).toBe(true);
+    await until(w, () => a.ctrl.screen === 'game' && activeSeat(a.ctrl.room!.game) === 0);
+    const room = a.ctrl.room!;
+    expect(room.stepDeadline).toBeUndefined();
+    // Ann thinks for ten minutes: no step clock starts, and nothing is done for her.
+    const t = w.clock.now();
+    try { await until(w, () => w.clock.now() > t + 10 * 60_000); } catch (e) { expect(String(e)).toMatch(/nothing left to happen/); }
+    expect(a.ctrl.room!.seq).toBe(room.seq);
+    expect(a.ctrl.room!.stepDeadline).toBeUndefined();
+  }, 60_000);
+
   it('offers legal moves as labelled groups, and a refused move shows its message', async () => {
     const w = world();
     const [a, b] = await twoPlayerGame(w);

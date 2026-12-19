@@ -77,7 +77,7 @@ const BOT_NAMES = ['Bea', 'Cy', 'Dee', 'Eve', 'Flo'];
  */
 export function momentRoom(m: Moment): Room {
   const g = m.state;
-  const settings = { ...defaultSettings(), playerCount: g.playerCount, factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0 };
+  const settings = { ...defaultSettings(), playerCount: g.playerCount, factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0, stepTimeoutMs: 0 };
   const seats: Seat[] = Array.from({ length: g.playerCount }, (_, i): Seat => ({
     index: i, kind: i === 0 ? 'human' : 'bot', name: i === 0 ? 'You' : BOT_NAMES[i - 1]!, color: SEAT_COLORS[i]!,
     botId: i === 0 ? null : 'greedy', connected: false, ready: false, awaySince: null, autopilot: false,

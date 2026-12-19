@@ -82,8 +82,11 @@ export class OldLinkLayout extends Error {}
  *   6: Ore instead of the free Leverage card (#68, app 0.2.0 deployed again): the players who chose
  *      Ore with their round-end Done (GameState.oreInstead), after the game's last field. Revision 5
  *      links (the first 0.2.0 deploy) are still read: they hold no such choice.
+ *   7: the time limit for each step (app 0.2.1, settings.stepTimeoutMs): after the bot speed, a bit
+ *      saying whether the setting is there, then its value. Revision 5 and 6 links (app 0.2.0) are
+ *      still read: they hold no such setting, and the game loads with the limit off.
  */
-export const LAYOUT_REVISION = 6;
+export const LAYOUT_REVISION = 7;
 /** The oldest layout revision still read (older ones: OldLinkLayout). */
 const OLDEST_READ = 5;
 
@@ -106,6 +109,8 @@ class BitWriter {
   private acc = 0;
   private n = 0;
 
+  /** The number of bits written so far. */
+  get bitCount(): number { return this.out.length * 8 + this.n; }
   bit(b: boolean | number): void {
     this.acc = (this.acc << 1) | (b ? 1 : 0);
     if (++this.n === 8) { this.out.push(this.acc); this.acc = 0; this.n = 0; }
@@ -178,6 +183,8 @@ class BitReader {
   private at = 0;
   constructor(private readonly data: Uint8Array) {}
 
+  /** The number of bits read so far. */
+  get bitCount(): number { return this.at; }
   bit(): number {
     const byte = this.at >> 3;
     if (byte >= this.data.length) bad('ends early');
@@ -338,6 +345,21 @@ function writeRoom(w: BitWriter, room: Room): void {
   w.num(st.awayGraceMs);
   w.num(st.botDelayMs);
   w.pick(st.botSpeed, BOT_SPEEDS as readonly unknown[], 2);
+  // Revision 7: the time limit for each step, when the room has the setting (a room of app 0.2.0
+  // read back from its save has none, and reads back without it): a whole number of seconds as a
+  // count of seconds (2 bytes for the lobby's values up to 2 minutes), any other value as a number.
+  // The field is padded with zero bits to whole bytes, so every bit after it keeps its place within
+  // the byte and the link deflates as well as before (unpadded, a heavy game's link grew by some 20
+  // characters).
+  const step = (st as Partial<RoomSettings>).stepTimeoutMs;
+  const from = w.bitCount;
+  w.bit(step !== undefined);
+  if (step !== undefined) {
+    const seconds = isUint(step) && step % 1000 === 0;
+    w.bit(seconds);
+    if (seconds) w.uint(step / 1000, 7); else w.num(step);
+  }
+  while ((w.bitCount - from) % 8 !== 0) w.bit(0);
   w.num(room.seq);
   w.num(room.diceRng);
   w.list<{ seat: number; id: string }>(room.recent, r => { w.uint(r.seat); w.str(r.id); });
@@ -622,6 +644,13 @@ function readRoom(r: BitReader, roomFormat: number, revision: number): Room {
   const botSpeed = r.pick(BOT_SPEEDS, 2);
   const settings = { playerCount, factoryOpTimeoutMs, roundEndTimeoutMs, awayPolicy, awayGraceMs, botDelayMs } as RoomSettings;
   if (botSpeed !== undefined) settings.botSpeed = botSpeed;
+  // Revision 7: the time limit for each step, padded to whole bytes with zero bits; none in a
+  // revision 5 or 6 link (app 0.2.0).
+  if (revision >= 7) {
+    const from = r.bitCount;
+    if (r.bool()) settings.stepTimeoutMs = r.bool() ? r.uint(7) * 1000 : r.num();
+    while ((r.bitCount - from) % 8 !== 0) if (r.bit() !== 0) bad('padding');
+  }
   const seq = r.num();
   const diceRng = r.num();
   const recent = r.list(64, () => ({ seat: r.uint(), id: r.str() }));

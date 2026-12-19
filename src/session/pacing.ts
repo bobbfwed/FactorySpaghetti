@@ -7,6 +7,7 @@
 //   normal   long enough for the previous move's animation at Normal animation speed
 
 import type { RoomSettings, TableEvent } from './room';
+import { clampTimer } from './room';
 
 export type BotSpeed = 'instant' | 'fast' | 'normal';
 export const BOT_SPEEDS: readonly BotSpeed[] = ['instant', 'fast', 'normal'];
@@ -54,9 +55,17 @@ export function botPauseMs(settings: Pick<RoomSettings, 'botDelayMs'> & { botSpe
 }
 
 /**
- * Settings from a save or another host, with the bot speed filled in and "Start with the
- * introduction" a boolean (missing or not a boolean, as in every save: false).
+ * Settings from a save or another host, with the bot speed filled in, "Start with the
+ * introduction" a boolean (missing or not a boolean, as in every save: false) and the time limit
+ * for each step a number (missing, as in a save of app 0.2.0 or older: 0, off, so the game goes on
+ * as it was). The three time limits are clamped to the ranges the lobby offers (room.ts
+ * TIMER_RANGES; a legitimate save is always inside them).
  */
 export function normalizeSettings<T extends RoomSettings>(s: T): T {
-  return { ...s, botSpeed: botSpeedOf(s), intro: (s as { intro?: unknown }).intro === true };
+  return {
+    ...s, botSpeed: botSpeedOf(s), intro: (s as { intro?: unknown }).intro === true,
+    factoryOpTimeoutMs: clampTimer('factoryOpTimeoutMs', s.factoryOpTimeoutMs),
+    roundEndTimeoutMs: clampTimer('roundEndTimeoutMs', s.roundEndTimeoutMs),
+    stepTimeoutMs: clampTimer('stepTimeoutMs', (s as { stepTimeoutMs?: unknown }).stepTimeoutMs),
+  };
 }

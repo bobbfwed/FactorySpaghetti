@@ -140,9 +140,10 @@ export function toSave(
   // The introduction before the first move (Room.introWait, the setting `intro`) is never saved: a
   // game resumed from a save never waits for it, and the setting only matters in the lobby. Saves
   // keep the shape they had before it (old builds and the compact link form read them unchanged).
-  // The discard deadlines (#62) likewise: a resumed game starts the time again.
+  // The discard deadlines (#62) likewise: a resumed game starts the time again. So is the time limit
+  // for each step (its deadline; the setting itself is kept).
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
-  const { chat, cardPlays, roundEndDeadlines: _deadlines, discardDeadlines: _discard, introWait: _intro, ...rest } = room;
+  const { chat, cardPlays, roundEndDeadlines: _deadlines, discardDeadlines: _discard, stepDeadline: _step, introWait: _intro, ...rest } = room;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
   const { intro: _introSetting, ...settings } = room.settings;
   const clean: Room = {
@@ -247,6 +248,7 @@ export const FINGERPRINT_EXCLUDED: Readonly<Record<string, string>> = {
   FACTORY_OP_TIMEOUT_MS: 'a time limit of the online game (also a host setting), not a rule',
   ROUND_END_TIMEOUT_MS: 'a time limit of the online game (also a host setting), not a rule',
   ROUND_END_FOLLOW_UP_MS: 'a time limit of the online game, not a rule',
+  STEP_TIMEOUT_MS: 'a time limit of the online game (also a host setting), not a rule',
   BOT_WEIGHTS: 'how the bots play, not what is allowed',
   isPlayerCount: 'a type check (PLAYER_COUNTS is in the fingerprint)',
   pieceTemplate: 'a lookup into PIECE_TEMPLATES and MINE_TEMPLATES (both in the fingerprint)',
@@ -732,6 +734,8 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
     && room.roundEndDeadlines.every(d => d === null || isNum(d))), 'deadline');
   check(room.discardDeadlines === undefined || (Array.isArray(room.discardDeadlines) && room.discardDeadlines.length <= config.MAX_PLAYERS
     && room.discardDeadlines.every(d => d === null || isNum(d))), 'deadline');
+  check(room.stepDeadline === undefined || (isObj(room.stepDeadline) && isInt(room.stepDeadline.seat)
+    && room.stepDeadline.seat >= 0 && room.stepDeadline.seat < config.MAX_PLAYERS && isNum(room.stepDeadline.at)), 'deadline');
   checkList(room.waiting, LIST_LIMITS.waiting, 'waiting list', w => isObj(w) && isStr(w.id, MAX_ID) && isStr(w.name, MAX_NAME));
   checkList(room.recent, LIST_LIMITS.recent, 'recent moves', r => isObj(r) && isInt(r.seat) && isStr(r.id, MAX_ID));
   checkList(room.log, LIST_LIMITS.log, 'log', e => isObj(e) && isInt(e.seq) && (e.seat === null || isInt(e.seat)) && isStr(e.text, MAX_LOG_TEXT));
@@ -778,6 +782,13 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   if (settings.intro !== undefined && typeof settings.intro !== 'boolean') {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
     const { intro: _i, ...plain } = settings;
+    (current as Obj).settings = plain;
+  }
+  // The time limit for each step (app 0.2.1) is a number or absent (a save of app 0.2.0 or older);
+  // anything else is dropped, so the game loads with the limit off (pacing.ts normalizeSettings).
+  if (settings.stepTimeoutMs !== undefined && !isNum(settings.stepTimeoutMs)) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+    const { stepTimeoutMs: _s, ...plain } = (current as Obj).settings as Obj;
     (current as Obj).settings = plain;
   }
   if (room.phase === 'lobby') {
@@ -967,7 +978,7 @@ export function isTableEvent(e: unknown, playerCount: number): boolean {
     case 'cardPlayed': case 'cardDiscarded':
       return seat(e.seat) && CARD_TYPES.has(e.card as string);
     case 'timeout':
-      return seat(e.seat) && (e.what === 'factory-op' || e.what === 'round-end' || e.what === 'discard');
+      return seat(e.seat) && (e.what === 'factory-op' || e.what === 'round-end' || e.what === 'discard' || e.what === 'step');
     case 'gameOver':
       return (e.winner === null || seat(e.winner)) && Array.isArray(e.tied) && e.tied.length <= config.MAX_PLAYERS && e.tied.every(seat)
         && (e.reason === null || e.reason === 'tesseracts' || e.reason === 'boardExhausted');

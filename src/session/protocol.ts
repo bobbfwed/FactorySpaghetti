@@ -32,7 +32,12 @@ import { CHAT_RAW_MAX } from './chat';
 // offer it and a build with it would send a Done its host refuses; a host without it would also
 // hand out cards where the room's other devices expect Ore. The two must not play in one room, so
 // the versions are kept apart at `hello`.
-export const PROTOCOL = 6;
+// 7: the time limit for each step (the setting `stepTimeoutMs`, the room's `stepDeadline`, app
+// 0.2.1). An older client would show no countdown while the host times its steps, and would drop
+// the host's new time-out event; an older host taking over would stop timing the steps the room's
+// setting promises. So the versions are kept apart at `hello`, as for chat. Not stored in saves (the
+// setting is; an older save loads with the limit off).
+export const PROTOCOL = 7;
 
 /** Error codes the host uses for refusals it makes itself (the engine adds its own codes). */
 export type SessionErrorCode =

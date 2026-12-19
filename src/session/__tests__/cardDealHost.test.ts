@@ -92,6 +92,9 @@ describe('a host change between the rounds', () => {
   it('while free Overstock pieces are placed: the pieces still to place carry over and the time limit starts again', async () => {
     const a = await hostFor(roomOf(OVERSTOCK), 0);
     expect(a.host.room.roundEndDeadline).toBe(a.sched.now() + LIMIT);
+    // The round-end limit covers it: no second clock (the time limit for each step is on, 90 s).
+    expect(a.host.room.settings.stepTimeoutMs).toBe(90_000);
+    expect(a.host.room.stepDeadline).toBeUndefined();
     // One piece placed by its player.
     const place = legalActions(a.host.room.game!, PLACER).find(x => x.type === 'PLACE_OVERSTOCK_PIECE')!;
     expect((await a.clients[PLACER]!.act(place)).ok).toBe(true);

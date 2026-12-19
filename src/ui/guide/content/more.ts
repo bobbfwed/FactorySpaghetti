@@ -1,10 +1,10 @@
 // Mines, bonus Tesseracts, winning, and playing online.
 
 import {
-  BONUS_THRESHOLDS, FACTORY_OP_TIMEOUT_MS, LEVERAGE_HAND, MATERIAL_VALUES, MINE_COSTS, ROUND_END_TIMEOUT_MS,
+  BONUS_THRESHOLDS, FACTORY_OP_TIMEOUT_MS, LEVERAGE_HAND, MATERIAL_VALUES, MINE_COSTS, ROUND_END_TIMEOUT_MS, STEP_TIMEOUT_MS,
   bonusesEnabled, type BonusKind,
 } from '../../../engine/config';
-import { defaultSettings, roundEndFollowUpMs } from '../../../session/room';
+import { defaultSettings, roundEndFollowUpMs, stepFollowUpMs } from '../../../session/room';
 import { BOT_TYPES } from '../../../bots/registry';
 import type { Topic } from '../types';
 import { minePointRows } from './turn';
@@ -158,10 +158,11 @@ export const online: Topic = {
       k: 'table', head: ['Timer', 'Normally', 'What it does'], rows: [
         ['Operate timer', secs(FACTORY_OP_TIMEOUT_MS), 'Time to answer for a building of yours activated on someone else\'s turn. When it runs out, the building runs only if it can without your materials, and is skipped otherwise; nothing is taken from your inventory.'],
         ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)} for your first move, then ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, `Your round-end steps end by themselves if you make no move in time (each player has their own countdown). You have this long for your first move; each move starts the countdown again, at the shorter length. The first time is also how long you have to choose a card to discard when you hold more than ${LEVERAGE_HAND.limit} Leverage cards; then one is discarded at random.`],
-        ['If a player drops', `A bot takes over after ${secs(st.awayGraceMs)}`, 'Or the game waits for the player to come back.'],
+        ['Time limit for each step', `${secs(STEP_TIMEOUT_MS)} for each step; ${secs(stepFollowUpMs(STEP_TIMEOUT_MS))} after one of yours has run out, until you move again`, 'Everything else you do on your own turn: the setup claims, the roll, placing a piece, each of your actions and the meeple. Each move you make starts it again. When it runs out, the game makes the simplest move for you: it rolls the dice, ends your actions (nothing is bought or built for you), or makes the claim or places the piece or meeple as a bot would. The rest of that turn is still yours, with the shorter time. A solo game against bots has no such limit.'],
+        ['If a player drops', `A bot takes over after ${secs(st.awayGraceMs)}`, 'Or the game waits for the player to come back (the time limits above still apply to their seat).'],
       ],
     },
-    { k: 'p', t: 'The host sets the operate and round-end timers and the wait for a dropped player in the lobby, and can switch the first two off. A saved game keeps its own timers; the host can change them in the lobby of the resumed game, before pressing **Continue game**. Steps 1 to 4 of your own turn have no timer.' },
+    { k: 'p', t: 'The host sets the three timers and the wait for a dropped player in the lobby, and can switch the timers off (the time limit for each step can be set from 40 seconds to 5 minutes). A saved game keeps its own timers; the host can change them in the lobby of the resumed game, before pressing **Continue game**.' },
     { k: 'note', tone: 'warn', t: 'Timers keep counting while this guide is open, and the game carries on underneath it. If the game is waiting for you, close the guide to answer.' },
     { k: 'h', t: 'Bots', id: 'bots' },
     { k: 'p', t: 'Bots follow the same rules and choose from the same legal moves as you. In the lobby (and on the solo **Game set-up** screen) the host chooses the level of each bot seat with the **Easy**, **Medium** and **Hard** buttons on the seat:' },

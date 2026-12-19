@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoomSettings } from '../../session/room';
 import { newLobbyRoom } from '../../session/room';
-import { AWAY_POLICY_LABEL, BOT_SPEED_LABEL, INTRO_SETTING_TEXT, lobbySettingLines, timerSettingLines } from '../lobby';
+import { AWAY_POLICY_LABEL, BOT_SPEED_LABEL, INTRO_SETTING_TEXT, STEP_STEPS, lobbySettingLines, timerSettingLines } from '../lobby';
 
 const base = (): RoomSettings => newLobbyRoom('ABCDE', 'Ann').settings;
 const lines = (patch: Partial<RoomSettings>): Record<string, string> =>
@@ -12,18 +12,19 @@ const lines = (patch: Partial<RoomSettings>): Record<string, string> =>
 
 describe('the lobby settings summary', () => {
   it('lists every setting once, in the order of the host\'s controls', () => {
-    expect(lobbySettingLines(base()).map(l => l.name)).toEqual(['Players', 'Bot speed', 'Operate timer', 'Round-end timer', 'If a player drops']);
+    expect(lobbySettingLines(base()).map(l => l.name)).toEqual(['Players', 'Bot speed', 'Operate timer', 'Round-end timer', 'Time limit for each step', 'If a player drops']);
   });
 
   it('shows only the chosen value of each setting (the owner\'s mock-up)', () => {
     expect(lobbySettingLines({
-      ...base(), playerCount: 4, botSpeed: 'fast', factoryOpTimeoutMs: 120_000, roundEndTimeoutMs: 0, awayPolicy: 'bot', awayGraceMs: 60_000,
+      ...base(), playerCount: 4, botSpeed: 'fast', factoryOpTimeoutMs: 120_000, roundEndTimeoutMs: 0, stepTimeoutMs: 150_000, awayPolicy: 'bot', awayGraceMs: 60_000,
     })).toEqual([
       { name: 'Players', value: '4' },
       { name: 'Bot speed', value: 'Fast' },
       { name: 'Operate timer', value: '2 min' },
       // The host's stepper says "No limit" for a timer that is switched off.
       { name: 'Round-end timer', value: 'No limit' },
+      { name: 'Time limit for each step', value: '2 min 30 s' },
       { name: 'If a player drops', value: 'A bot takes over after 1 min' },
     ]);
   });
@@ -58,9 +59,13 @@ describe('the lobby settings summary', () => {
   });
 
   it('a saved game\'s timers on their own', () => {
-    expect(timerSettingLines({ ...base(), factoryOpTimeoutMs: 0, roundEndTimeoutMs: 40_000 })).toEqual([
+    expect(timerSettingLines({ ...base(), factoryOpTimeoutMs: 0, roundEndTimeoutMs: 40_000, stepTimeoutMs: 0 })).toEqual([
       { name: 'Operate timer', value: 'No limit' },
       { name: 'Round-end timer', value: '40 s' },
+      { name: 'Time limit for each step', value: 'No limit' },
     ]);
+    // A new room's time limit for each step: 90 seconds; the host's steps go from 40 seconds to 5 minutes, or off.
+    expect(timerSettingLines(base())[2]).toEqual({ name: 'Time limit for each step', value: '1 min 30 s' });
+    expect(STEP_STEPS).toEqual([0, 40_000, 50_000, 60_000, 75_000, 90_000, 120_000, 150_000, 180_000, 240_000, 300_000]);
   });
 });

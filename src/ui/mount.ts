@@ -124,7 +124,8 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
   setInterval(() => {
     const room = ctrl.room;
     if (!room || (key !== 'game-text' && key !== 'lobby')) return;
-    const ticking = room.opDeadline !== null || room.roundEndDeadline !== null || room.seats.some(s => s.awaySince !== null && !s.connected);
+    const ticking = room.opDeadline !== null || room.roundEndDeadline !== null || room.stepDeadline !== undefined
+      || room.seats.some(s => s.awaySince !== null && !s.connected);
     if (ticking) schedule();
   }, 1000);
 }

@@ -61,7 +61,8 @@ describe('off-turn operate-or-skip timer', () => {
     const game = findState(2, s => s.phase === 'actions' && s.pendingFactoryOps.length > 0
       && s.pendingFactoryOps.every(e => e.ownerId === activeSeat(s)));
     const active = activeSeat(game)!;
-    const { host, sched } = await host2(game, active, { factoryOpTimeoutMs: 8000, roundEndTimeoutMs: 0 });
+    // (The time limit for each step covers them: stepTimer.test.ts. Off here.)
+    const { host, sched } = await host2(game, active, { factoryOpTimeoutMs: 8000, roundEndTimeoutMs: 0, stepTimeoutMs: 0 });
     expect(host.room.opDeadline).toBeNull();
     const before = JSON.stringify(host.room.game);
     await sched.advance(10 * 60_000);

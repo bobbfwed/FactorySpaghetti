@@ -207,7 +207,7 @@ describe('the v2 layout', () => {
 
   it('carries its revision; a newer revision or room format is "made by a newer version", never misread', async () => {
     const bytes = encodeSave(save())!;
-    expect(LAYOUT_REVISION).toBe(6);
+    expect(LAYOUT_REVISION).toBe(7);
     expect(bytes[0]! >> 3).toBe(LAYOUT_REVISION << 1); // the first field: the revision, no "more" bit
     expect(await kindOf(container(bytes))).toBe('opened');
     expect(await kindOf(container(withRevision(bytes, LAYOUT_REVISION + 1)))).toBe('unsupported-version');
@@ -277,8 +277,8 @@ describe('the v2 layout', () => {
       { player: 3, card: 'scoutingDrone', ore: 0 }, { player: 1, card: 'solarFlare', ore: 0 }, { player: 2, card: 'solarFlare', ore: 0 },
     ] });
     expect(back.room.seq).toBe(999);
-    // Today's writer writes it in layout revision 6 (#68: one more bit, no Ore choice), which reads
-    // back to the same save.
+    // Today's writer writes it in layout revision 7 (#68: one more bit, no Ore choice; the time limit
+    // for each step: one more byte, no setting), which reads back to the same save.
     const again = await packLink(back);
     expect(again.startsWith('v2.')).toBe(true);
     expect(again).not.toBe(V2_LINK_REVISION_5_STACKS_67);

@@ -20,7 +20,7 @@ import type { Action } from '../../engine/actions';
 import type { GameState, PieceType, PlayerId } from '../../engine/state';
 import { PlayController, reshuffledBy, targetKey } from '../../play';
 import type { Room } from '../../session/room';
-import { withoutIntroWait } from '../../session/room';
+import { withStepDeadlineOf, withoutIntroWait } from '../../session/room';
 import { busyView, introWaitView, lockReasonOf, type LockReason } from './lockedView';
 import type { PlayerColor, Table, Target, ViewInsets } from '../../table/types';
 import { connectionBanner } from '../common';
@@ -720,13 +720,13 @@ export function tableGameView(ctrl: AppController): View {
     // The displayed room, with the newest seats, settings and deadlines (the per-seat round-end
     // deadlines too, when the host sends them).
     const perSeat = (newest as Room & { roundEndDeadlines?: ReadonlyArray<number | null> }).roundEndDeadlines;
-    const r0: Room = shown === newest || ahead ? newest : {
+    const r0: Room = shown === newest || ahead ? newest : withStepDeadlineOf({
       ...shown, seats: newest.seats, hostSeat: newest.hostSeat, waiting: newest.waiting, settings: newest.settings,
       opDeadline: newest.opDeadline, roundEndDeadline: newest.roundEndDeadline, hold: newest.hold,
       ...(perSeat ? { roundEndDeadlines: perSeat } : {}),
       // The discard deadlines (#62), the newest room's too.
       ...(newest.discardDeadlines ? { discardDeadlines: newest.discardDeadlines } : {}),
-    };
+    }, newest); // and the newest time limit for each step (or none)
     // Whether the game waits for the introduction is always the newest room's word.
     const r: Room = newest.introWait ? { ...r0, introWait: newest.introWait } : withoutIntroWait(r0);
     const lock = lockReason();

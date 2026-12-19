@@ -128,9 +128,11 @@ export function colorChoices(room: Room, seat: number): { color: SeatColor; free
 }
 
 // Timer steps for the lobby steppers, in milliseconds (within the host session's clamped ranges).
-// Each list holds its default (FACTORY_OP_TIMEOUT_MS 16 s, ROUND_END_TIMEOUT_MS 40 s).
+// Each list holds its default (FACTORY_OP_TIMEOUT_MS 16 s, ROUND_END_TIMEOUT_MS 40 s, STEP_TIMEOUT_MS 90 s).
 export const OPERATE_STEPS = [0, 4_000, 6_000, 8_000, 10_000, 12_000, 16_000, 20_000, 30_000, 45_000, 60_000, 90_000, 120_000];
 export const ROUND_END_STEPS = [0, 10_000, 15_000, 20_000, 30_000, 40_000, 60_000, 90_000, 120_000, 180_000, 300_000, 600_000];
+// The time limit for each step: off, or 40 seconds to 5 minutes (the owner's choice: never below 40 s).
+export const STEP_STEPS = [0, 40_000, 50_000, 60_000, 75_000, 90_000, 120_000, 150_000, 180_000, 240_000, 300_000];
 export const GRACE_STEPS = [0, 15_000, 30_000, 60_000, 90_000, 120_000, 180_000, 300_000, 600_000];
 
 /** The next value up or down a list of steps from `current` (which need not be on the list). */
@@ -162,11 +164,15 @@ export const AWAY_POLICY_LABEL: Record<RoomSettings['awayPolicy'], string> = { b
 /** One line of the settings as a player who cannot change them sees it: a name and the chosen value. */
 export interface SettingLine { readonly name: string; readonly value: string }
 
-/** The operate timer and the round-end timer, named and worded as the host's steppers show them. */
+/** The name of the host's time limit for each step (the lobby's stepper and everyone's summary). */
+export const STEP_TIMER_NAME = 'Time limit for each step';
+
+/** The operate timer, the round-end timer and the time limit for each step, named and worded as the host's steppers show them. */
 export function timerSettingLines(st: RoomSettings): SettingLine[] {
   return [
     { name: 'Operate timer', value: timerWords(st.factoryOpTimeoutMs) },
     { name: 'Round-end timer', value: timerWords(st.roundEndTimeoutMs) },
+    { name: STEP_TIMER_NAME, value: timerWords(st.stepTimeoutMs) },
   ];
 }
 
