@@ -14,6 +14,7 @@ import type { Ctx, SheetTab } from './context';
 import { seatColor, seatHex, seatName } from './context';
 import { MATERIAL_ICON, MATERIAL_LIST, cardFace, count, materialWell, sectionHead, totalValue } from './pieces';
 import { homeModuleTray } from './moduleChooser';
+import { type Axis, trayHintLayer } from './trayHints';
 import { storageStrip } from './feedback';
 import { bonusLabels, tallyRow } from './bonusUi';
 import { cachedBonuses, cachedLog, cachedRules } from './memo';
@@ -236,6 +237,11 @@ function quickRow(ctx: Ctx): HTMLElement | null {
     }, h('span', { text: 'Tray & bank' }), icon('chevron', undefined, 'ic chev up')));
 }
 
+function withLayer(tray: HTMLElement, axis: Axis): HTMLElement {
+  tray.append(trayHintLayer(axis));
+  return tray;
+}
+
 const TABS: { id: SheetTab; label: string }[] = [
   { id: 'tray', label: 'Tray' }, { id: 'cards', label: 'Cards' }, { id: 'log', label: 'Log' }, { id: 'rules', label: 'Rules' },
 ];
@@ -247,7 +253,8 @@ function tabContent(ctx: Ctx): Child {
       if (ctx.me === null) return h('p', { class: 'muted', text: 'You are watching this game.' });
       return h('div', { class: 'tg-traytab' },
         h('div', { class: 'tg-trayrow' },
-          h('div', null, sectionHead('Control Modules'), homeModuleTray(ctx, 'phone')),
+          // With a layer for the glows at the row's ends when it scrolls sideways (trayHints.ts).
+          h('div', null, sectionHead('Control Modules'), withLayer(homeModuleTray(ctx, 'phone'), 'x')),
           h('div', { class: 'side' }, sectionHead('Components'), components(ctx, 'tg-comp'),
             h('div', { class: 'tg-mats' }, materialWells(ctx, 'tg-mat small')), totalValue(ctx.view.totalValue ?? 0))),
         // The bank right under your components (it is what the actions step uses), before the
@@ -352,6 +359,8 @@ export function phoneSheet(ctx: Ctx): HTMLElement {
           onclick: () => { ctx.ui.sheetTab = t.id; ctx.redraw(); },
         }, t.label, t.id === 'cards' && cards > 0 ? h('span', { class: 'badge', text: String(ctx.game.players[ctx.me ?? 0]?.hand.length ?? cards) }) : null))),
         h('div', { class: 'tg-sheetbody', attrs: { role: 'tabpanel' } }, tabContent(ctx)),
+        // The glows at its top and bottom for Control Modules to choose out of view (trayHints.ts).
+        trayHintLayer('y'),
       ]
       : restingRows(ctx),
     ctx.me !== null ? h('div', { class: 'tg-sheetact' }, autoplayNote(ctx), undoBeltsButton(ctx), backToActionsButton(ctx), oreInsteadButton(ctx), primaryButton(ctx)) : null);

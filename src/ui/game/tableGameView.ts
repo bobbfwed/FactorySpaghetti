@@ -86,7 +86,8 @@ import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
 import { discardPrompt, syncDiscardFocus } from './discardPrompt';
 import { freeCardNotice } from './freeCardNotice';
 import { rowAt, rowBoxes, symbolPills } from './symbolPills';
-import { EdgeHints, edgeFeed, plainArea, withoutPointGlows, type FreeArea } from './edgeHints';
+import { EdgeHints, edgeFeed, glowColor, plainArea, withoutPointGlows, type FreeArea } from './edgeHints';
+import { TrayHints } from './trayHints';
 import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
 import { aboutPanel, aboutTap, askAbout, hurriedBetweenRounds, phoneCardHalf, syncAboutFocus } from './aboutCard';
 
@@ -363,6 +364,9 @@ export function tableGameView(ctrl: AppController): View {
   });
   hud.before(edge.el);
   offs.push(() => edge.dispose());
+  // Phone: the Control Module tray scrolls to lit modules and glows at its ends for those out of view (trayHints.ts).
+  const trayHints = new TrayHints();
+  offs.push(() => trayHints.dispose());
 
   function onPlayChange(): void {
     const v = play.view;
@@ -860,6 +864,7 @@ export function tableGameView(ctrl: AppController): View {
     // Phone: the question card keeps below the top row and clear of the building it asks about where it can.
     if (phone) { const a = ctx.view.prompts[0]?.anchor; placeAskCard(hud, a ? debug.point(a)?.y ?? null : null); }
     syncEdge(ctx, ended, tut);
+    trayHints.sync(hud, { still: feelState.speed === 'off' || prefersReducedMotion(), color: glowColor(seatHex(ctx.room, ctx.me)) });
     placePreview.place(hud, phone);
     placeTipEdges(hud);
     // The tray chooser (moduleChooser.ts) keeps clear of the building being claimed or upgraded.

@@ -1,0 +1,16 @@
+/* The Control Module tray's hints on a phone (trayHints.ts): a layer laid over the visible part of a
+   scrolling box (the sideways row of modules, or the bar's tab body) holding the board's edge glows
+   (edgeHints.css .tg-edgeglow: the same glow in the player's highlight colour, its dark rim, its slow
+   pulse and its arrow button with a 44 px target). Only the arrow takes a tap, never the glow. */
+
+/* The row's layer is placed in the tray's own box (the layer's place is measured from here). */
+.tg-modwrap.phone { position: relative; }
+
+.tg-trayhints { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; overflow: hidden; --hint: #8fb1ea; }
+
+/* No arrow where it would lie on a module that can be chosen and is in full view: the glow alone. */
+.tg-trayhints .tg-edgeglow.nobtn .tg-edgebtn { display: none; }
+
+/* No pulse and no fades with the game's animation speed set to off (reduced motion: edgeHints.css). */
+.tg-trayhints.still .bar { animation: none; }
+.tg-trayhints.still .tg-edgeglow { transition: none; }
