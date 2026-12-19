@@ -122,6 +122,39 @@ export function edgeLine(side: Side, along: number, base: Rect, boxes: readonly 
   return line;
 }
 
+/** Where a hint's arrow button has its middle, from the hint's point on the edge (edgeHints.css). */
+export function buttonCentre(side: Side, p: Pt): Pt {
+  const d = HINT_DEPTH_PX / 2 - 1;
+  switch (side) {
+    case 'left': return { x: p.x + d, y: p.y };
+    case 'right': return { x: p.x - d, y: p.y };
+    case 'top': return { x: p.x, y: p.y + d };
+    default: return { x: p.x, y: p.y - d };
+  }
+}
+
+/** A hint's button keeps this far (CSS px, middle to middle) from a lit thing in view, so it never covers one. */
+export const BUTTON_CLEAR_PX = 36;
+
+/**
+ * The place along the edge for a hint wanted at `along`: there, unless its button would lie on a
+ * lit thing in view (`lit`, page points; owner, after a game on a phone: the arrow sat on a lit
+ * piece at the edge and took its tap); then the nearest place along the edge, in steps, where it
+ * would not, between `lo` and `hi`; if there is none, where it was wanted.
+ */
+export function clearAlong(side: Side, along: number, point: (along: number) => Pt, lit: readonly Pt[], lo: number, hi: number): number {
+  if (lit.length === 0) return along;
+  const clear = (a: number): boolean => {
+    const c = buttonCentre(side, point(a));
+    return lit.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= BUTTON_CLEAR_PX);
+  };
+  if (clear(along)) return along;
+  for (let k = 1; k <= 6; k++) {
+    for (const a of [along + k * 20, along - k * 20]) if (a >= lo && a <= hi && clear(a)) return a;
+  }
+  return along;
+}
+
 /** The point on the edge where a hint on `side` at `along` sits (page CSS px), clear of `boxes`; never past the middle of `free`. */
 export function hintPoint(side: Side, along: number, area: FreeArea, boxes: readonly Rect[]): Pt {
   const f = area.free;
@@ -319,6 +352,8 @@ export interface EdgeDeps {
   glide(t: Target, to: Pt, ms: number): number;
   /** Animation is off (the player's speed setting or the device's reduced motion). */
   still(): boolean;
+  /** A glide started by a hint has ended (the interface places its floating panels again). */
+  settled?(): void;
 }
 
 interface Node {
@@ -391,7 +426,17 @@ export class EdgeHints {
     const c = edgeHints(chipIn, area, this.wasOut, (s) => (s === 'top' || s === 'bottom' ? EDGE.chipGapTopPx : EDGE.chipGapSidePx));
     this.wasOut = new Set([...g.out, ...c.out]);
     const boxes = area.keepClear ? [...area.panels, ...area.keepClear] : area.panels;
-    const at = (side: Side, along: number): Pt => hintPoint(side, along, area, boxes);
+    // Lit things in view: a hint's button moves along its edge rather than lie on one (clearAlong).
+    const seen: Pt[] = [];
+    for (const i of glowIn) if (i.p && !g.out.has(i.key)) seen.push(i.p);
+    for (const i of chipIn) if (i.p && !c.out.has(i.key)) seen.push(i.p);
+    const f = area.free;
+    const at = (side: Side, along: number): Pt => {
+      const across = side === 'top' || side === 'bottom';
+      const lo = (across ? f.left : f.top) + EDGE.endPadPx, hi = (across ? f.right : f.bottom) - EDGE.endPadPx;
+      const a = clearAlong(side, along, x => hintPoint(side, x, area, boxes), seen, lo, hi);
+      return hintPoint(side, a, area, boxes);
+    };
     g.clusters.forEach((cl, i) => this.showGlow(i, cl, at));
     this.hideFrom(this.glows, g.clusters.length);
     c.clusters.forEach((cl, i) => this.showChip(i, cl, at));
@@ -490,6 +535,6 @@ export class EdgeHints {
     this.frame();
     if (this.timer) clearTimeout(this.timer);
     // The table draws no frames once the camera rests: look again just after the glide.
-    this.timer = setTimeout(() => { this.timer = null; this.frame(); }, ms + 40);
+    this.timer = setTimeout(() => { this.timer = null; this.frame(); this.deps.settled?.(); }, ms + 40);
   }
 }

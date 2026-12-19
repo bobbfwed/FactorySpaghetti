@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   chipLabel, cluster, distanceOutside, EDGE, edgeHints, edgeLine, edgePoint, glideTime, glowColor, glowLabel, hintPoint, isOut, landingPoint, plainArea, topSymbol,
-  edgeFeed, type EdgeEntry, type EdgeInput, type FreeArea,
+  BUTTON_CLEAR_PX, buttonCentre, clearAlong, edgeFeed, type EdgeEntry, type EdgeInput, type FreeArea,
 } from '../edgeHints';
 import type { Ctx } from '../context';
 
@@ -174,6 +174,33 @@ describe('floating panels', () => {
   it('under a panel too big to cut away (inside the carved area): no hint', () => {
     const big = { left: 0, top: 0, right: 400, bottom: 900 };
     expect(edgeHints([inp('a', CX, CY)], { base: FREE, panels: [big], free: FREE }, new Set(), gap100).clusters).toEqual([]);
+  });
+});
+
+describe('the arrow button keeps off lit things in view', () => {
+  const place = (side: 'left' | 'right' | 'top' | 'bottom') => (a: number): { x: number; y: number } => hintPoint(side, a, AREA, []);
+  it('its middle is 24 px in from the edge', () => {
+    expect(buttonCentre('right', { x: 376, y: 200 })).toEqual({ x: 352, y: 200 });
+    expect(buttonCentre('top', { x: 100, y: 80 })).toEqual({ x: 100, y: 104 });
+  });
+  it('stays where it is wanted when nothing lit is under its button', () => {
+    expect(clearAlong('right', 200, place('right'), [{ x: 300, y: 200 }], 106, 454)).toBe(200);
+    expect(clearAlong('right', 200, place('right'), [], 106, 454)).toBe(200);
+  });
+  it('moves along the edge, to the nearest clear place, from a lit piece at the edge', () => {
+    // A lit piece right under where the button would be.
+    const a = clearAlong('right', 200, place('right'), [{ x: 350, y: 205 }], 106, 454);
+    expect(a).not.toBe(200);
+    const c = buttonCentre('right', place('right')(a));
+    expect(Math.hypot(c.x - 350, c.y - 205)).toBeGreaterThanOrEqual(BUTTON_CLEAR_PX);
+    expect(Math.abs(a - 200)).toBeLessThanOrEqual(60);
+  });
+  it('keeps within the edge, and stays put when no place along it is clear', () => {
+    const lit = Array.from({ length: 30 }, (_, i) => ({ x: 352, y: 80 + i * 14 }));
+    expect(clearAlong('right', 200, place('right'), lit, 106, 454)).toBe(200);
+    // At the end of the edge it may only move inwards.
+    const a = clearAlong('right', 110, place('right'), [{ x: 352, y: 112 }], 106, 454);
+    expect(a).toBeGreaterThan(110);
   });
 });
 

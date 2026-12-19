@@ -12,7 +12,7 @@ import { playingRoom } from '../../../session/__tests__/helpers';
 import { installFakeDom, type FakeEl } from '../../guide/__tests__/fakeDom';
 import type { Ctx } from '../context';
 import { initialUi } from '../context';
-import { PHONE_TAG_ASK, askCard, promptCards } from '../prompts';
+import { PHONE_TAG_ASK, askCard, askSpot, promptCards } from '../prompts';
 import { phoneSheet } from '../yourArea';
 
 const read = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -151,6 +151,39 @@ describe('where the card stands', () => {
     const phonePanels = /const PHONE_PANELS = '([^']*)'/.exec(view)?.[1] ?? '';
     expect(phonePanels).not.toBe('');
     expect(phonePanels).not.toMatch(/tg-ask/);
+  });
+
+  it('never above the top row and the turn order, and clear of the camera buttons (real phone, 0.2.01)', () => {
+    const up = rule(askCss, '.tg:not(.landscape) .tg-hud.phone:not(.sheet-open) .tg-ask');
+    expect(up).toMatch(/right: 60px;/);
+    expect(up).toMatch(/max-height: calc\(100% - var\(--sheet-rest\) - 8px - var\(--ask-top, 64px\)\);/);
+    expect(askCss).toMatch(/\.tg\.landscape \.tg-hud\.phone \.tg-ask \{ right: calc\(var\(--side-w\) \+ 116px\); max-height: calc\(100% - 8px - var\(--ask-top, 56px\)\); \}/);
+    expect(view).toMatch(/placeAskCard\(hud, /);
+  });
+
+  it('one decision: its words scroll inside the card, its buttons stay in view', () => {
+    const { s, me } = decision(true);
+    const card = fk(askCard(ctxFor(s, me, { phone: true })));
+    expect(card.className).toContain(' one');
+    const body = card.querySelector('.tg-askbody')!;
+    expect(body.querySelector('.tg-supply')).not.toBeNull();
+    expect(body.querySelectorAll('button')).toHaveLength(0);
+    expect(rule(askCss, '.tg-ask.one .tg-askbody')).toMatch(/overflow-y: auto;/);
+    expect(rule(askCss, '.tg-ask.one')).toMatch(/overflow: hidden;/);
+  });
+});
+
+describe('the card keeps clear of the building it asks about where it can (askSpot)', () => {
+  // A phone upright: the room for the card runs from 120 (below the turn order) to 420 (the bar).
+  it('above the bar when the building is not under it there', () => {
+    expect(askSpot(160, 200, 120, 420)).toBe('bottom');
+    expect(askSpot(null, 200, 120, 420)).toBe('bottom');
+  });
+  it('at the top when it would cover the building above the bar and not there', () => {
+    expect(askSpot(380, 200, 120, 420)).toBe('top');
+  });
+  it('above the bar when it would cover the building either way (the board never moves for it)', () => {
+    expect(askSpot(300, 260, 120, 420)).toBe('bottom');
   });
 });
 

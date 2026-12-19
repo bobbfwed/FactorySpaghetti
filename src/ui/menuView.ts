@@ -33,6 +33,8 @@ export function menuView(ctrl: AppController, version: string): View {
     class: 'name-input', type: 'text', value: ctrl.state.name, placeholder: 'Your name',
     attrs: { maxlength: '20', autocomplete: 'nickname', 'aria-label': 'Your name', enterkeyhint: 'done', spellcheck: 'false' },
     oninput: () => { ctrl.setName(nameInput.value); },
+    // The keyboard's "done" key closes the keyboard (on a phone it stayed up over the menu).
+    onkeydown: (e) => { if (e.key === 'Enter') nameInput.blur(); },
   });
   const nameField = h('label', { class: 'field' },
     h('span', { class: 'label', text: 'Your name' }),

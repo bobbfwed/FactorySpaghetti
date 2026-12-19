@@ -31,3 +31,46 @@
 }
 /* The cost badges stick out of a cell's top right corner: room for them inside the scrolling row. */
 .tg.landscape .tg-modwrap.phone .tg-modtray { padding-top: 12px; }
+
+/* Sideways, what the roll did stays in the table area, short of the two columns of camera buttons
+   (8 + 96 + 12 px): it ran on under the side panel in one line, cut off, over the buttons. */
+.tg.landscape .tg-hud.phone .tg-roll.has-line { max-width: calc(100% - var(--side-w) - 124px); }
+
+/* Sideways in the browser the page is only about 298 px tall (the installed app has about 384): the
+   panel's middle, which scrolls, was about 60 px and the Control Module row hid behind the big button.
+   There every row gives a little and the instruction keeps to one line (whose turn and the countdown
+   stay; a tap on the line shows all of it: turnBar.ts stepLine), so the middle keeps about 110 px
+   and the big button stays in view. */
+@media (max-height: 340px) {
+  .tg.landscape .tg-hud .tg-sheet { padding-top: calc(4px + env(safe-area-inset-top, 0px)); padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .tg.landscape .tg-hud .tg-sheet .tg-stepline { height: 30px; }
+  .tg.landscape .tg-hud .tg-sheet .tg-stepline .tg-step { height: 30px; font-size: 13.5px; }
+  .tg.landscape .tg-hud .tg-sheet .tg-instr2 { margin: 4px 2px 6px; line-height: 1.3; }
+  .tg.landscape .tg-hud .tg-sheet .tg-instr2.clamp { flex-wrap: nowrap; cursor: pointer; }
+  .tg.landscape .tg-hud .tg-sheet .tg-instr2.clamp > * { flex: none; min-width: 0; white-space: nowrap; }
+  .tg.landscape .tg-hud .tg-sheet .tg-instr2.clamp > .tg-instrtx { flex: 1 1 0; min-width: 48px; overflow: hidden; text-overflow: ellipsis; }
+  /* A countdown gets a line of its own above the instruction's (the two squeezed each other to a word). */
+  .tg.landscape .tg-hud .tg-sheet .tg-instr2.clamp:has(> .tg-countdown) { flex-wrap: wrap; }
+  .tg.landscape .tg-hud .tg-sheet .tg-instr2.clamp > .tg-countdown { order: -1; flex: 1 0 100%; height: 24px; min-height: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 24px; }
+  .tg.landscape .tg-hud .tg-sheet .tg-instr2.clamp > .tg-renotes { display: none; }
+  .tg.landscape .tg-hud .tg-sheet .tg-tabs { padding: 2px; margin-bottom: 6px; }
+  .tg.landscape .tg-hud .tg-sheet .tg-sheetbody { margin-bottom: 6px; }
+  .tg.landscape .tg-hud .tg-sheet .tg-sheetact { gap: 6px; }
+  .tg.landscape .tg-hud .tg-sheet .tg-sheetact .tg-primary { height: 48px; font-size: 16px; }
+  .tg.landscape .tg-hud .tg-sheet .tg-sheetact .tg-primary.has-why { height: 56px; }
+  .tg.landscape .tg-hud .tg-sheet .tg-trayrow { gap: 6px; }
+}
+
+/* The countdown of a time limit (the round end's, a step's) comes first in the bar's middle, so it
+   is in view when the middle scrolls (seen on a real phone: at the round end it lay below the fold
+   and the steps ended unseen), and its words wrap on a narrow bar instead of running off the screen
+   ("Ends by itself in 22 s without a move (you take the Leverage card)" is about 380 px). Held
+   sideways on a short screen it keeps to one line of its own above the instruction's (above). */
+.tg-sheet .tg-instr2 > .tg-countdown { order: -1; white-space: normal; height: auto; min-height: 26px; padding: 4px 10px; line-height: 1.25; max-width: 100%; }
+
+/* Pulled up, the bar's handle is at the top of the open bar (100 px below the top): the notices at
+   the top (game.css .tg-notes: a card played as soon as it was drawn, a failed command) move above
+   it, over the top row, and never reach down to it; the Tip card of tutorial mode waits until the
+   bar is put away (it would lie over the tray; the tray's own tip marks stay). */
+.tg:not(.landscape) .tg-hud.phone.sheet-open .tg-notes { top: 6px; max-height: 88px; overflow-y: auto; overscroll-behavior: contain; }
+.tg:not(.landscape) .tg-hud.phone.sheet-open .tg-tutor { display: none; }

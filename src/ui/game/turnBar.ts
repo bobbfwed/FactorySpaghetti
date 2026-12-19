@@ -173,8 +173,13 @@ export function stepLine(ctx: Ctx): Child[] {
     h('div', { class: 'tg-stepline' }, steps(ctx, true), dots,
       h('span', { class: 'tg-round' }, roundBadge(ctx.game).prefix, h('b', { text: roundBadge(ctx.game).num }))),
     finalRoundNote(ctx, 'tg-final phone'),
-    h('div', { class: 'tg-instr2', attrs: { role: 'status', 'aria-live': 'polite' } },
-      whose(ctx), h('span', { text: ctx.view.instruction }), roundEndClock(ctx), notesEl(ctx)),
+    h('div', {
+      // Held sideways on a short screen (sheet.css), the instruction keeps to one line unless tapped open.
+      class: `tg-instr2${ctx.landscape && !ctx.ui.instrOpen ? ' clamp' : ''}`,
+      attrs: { role: 'status', 'aria-live': 'polite', ...(ctx.landscape ? { 'data-instr': '1' } : {}) },
+      ...(ctx.landscape ? { onclick: (): void => { ctx.ui.instrOpen = !ctx.ui.instrOpen; ctx.redraw(); } } : {}),
+    },
+      whose(ctx), h('span', { class: 'tg-instrtx', text: ctx.view.instruction }), roundEndClock(ctx), notesEl(ctx)),
     introWaitNotice(ctx.ctrl, 'inline'),
   ];
 }

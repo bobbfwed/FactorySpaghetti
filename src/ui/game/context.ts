@@ -57,10 +57,12 @@ export interface UiState {
   aboutOffSeed: number | null;
   /** The player has been told once where to turn the cards back on. */
   aboutOffTold: boolean;
+  /** Phone held sideways on a short screen: the instruction is shown in full (a tap on its one line). */
+  instrOpen: boolean;
 }
 
 export function initialUi(): UiState {
-  return { menuOpen: false, side: null, sheetOpen: false, sheetTab: 'tray', card: null, seat: null, overHidden: false, topDown: false, diceRolling: false, sheetUserClosed: false, storeDismissed: false, rollOutcome: null, rollNotes: {}, queueOpen: false, handOpen: false, announce: null, rollOpen: false, bonus: null, plays: null, about: null, aboutOffSeed: null, aboutOffTold: false };
+  return { menuOpen: false, side: null, sheetOpen: false, sheetTab: 'tray', card: null, seat: null, overHidden: false, topDown: false, diceRolling: false, sheetUserClosed: false, storeDismissed: false, rollOutcome: null, rollNotes: {}, queueOpen: false, handOpen: false, announce: null, rollOpen: false, bonus: null, plays: null, about: null, aboutOffSeed: null, aboutOffTold: false, instrOpen: false };
 }
 
 /** What the interface may ask of the play controller (the moves a player makes). */

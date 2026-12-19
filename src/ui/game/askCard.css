@@ -16,6 +16,26 @@
 }
 .tg-hud.phone.sheet-open .tg-ask { bottom: 8px; max-height: calc(100% - 72px); }
 .tg.landscape .tg-hud.phone .tg-ask { left: 8px; right: calc(var(--side-w) + 8px); bottom: 8px; max-height: calc(100% - 64px); }
+
+/* 0.2.01, after the sweep on a real phone: the card never reaches above the top row and the turn
+   order (--ask-top, measured by prompts.ts placeAskCard), so on a short screen it no longer covers
+   them; upright with the bar closed, and sideways, it stops short of the camera buttons (as the
+   notices do: 8 + 44 + 8 px; sideways their two columns, 8 + 96 + 12 px). With one decision its words
+   scroll inside it and its buttons stay in view. When it would cover the building it asks about and
+   the top of its room would not, it goes there (.at-top); the board never moves for it. */
+.tg:not(.landscape) .tg-hud.phone:not(.sheet-open) .tg-ask { right: 60px; max-height: calc(100% - var(--sheet-rest) - 8px - var(--ask-top, 64px)); }
+.tg:not(.landscape) .tg-hud.phone:not(.sheet-open) .tg-ask.at-top { top: var(--ask-top, 64px); bottom: auto; }
+.tg.landscape .tg-hud.phone .tg-ask { right: calc(var(--side-w) + 116px); max-height: calc(100% - 8px - var(--ask-top, 56px)); }
+.tg.landscape .tg-hud.phone .tg-ask.at-top { top: var(--ask-top, 56px); bottom: auto; }
+.tg-ask.one { overflow: hidden; }
+.tg-ask.one .tg-askitem { flex: 0 1 auto; min-height: 0; }
+.tg-ask.one .tg-askbody { flex: 0 1 auto; min-height: 44px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.tg-ask.one .tg-askitem > :not(.tg-askbody) { flex: none; }
+/* Too little room even for its buttons: the whole card scrolls (prompts.ts placeAskCard). */
+.tg-ask.one.tight { overflow-y: auto; }
+.tg-ask.one.tight .tg-askitem { flex: none; }
+.tg-ask.one.tight .tg-askbody { overflow: visible; }
+.tg-ask .tg-askbody { display: flex; flex-direction: column; gap: 8px; }
 .tg-ask .tg-askitem { display: flex; flex-direction: column; gap: 8px; flex: none; }
 .tg-ask .tg-askitem + .tg-askitem { border-top: 1px solid var(--line); padding-top: 10px; }
 .tg-ask .t { font-weight: 850; font-size: 15px; line-height: 1.3; }

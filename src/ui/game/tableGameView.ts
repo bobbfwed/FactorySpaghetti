@@ -63,8 +63,8 @@ import type { Preview as WirePreview } from '../../session/preview';
 import { gameOverCard } from './gameOver';
 import { ringDash } from './pieces';
 import { buildingMenu, cardModal, choicesPanel } from './popovers';
-import { askCard, promptCards } from './prompts';
-import { attachSheetDrag, naturalSheetHeight, settledInset } from './sheetDrag';
+import { askCard, placeAskCard, promptCards } from './prompts';
+import { attachSheetDrag, insetsReframe, naturalSheetHeight, settledInset } from './sheetDrag';
 import { keepTurnChipInView, seatChips, seatDetails, seatPlates } from './seats';
 import { edgeTabs, sidePanel } from './sidePanel';
 import { confirmBar, turnBar } from './turnBar';
@@ -356,6 +356,8 @@ export function tableGameView(ctrl: AppController): View {
       return ms;
     },
     still: (): boolean => feelState.speed === 'off' || prefersReducedMotion(),
+    // The glide has ended: the piece panel (placePreview.ts) finds its spot again, clear of the place shown.
+    settled: (): void => schedule(),
   });
   hud.before(edge.el);
   offs.push(() => edge.dispose());
@@ -850,6 +852,8 @@ export function tableGameView(ctrl: AppController): View {
     placeTutorCard(hud, phone, litBoxes(ctx.view.targets, t => debug.point(t)));
     measureFree();
     placeAnchors();
+    // Phone: the question card keeps below the top row and clear of the building it asks about where it can.
+    if (phone) { const a = ctx.view.prompts[0]?.anchor; placeAskCard(hud, a ? debug.point(a)?.y ?? null : null); }
     syncEdge(ctx, ended);
     placePreview.place(hud, phone);
     placeTipEdges(hud);
@@ -1060,6 +1064,18 @@ export function tableGameView(ctrl: AppController): View {
     const bottom = landscape ? H - 8 : upright ? hb.bottom - (restInUse ?? restPx) - 8 : topOf('.tg-turnbar', H) - 8;
     const sideLeft = landscape ? topOfLeft('.tg-sheet', W) : phone ? W : topOfLeft('.tg-side', W);
     const base = { left: 8 + Math.max(0, hb.left), top, right: Math.min(hb.right - 8, sideLeft - 8), bottom: Math.max(top + 80, bottom) };
+    // Panels that float just above the bottom panel or sheet read its height from here; on a phone
+    // they also stay above the question card (prompts.ts askCard), which stands on the bar. Upright,
+    // the closed bar's height is its exact target (the bar may still be gliding to it); pulled up,
+    // the open bar's top (the stylesheet's calc(100% - 100px) of the HUD; it may still be gliding
+    // too). Not while the bar is dragged: nothing else moves meanwhile. Set before the floating
+    // panels are measured below, which stand on it (0.2.01: they were measured where the last height
+    // had put them, so the edge hints sat behind the belt's chip after the bar changed height).
+    if (!dragging) {
+      let panelsBottom = upright ? (ui.sheetOpen ? hb.top + 100 : hb.bottom - restPx) - 8 : bottom;
+      if (phone) panelsBottom = Math.min(panelsBottom, topOf('.tg-ask:not(.at-top)', H) - 8);
+      root.style.setProperty('--bottom-h', `${Math.round(H - panelsBottom - 8)}px`);
+    }
     // Opaque panels floating over the board are cut out of its area (freeArea.ts), so the board
     // is framed clear of them and no lit target sits underneath one.
     const panels = panelRects(phone ? PHONE_PANELS : DESK_PANELS);
@@ -1079,15 +1095,6 @@ export function tableGameView(ctrl: AppController): View {
     root.style.setProperty('--about-max', `${Math.max(160, Math.round(cardFree.bottom - cardFree.top))}px`);
     // A low desktop window (little room for the card): the card's compact form, as on a phone.
     root.classList.toggle('about-tight', !phone && cardFree.bottom - cardFree.top < ABOUT_TIGHT_PX);
-    // Panels that float just above the bottom panel or sheet read its height from here; on a phone
-    // they also stay above the question card (prompts.ts askCard), which stands on the bar. Upright,
-    // the closed bar's height is its exact target (the bar may still be gliding to it); pulled up,
-    // the bar's top. Not while the bar is dragged: nothing else moves meanwhile.
-    if (!dragging) {
-      let panelsBottom = upright ? (ui.sheetOpen ? topOf('.tg-sheet', H) : hb.bottom - restPx) - 8 : bottom;
-      if (phone) panelsBottom = Math.min(panelsBottom, topOf('.tg-ask', H) - 8);
-      root.style.setProperty('--bottom-h', `${Math.round(H - panelsBottom - 8)}px`);
-    }
     // Frame the camera to the free area. On the phone, use the collapsed sheet so pulling it up
     // does not move the table.
     if (!table || (upright && (ui.sheetOpen || dragging))) return;
@@ -1102,18 +1109,17 @@ export function tableGameView(ctrl: AppController): View {
     };
     const key = `${phone ? 'p' : 'd'}:${Math.round(insets.top / 4)}:${Math.round(insets.bottom / 4)}:${Math.round(insets.right / 4)}:${Math.round(insets.left / 4)}`;
     if (key !== insetsKey) {
-      const first = insetsKey === '';
+      const prev = insetsKey === '' ? null : framedInsets;
       insetsKey = key;
-      // The phone's closed bar changed its height (by more than SHEET_REFRAME_PX): the board is
-      // framed again in the new free area, so it gains the room a shorter bar leaves.
-      const barChanged = upright && framedRest !== null && restInUse !== framedRest;
-      if (upright) framedRest = restInUse;
+      framedInsets = insets;
       table.setViewport(insets, { minTilePx: phone ? PHONE_MIN_TILE_PX : 0 });
-      // First measure (or the screen turned): frame the table. A panel came or went: move only
-      // if the board is now hidden (unless the player has moved the camera), and never zoom in,
-      // so panels coming and going do not pull the view back and forth.
-      if (first) table.recenter();
-      else if (!userCamera) { if (barChanged) table.recenter(); else table.keepInView(); }
+      // First measure (or the screen turned): frame the table. A panel came or went, or the
+      // phone's bar changed its height: move only if the board is now hidden (unless the player
+      // has moved the camera), never when there is only more room, and never zoom in, so panels
+      // coming and going do not pull the view back and forth (sheetDrag.ts insetsReframe).
+      const move = insetsReframe(prev, insets);
+      if (move === 'frame') table.recenter();
+      else if (move === 'keep' && !userCamera) table.keepInView();
     }
   }
 
@@ -1373,7 +1379,8 @@ export function tableGameView(ctrl: AppController): View {
   /** The closed bar's height now (its content's, at most SHEET_REST_MAX), and the one the board is framed to. */
   let restPx = restMax();
   let restInUse: number | null = null;
-  let framedRest: number | null = null;
+  /** The insets the board was last framed to (measureFree). */
+  let framedInsets: ViewInsets | null = null;
   function restMax(): number {
     return Math.round(Math.min(SHEET_REST_MAX.px, SHEET_REST_MAX.share * window.innerHeight));
   }
@@ -1424,7 +1431,7 @@ export function tableGameView(ctrl: AppController): View {
     const nowPortrait = window.innerHeight > window.innerWidth;
     const flipped = nowPortrait !== portrait;
     portrait = nowPortrait;
-    if (flipped) { insetsKey = ''; restInUse = null; framedRest = null; }
+    if (flipped) { insetsKey = ''; restInUse = null; framedInsets = null; }
     schedule();
     // The toast stays inside the window (and beside its spot) after a resize or rotation.
     requestAnimationFrame(() => placeToast());

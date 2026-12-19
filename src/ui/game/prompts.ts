@@ -89,11 +89,66 @@ export const PHONE_TAG_ASK = 'Run it or skip it?';
 export function askCard(ctx: Ctx): HTMLElement | null {
   if (!ctx.phone || ctx.view.prompts.length === 0) return null;
   const still = ctx.feel?.settings.speed === 'off';
-  return h('div', { class: `tg-ask tray${still ? ' still' : ''}`, attrs: { role: 'group', 'aria-label': 'Decisions', 'data-ask': '1' } },
+  // One decision (the usual case): its words scroll inside the card and its buttons stay in view
+  // (askCard.css .one). Several: the whole card scrolls.
+  const one = ctx.view.prompts.length === 1;
+  return h('div', { class: `tg-ask tray${still ? ' still' : ''}${one ? ' one' : ''}`, attrs: { role: 'group', 'aria-label': 'Decisions', 'data-ask': '1' } },
     ctx.view.prompts.map(p => h('div', { class: `tg-askitem${p.supply ? ' has-supply' : ''}` },
-      h('div', { class: 't', text: p.title }),
-      p.supply ? supplyBlock(p.supply, true) : h('div', { class: 'd', text: p.detail }),
+      h('div', { class: 'tg-askbody' },
+        h('div', { class: 't', text: p.title }),
+        p.supply ? supplyBlock(p.supply, true) : h('div', { class: 'd', text: p.detail })),
       buttons(ctx, p),
       timeoutLine(ctx, p))),
     others(ctx));
+}
+
+/** How far (CSS px) the asked-about building's middle must clear the card to count as in view. */
+export const ASK_CLEAR_PX = 30;
+
+/**
+ * Where the question card goes on the screen, by the screen height (y, CSS px) of the building it
+ * asks about: 'bottom' (its place above the bar, `bottom` its lower edge) unless it would cover
+ * the building there and the place at the top (from `top`, under the top row and the turn order)
+ * would not. `h`: the card's height. The board never moves for the card.
+ */
+export function askSpot(y: number | null, h: number, top: number, bottom: number, clear = ASK_CLEAR_PX): 'top' | 'bottom' {
+  if (y === null || !Number.isFinite(y)) return 'bottom';
+  const coveredLow = y > bottom - h - clear && y < bottom + clear;
+  if (!coveredLow) return 'bottom';
+  return y > top + h + clear ? 'top' : 'bottom';
+}
+
+/**
+ * After the layout: the question card's room and place. It never reaches above the top row and the
+ * turn order (--ask-top, askCard.css caps its height to the room below that), and it goes to the
+ * top of that room when it would otherwise cover the building it asks about and there it would not
+ * (askSpot). `buildingY`: the building's screen height (page CSS px), null when not on the table.
+ */
+export function placeAskCard(hud: HTMLElement, buildingY: number | null): void {
+  const el = hud.querySelector<HTMLElement>('.tg-ask');
+  if (!el) return;
+  const hr = hud.getBoundingClientRect();
+  const below = (sel: string): number => {
+    let y = hr.top + 8;
+    for (const b of hud.querySelectorAll<HTMLElement>(sel)) {
+      const r = b.getBoundingClientRect();
+      if (r.height > 0) y = Math.max(y, r.bottom + 8);
+    }
+    return y;
+  };
+  // Its room starts below the turn order; when its buttons do not fit there (a phone held sideways
+  // in the browser), below the top row; when they do not fit even then, the whole card scrolls.
+  el.classList.remove('at-top', 'tight');
+  let topLimit = 0;
+  for (const limit of [below('.tg-toprow, .tg-queue'), below('.tg-toprow')]) {
+    topLimit = limit;
+    el.style.setProperty('--ask-top', `${Math.round(limit - hr.top)}px`);
+    if (el.scrollHeight <= el.clientHeight + 1) break;
+  }
+  if (el.scrollHeight > el.clientHeight + 1) el.classList.add('tight');
+  // Measured at its place above the bar (by its layout box: it may still be sliding in), then moved
+  // if that covers the building.
+  const parent = el.offsetParent instanceof HTMLElement ? el.offsetParent.getBoundingClientRect().top : hr.top;
+  const bottom = parent + el.offsetTop + el.offsetHeight;
+  if (askSpot(buildingY, el.offsetHeight, topLimit, bottom) === 'top') el.classList.add('at-top');
 }

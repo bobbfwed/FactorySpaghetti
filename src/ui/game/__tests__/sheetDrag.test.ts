@@ -3,7 +3,7 @@
 // that survives the interface being redrawn while the finger is down (bots move all the time).
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SHEET_DRAG, SheetDrag, attachSheetDrag, dragHeight, fingerSpeed, settledInset, snapOpen, startsDrag } from '../sheetDrag';
+import { SHEET_DRAG, SheetDrag, attachSheetDrag, dragHeight, fingerSpeed, insetsReframe, settledInset, snapOpen, startsDrag, type Insets } from '../sheetDrag';
 
 describe('the height under the finger', () => {
   it('follows the finger one for one, between the rest and the open height', () => {
@@ -75,6 +75,19 @@ describe('the board is framed to the closed bar with a margin', () => {
     expect(settledInset(230, 254)).toBe(230);
     expect(settledInset(230, 255)).toBe(255);
     expect(settledInset(350, 227)).toBe(227);
+  });
+
+  it('a change of the bar\'s height moves the board only as any panel does: never for more room', () => {
+    const ins = (bottom: number, top = 70): Insets => ({ top, right: 12, bottom, left: 12 });
+    // The first framing (or after the screen turned) frames the board.
+    expect(insetsReframe(null, ins(300))).toBe('frame');
+    // The bar got smaller (another player's turn): the board stays where it is.
+    expect(insetsReframe(ins(360), ins(240))).toBe('stay');
+    expect(insetsReframe(ins(360), ins(360))).toBe('stay');
+    // The bar got taller (the player's own actions step): only if the board would be hidden.
+    expect(insetsReframe(ins(240), ins(360))).toBe('keep');
+    // A panel at the top came while the bar got smaller: that side lost room, so keepInView decides.
+    expect(insetsReframe(ins(360), ins(240, 120))).toBe('keep');
   });
 });
 

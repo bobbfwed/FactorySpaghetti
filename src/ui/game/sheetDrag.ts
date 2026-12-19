@@ -242,3 +242,19 @@ function contentHeight(box: HTMLElement): number {
 export function settledInset(inUse: number | null, next: number, tolPx = 24): number {
   return inUse === null || Math.abs(next - inUse) > tolPx ? next : inUse;
 }
+
+export interface Insets { readonly top: number; readonly right: number; readonly bottom: number; readonly left: number }
+
+/**
+ * What the camera does when the board's free area changed (`prev`: the insets framed to before,
+ * null the first time or after the screen turned): 'frame' the first time; 'stay' when no side
+ * lost room (the phone's closed bar got smaller, a panel went: more room never moves the board);
+ * otherwise 'keep' (keepInView: move only if the board would now be hidden). The phone's bar follows
+ * the same rule as every other panel; before 0.2.01 a change of its height framed the board afresh,
+ * so the board moved at every change of turn (the bar is taller in the player's own actions step).
+ */
+export function insetsReframe(prev: Insets | null, next: Insets): 'frame' | 'keep' | 'stay' {
+  if (!prev) return 'frame';
+  const roomOnly = next.top <= prev.top && next.right <= prev.right && next.bottom <= prev.bottom && next.left <= prev.left;
+  return roomOnly ? 'stay' : 'keep';
+}
