@@ -222,5 +222,18 @@ rule).
   which commit and version went out, and remember that every push redeploys the live site.
 - If a check fails or anything looks risky, do not push; report it and leave the push to the owner.
 
+## Getting the owner's attention
+
+The owner often has VS Code in the background while Claude works (asked for on 2026-12-18). Play one
+simple ding on this PC when, and only when:
+- Claude needs an answer from the owner (just before asking the question), or
+- the full round of work the owner asked for is complete (just before the final message).
+
+Do not play it when a single helper agent finishes, at a merge, at a status update, or at any other
+step in between. One ding per occasion, not a series.
+
+How (PowerShell tool): `(New-Object System.Media.SoundPlayer 'C:\Windows\Media\ding.wav').PlaySync()`.
+If that file is missing, use `[console]::beep(880,300)`.
+
 ## To-do:
 - Nothing open. (Done in 0.1.13: the first-time player's introduction, the animated setup of the board, and the introduction's animations at half speed.)
