@@ -298,7 +298,7 @@ export function naturalSheetHeight(sheet: HTMLElement): number {
 }
 
 /** What a scrolling box holds, top to bottom (its first child's top margin to its last child's bottom margin). */
-function contentHeight(box: HTMLElement): number {
+export function contentHeight(box: HTMLElement): number {
   const kids = [...box.children].filter((c): c is HTMLElement => c instanceof HTMLElement && getComputedStyle(c).display !== 'none');
   const last = kids[kids.length - 1];
   if (!last) return 0;

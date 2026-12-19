@@ -66,7 +66,7 @@ import { gameOverCard } from './gameOver';
 import { ringDash } from './pieces';
 import { buildingMenu, cardModal, choicesPanel } from './popovers';
 import { askCard, placeAskCard, promptCards } from './prompts';
-import { BAR_HIDDEN, attachSheetDrag, barNeeds, comesBack, insetsReframe, naturalSheetHeight, settledInset, type BarNeeds } from './sheetDrag';
+import { BAR_HIDDEN, attachSheetDrag, barNeeds, comesBack, contentHeight, insetsReframe, naturalSheetHeight, settledInset, type BarNeeds } from './sheetDrag';
 import { keepTurnChipInView, seatChips, seatDetails, seatPlates } from './seats';
 import { edgeTabs, sidePanel } from './sidePanel';
 import { confirmBar, turnBar } from './turnBar';
@@ -81,6 +81,7 @@ import { applyTutorMarks, foldPhoneTip, placeTipEdges, placeTutorCard, tutorCard
 import { onTutorModeChange, tutorMode } from '../tutorPref';
 import { AutoContinue, type AutoFacts } from '../../play/autoContinue';
 import { autoFacts } from './autoContinueUi';
+import { lineBottoms, snapToWholeLines, syncScrollFades, watchScrollFades, wholeLines } from './scrollFade';
 import { W } from '../../play/words';
 import { PlacePreview, litBoxes } from './placePreview';
 import { beltWire, routeFromWire } from './beltPreview';
@@ -384,6 +385,8 @@ export function tableGameView(ctrl: AppController): View {
   offs.push(() => edge.dispose());
   // Phone: the Control Module tray scrolls to lit modules and glows at its ends for those out of view (trayHints.ts).
   const trayHints = new TrayHints();
+  // The fade at the bottom of the bar's scrolling text follows the player's scrolling (scrollFade.ts).
+  offs.push(watchScrollFades(hud));
   offs.push(() => trayHints.dispose());
 
   function onPlayChange(): void {
@@ -879,6 +882,9 @@ export function tableGameView(ctrl: AppController): View {
     // The bar or side panel hidden to a strip (sheetDrag.ts, sheet.css).
     root.classList.toggle('bar-hidden', phone && ui.sheetHidden);
     if (phone && !ctx.landscape) syncSheetRest();
+    // Text the bar cuts off ends at a whole line (sideways, the instruction) and fades out at the bottom (scrollFade.ts).
+    if (phone && ctx.landscape) for (const el of hud.querySelectorAll<HTMLElement>('.tg-sheet > .tg-instr2')) snapToWholeLines(el);
+    if (phone) syncScrollFades(hud);
     if (!phone) fitHand(hud.querySelector<HTMLElement>('.tg-yours'));
     observeControls();
     syncRollTimer();
@@ -1351,6 +1357,8 @@ export function tableGameView(ctrl: AppController): View {
     syncMarquees(hud, !(feelState.speed === 'off' || prefersReducedMotion()));
     // Five or six players on a phone: the chip of the player whose turn it is stays in view.
     keepTurnChipInView(hud);
+    // The bar's height glides after a redraw: its fades are looked at again once it has settled.
+    if (phone) syncScrollFades(hud);
   }
 
   // ── Input ───────────────────────────────────────────────────────────────────
@@ -1449,10 +1457,21 @@ export function tableGameView(ctrl: AppController): View {
     // The bar reaches under the gesture area (safe-area inset), which its own padding fills.
     const safe = Math.max(0, sheet.getBoundingClientRect().bottom - hud.getBoundingClientRect().bottom);
     const need = naturalSheetHeight(sheet) - safe;
-    const next = Math.min(restMax(), need);
+    const mid = sheet.querySelector<HTMLElement>('.tg-sheetmid');
+    let next = Math.min(restMax(), need);
+    // At its tallest with more to say, the bar stops at the bottom of a whole line of its middle
+    // (no line shown cut in half; the middle fades out below it and scrolls: scrollFade.ts).
+    // Measured with the middle scrolled to its top; while the player has scrolled it, it keeps its height.
+    if (mid && need > next + 1) {
+      if (mid.scrollTop > 0 && restPx <= next) next = restPx;
+      else {
+        const room = contentHeight(mid) - (need - next);
+        next -= room - wholeLines(lineBottoms(mid), room);
+      }
+    }
     if (next !== restPx) { restPx = next; root.style.setProperty('--sheet-rest', `${next}px`); }
     // At its tallest with more to say, the middle scrolls; a drag may not start there then.
-    sheet.querySelector('.tg-sheetmid')?.classList.toggle('scrolls', need > next + 1);
+    mid?.classList.toggle('scrolls', need > next + 1);
   }
   // The hidden bar's strip sizes, for the stylesheet (sheet.css): one source, BAR_HIDDEN.
   root.style.setProperty('--strip-h', `${BAR_HIDDEN.stripH}px`);

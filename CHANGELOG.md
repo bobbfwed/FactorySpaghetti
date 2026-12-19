@@ -20,6 +20,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 
 **Fixed**
 - On a phone, the question before finishing the end of a round no longer hides behind the pulled-up bar.
+- On a phone held sideways, the Finish buttons at the end of a round (and every other button) now always fit on the screen. Held upright, text that does not fit at the bottom of the bar ends on a whole line and fades out, so you can see there is more to scroll.
 
 ## 0.2.01 · 19 December 2026
 

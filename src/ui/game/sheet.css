@@ -98,6 +98,26 @@
   .tg.landscape .tg-hud .tg-sheet .tg-trayrow { gap: 6px; }
 }
 
+/* Sideways the buttons stay pinned at the bottom of the panel at every step: what is above them
+   gives way (seen at the round end on a 384 px page: the long instruction and its note pushed the
+   big Finish button below the screen). The instruction (with its countdown and notes) keeps its own
+   height up to a quarter of the panel and then scrolls; the tab's content (which scrolls already)
+   gives way first, and only when it is gone does the instruction shrink further. */
+.tg.landscape .tg-hud .tg-sheet > .tg-instr2 {
+  flex: 0 1 auto; max-height: 25%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  align-content: flex-start; scrollbar-width: thin;
+}
+.tg.landscape .tg-hud .tg-sheet > .tg-sheetbody { flex-shrink: 1000; }
+
+/* Text cut off at the bottom of a scrolling part of the bar (upright: its middle at rest; sideways:
+   the instruction) fades out, so a half-shown line reads as "there is more" (scrollFade.ts sets
+   data-more while there is). The countdown stays at the top, in view, as the text scrolls under it. */
+.tg-sheet [data-more='below'] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), rgba(0, 0, 0, 0.15));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), rgba(0, 0, 0, 0.15));
+}
+.tg-sheet .tg-instr2 > .tg-countdown { position: sticky; top: 0; z-index: 1; background: #362b1c; }
+
 /* The countdown of a time limit (the round end's, a step's) comes first in the bar's middle, so it
    is in view when the middle scrolls (seen on a real phone: at the round end it lay below the fold
    and the steps ended unseen), and its words wrap on a narrow bar instead of running off the screen
