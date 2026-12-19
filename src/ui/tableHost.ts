@@ -131,6 +131,7 @@ class Lease {
       onAnimationEnd: (fn) => sub(f => t.onAnimationEnd(f), fn),
       setPlayerColors: (c) => { if (live()) t.setPlayerColors(c); },
       setTargets: (ts, color, quiet) => { if (live()) t.setTargets(ts, color, quiet); },
+      setTapSnap: (o) => { if (live()) t.setTapSnap(o); },
       setGhost: (g) => { if (live()) t.setGhost(g); },
       setRoute: (s, color, faint) => { if (live()) t.setRoute(s, color, faint); },
       setRoutePreview: (id, p) => { if (live()) t.setRoutePreview(id, p); },

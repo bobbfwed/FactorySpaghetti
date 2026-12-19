@@ -87,6 +87,14 @@ export interface Table {
   setPlayerColors(colors: readonly PlayerColor[]): void;   // index = engine player id
   /** Soft glow on everything the player may touch. `quiet`: things that answer a tap without glowing (a tap nearer one of them picks it). */
   setTargets(targets: readonly Target[], color: PlayerColor, quiet?: readonly Target[]): void;
+  /**
+   * Snapping to lit connection points (while a belt's points are chosen): a tap or hover that does
+   * not land on a lit target is taken as the nearest lit connection point within `touchPx` CSS
+   * pixels on screen for a touch, `mousePx` for a mouse or pen (pick.ts snapToPoint); farther from
+   * every lit point, or nearer the middle of the board space it is on, it stays the unlit hit it
+   * was. null switches it off (the default; reset too).
+   */
+  setTapSnap(opts: { touchPx: number; mousePx: number } | null): void;
   setGhost(ghost: Ghost | null): void;              // translucent preview of a tile about to be placed
   /** A planned belt route in the player's colour. 'own' = solid (belts the player has); 'buy' = translucent (belts the player could buy now); 'cant' = translucent and slowly fading in and out (cannot afford yet). null clears it. `faint`: the route is only looked at (the pointer over an end point, not tapped yet): the same belts, lighter and see-through. */
   setRoute(segments: readonly RouteSegment[] | null, color: PlayerColor, faint?: boolean): void;

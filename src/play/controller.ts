@@ -283,6 +283,15 @@ export class PlayController {
       .some(a => a.type === 'PLACE_BELT' || a.type === 'BUY_BELT' || a.type === 'REMOVE_BELT');
   }
 
+  /**
+   * The player is laying a belt: choosing where it starts or ends, or a planned route is shown
+   * (read-only). The game screen then opens no information card and snaps taps to the lit points.
+   */
+  get beltMode(): boolean {
+    const k = this.mode.k;
+    return (k === 'belt' || k === 'route') && this.current.view.selection?.kind === 'belt';
+  }
+
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => { this.listeners.delete(fn); };
@@ -1548,7 +1557,7 @@ export class PlayController {
    * The planned route: its totals, and placing from the supply, buying first, keeping it for later,
    * or cancelling. When the engine refuses its next belt now (for example the one Mine belt of the
    * turn is already down), the reason stays in the instruction, no Place button is offered, and
-   * cancelling is the big button.
+   * keeping the plan for a later turn is the big button. Cancelling is always the ✕ (confirmBar).
    */
   private buildRoute(b: Builder, g: GameState, me: PlayerId, legal: readonly Action[]): boolean {
     const v = b.view;
@@ -1575,7 +1584,6 @@ export class PlayController {
     const totals = have === 0 ? W.routeNoSupply(t.length, buy) : W.routeTotals(t.length, have, buy, short);
     v.instruction = totals;
     v.selection = { kind: 'belt', label: selectionLabel.belt };
-    v.confirmBar = { confirm: false, rotate: false, cancel: true };
     // Tapping another start point plans a new route.
     for (const p of routeEnds(g, me)) b.lit({ kind: 'point', pieceId: p.pieceId, point: p.position }, () => this.setMode({ k: 'belt', start: p }));
     const items: Item[] = [];
@@ -1594,6 +1602,12 @@ export class PlayController {
       this.startQueue(laidNow.map((beltId): Action => ({ type: 'REMOVE_BELT', beltId })));
     };
     const partly = laidNow.length > 0 || laidBefore > 0;
+    // The ✕ (and Escape) drops the plan like the cancel item; its name says which, and with part
+    // of the route laid, one short line beside it says those belts stay.
+    v.confirmBar = {
+      confirm: false, rotate: false, cancel: true,
+      cancelLabel: partly ? W.routeDropRest : W.routeCancel, ...(partly ? { note: W.routeDropRestNote } : {}),
+    };
     const cancelItem = b.item(partly
       ? { id: 'route:cancel', label: W.routeDropRest, detail: W.routeDropRestDetail, enabled: true }
       : { id: 'route:cancel', label: W.routeCancel, detail: W.routeCancelDetail, enabled: true }, drop);
@@ -1612,8 +1626,9 @@ export class PlayController {
       items.push(cancelItem);
       if (takeBackItem) items.push(takeBackItem);
       items.push(b.item({ id: 'route:later', label: W.routeLater, detail: W.routeLaterDetail, enabled: true }, later));
-      v.primary = { label: cancelItem.label, enabled: true };
-      b.onPrimary = drop;
+      // The big button keeps the plan for a later turn; cancelling is the ✕ (and the list's item).
+      v.primary = { label: W.routeLater, enabled: true };
+      b.onPrimary = later;
       v.choices = { title: v.instruction, items };
       return true;
     }

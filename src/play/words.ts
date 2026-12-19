@@ -358,6 +358,8 @@ export const W = {
   routeCancelDetail: 'Nothing on the board changes',
   routeDropRest: 'Drop the rest of the route',
   routeDropRestDetail: 'The belts already laid stay on the board',
+  /** Beside the ✕ of a route partly laid (on a phone the ✕ replaces "Drop the rest of the route"). */
+  routeDropRestNote: 'Laid belts stay',
   routeTakeBack: 'Take back this route',
   routeTakeBackDetail: (n: number): string =>
     `The ${n === 1 ? 'belt' : `${n} belts`} of this route laid this turn ${n === 1 ? 'goes' : 'go'} back to your supply`,

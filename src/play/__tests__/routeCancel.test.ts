@@ -108,20 +108,23 @@ const MINE_REASON = refusalText({ code: 'MINE_BELT_LIMIT' });
 describe('a belt route refused at its first belt', () => {
   const f = fixture(0);
 
-  it('says why, offers no Place button, and "Cancel this route" is the big button', () => {
+  it('says why, offers no Place button; the big button keeps the plan, the ✕ (and the list) cancels', () => {
     const { c, sent, s } = twoRoutes(f);
     expect(c.view.instruction).toContain(MINE_REASON);
     expect(c.view.instruction).toContain(W.routeRefused);
     expect(ids(c)).toEqual(['route:cancel', 'route:later']);
     expect(label(c, 'route:cancel')).toBe(W.routeCancel);
     expect(W.routeCancel).toBe('Cancel this route');
-    expect(c.view.primary).toMatchObject({ label: 'Cancel this route', enabled: true });
+    // The big button is never a cancel in words: it keeps the plan for a later turn.
+    expect(c.view.primary).toMatchObject({ label: W.routeLater, enabled: true });
+    expect(c.view.confirmBar).toMatchObject({ cancel: true, cancelLabel: W.routeCancel });
+    expect(c.view.confirmBar?.note).toBeUndefined();
     expect(c.view.choices?.items.some(i => /^(Place|Buy)\b/.test(i.label))).toBe(false);
     // The reason stays while the route is shown (a tap elsewhere does not wipe it).
     c.tap({ kind: 'cell', q: 99, r: 99 });
     expect(c.view.instruction).toContain(MINE_REASON);
-    // Cancel: the plan is gone, nothing is sent, the first route's belt stays.
-    c.primary();
+    // Cancel (the desktop's list item): the plan is gone, nothing is sent, the first route's belt stays.
+    c.choose('route:cancel');
     expect(sent).toEqual([f.first]);
     expect(c.view.route ?? null).toBeNull();
     expect(c.view.instruction).toBe(W.beltPickStart);
@@ -244,7 +247,20 @@ describe('a belt route stopped part-way by the Mine rule', () => {
     expect(ids(c)).toEqual(['route:cancel', 'route:takeBack', 'route:later']);
     expect(label(c, 'route:cancel')).toBe('Drop the rest of the route');
     expect(label(c, 'route:takeBack')).toBe('Take back this route');
-    expect(c.view.primary).toMatchObject({ label: 'Drop the rest of the route', enabled: true });
+    // The big button keeps the plan; the ✕ drops the rest, with a short line saying the laid belts stay.
+    expect(c.view.primary).toMatchObject({ label: W.routeLater, enabled: true });
+    expect(c.view.confirmBar).toMatchObject({ cancel: true, cancelLabel: 'Drop the rest of the route', note: W.routeDropRestNote });
+  });
+
+  it('the ✕ drops the rest too: the laid belts stay, the plan is forgotten', () => {
+    const { c, sent, s } = partLaid();
+    const before = sent.length;
+    c.cancel();
+    expect(sent.length).toBe(before);
+    expect(c.view.route ?? null).toBeNull();
+    c.choose('bank:placeBelt');
+    expect(ids(c)).not.toContain('route:continue');
+    expect(s.belts.length).toBe(f.s.belts.length + 2);
   });
 
   it('"Take back this route" picks up exactly its belts laid this turn; the first route stays', () => {
@@ -266,7 +282,7 @@ describe('a belt route stopped part-way by the Mine rule', () => {
   it('"Drop the rest of the route" leaves the laid belts and forgets the plan', () => {
     const { c, sent, s } = partLaid();
     const before = sent.length;
-    c.primary();
+    c.choose('route:cancel');
     expect(sent.length).toBe(before);
     expect(c.view.route ?? null).toBeNull();
     expect(ids(c)).not.toContain('route:continue');

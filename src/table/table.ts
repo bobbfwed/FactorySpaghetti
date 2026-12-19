@@ -16,11 +16,11 @@ import { Animator, type PiecePose } from './animator';
 import { Overlay } from './overlay';
 import { PreviewLayer, placedBetween } from './preview';
 import { woodTexture } from './textures';
-import { ACROSS_FLATS, HEX_RADIUS, TILE_TOP, asideCandidates, boardBounds, stackHeight, tableBounds, type Bounds, type XZ } from './layout';
+import { ACROSS_FLATS, HEX_RADIUS, TILE_TOP, asideCandidates, axialToWorld, boardBounds, stackHeight, tableBounds, worldToAxial, type Bounds, type XZ } from './layout';
 import type { AnimStep } from './transition';
 import { FrameHold, frameAll, frameArea, framingTableOf, freshView, keepInView as keepAreaInView, shownGame, sideAnchor, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
 import { seatAzimuth } from './seat';
-import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, rayBox, resolvePick, sideBoxes, targetAnchor, targetKey, type SideHeights } from './pick';
+import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, pieceAt, rayBox, resolvePick, sideBoxes, snapToPoint, targetAnchor, targetKey, type SideHeights } from './pick';
 import { PORTAL_STILL_TIME, portalsRun } from './portal';
 import { pileFadeAt, startPileFade, type PileFade } from './pileFade';
 import { PLAYER_COLOR_IDS } from '../session/playerColors';
@@ -106,6 +106,8 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   let targetKeys = new Set<string>();
   /** Things that answer a tap without glowing (setTargets `quiet`). */
   let quietKeys = new Set<string>();
+  /** Snapping to lit connection points (setTapSnap), or null. */
+  let snap: { touchPx: number; mousePx: number } | null = null;
   let ghost: Ghost | null = null;
   let framedOnce = false;
   /** The game shown last (framing.ts freshView). */
@@ -318,7 +320,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     if (!cur || e.type === 'pointercancel') return;
     if (pointers.size === 0 && !dragged) {
       const p = local(e);
-      const hit = pickAt(p.x, p.y);
+      const hit = snapped(pickAt(p.x, p.y), p, e.pointerType === 'touch');
       for (const fn of [...pickers]) fn(hit, p);
     }
   }
@@ -359,7 +361,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   function hoverPick(): void {
     hoverFrame = 0;
     if (disposed || !hoverAt || pointers.size > 0) return;
-    const hit = pickAt(hoverAt.x, hoverAt.y);
+    const hit = snapped(pickAt(hoverAt.x, hoverAt.y), hoverAt, false);
     // Only what is lit counts: hovering never offers anything a tap would not.
     tellHover(hit && targetKeys.has(targetKey(hit)) ? hit : null);
   }
@@ -422,6 +424,22 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       if (t !== null) hits.push({ t, target: box.target });
     }
     return resolvePick(hits, () => boardPick(px, py), targetKeys);
+  }
+
+  /** With snapping on (setTapSnap): a miss goes to the nearest lit connection point in reach on screen. */
+  function snapped(hit: Target | null, at: { x: number; y: number }, touch: boolean): Target | null {
+    if (!snap) return hit;
+    const points: { target: Target; x: number; y: number }[] = [];
+    for (const t of targets) {
+      if (t.kind !== 'point') continue;
+      const a = targetAnchor(game, table.side, heights, t);
+      if (a) points.push({ target: t, ...rig.project(a.x, a.y, a.z) });
+    }
+    // The middle of the board space under the tap, when a piece is there.
+    const g = rig.groundAt(at.x, at.y, TILE_TOP);
+    const cell = g && game ? worldToAxial(g.x, g.z) : null;
+    const mid = cell && game && pieceAt(game.board, cell.q, cell.r) ? axialToWorld(cell) : null;
+    return snapToPoint(hit, targetKeys, points, at, touch ? snap.touchPx : snap.mousePx, mid ? rig.project(mid.x, TILE_TOP, mid.z) : null);
   }
 
   function boardPick(px: number, py: number): Target | null {
@@ -606,6 +624,10 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       // What is lit changed under a hovering pointer: pick again.
       scheduleHover();
     },
+    setTapSnap(opts) {
+      snap = opts ? { ...opts } : null;
+      scheduleHover();
+    },
     setGhost(next) {
       ghost = next ? { ...next } : null;
       overlay.setGhost(ghost, game);
@@ -700,6 +722,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       targets = [];
       targetKeys = new Set();
       quietKeys = new Set();
+      snap = null;
       ghost = null;
       previews.clear();
       pilesDirty = true;

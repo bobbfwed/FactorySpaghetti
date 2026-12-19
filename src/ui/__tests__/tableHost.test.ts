@@ -17,7 +17,7 @@ function fakeTable(): Table & { calls: Call[]; live: Set<unknown> } {
   return {
     calls, live,
     setGame: rec('setGame'), animateTo: rec('animateTo'), finishAnimation: rec('finishAnimation'), isAnimating: () => true,
-    onAnimationEnd: sub, setPlayerColors: rec('setPlayerColors'), setTargets: rec('setTargets'), setGhost: rec('setGhost'),
+    onAnimationEnd: sub, setPlayerColors: rec('setPlayerColors'), setTargets: rec('setTargets'), setTapSnap: rec('setTapSnap'), setGhost: rec('setGhost'),
     setRoute: rec('setRoute'), setRoutePreview: rec('setRoutePreview'), setPreview: rec('setPreview'), onPick: sub, onHover: sub,
     screenPosition: () => ({ x: 1, y: 1 }), rotateBy: rec('rotateBy'), recenter: rec('recenter'), keepInView: rec('keepInView'),
     setHomeView: rec('setHomeView'), setTopDown: rec('setTopDown'), pinView: () => true, setAutoFrame: rec('setAutoFrame'),

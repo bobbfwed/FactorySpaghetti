@@ -5,7 +5,8 @@
 //
 // The card never sends a move and never changes what the player was doing; it closes with its ✕,
 // Escape, a second tap on the same part, or a tap elsewhere (which may open the next card). An
-// operate-or-skip decision of the player and the Control Module chooser come first: no card then.
+// operate-or-skip decision of the player and the Control Module chooser come first: no card then;
+// nor while the player lays a belt (its start, its end, or a planned route shown).
 // "Don't show these again" turns the tapped cards off for this game on this page only (never
 // stored): taps then give the short notice with the reason, as before; the game menu turns them
 // back on, and an "About" entry still opens a card.
@@ -36,6 +37,8 @@ export interface AboutPlay {
   acts(target: Target): boolean;
   reason(target: Target): string | null;
   readonly view: Pick<PlayView, 'prompts'>;
+  /** The player is laying a belt (PlayController.beltMode): no card opens then. */
+  readonly beltMode?: boolean;
 }
 
 /** Cards opened by a tap are on for this game (on unless turned off for this very game). */
@@ -60,6 +63,9 @@ function cardKey(game: GameState | null, t: Target): string {
  */
 export function aboutTap(play: AboutPlay, ui: UiState, game: GameState | null, hit: Target | null): boolean {
   const open = ui.about;
+  // While a belt is being laid, a tap is for its connection points only: no card, whatever is
+  // tapped. Cards come back once the belt is placed or cancelled.
+  if (play.beltMode) { ui.about = null; return false; }
   if (!hit || !hasAbout(hit) || play.acts(hit)) { ui.about = null; return false; }
   // A second tap on the same part closes its card.
   if (open && cardKey(game, open.target) === cardKey(game, hit)) { ui.about = null; return true; }

@@ -173,6 +173,38 @@ export function choose(cands: readonly Candidate[], targets: ReadonlySet<string>
 }
 
 /**
+ * While a belt's points are chosen (Table.setTapSnap), a tap that misses every lit target goes to
+ * the nearest lit connection point within this many CSS pixels on screen: a finger's width for a
+ * touch, less for a mouse or pen. Lit points are 8-12 px apart at a phone's usual zoom.
+ */
+export const BELT_SNAP_TOUCH_PX = 40;
+export const BELT_SNAP_MOUSE_PX = 28;
+
+/**
+ * What a tap at screen point `at` means while snapping is on: a direct hit on a lit target
+ * (`lit` has its key) stays; otherwise the nearest of `points` (lit connection points, with their
+ * screen positions) no farther than `radius` CSS pixels; otherwise the original hit, which the
+ * caller treats as a miss (it is not lit). `middle`: the screen position of the middle of the
+ * piece under the tap, if any. A tap nearer to it than to that nearest point is in the middle of
+ * the piece, well away from its edge, and stays a miss: at a phone's usual zoom every spot of a
+ * tile is within about 21 px of one of its points, so the radius alone would never leave one.
+ */
+export function snapToPoint(
+  hit: Target | null, lit: ReadonlySet<string>, points: ReadonlyArray<{ target: Target; x: number; y: number }>,
+  at: { x: number; y: number }, radius: number, middle: { x: number; y: number } | null = null,
+): Target | null {
+  if (hit && lit.has(targetKey(hit))) return hit;
+  let best: Target | null = null;
+  let bestD = radius;
+  for (const p of points) {
+    const d = Math.hypot(p.x - at.x, p.y - at.y);
+    if (d <= bestD) { best = p.target; bestD = d; }
+  }
+  if (best && middle && Math.hypot(middle.x - at.x, middle.y - at.y) < bestD) return hit;
+  return best ?? hit;
+}
+
+/**
  * Axis-aligned boxes of the things beside the board, for ray picking. The discard pile has one
  * while a card lies on it (a tap there shows the Leverage cards played).
  */

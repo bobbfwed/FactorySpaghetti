@@ -24,6 +24,7 @@ import { withStepDeadlineOf, withoutIntroWait } from '../../session/room';
 import { busyView, introWaitView, lockReasonOf, pausedView, type LockReason } from './lockedView';
 import { pausePanel } from './pausePanel';
 import type { PlayerColor, RouteSegment, Table, Target, ViewInsets } from '../../table/types';
+import { BELT_SNAP_MOUSE_PX, BELT_SNAP_TOUCH_PX } from '../../table/pick';
 import { connectionBanner } from '../common';
 import type { Child } from '../dom';
 import { h, morph } from '../dom';
@@ -224,6 +225,8 @@ export function tableGameView(ctrl: AppController): View {
   /** The table still shows the start menu's board, which keeps its colours until it is cleared away (stage.ts clearFirst). */
   let colorsHeld = false;
   let targetsKey = '';
+  /** Whether the table snaps taps to lit connection points ('belt') or not (''). */
+  let snapKey = '';
   let ghostKey = '';
   let lastTap: Target | null = null;
   let flash: Flash | null = null;
@@ -810,6 +813,8 @@ export function tableGameView(ctrl: AppController): View {
     const ended = lockReason() === 'closed';
     // Tutorial mode: the suggestion for this seat and where it is marked (tutor.ts).
     const tut = ended ? null : tutorNow(ctx, play.gesture, play.layingBelts);
+    // Laying a belt: an information card opened before goes away (aboutCard.ts).
+    if (play.beltMode && ui.about) ui.about = null;
     const parts: Child[] = ended
       ? [slot('ended', h('div', { class: 'tg-ended' }, connectionBanner(ctrl)))]
       : phone
@@ -950,6 +955,9 @@ export function tableGameView(ctrl: AppController): View {
     const color = seatColor(ctx.room, ctx.me) as PlayerColor;
     const tk = JSON.stringify([v.targets, v.quietTargets ?? []]) + color;
     if (tk !== targetsKey) { targetsKey = tk; table.setTargets(v.targets, color, v.quietTargets ?? []); }
+    // Laying a belt: a near miss goes to the nearest lit connection point (pick.ts BELT_SNAP_*).
+    const sk = play.beltMode ? 'belt' : '';
+    if (sk !== snapKey) { snapKey = sk; table.setTapSnap(sk ? { touchPx: BELT_SNAP_TOUCH_PX, mousePx: BELT_SNAP_MOUSE_PX } : null); }
     // My own choice is shown as the same preview the others see (one piece, not two): the local
     // ghost remains only for a space that would not be valid.
     const ghost = v.ghost && !v.ghost.valid ? v.ghost : null;
@@ -1331,12 +1339,20 @@ export function tableGameView(ctrl: AppController): View {
   function onPick(hit: Target | null): void {
     // A tap on the board folds an unfolded Tip card on a phone (tutor.ts).
     foldPhoneTip();
+    // Laying a belt (its start, its end, or a planned route shown): a tap is for a lit target only.
+    // The table has already taken a near miss as the nearest lit connection point (setTapSnap);
+    // anything else does nothing at all: no information card, no notice, no panel.
+    const belt = play.beltMode;
     // The discard pile: the Leverage cards played (cardPlaysPanel.ts), for anyone at any time; only
     // looked at, so it is never a move and what the player was doing stays as it was.
-    if (hit?.kind === 'discard') { openPlays(ui); schedule(); return; }
+    if (hit?.kind === 'discard' && !belt) { openPlays(ui); schedule(); return; }
     // A tap while the picture lags jumps to the newest state; it is never taken as a move (except
     // while only other players' round-end moves are playing: roundEndLive.ts).
     if (!inputOpen()) { stage.skip(); return; }
+    if (belt && hit && !isLitHit(hit)) {
+      if (ui.menuOpen || ui.seat !== null || ui.bonus !== null) { ui.menuOpen = false; ui.seat = null; ui.bonus = null; schedule(); }
+      return;
+    }
     // A tap on a round-end symbol row (symbolPills.ts) is a tap on its tile, unless a lit target
     // lies under the finger: the rows take no pointer events, so the tap is matched by its point.
     if (!isLitHit(hit) && lastUpAt && performance.now() - lastUpAt.t < 800) {
@@ -1537,7 +1553,7 @@ export function tableGameView(ctrl: AppController): View {
       // The player's own side of the table, before the first frame of the game.
       const home = (shownRoom ?? room)?.game;
       if (home) applyHomeView(home, ctrl.mySeat);
-      colorsKey = ''; targetsKey = ''; ghostKey = ''; insetsKey = '';
+      colorsKey = ''; targetsKey = ''; snapKey = ''; ghostKey = ''; insetsKey = '';
       // The player's "Moving Teleporter portals" setting, now and whenever it is flipped.
       t.setPortalMotion(movingPortals());
       offs.push(onPortalMotionChange(() => t.setPortalMotion(movingPortals())));

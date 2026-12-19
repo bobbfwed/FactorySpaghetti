@@ -237,6 +237,18 @@ export function primaryButton(ctx: Ctx, cls = ''): HTMLElement | null {
   return h('div', { class: `btn btn-lg tg-primary tg-wait ${cls}`, attrs: { 'aria-live': 'polite' } }, text);
 }
 
+/**
+ * Whether the confirm bar shows. Not over a building menu, nor over a list of choices, which has
+ * its own ✕, except a planned belt route on a phone: its ✕ is this bar, under the route's choices
+ * (that panel shows no cancel there: popovers.ts), with the note of what cancelling leaves. Nor
+ * while the tray chooser waits in the middle of the screen (its own Cancel: moduleChooser.ts).
+ */
+export function confirmBarShown(v: Pick<PlayView, 'confirmBar' | 'menu' | 'choices' | 'route' | 'trayChooser' | 'tray'>, phone: boolean): boolean {
+  const cb = v.confirmBar;
+  if (!cb || v.menu || (v.choices && !(phone && v.route)) || chooserOpen(v)) return false;
+  return cb.confirm || cb.rotate || cb.cancel;
+}
+
 /** "Take back this turn's belts" when it is possible. */
 export function undoBeltsButton(ctx: Ctx): HTMLElement | null {
   const it = ctx.view.bank.find(b => b.id === 'bank:undoBelts');
@@ -274,14 +286,13 @@ export function oreInsteadButton(ctx: Ctx): HTMLElement | null {
 export function confirmBar(ctx: Ctx, anchor: string | null): HTMLElement | null {
   const v = ctx.view;
   const cb = v.confirmBar;
-  // The tray chooser in the middle of the screen has its own Cancel (moduleChooser.ts).
-  if (!cb || v.menu || v.choices || chooserOpen(v)) return null;
-  if (!cb.confirm && !cb.rotate && !cb.cancel) return null;
+  if (!cb || !confirmBarShown(v, ctx.phone)) return null;
   const attrs: Record<string, string> = { role: 'toolbar', 'aria-label': 'Confirm or cancel' };
   if (anchor) { attrs['data-anchor'] = anchor; attrs['data-place'] = 'below'; }
+  const cancelName = cb.cancelLabel ?? 'Cancel';
   return h('div', { class: `tg-confirm${anchor ? ' anchored' : ' docked'}`, attrs },
-    v.selection ? h('span', { class: 'tg-sel', text: v.selection.label }) : null,
-    cb.cancel ? h('button', { class: 'round tg-cbtn', title: 'Cancel', attrs: { 'aria-label': 'Cancel', 'data-confirm': 'cancel' }, onclick: () => ctx.play.cancel() }, icon('cross')) : null,
+    cb.note ? h('span', { class: 'tg-sel tg-cnote', text: cb.note }) : v.selection ? h('span', { class: 'tg-sel', text: v.selection.label }) : null,
+    cb.cancel ? h('button', { class: 'round tg-cbtn', title: cancelName, attrs: { 'aria-label': cancelName, 'data-confirm': 'cancel' }, onclick: () => ctx.play.cancel() }, icon('cross')) : null,
     cb.rotate ? h('button', { class: 'round tg-cbtn', title: 'Turn it', attrs: { 'aria-label': 'Turn it', 'data-confirm': 'rotate' }, onclick: () => ctx.play.rotate(1) }, icon('rotate')) : null,
     cb.confirm ? h('button', { class: 'round tg-cbtn ok', title: 'Confirm', attrs: { 'aria-label': 'Confirm', 'data-confirm': 'ok', 'data-act': `confirm:${v.selection?.label ?? ''}`, 'data-strict': '1' }, onclick: () => ctx.play.confirm() }, icon('check')) : null);
 }

@@ -1,0 +1,21 @@
+/* A planned belt route on a phone: its round ✕ is the docked confirm bar (turnBar.ts confirmBar),
+   where the other placements have theirs, just above the sheet; the route's choices stand above
+   it (popovers.ts). The bar is 74 px high (a 58 px button in 8 px of padding). */
+.tg-hud.phone:has(.tg-confirm.docked) .tg-choices.route.compact { bottom: calc(var(--bottom-h) + 14px + 74px + 8px); }
+/* Held sideways the board's area is low: the ✕ stands at its bottom right, beside the side panel's
+   big button, and the route's choices keep to the bottom, left of it. The bar shows no "Belt"
+   label there; a note wraps to two short lines. --route-x-w: the bar's width. */
+.tg.landscape .tg-hud.phone:has(.tg-choices.route.compact) { --route-x-w: 74px; }
+.tg.landscape .tg-hud.phone:has(.tg-choices.route.compact):has(.tg-cnote) { --route-x-w: 166px; }
+.tg.landscape .tg-hud.phone:has(.tg-confirm.docked) .tg-choices.route.compact {
+  bottom: calc(var(--bottom-h) + 12px); left: 12px; transform: none; width: calc(100% - var(--side-w) - 32px - var(--route-x-w));
+}
+.tg.landscape .tg-hud.phone:has(.tg-choices.route.compact) .tg-confirm.docked { left: auto; right: calc(var(--side-w) + 12px); transform: none; bottom: calc(var(--bottom-h) + 12px); }
+.tg.landscape .tg-hud.phone:has(.tg-choices.route.compact) .tg-confirm.docked .tg-sel:not(.tg-cnote) { display: none; }
+.tg.landscape .tg-hud.phone:has(.tg-choices.route.compact) .tg-confirm.docked .tg-cnote { width: 80px; white-space: normal; line-height: 1.2; padding: 0 0 0 8px; }
+/* The legend alone (no item besides the cancel, which the ✕ replaces): no gap under it. */
+.tg-choices.route.compact:not(:has(.list)) .tg-routekey { padding-bottom: 2px; }
+/* What cancelling leaves ("Laid belts stay"), beside the ✕ in place of the selection's name. */
+.tg-confirm.docked .tg-cnote { font-weight: 600; }
+/* The note is read, not only seen: the pill is nearly opaque behind it (pieces beside the board show through 0.8). */
+.tg-confirm.docked:has(.tg-cnote) { background: rgba(12, 12, 14, 0.94); }

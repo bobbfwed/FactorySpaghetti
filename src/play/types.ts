@@ -119,8 +119,14 @@ export interface PlayView {
   ghost: Ghost | null;
   /** The piece (or Mine) this player is placing now and the rotation selected for it; absent when nothing is being placed. */
   placing?: { pieceType: PieceType; rotation: number } | null;
-  /** `label`: what confirming does, when the generic wording would not say it ("Remove this belt"). */
-  confirmBar: { confirm: boolean; rotate: boolean; cancel: boolean; label?: string } | null;
+  /**
+   * `label`: what confirming does, when the generic wording would not say it ("Remove this belt").
+   * `cancelLabel`: what the ✕ does, when "Cancel" would not say it ("Drop the rest of the route");
+   * its name and title. `note`: one short line beside the ✕ that the player should know before
+   * pressing it ("Belts already laid stay"). A planned belt route shows its ✕ beside the choices
+   * on a phone (turnBar.ts confirmBar).
+   */
+  confirmBar: { confirm: boolean; rotate: boolean; cancel: boolean; label?: string; cancelLabel?: string; note?: string } | null;
   selection: Selection | null;
   /** Building (or belt) menu. */
   menu: {

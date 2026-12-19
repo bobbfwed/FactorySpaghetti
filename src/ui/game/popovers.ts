@@ -1,6 +1,8 @@
 // Popovers over the table: the building (or belt) menu anchored to its piece, the floating list of
 // choices a flow needs (Scouting Drone's pile, exchange options, …), and the enlarged hand card.
 
+import './routeCancel.css';
+import type { Item, PlayView } from '../../play';
 import { CARD_NAME } from '../../play/words';
 import { ABOUT_ITEM } from '../../play/about';
 import { h } from '../dom';
@@ -46,6 +48,18 @@ export function buildingMenu(ctx: Ctx): HTMLElement | null {
   it.danger && it.enabled ? h('span', { class: 'warnline', text: 'You cannot take it back.' }) : null)));
 }
 
+/** The planned route's cancel item (play/controller.ts buildRoute). */
+const ROUTE_CANCEL = 'route:cancel';
+
+/**
+ * The items the list of choices shows. Cancelling a planned route on a phone is the round ✕ under
+ * the panel (turnBar.ts confirmBar), so the list has no cancel item there; on a desktop it stays.
+ */
+export function choiceItems(v: Pick<PlayView, 'choices' | 'route'>, phone: boolean): Item[] {
+  const items = v.choices?.items ?? [];
+  return phone && v.route ? items.filter(it => it.id !== ROUTE_CANCEL) : items;
+}
+
 /** What the three looks of a planned route mean, with how many belts each has. */
 function routeLegend(ctx: Ctx): HTMLElement | null {
   const r = ctx.view.route;
@@ -64,11 +78,13 @@ export function choicesPanel(ctx: Ctx): HTMLElement | null {
   // A planned belt route docks at the side, so it does not cover the route on the board.
   // On the phone a planned route keeps the panel to one row of buttons, so the route stays visible.
   const compact = !!ctx.view.route && ctx.phone;
+  const items = choiceItems(ctx.view, ctx.phone);
+  const cancelName = ctx.view.confirmBar?.cancelLabel ?? 'Cancel';
   return h('div', { class: `tg-choices tray${ctx.view.route ? ' route' : ''}${compact ? ' compact' : ''}`, attrs: { role: 'dialog', 'aria-label': c.title } },
     h('div', { class: 'hd' }, h('b', { text: c.title }),
-      h('button', { class: 'x round small', title: 'Cancel', attrs: { 'aria-label': 'Cancel', 'data-close': 'choices' }, onclick: () => ctx.play.cancel() }, icon('cross'))),
+      h('button', { class: 'x round small', title: cancelName, attrs: { 'aria-label': cancelName, 'data-close': 'choices' }, onclick: () => ctx.play.cancel() }, icon('cross'))),
     ctx.view.route ? routeLegend(ctx) : null,
-    h('div', { class: 'list' }, c.items.map(it => h('button', {
+    items.length === 0 ? null : h('div', { class: 'list' }, items.map(it => h('button', {
       class: `item well${it.enabled ? '' : ' off'}${it.danger ? ' danger' : ''}`,
       title: it.enabled ? it.detail ?? it.label : it.reason ?? it.label,
       attrs: { 'aria-disabled': String(!it.enabled), 'data-item': it.id, 'data-act': `${c.title}|${it.id}` },
