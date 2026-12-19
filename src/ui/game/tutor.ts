@@ -45,6 +45,7 @@ const isBeltMove = (a: Action): boolean => a.type === 'PLACE_BELT' || a.type ===
  * all on the board (no tip for each belt on the way).
  */
 export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>, layingBelts = false): TutorNow {
+  seenGesture = gesture;
   if (!tutorMode() || ctx.me === null || ctx.game.gameOver) return OFF;
   const me = ctx.me as PlayerId;
   const seat = ctx.room.seats[me];
@@ -84,6 +85,34 @@ export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>, layingBelts =
 
 // ── The card ──────────────────────────────────────────────────────────────────
 
+/**
+ * Phone: the Tip card starts folded for every new tip (the badge, the headline and a "Why" button),
+ * so it never hides what it marks. Unfolded by the player, it stays open for that tip and that step
+ * of their move only: it folds again when they tap the board, take a step (the play controller's
+ * gesture changes) or a new tip comes. Nothing is remembered between tips. The desktop card keeps
+ * the player's own choice (tutorPref).
+ */
+export class PhoneFold {
+  private open: { key: string; gesture: unknown } | null = null;
+  /** Whether the tip `key` is folded now, in step `gesture` of the player's move. */
+  folded(key: string, gesture: unknown): boolean {
+    if (this.open && (this.open.key !== key || this.open.gesture !== gesture)) this.open = null;
+    return this.open === null;
+  }
+  unfold(key: string, gesture: unknown): void { this.open = { key, gesture }; }
+  fold(): void { this.open = null; }
+}
+
+const phoneFold = new PhoneFold();
+/** The step of the player's move at the last redraw (tutorNow), for the phone card's fold. */
+let seenGesture: unknown = null;
+
+/** What makes a tip a new one: its headline and its move. */
+export const tipKey = (a: Advice): string => `${a.headline}\u0001${JSON.stringify(a.action)}`;
+
+/** The player tapped the board: an unfolded Tip card on a phone folds again. */
+export function foldPhoneTip(): void { phoneFold.fold(); }
+
 const BULB = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8a6.6 6.6 0 0 0-3.9 11.9c.7.5 1.1 1.3 1.1 2.1v.7h5.6v-.7c0-.8.4-1.6 1.1-2.1A6.6 6.6 0 0 0 12 2.8z" fill="currentColor"/><path d="M9.4 19.3h5.2M10.2 21.3h3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 const BULB_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.6a5.8 5.8 0 0 0-3.4 10.5c.9.6 1.4 1.6 1.4 2.6v.2h4v-.2c0-1 .5-2 1.4-2.6A5.8 5.8 0 0 0 12 3.6z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.4 19.3h5.2M10.2 21.3h3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 
@@ -105,16 +134,24 @@ export function tutorCard(ctx: Ctx, t: TutorNow): HTMLElement | null {
     return h('div', { class: 'tg-tutor tray quiet', attrs: { role: 'status', 'data-tutor-card': 'waiting' } },
       bulb(), h('span', { class: 'tx', text: `Tutorial mode: waiting for ${t.waitingFor}.` }));
   }
-  const folded = tutorCardFolded();
+  const phone = ctx.phone;
+  const key = tipKey(a);
+  const gesture = seenGesture;
+  const folded = phone ? phoneFold.folded(key, gesture) : tutorCardFolded();
+  // Phone, folded: a labelled "Why" button (the reasons are behind it); otherwise the round chevron.
+  const label = folded ? (phone ? 'Show why: the reasons for this tip' : 'Show the whole tip') : phone ? 'Fold the tip' : 'Fold the tip to one line';
   const fold = h('button', {
-    class: 'round small tg-tutorfold',
-    title: folded ? 'Show the whole tip' : 'Fold the tip to one line',
-    attrs: { 'aria-expanded': String(!folded), 'aria-label': folded ? 'Show the whole tip' : 'Fold the tip to one line', 'data-tutor-fold': '1' },
-    onclick: () => { setTutorCardFolded(!folded); ctx.redraw(); },
-  }, icon('chevron', undefined, `ic chev${folded ? '' : ' up'}`));
+    class: `${phone && folded ? 'tg-tutorwhy' : 'round small'} tg-tutorfold`,
+    title: label,
+    attrs: { 'aria-expanded': String(!folded), 'aria-label': label, 'data-tutor-fold': '1' },
+    onclick: () => {
+      if (phone) { if (folded) phoneFold.unfold(key, gesture); else phoneFold.fold(); } else setTutorCardFolded(!folded);
+      ctx.redraw();
+    },
+  }, phone && folded ? h('span', { class: 'lb', text: 'Why' }) : null, icon('chevron', undefined, `ic chev${folded ? '' : ' up'}`));
   const next = t.marks && !t.marks.offPath && hasMarks(t.marks) ? t.marks.next : t.marks?.offPath ? t.marks.next : null;
   return h('section', {
-    class: `tg-tutor tray${folded ? ' folded' : ''}`,
+    class: `tg-tutor tray${folded ? ' folded' : ''}${phone && folded ? ' compact' : ''}`,
     attrs: { role: 'region', 'aria-label': 'Tutorial mode tip', 'aria-live': 'polite', 'data-tutor-card': 'tip' },
   },
   h('div', { class: 'hd' },
@@ -200,6 +237,133 @@ export function tutorRoute(t: TutorNow | null): RouteSegment[] | null {
   return line.belts.map(b => ({ pieceId: b.pieceId, from: b.from, to: b.to, tier: b.tier }));
 }
 
+// ── The phone's folded card: clear of what it marks ───────────────────────────
+
+/** Where the phone's folded Tip card stands: at the top or the bottom of the free board area. */
+export interface PhoneTipSpot { readonly side: 'top' | 'bottom'; readonly left: number; readonly top: number; readonly width: number }
+
+/** The folded card keeps this far from the panels round it (px). */
+const PHONE_TIP_GAP = 8;
+/** A mark this close to the middle of the board area leaves the card on the side it is on (no flip back and forth while the board is dragged; px). */
+const PHONE_TIP_HYSTERESIS = 24;
+
+const overlaps = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+ * Where the folded Tip card of height `h` goes on a phone (all boxes in the same coordinates).
+ * `area`: the board's room (the screen less the bottom bar or side panel). `bands`: panels across
+ * the top or bottom of it (the turn order row, the roll line, a floating question card, a list of
+ * choices, a docked confirm bar): the card keeps below those in the upper half and above those in
+ * the lower half. `columns`: panels at a side (the camera buttons, the side panel when sideways): the
+ * card is narrowed beside each that reaches its height. `marks`: what the tip marks (its rings and
+ * labels on the table, its marked buttons), the first deciding: in the lower half of the room the
+ * card goes to the top, otherwise to the bottom (with no mark, where it was, else the bottom). A
+ * side where the card would cover a mark gives way to the other side when that one covers none.
+ */
+export function phoneTipSpot(
+  area: Box, h: number, bands: readonly Box[], columns: readonly Box[], marks: readonly Box[], prev: 'top' | 'bottom' | null = null,
+): PhoneTipSpot {
+  const mid0 = (area.top + area.bottom) / 2;
+  let top = area.top, bottom = area.bottom;
+  for (const b of bands) {
+    if (b.right <= area.left || b.left >= area.right || b.bottom <= area.top || b.top >= area.bottom) continue;
+    if ((b.top + b.bottom) / 2 < mid0) top = Math.max(top, b.bottom + PHONE_TIP_GAP);
+    else bottom = Math.min(bottom, b.top - PHONE_TIP_GAP);
+  }
+  const midX = (area.left + area.right) / 2, midY = (top + bottom) / 2;
+  const at = (side: 'top' | 'bottom'): PhoneTipSpot => {
+    const y = side === 'top' ? top : Math.max(top, bottom - h);
+    let left = area.left, right = area.right;
+    for (const c of columns) {
+      if (c.bottom <= y || c.top >= y + h) continue;
+      if ((c.left + c.right) / 2 >= midX) right = Math.min(right, c.left - PHONE_TIP_GAP);
+      else left = Math.max(left, c.right + PHONE_TIP_GAP);
+    }
+    return { side, left, top: y, width: Math.max(0, right - left) };
+  };
+  const box = (s: PhoneTipSpot): Box => ({ left: s.left, top: s.top, right: s.left + s.width, bottom: s.top + h });
+  const first = marks[0];
+  let side: 'top' | 'bottom';
+  if (!first) side = prev ?? 'bottom';
+  else {
+    const y = (first.top + first.bottom) / 2;
+    side = prev && Math.abs(y - midY) < PHONE_TIP_HYSTERESIS ? prev : y > midY ? 'top' : 'bottom';
+  }
+  const want = at(side);
+  if (!marks.some(m => overlaps(box(want), m))) return want;
+  const other = at(side === 'top' ? 'bottom' : 'top');
+  return marks.some(m => overlaps(box(other), m)) ? want : other;
+}
+
+/** The side the phone's folded card took last (for the hysteresis). */
+let phoneTipSide: 'top' | 'bottom' | null = null;
+
+/**
+ * Phone: put the folded Tip card where phoneTipSpot says (the stylesheet's place is for the unfolded
+ * card, which may cover the board, and for the quiet line). Reads the boxes on the screen; writes
+ * the card's place only when it changed. Called after every redraw and every table frame.
+ */
+function placePhoneTip(hud: HTMLElement): void {
+  const el = hud.querySelector<HTMLElement>('.tg-tutor');
+  if (!el) return;
+  const placed = el.dataset.at !== undefined;
+  const compact = el.classList.contains('compact');
+  // Unfolded, the card may cover the board: from the stylesheet's place above the bar, or, when the
+  // folded card stood at the top (the mark is low), from the same place at the top, so it covers
+  // the mark only when it has to.
+  const openAtTop = !compact && !el.classList.contains('quiet') && phoneTipSide === 'top';
+  if ((!compact && !openAtTop) || el.offsetParent === null) {
+    if (placed) { el.style.left = ''; el.style.top = ''; el.style.right = ''; el.style.bottom = ''; el.style.width = ''; delete el.dataset.at; }
+    if (el.classList.contains('quiet')) phoneTipSide = null;
+    return;
+  }
+  const hr = hud.getBoundingClientRect();
+  const rel = (r: DOMRect): Box => ({ left: r.left - hr.left, top: r.top - hr.top, right: r.right - hr.left, bottom: r.bottom - hr.top });
+  const boxes = (sel: string): Box[] => [...hud.querySelectorAll<HTMLElement>(sel)]
+    .filter(e => !el.contains(e)).map(e => e.getBoundingClientRect()).filter(r => r.width > 1 && r.height > 1).map(rel);
+  const landscape = !!hud.closest('.tg.landscape');
+  const bottomH = parseFloat(getComputedStyle(hud).getPropertyValue('--bottom-h')) || 0;
+  const area: Box = { left: PHONE_TIP_GAP, top: PHONE_TIP_GAP, right: hr.width - PHONE_TIP_GAP, bottom: landscape ? hr.height - PHONE_TIP_GAP : hr.height - bottomH - 10 };
+  const bands = boxes('.tg-toprow, .tg-queue.phone, .tg-roll, .tg-ask, .tg-choices, .tg-confirm.docked, .tg-notes');
+  const columns = boxes(landscape ? '.tg-cam, .tg-sheet' : '.tg-cam');
+  if (openAtTop) {
+    const top = Math.round(phoneTipSpot(area, 0, bands, [], [], 'top').top);
+    if (el.dataset.at === `open:${top}`) return;
+    el.style.top = `${top}px`; el.style.bottom = 'auto';
+    el.dataset.at = `open:${top}`;
+    return;
+  }
+  // The marks: rings and labels on the table that are in view, then the marked buttons.
+  const marks: Box[] = [];
+  for (const m of hud.querySelectorAll<HTMLElement>('.tg-tipmark')) {
+    if (m.style.visibility === 'hidden') continue;
+    const parts = [...m.querySelectorAll<HTMLElement>(':scope > .ring, :scope > .lbl')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0).map(rel);
+    if (parts.length) marks.push({ left: Math.min(...parts.map(p => p.left)), top: Math.min(...parts.map(p => p.top)), right: Math.max(...parts.map(p => p.right)), bottom: Math.max(...parts.map(p => p.bottom)) });
+  }
+  marks.push(...boxes('.tutor-pick'));
+  // The card's height at its narrowest (beside every column; its headline wraps to two lines at
+  // most), measured once per width and card (a redraw puts a new card in, a table frame does not).
+  const narrow = Math.max(160, Math.round(columns.reduce((w, c) => Math.min(w, c.left - PHONE_TIP_GAP - area.left), area.right - area.left)));
+  let h = Number(el.dataset.h);
+  if (el.dataset.hw !== String(narrow) || !Number.isFinite(h) || h <= 0) {
+    el.style.width = `${narrow}px`; el.style.right = 'auto'; el.style.left = `${area.left}px`;
+    h = el.offsetHeight;
+    el.dataset.hw = String(narrow); el.dataset.h = String(h);
+    delete el.dataset.at;
+  }
+  const spot = phoneTipSpot(area, h, bands, columns, marks, phoneTipSide);
+  phoneTipSide = spot.side;
+  const at = `${Math.round(spot.left)},${Math.round(spot.top)},${Math.round(spot.width)}`;
+  if (el.dataset.at === at) return;
+  el.style.left = `${Math.round(spot.left)}px`;
+  el.style.top = `${Math.round(spot.top)}px`;
+  el.style.right = 'auto';
+  el.style.bottom = 'auto';
+  el.style.width = `${Math.round(spot.width)}px`;
+  el.dataset.at = at;
+  el.dataset.side = spot.side;
+}
+
 /** Offset of the "Tip" label above a mark's centre (tutor.css: top -54 px, -42 px for small rings). */
 export const TIP_LABEL_ABOVE = { ring: 54, small: 42 } as const;
 
@@ -214,6 +378,8 @@ export function tipLabelFlips(y: number, small: boolean, topLimit: number): bool
  * pointing to it, so the player can drag the table there.
  */
 export function placeTipEdges(hud: HTMLElement): void {
+  // The phone's folded Tip card moves clear of what it marks (here: after the marks have moved).
+  if (hud.classList.contains('phone')) placePhoneTip(hud);
   const marks = hud.querySelectorAll<HTMLElement>('.tg-tipmark');
   if (marks.length === 0) return;
   const hr = hud.getBoundingClientRect();
@@ -231,7 +397,9 @@ export function placeTipEdges(hud: HTMLElement): void {
     const t = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(m.style.transform);
     // The "Tip" label goes below the ring when there is no room for it above (inside the table area).
     if (t) m.classList.toggle('flip', tipLabelFlips(Number(t[2]), m.classList.contains('k-point') || m.classList.contains('k-buffer') || m.classList.contains('k-mineSlot'), topLimit));
-    if (m.style.visibility !== 'hidden' || !t) { edge.hidden = true; continue; }
+    // A marked connection point out of view has the board's own edge hint, which slides the board
+    // there when tapped (edgeHints.ts; while belt points are chosen it is the only one shown).
+    if (m.style.visibility !== 'hidden' || !t || m.classList.contains('k-point')) { edge.hidden = true; continue; }
     const x = Number(t[1]), y = Number(t[2]);
     const cx = Math.min(maxX, Math.max(minX, x)), cy = Math.min(maxY, Math.max(minY, y));
     edge.hidden = false;

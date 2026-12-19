@@ -343,6 +343,22 @@ export function edgeFeed(ctx: Ctx, seatHex: string): EdgeFeed | null {
   return { glows, chips: rows.map(r => ({ pieceId: r.pieceId, symbols: r.symbols })), color: glowColor(seatHex) };
 }
 
+/**
+ * While the player chooses a belt's start or end point (`choosingPoints`: Lay a belt, or a planned
+ * route, whose taps on points plan another), every free connection point is lit, so glows for them
+ * would mean little: none is shown, nor one for the Leverage deck (lit then only so that buying a
+ * card keeps the belt tool open), except for what Tutorial mode marks (`marked`: its line's start
+ * or far end, a single belt's point), which keeps its hint when it is out of view. Outside those
+ * steps nothing changes.
+ */
+export function withoutPointGlows(feed: EdgeFeed | null, choosingPoints: boolean, marked: readonly Target[]): EdgeFeed | null {
+  if (!feed || !choosingPoints) return feed;
+  const keep = new Set(marked.map(targetKey));
+  const glows = feed.glows.filter(t => keep.has(targetKey(t)));
+  if (glows.length === feed.glows.length) return feed;
+  return glows.length === 0 && feed.chips.length === 0 ? null : { ...feed, glows };
+}
+
 // ── The DOM part ──────────────────────────────────────────────────────────────────────────────────
 
 export interface EdgeDeps {

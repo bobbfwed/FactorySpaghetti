@@ -75,7 +75,7 @@ import { fitHand } from './handFit';
 import { syncMarquees } from './marquee';
 import { carve } from './freeArea';
 import { icon } from '../icons';
-import { applyTutorMarks, placeTipEdges, placeTutorCard, tutorCard, tutorMarkers, tutorNow, tutorRoute } from './tutor';
+import { applyTutorMarks, foldPhoneTip, placeTipEdges, placeTutorCard, tutorCard, tutorMarkers, tutorNow, tutorRoute, type TutorNow } from './tutor';
 import { onTutorModeChange } from '../tutorPref';
 import { W } from '../../play/words';
 import { PlacePreview, litBoxes } from './placePreview';
@@ -86,7 +86,7 @@ import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
 import { discardPrompt, syncDiscardFocus } from './discardPrompt';
 import { freeCardNotice } from './freeCardNotice';
 import { rowAt, rowBoxes, symbolPills } from './symbolPills';
-import { EdgeHints, edgeFeed, plainArea, type FreeArea } from './edgeHints';
+import { EdgeHints, edgeFeed, plainArea, withoutPointGlows, type FreeArea } from './edgeHints';
 import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
 import { aboutPanel, aboutTap, askAbout, hurriedBetweenRounds, phoneCardHalf, syncAboutFocus } from './aboutCard';
 
@@ -101,9 +101,11 @@ const ROLL_OPEN_MS = 6000;
 /** Floating panels the board is framed clear of (desktop, phone). The notices at the top are not: each closes with one tap on its ✕ ([data-dismiss]). */
 const DESK_PANELS = '.tg-roll.has-line, .tg-bank, .tg-choices, .tg-confirm.docked, .tg-tutor, .tg-bstrip';
 // On the phone the column of camera buttons is cut away too, so no lit target ends up under one.
-const PHONE_PANELS = '.tg-roll.has-line, .tg-choices, .tg-confirm.docked, .tg-hud.phone .tg-cam, .tg-tutor';
+// The phone's Tip card is not: folded, it moves clear of what it marks (tutor.ts placePhoneTip),
+// and unfolded it may cover the board for a moment, so it never makes the board move.
+const PHONE_PANELS = '.tg-roll.has-line, .tg-choices, .tg-confirm.docked, .tg-hud.phone .tg-cam';
 /** Besides those panels, the hints at the edge for lit things out of view keep clear of these (edgeHints.ts). */
-const EDGE_KEEP_CLEAR = '.tg-edgetabs, .tg-queue.desk .tg-qlist';
+const EDGE_KEEP_CLEAR = '.tg-edgetabs, .tg-queue.desk .tg-qlist, .tg-hud.phone .tg-tutor, .tg-hud.phone .tg-roll';
 /** Below this room (px) a desktop information card takes its compact form (one-row footer, small picture). */
 const ABOUT_TIGHT_PX = 360;
 /** Smallest tile size when framing on a phone, so tiles stay comfortable to tap (pinch out for more). */
@@ -857,7 +859,7 @@ export function tableGameView(ctrl: AppController): View {
     placeAnchors();
     // Phone: the question card keeps below the top row and clear of the building it asks about where it can.
     if (phone) { const a = ctx.view.prompts[0]?.anchor; placeAskCard(hud, a ? debug.point(a)?.y ?? null : null); }
-    syncEdge(ctx, ended);
+    syncEdge(ctx, ended, tut);
     placePreview.place(hud, phone);
     placeTipEdges(hud);
     // The tray chooser (moduleChooser.ts) keeps clear of the building being claimed or upgraded.
@@ -871,11 +873,17 @@ export function tableGameView(ctrl: AppController): View {
     promptCue(ctx);
   }
 
-  /** The edge hints follow what is lit now and the free area just measured (edgeHints.ts). */
-  function syncEdge(ctx: Ctx, ended: boolean): void {
+  /**
+   * The edge hints follow what is lit now and the free area just measured (edgeHints.ts); while
+   * belt points are chosen, only a point the tip marks keeps its hint (withoutPointGlows).
+   */
+  function syncEdge(ctx: Ctx, ended: boolean, tut: TutorNow | null): void {
     const r = canvas.getBoundingClientRect();
     canvasAt = { x: r.left, y: r.top };
-    edge.set(ended || !table ? null : edgeFeed(ctx, seatHex(ctx.room, ctx.me)), freeArea, canvasAt);
+    const k = play.gesture.k;
+    const marked = tut?.marks && !tut.marks.offPath ? tut.marks.targets : [];
+    const feed = ended || !table ? null : withoutPointGlows(edgeFeed(ctx, seatHex(ctx.room, ctx.me)), k === 'belt' || k === 'route', marked);
+    edge.set(feed, freeArea, canvasAt);
   }
 
   /** Record what each move control shows now (double-tap guard) and mark the one sending. */
@@ -1313,6 +1321,8 @@ export function tableGameView(ctrl: AppController): View {
 
   // ── Input ───────────────────────────────────────────────────────────────────
   function onPick(hit: Target | null): void {
+    // A tap on the board folds an unfolded Tip card on a phone (tutor.ts).
+    foldPhoneTip();
     // The discard pile: the Leverage cards played (cardPlaysPanel.ts), for anyone at any time; only
     // looked at, so it is never a move and what the player was doing stays as it was.
     if (hit?.kind === 'discard') { openPlays(ui); schedule(); return; }

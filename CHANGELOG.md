@@ -9,20 +9,21 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 ## 0.2.01 · 18 December 2026
 
 **New**
-- A time limit for each step: the host of a game can give every step of a turn a time limit (90 seconds unless changed, from 40 seconds to 5 minutes, or off). When it runs out, the game makes the simplest move for the player: it rolls the dice, ends the actions, or places the piece or meeple. A solo game against bots has no such limit, and games saved with 0.2.00 continue without one.
-- When something you can choose is off the screen, a soft glow with a small arrow appears at the edge of the board. Tap the arrow to slide the board there.
-- At the end of a round, the symbols of your buildings that are out of view (upgrade, run, claim) wait at the edge of the screen. Tap one to go to that building.
+- A time limit for each step: the host of a game can give every step of a turn a time limit (90 seconds unless changed, from 40 seconds to 5 minutes, or off). When it runs out, the game makes the simplest move for the player: it rolls the dice, ends the actions, or places the piece or meeple. In a solo game against bots it is off unless you switch it on in the set-up. With "wait for the player", a dropped player's steps are not timed. Games saved with 0.2.00 continue without a limit.
+- When something you can choose is off the screen, a soft glow with a small arrow appears at the edge of the board, and at the end of a round the symbols of your buildings that are out of view (upgrade, run, claim) wait there. Tap one to slide the board to it.
+- On a phone you can hide the bottom bar (or, held sideways, the side panel) with a swipe to see the whole board. It comes back with a swipe or a tap, and by itself when it is your turn or the game asks you something.
 
 **Better**
 - Belts that cross now arch over each other on the table: the belt laid later lies on top, so busy crossings are easy to follow.
-- On a phone, the bottom bar follows your finger. A short swipe on its handle, the turn line or the tabs opens or closes it, and at rest it is only as tall as what it shows, so the table gets more room.
-- On a phone, "Run it or skip it" and the supply choice now pop up above the bar, in full, so they cannot be missed.
+- On a phone, the bottom bar follows your finger. A short swipe on its handle, the turn line or the tabs opens or closes it. At rest it is only as tall as what it shows, and the board stays put when your turn starts or ends.
+- On a phone, "Run it or skip it" and the supply choice now pop up above the bar, in full, so they cannot be missed. The countdown at the end of a round is always in view.
 - Holding a phone sideways, the side panel is narrower and the Control Modules fit in one row that you swipe sideways.
-- Tutorial mode suggests a whole line of belts at once. It shows the line on the table and marks where it starts and ends, so two taps lay all of it.
+- Tutorial mode suggests a whole line of belts at once: it shows the line on the table and marks where it starts and ends, so two taps lay all of it. On a phone each tip starts as a short line that keeps clear of what it points at; tap "Why" for the reasons.
 - The board behind the start menu appears almost at once. The first game behind the menu begins from a freshly set-up table, and games further along follow it.
 
 **Fixed**
 - On a phone, the label pointing at your activated building shows again.
+- On a phone, the Done key closes the keyboard after you type your name.
 
 ## 0.2.00 · 17 December 2026
 
