@@ -6,7 +6,7 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
-## 0.2.01 · 18 December 2026
+## 0.2.01 · 19 December 2026
 
 **New**
 - A time limit for each step: the host of a game can give every step of a turn a time limit (90 seconds unless changed, from 40 seconds to 5 minutes, or off). When it runs out, the game makes the simplest move for the player: it rolls the dice, ends the actions, or places the piece or meeple. In a solo game against bots it is off unless you switch it on in the set-up. With "wait for the player", a dropped player's steps are not timed. Games saved with 0.2.00 continue without a limit.
