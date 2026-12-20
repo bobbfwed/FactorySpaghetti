@@ -13,7 +13,16 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 - You choose what is spoken: a Voice switch beside Sound in the game menu, with a switch for each kind of call. The small notice that shows a spoken call has "Don't say this again", and the introduction has its own speaker button.
 
 **Better**
+- Online games hold together better on phones. A host whose phone locks no longer drops everyone, and the others wait up to a minute for it to come back. A lobby seat is kept for 30 seconds when you switch to another app.
+- Opening the game a second time gives you your own seat back instead of a second one; the other tab offers "Play here instead".
+- A press that does not reach the host says "Sending…", then the game reconnects by itself and sends it again.
+- Everyone in a game must be on the same version. If not, joining says which versions differ and offers a Refresh button.
+- Every information card now starts with one line saying what the part does and what it costs or gives. On a phone the card no longer covers the part you tapped.
 - The game playing behind the start menu now fades in smoothly once it is ready, together with the menu's glass look, instead of popping in.
+
+**Fixed**
+- A player the host removed while away no longer comes back by themselves.
+- On a phone, the gold ring in "Leverage cards played" no longer stays on the wrong row after a tap.
 
 ## 0.2.02 · 19 December 2026
 
