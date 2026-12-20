@@ -167,11 +167,18 @@ async function fromThisVersion(request, href) {
 
 /** A voice clip: the stored copy when there is one (clips never change under a name), else fetched and stored. */
 async function voiceClip(request, href) {
-  const cache = await caches.open(VOICE_CACHE);
-  const cached = await cache.match(href);
-  if (cached) return cached;
+  let cache = null;
+  try {
+    cache = await caches.open(VOICE_CACHE);
+    const cached = await cache.match(href);
+    if (cached) return cached;
+  } catch { /* storage unavailable: the network answers */ }
   const response = await fetch(request);
-  if (response.ok && response.type === 'basic') await cache.put(href, response.clone());
+  // Only a whole file is stored (not a 206 partial answer), and a failed write (storage full)
+  // never fails a request the network answered.
+  if (cache && response.status === 200 && response.type === 'basic') {
+    try { await cache.put(href, response.clone()); } catch { /* not stored this time */ }
+  }
   return response;
 }
 

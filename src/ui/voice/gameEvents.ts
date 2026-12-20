@@ -7,7 +7,8 @@
 // - "Your turn." when the turn passes to this player; "End of the round." instead when their
 //   round-end steps begin (a round end taken together starts, or their own round-end turn).
 // - "Last round." when the last round begins (the text view; the table says it with its banner).
-// - "<Card> was played on you." when another player's Leverage card took something of this player's.
+// - "<Card> was played on you." when another player's Leverage card took something of this player's
+//   (decided only for a single move: the room one move after the one before).
 // - "The other players are waiting for you." once per round end, when this player is the only
 //   person who has not finished the round-end steps and at least one other person plays.
 // Only for a seat its person plays: nothing but the game over for a bot, autoplay or a spectator.
@@ -99,7 +100,9 @@ export class GameVoiceTracker {
     } else if (!togetherActive(b) && activeOf(a) !== me && activeOf(b) === me) {
       out.push(b.phase === 'roundEnd' ? 'round.end' : 'turn.yours');
     }
-    if (next.seq > this.cardSeq) {
+    // Only for a single move: across several (the table catching up after the page was hidden),
+    // what this player lost may have gone some other way, so nothing is said.
+    if (next.seq === prev.seq + 1 && next.seq > this.cardSeq) {
       for (const e of next.lastEvents) {
         if (e.kind !== 'cardPlayed' || e.seat === me || !CARDS_PLAYED_ON_YOU.includes(e.card)) continue;
         if (!tookFrom(e.card, a, b, me)) continue;

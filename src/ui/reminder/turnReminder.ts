@@ -99,7 +99,7 @@ export function createTurnReminder(root: HTMLElement, src: ReminderSource, opts:
   const remind = (): void => {
     pageSound().play('reminder');
     // Spoken after the chime (ui/voice): the others are waiting.
-    pageVoice().say('wait.you', { afterCue: true });
+    try { pageVoice().say('wait.you', { afterCue: true }); } catch { /* the voice is optional */ }
     vibrate('reminder', feel);
     setTitle(true);
     // Emptied first, so a repeat is announced again.

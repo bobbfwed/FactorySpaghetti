@@ -228,7 +228,10 @@ export function tableGameView(ctrl: AppController): View {
     reduced: () => feelState.speed === 'off' || prefersReducedMotion(),
     sound: cue => {
       sound.play(cue);
-      if (cue === 'lastRound' && !botPlaysMe()) voice.say('round.last', { afterCue: true });
+      // A spectator hears only the game over (as on the text view, gameEvents.ts).
+      try {
+        if (cue === 'lastRound' && ctrl.mySeat !== null && !botPlaysMe()) voice.say('round.last', { afterCue: true });
+      } catch { /* the voice is optional */ }
     },
   });
   root.append(fanfare.el, fanfare.live);
@@ -578,7 +581,10 @@ export function tableGameView(ctrl: AppController): View {
         }, wait);
       }
       cues(prev, info.room);
-      for (const id of voiceTracker.lines(prev, info.room, { me: ctrl.mySeat, autoplay: ctrl.state.autoplay })) voice.say(id, { afterCue: cuedLine(id) });
+      // The voice is optional: nothing in it may stop this screen from drawing.
+      try {
+        for (const id of voiceTracker.lines(prev, info.room, { me: ctrl.mySeat, autoplay: ctrl.state.autoplay })) voice.say(id, { afterCue: cuedLine(id) });
+      } catch { /* no voice for this move */ }
       // After the move's own animation (the Tesseract flying out of its factory), at most 2.5 s.
       fanfare.play(celebrations(prev, info.room), Math.min(2500, (info.plan?.baseMs ?? 0) * info.scale));
       announcePlayOnDraw(info.room, prev.game ? reshuffledBy(prev.game, info.room.lastEvents) : 0);

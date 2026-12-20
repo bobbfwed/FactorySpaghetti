@@ -42,6 +42,15 @@ export class WebVoiceBackend implements VoiceBackend {
     return this.index.clips[id]?.file ?? null;
   }
 
+  durationMs(id: string): number | null {
+    const f = this.fileOf(id);
+    const b = f ? this.decoded.get(f) : undefined;
+    if (b) return Math.round(b.duration * 1000);
+    if (this.fakeMs !== null) return this.fakeMs;
+    const ms = this.index.clips[id]?.ms;
+    return ms && ms > 0 ? ms : null;
+  }
+
   ready(id: string): boolean {
     const f = this.fileOf(id);
     return f !== null && this.decoded.has(f);
@@ -83,13 +92,25 @@ export class WebVoiceBackend implements VoiceBackend {
     const finish = (): void => {
       if (done) return;
       done = true;
+      ctx.removeEventListener('statechange', onState);
       try { src.disconnect(); gain.disconnect(); } catch { /* already disconnected */ }
       ended();
     };
+    /** Cut off for good: silent at once, and it cannot play its rest when the audio resumes. */
+    const kill = (): void => {
+      try { gain.disconnect(); } catch { /* already disconnected */ }
+      try { src.stop(); } catch { /* not started, or stopped */ }
+      finish();
+    };
+    // The audio was suspended or interrupted mid-line (the screen locked, another app came to the
+    // front): the line ends now instead of finishing late when the audio resumes.
+    const onState = (): void => { if (ctx.state !== 'running') kill(); };
+    ctx.addEventListener('statechange', onState);
     src.onended = finish;
     src.start();
     return {
       stop: (fadeMs: number): void => {
+        if (fadeMs <= 0 || ctx.state !== 'running') { kill(); return; }
         try {
           const t = ctx.currentTime;
           const end = t + Math.max(0.01, fadeMs / 1000);

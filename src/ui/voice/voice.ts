@@ -132,8 +132,18 @@ function exposeForChecks(v: PageVoice): void {
     const params = new URLSearchParams(location.search);
     const fake = params.get('voicefake');
     if (fake !== null) v.backend.fakeMs = Number(fake) > 0 ? Number(fake) : 900;
+    // When each line started and ended (ms, page clock), to compare with the clips' lengths.
+    const log: { id: string; start: number; end: number | null }[] = [];
+    v.onLine((e) => {
+      const now = Math.round(performance.now());
+      if (e.state === 'start') log.push({ id: e.id, start: now, end: null });
+      else { const open = [...log].reverse().find(x => x.id === e.id && x.end === null); if (open) open.end = now; }
+      if (log.length > 100) log.shift();
+    });
     (window as unknown as { __voice?: unknown }).__voice = {
       heard: v.heard,
+      log,
+      stored: (): number => v.backend.stored,
       get speaking(): string | null { return v.player.speaking; },
       get waiting(): string[] { return v.player.waiting; },
       fake: (ms: number | null): void => { v.backend.fakeMs = ms; },

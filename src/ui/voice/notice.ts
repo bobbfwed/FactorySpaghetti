@@ -1,8 +1,10 @@
 // The notice shown while a spoken notification is heard (your turn, round calls, the waits, ten
 // seconds left, a Leverage card played on you): a speaker, the words, and "Don't say this again",
 // which switches that kind of line off on this device. It stays about 4 seconds after the line ends,
-// or until closed; when another line follows, the notice changes with it. Made once per page
-// (mount.ts), like the turn reminder; it never takes the keyboard focus (role="status").
+// or until closed; when another line follows, the notice changes with it. The game-over lines show
+// none (the game-over card takes the screen), and it is hidden while a game menu is open
+// (voice.css). Made once per page (mount.ts), like the turn reminder; it never takes the keyboard
+// focus (role="status").
 //
 // It sits where the game's own notices sit (game.css .tg-notes: below the top row, clear of the
 // round buttons, never over the big button or the middle of the board) and pushes them down while
@@ -21,6 +23,8 @@ export const NOTICE_LINGER_MS = 4000;
 const CONFIRM_MS = 4000;
 
 export const DONT_SAY_AGAIN = "Don't say this again";
+
+const isOverLine = (id: string): boolean => id === 'over' || id.startsWith('over.');
 
 export interface VoiceNotice {
   readonly el: HTMLElement;
@@ -89,6 +93,10 @@ export function createVoiceNotice(voice: PageVoice): VoiceNotice {
   const off = voice.onLine(e => {
     const kind = kindOf(e.id);
     if (!kind || !NOTICE_KINDS.has(kind)) return;
+    // The game-over lines get no notice: the game-over card (and its dim backdrop) takes the
+    // screen, and a notice there could not be pressed. "End of the round." and "Last round." carry
+    // the switch of the same kind, and so does the game menu.
+    if (isOverLine(e.id)) { if (e.state === 'start') hide(); return; }
     if (e.state === 'start') show(e.id, kind);
     else if (e.id === shownId) later(NOTICE_LINGER_MS);
   });

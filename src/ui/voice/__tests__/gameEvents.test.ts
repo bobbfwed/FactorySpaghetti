@@ -87,6 +87,22 @@ describe('the lines a game change brings', () => {
     expect(new GameVoiceTracker({ lastRound: false }).lines(room(a2, 1), room(b, 2, { lastEvents: solar }), { me: victim, autoplay: false })).toEqual([]);
   });
 
+  it('says nothing about a card when the screen jumps several moves at once (the player may have spent the tokens)', () => {
+    const a = base();
+    const victim = at(a, 1), player = at(a, 0);
+    const a2: GameState = { ...a, players: a.players.map((p, i) => (i === victim ? { ...p, powerTokens: 5 } : p)) };
+    const b: GameState = { ...a2, players: a2.players.map((p, i) => (i === victim ? { ...p, powerTokens: 2 } : p)) };
+    const events: Room['lastEvents'] = [{ kind: 'cardPlayed', seat: player, card: 'netSurplusSellOff' }];
+    expect(new GameVoiceTracker({ lastRound: false }).lines(room(a2, 1), room(b, 4, { lastEvents: events }), { me: victim, autoplay: false })).toEqual([]);
+  });
+
+  it('says "Last round." to a player but not to a spectator (the text view; the table does the same)', () => {
+    const a = base();
+    const b: GameState = { ...a, stacks: a.stacks.map(s => ({ ...s, pieces: [] })) as unknown as GameState['stacks'] };
+    expect(new GameVoiceTracker({ lastRound: true }).lines(room(a, 1), room(b, 2), { me: 0, autoplay: false })).toContain('round.last');
+    expect(new GameVoiceTracker({ lastRound: true }).lines(room(a, 1), room(b, 2), { me: null, autoplay: false })).toEqual([]);
+  });
+
   it('marks the lines that follow a cue on the table', () => {
     expect(cuedLine('turn.yours')).toBe(true);
     expect(cuedLine('round.end')).toBe(true);

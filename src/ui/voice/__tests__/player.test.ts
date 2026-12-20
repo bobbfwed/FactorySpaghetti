@@ -37,9 +37,14 @@ class FakeBackend implements VoiceBackend {
   failing = new Set<string>();
   /** Clips whose load never answers. */
   hanging = new Set<string>();
+  /** Clips whose end never comes (the audio was suspended mid-line). */
+  endless = new Set<string>();
+  /** The length the backend reports (null: unknown). */
+  length: number | null;
   log: string[] = [];
   starts: { id: string; at: number }[] = [];
-  constructor(private readonly clock: FakeClock, private readonly ms = 1000) {}
+  constructor(private readonly clock: FakeClock, private readonly ms = 1000) { this.length = ms; }
+  durationMs(): number | null { return this.length; }
   unlocked(): boolean { return this.unlockedNow; }
   has(id: string): boolean { return this.clips.has(id); }
   ready(id: string): boolean { return this.readyNow.has(id); }
@@ -53,11 +58,11 @@ class FakeBackend implements VoiceBackend {
     this.starts.push({ id, at: this.clock.now() });
     this.log.push(`start ${id}@${this.clock.now()}`);
     let done = false;
-    const h = this.clock.later(() => { if (!done) { done = true; this.log.push(`end ${id}@${this.clock.now()}`); ended(); } }, this.ms);
+    const h = this.endless.has(id) ? null : this.clock.later(() => { if (!done) { done = true; this.log.push(`end ${id}@${this.clock.now()}`); ended(); } }, this.ms);
     return {
       stop: (fadeMs: number): void => {
         this.log.push(`stop ${id}@${this.clock.now()}`);
-        this.clock.cancel(h);
+        if (h !== null) this.clock.cancel(h);
         this.clock.later(() => { if (!done) { done = true; ended(); } }, fadeMs);
       },
     };
@@ -145,6 +150,58 @@ describe('the voice queue', () => {
     clock.advance(VOICE_TIMING.fadeMs);
     expect(backend.starts.map(s => s.id)).toEqual(['intro.01', 'intro.02']);
     expect(backend.starts[1]!.at).toBe(1000 + VOICE_TIMING.fadeMs);
+  });
+
+  it('gives a line of another kind the usual pause after a caption was cut off', () => {
+    const { clock, backend, player } = setup(['intro.01', 'turn.yours'], { ms: 5000 });
+    player.say('intro.01');
+    clock.advance(1000);
+    player.say('turn.yours');
+    player.stopIntro();
+    clock.advance(VOICE_TIMING.fadeMs + VOICE_TIMING.pauseMs - 1);
+    expect(backend.starts.map(s => s.id)).toEqual(['intro.01']);
+    clock.advance(1);
+    expect(backend.starts[1]).toEqual({ id: 'turn.yours', at: 1000 + VOICE_TIMING.fadeMs + VOICE_TIMING.pauseMs });
+  });
+
+  it('ends a line whose end never comes (audio suspended mid-line) at its length plus the guard, stopped for good', () => {
+    const clock = new FakeClock();
+    const backend = new FakeBackend(clock, 1000);
+    for (const id of ['turn.yours', 'wait.you']) { backend.clips.add(id); backend.readyNow.add(id); }
+    backend.endless.add('turn.yours');
+    const events: string[] = [];
+    const player = new VoicePlayer({
+      backend, clock, settings: (): VoiceSettings => ({ on: true, off: new Set() }),
+      events: { started: (id): void => { events.push(`start ${id}@${clock.now()}`); }, ended: (id): void => { events.push(`end ${id}@${clock.now()}`); } },
+    });
+    player.say('turn.yours');
+    player.say('wait.you');
+    clock.advance(1000 + VOICE_TIMING.guardMs - 1);
+    expect(player.speaking).toBe('turn.yours');
+    clock.advance(1);
+    const cutAt = 1000 + VOICE_TIMING.guardMs;
+    // Stopped (so it cannot play its rest when the audio resumes), ended, and the queue moves on.
+    expect(backend.log).toContain(`stop turn.yours@${cutAt}`);
+    expect(events).toContain(`end turn.yours@${cutAt}`);
+    expect(player.speaking).toBeNull();
+    clock.advance(VOICE_TIMING.pauseMs);
+    expect(backend.starts.map(s => s.id)).toEqual(['turn.yours', 'wait.you']);
+    // The late stop answer of the cut line changes nothing.
+    clock.advance(5000);
+    expect(events.filter(e => e.startsWith('end turn.yours'))).toHaveLength(1);
+  });
+
+  it('guards a clip of unknown length too, and clears the guard of a line that ended normally', () => {
+    const { clock, backend, player } = setup(['turn.yours', 'wait.you']);
+    backend.length = null;
+    backend.endless.add('turn.yours');
+    player.say('turn.yours');
+    clock.advance(VOICE_TIMING.unknownLengthMs + VOICE_TIMING.guardMs);
+    expect(player.speaking).toBeNull();
+    // A normal line: no stop from a guard after it ended.
+    player.say('wait.you');
+    clock.advance(VOICE_TIMING.pauseMs + 40_000);
+    expect(backend.log.filter(l => l.startsWith('stop wait.you'))).toHaveLength(0);
   });
 
   it('does not cut a notification for the introduction; a waiting caption is removed on navigation', () => {

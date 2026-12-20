@@ -32,6 +32,8 @@ export interface VoiceBackend {
   load(id: string): Promise<boolean>;
   /** Start a ready clip; `ended` is called once when it has finished. Null when it cannot start. */
   start(id: string, ended: () => void): VoicePlaying | null;
+  /** The clip's length (ms), or null when it is not known. */
+  durationMs?(id: string): number | null;
 }
 
 export interface VoiceSettings {
@@ -63,6 +65,13 @@ export const VOICE_TIMING = {
   fadeMs: 80,
   /** At most this many lines wait. */
   maxWaiting: 4,
+  /**
+   * A line whose end never comes (the audio was suspended mid-line: the screen locked, another app
+   * came to the front) is ended this long after its clip's length, so it never blocks the lines after it.
+   */
+  guardMs: 1500,
+  /** The guard for a clip of unknown length. */
+  unknownLengthMs: 30_000,
 } as const;
 
 export interface SayOptions {
@@ -79,7 +88,7 @@ interface Waiting {
 
 type Current =
   | { readonly id: string; readonly kind: VoiceKind; readonly token: number; readonly state: 'loading'; readonly timer: unknown }
-  | { readonly id: string; readonly kind: VoiceKind; readonly token: number; readonly state: 'playing'; handle: VoicePlaying | null };
+  | { readonly id: string; readonly kind: VoiceKind; readonly token: number; readonly state: 'playing'; handle: VoicePlaying | null; guard: unknown };
 
 const isOver = (id: string): boolean => id === 'over' || id.startsWith('over.');
 
@@ -87,6 +96,8 @@ export class VoicePlayer {
   private queue: Waiting[] = [];
   private cur: Current | null = null;
   private lastEnd = -1e12;
+  /** The last line was an introduction caption cut off by navigation: the next caption needs no pause. */
+  private quickNext = false;
   private timer: unknown = null;
   private tokens = 0;
   private disposed = false;
@@ -184,7 +195,10 @@ export class VoicePlayer {
     while (this.queue.length > 0) {
       const head = this.queue[0]!;
       const now = this.o.clock.now();
-      const startAt = Math.max(head.at, this.lastEnd + VOICE_TIMING.pauseMs);
+      // After a caption cut off by the player's navigation, the next caption follows at once; any
+      // other line still gets the usual pause, so it is heard as a notification of its own.
+      const gap = this.quickNext && head.kind === 'intro' ? 0 : VOICE_TIMING.pauseMs;
+      const startAt = Math.max(head.at, this.lastEnd + gap);
       if (now < startAt) {
         this.timer = this.o.clock.later(() => { this.timer = null; this.pump(); }, startAt - now);
         return;
@@ -220,13 +234,23 @@ export class VoicePlayer {
 
   private play(w: Waiting): void {
     const token = ++this.tokens;
-    const cur: Current = { id: w.id, kind: w.kind, token, state: 'playing', handle: null };
+    const cur: Current = { id: w.id, kind: w.kind, token, state: 'playing', handle: null, guard: null };
     this.cur = cur;
     let handle: VoicePlaying | null = null;
     try { handle = this.o.backend.start(w.id, () => this.ended(token)); } catch { handle = null; }
     if (this.cur !== cur) return; // ended already
     if (!handle) { this.cur = null; this.pump(); return; }
     cur.handle = handle;
+    // The end never came (the audio was suspended mid-line): the line is stopped for good (it never
+    // plays its rest late, when the audio resumes) and the queue moves on.
+    let length: number | null = null;
+    try { length = this.o.backend.durationMs?.(w.id) ?? null; } catch { length = null; }
+    cur.guard = this.o.clock.later(() => {
+      if (this.cur !== cur) return;
+      cur.guard = null;
+      try { handle?.stop(0); } catch { /* already stopped */ }
+      this.ended(token);
+    }, (length !== null && length > 0 ? length : VOICE_TIMING.unknownLengthMs) + VOICE_TIMING.guardMs);
     try { this.o.events?.started?.(w.id); } catch { /* the listener's problem */ }
   }
 
@@ -234,7 +258,9 @@ export class VoicePlayer {
     const c = this.cur;
     if (!c || c.token !== token) return;
     this.cur = null;
+    if (c.state === 'playing' && c.guard !== null) this.o.clock.cancel(c.guard);
     this.lastEnd = this.o.clock.now();
+    this.quickNext = false;
     try { this.o.events?.ended?.(c.id); } catch { /* the listener's problem */ }
     this.pump();
   }
@@ -249,8 +275,10 @@ export class VoicePlayer {
     this.cur = null;
     const now = this.o.clock.now();
     if (c.state === 'loading') { this.o.clock.cancel(c.timer); return; }
+    if (c.guard !== null) this.o.clock.cancel(c.guard);
     try { c.handle?.stop(VOICE_TIMING.fadeMs); } catch { /* already stopped */ }
-    this.lastEnd = quick ? now - VOICE_TIMING.pauseMs + VOICE_TIMING.fadeMs : now + VOICE_TIMING.fadeMs;
+    this.lastEnd = now + VOICE_TIMING.fadeMs;
+    this.quickNext = quick;
     try { this.o.events?.ended?.(c.id); } catch { /* the listener's problem */ }
   }
 }

@@ -8,6 +8,8 @@
   font-size: 14.5px; font-weight: 650; line-height: 1.3;
 }
 .voice-notice[hidden] { display: none; }
+/* Never over an open game menu (its top holds the Voice switches): the line is still spoken. */
+html:has(.tg-menu, .game-menu) .voice-notice { display: none; }
 .voice-notice .vn-icon { flex: none; display: grid; place-items: center; color: var(--gold, #e8b730); }
 .voice-notice .vn-icon .ic { width: 22px; height: 22px; }
 .voice-notice .vn-text { flex: 1 1 160px; min-width: 0; }
@@ -31,5 +33,5 @@
 .tg-menu .switch-item.voice-kind:disabled, .menu-item.menu-switch.voice-kind:disabled { opacity: 0.45; cursor: default; }
 .tg-menu .switch-item.voice-kind:disabled:hover { background: none; }
 
-/* The game's own notices make room for it. */
-html.voice-notice-on .tg-notes { margin-top: calc(var(--voice-notice-h, 56px) + 8px); }
+/* The game's own notices make room for it (not while a menu hides it). */
+html.voice-notice-on:not(:has(.tg-menu, .game-menu)) .tg-notes { margin-top: calc(var(--voice-notice-h, 56px) + 8px); }

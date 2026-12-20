@@ -43,13 +43,16 @@ export function gameLive(room: Room): boolean {
 export function createTenSecondsWatch(ctrl: AppController): () => void {
   let memory: TenSecondsMemory = {};
   const tick = (): void => {
-    const room = ctrl.room;
-    const s = ctrl.state;
-    if (ctrl.screen !== 'game' || !room || s.autoplay || s.connection === 'closed') { memory = {}; return; }
-    const limits = limitsAgainst(room, ctrl.mySeat);
-    const r = checkAll(memory, limits, at => ctrl.msLeft(at) ?? Infinity, gameLive(room));
-    memory = r.memory;
-    if (r.say) pageVoice().say('time.ten');
+    // The voice is optional: a failure here is dropped, and the next tick looks again.
+    try {
+      const room = ctrl.room;
+      const s = ctrl.state;
+      if (ctrl.screen !== 'game' || !room || s.autoplay || s.connection === 'closed') { memory = {}; return; }
+      const limits = limitsAgainst(room, ctrl.mySeat);
+      const r = checkAll(memory, limits, at => ctrl.msLeft(at) ?? Infinity, gameLive(room));
+      memory = r.memory;
+      if (r.say) pageVoice().say('time.ten');
+    } catch { memory = {}; }
   };
   const timer = setInterval(tick, TICK_MS);
   return () => clearInterval(timer);

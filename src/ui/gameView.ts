@@ -78,7 +78,10 @@ export function gameView(ctrl: AppController): View {
   const update = (): void => {
     const room = ctrl.room;
     if (mounted && room?.game) {
-      for (const id of voiceTracker.lines(voiceRoom, room, { me: ctrl.mySeat, autoplay: ctrl.state.autoplay })) pageVoice().say(id);
+      // The voice is optional: nothing in it may stop this screen from drawing.
+      try {
+        for (const id of voiceTracker.lines(voiceRoom, room, { me: ctrl.mySeat, autoplay: ctrl.state.autoplay })) pageVoice().say(id);
+      } catch { /* no voice for this change */ }
       voiceRoom = room;
     }
     if (!room || !room.game) { el.replaceChildren(); auto.sync(); return; }

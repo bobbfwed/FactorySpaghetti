@@ -138,7 +138,7 @@ function openAtStart(ctrl: AppController): void {
 export function introWaitNotice(ctrl: AppController, cls = ''): HTMLElement | null {
   const mine = ctrl.introPending && ctrl.introWaitingForMe && !isIntroOpen() && !isIntroLoading();
   // Spoken once each time "The game is waiting for you…" appears (ui/voice).
-  if (mine && !yoursShown) pageVoice().say('wait.intro');
+  if (mine && !yoursShown) { try { pageVoice().say('wait.intro'); } catch { /* the voice is optional */ } }
   yoursShown = mine;
   if (!ctrl.introPending) return null;
   const c = `intro-wait${cls ? ` ${cls}` : ''}`;
