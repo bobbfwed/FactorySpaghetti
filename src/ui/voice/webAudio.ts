@@ -8,8 +8,12 @@ import type { Sound } from '../game/sound';
 import { clipUrl, type VoiceIndex } from './clips';
 import type { VoiceBackend, VoicePlaying } from './player';
 
-/** The voice's volume (the sound effects play at 0.5 with their notes well below it). */
-export const VOICE_GAIN = 0.55;
+/**
+ * The voice's volume: a little above the sound effects. Measured on the recorded clips (2026-12-20):
+ * at 0.55 a line's speech ran about 6 dB above the "Your turn" chime (RMS of the sounding part,
+ * -22 against -28 dBFS); at 0.4 it is about 3 dB above (-24.7 dBFS, peaks near -10 dBFS).
+ */
+export const VOICE_GAIN = 0.4;
 /** Decoded clips kept at once. */
 const DECODED_KEEP = 8;
 /** Clip files fetched at once while warming up. */
