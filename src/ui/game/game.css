@@ -179,7 +179,8 @@ html.tg-active #app { min-height: 0; height: 100%; }
   display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border-radius: 9px; background: #1f1f23;
   font-size: 13.5px; font-weight: 650; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); text-align: left;
 }
-.tg-bchip:hover:not(.off) { background: #2a2a2f; box-shadow: inset 0 0 0 1px rgba(232, 183, 48, 0.5); }
+/* Hover looks only where a pointer can hover: a touch screen keeps them on the last control tapped. */
+@media (hover: hover) { .tg-bchip:hover:not(.off) { background: #2a2a2f; box-shadow: inset 0 0 0 1px rgba(232, 183, 48, 0.5); } }
 .tg-bchip .num, .tg-brow .num { margin-left: auto; font-size: 16px; }
 .tg-bchip.wide { grid-column: 1 / -1; }
 .tg-bchip.off, .tg-brow.off { opacity: 0.5; }
@@ -255,7 +256,8 @@ html.tg-active #app { min-height: 0; height: 100%; }
   display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 48px; padding: 7px 12px;
   border-radius: 10px; font-size: 14px; font-weight: 650; width: 100%; text-align: left;
 }
-.tg-pop .item:hover:not(.off), .tg-choices .item:hover:not(.off) { background: #232327; box-shadow: inset 0 0 0 1px rgba(232, 183, 48, 0.45); }
+/* A choice tapped on a phone must not keep a ringed look that reads as "chosen": hover only with a pointer. */
+@media (hover: hover) { .tg-pop .item:hover:not(.off), .tg-choices .item:hover:not(.off) { background: #232327; box-shadow: inset 0 0 0 1px rgba(232, 183, 48, 0.45); } }
 .tg-pop .item .dt, .tg-choices .item .dt { font-size: 12.5px; color: var(--text-2); font-weight: 500; line-height: 1.35; }
 .tg-pop .item.off, .tg-choices .item.off { color: var(--text-3); }
 .tg-pop .item.off .dt, .tg-choices .item.off .dt { color: #c9a26a; }
@@ -395,7 +397,8 @@ html.tg-active #app { min-height: 0; height: 100%; }
   transform: rotate(var(--rot));
   max-width: 112px;
 }
-.tg-hand.fan .tg-handcard:hover, .tg-hand.fan .tg-handcard:focus-visible { transform: rotate(0deg) translateY(-26px); z-index: 2; }
+.tg-hand.fan .tg-handcard:focus-visible { transform: rotate(0deg) translateY(-26px); z-index: 2; }
+@media (hover: hover) { .tg-hand.fan .tg-handcard:hover { transform: rotate(0deg) translateY(-26px); z-index: 2; } }
 .tg-handcard.playable .tg-card { box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), 0 0 0 2px rgba(232, 183, 48, 0.85); }
 .tg-hand.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
 .tg-hand.grid .tg-card { width: 100%; height: auto; min-height: 150px; }
@@ -668,7 +671,9 @@ html.tg-active #app { min-height: 0; height: 100%; }
   transform: rotate(var(--rot)); max-width: 112px; transition: transform 0.15s ease;
 }
 .tg-hand.fan > .tg-li > .tg-handcard { position: static; transform: none; max-width: none; }
-.tg-hand.fan > .tg-li:hover, .tg-hand.fan > .tg-li:focus-within { transform: rotate(0deg) translateY(-26px); z-index: 2; }
+/* Raised for a keyboard's focus or a hovering pointer, never because a tapped card kept the focus. */
+.tg-hand.fan > .tg-li:has(> .tg-handcard:focus-visible) { transform: rotate(0deg) translateY(-26px); z-index: 2; }
+@media (hover: hover) { .tg-hand.fan > .tg-li:hover { transform: rotate(0deg) translateY(-26px); z-index: 2; } }
 .tg-hand.grid > .tg-li { display: flex; }
 
 /* ---- the host's "Remove player": beside an away player's countdown (desktop plates), and in a
@@ -936,7 +941,8 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-hand.row { display: flex; gap: 6px; align-items: flex-start; }
 .tg-hand.row > .tg-li { position: relative; flex: none; width: var(--cw); height: var(--ch); }
 .tg-hand.row > .tg-li > .tg-handcard { position: absolute; left: 0; top: 0; transform: scale(var(--cs)); transform-origin: 0 0; max-width: none; }
-.tg-hand.row > .tg-li > .tg-handcard:hover .tg-card, .tg-hand.row > .tg-li > .tg-handcard:focus-visible .tg-card { box-shadow: 0 0 0 3px var(--gold), 0 10px 24px rgba(0, 0, 0, 0.55); }
+.tg-hand.row > .tg-li > .tg-handcard:focus-visible .tg-card { box-shadow: 0 0 0 3px var(--gold), 0 10px 24px rgba(0, 0, 0, 0.55); }
+@media (hover: hover) { .tg-hand.row > .tg-li > .tg-handcard:hover .tg-card { box-shadow: 0 0 0 3px var(--gold), 0 10px 24px rgba(0, 0, 0, 0.55); } }
 .tg-hand.strips { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: 40px; gap: 4px 6px; align-content: start; }
 .tg-hand.strips > .tg-li { display: flex; min-width: 0; }
 .tg-hand.strips .tg-handcard { display: flex; width: 100%; height: 40px; border-radius: 7px; }
@@ -944,7 +950,8 @@ html.tg-active #app { min-height: 0; height: 100%; }
 .tg-hand.strips .tg-handcard.playable .tg-card { box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 2px rgba(232, 183, 48, 0.85); }
 .tg-hand.strips .tg-card::after, .tg-hand.strips .tg-card .top, .tg-hand.strips .tg-card .txt, .tg-hand.strips .tg-card .foot { display: none; }
 .tg-hand.strips .tg-card .band { flex: 1; align-items: center; font-size: 12px; line-height: 1.15; padding: 4px 8px; }
-.tg-hand.strips .tg-handcard:hover .tg-card, .tg-hand.strips .tg-handcard:focus-visible .tg-card { box-shadow: 0 0 0 3px var(--gold); }
+.tg-hand.strips .tg-handcard:focus-visible .tg-card { box-shadow: 0 0 0 3px var(--gold); }
+@media (hover: hover) { .tg-hand.strips .tg-handcard:hover .tg-card { box-shadow: 0 0 0 3px var(--gold); } }
 .tg-handopen { display: none; min-height: 44px; gap: 8px; align-self: stretch; justify-content: center; }
 .tg-handopen .ic { width: 18px; height: 18px; }
 .tg-handopen.on { box-shadow: inset 0 0 0 2px var(--gold); color: var(--gold); }
