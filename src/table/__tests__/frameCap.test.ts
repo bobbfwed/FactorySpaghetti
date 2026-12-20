@@ -79,6 +79,7 @@ describe('the frame limit', () => {
       t = Math.ceil((askAt + (wait > 0 ? wait + 5 : 0) + 1e-9) / (1000 / 60)) * (1000 / 60);
     }
     expect(limitedAt1s).toBe(false); // noticed within PROBE_EVERY frames
+    expect(timers).toBeLessThan(30); // and no more timers after that
     expect(cap.limiting).toBe(false);
     // Over the second second: every 60 Hz refresh drawn.
     expect(frames).toBeGreaterThanOrEqual(80);
