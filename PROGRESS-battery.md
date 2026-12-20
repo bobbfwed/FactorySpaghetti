@@ -28,3 +28,9 @@ Evidence folder: `c:\Apps\Factory Spaghetti\.claude\reports\2026-12-20-voice\bat
   adb reverse/forward rules.
 
 ## Notes
+- 12:55 phone check: SM-S928U connected, screen off, keyguard showing (locked) -> phone work not possible
+  unless it is unlocked by the owner; re-check later, never unlock. Display supports 120/80/60 Hz.
+- Before run (all scenes x3) running in background -> battery\before.json / before-table.md / before.log.
+- Done and committed: tool (e126fc6), table cap/shadow/portals (4763225), marquee (6d7b5ca),
+  timers+audio (a89752a), previews 160 ms (f4077c0). Uncommitted: tableGameView tick skip when hidden,
+  tools/perf/frametime.mjs.

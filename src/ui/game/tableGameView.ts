@@ -1397,6 +1397,9 @@ export function tableGameView(ctrl: AppController): View {
 
   // ── Countdowns: text only, once a second ────────────────────────────────────
   function tick(): void {
+    // Nothing to show on a hidden page (it measures the page, which costs a layout); the page
+    // coming back redraws at once (onVisibility).
+    if (document.hidden) return;
     for (const el of root.querySelectorAll<HTMLElement>('[data-deadline]')) {
       const ms = ctrl.msLeft(Number(el.dataset.deadline));
       if (el.dataset.ring) {
