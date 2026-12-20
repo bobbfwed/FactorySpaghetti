@@ -26,8 +26,12 @@
    (the screen is leaving anyway). */
 @property --bd-k { syntax: '<number>'; inherits: true; initial-value: 0; }
 html { --bd-k: 0; }
-html.bd-warm { --bd-k: 0.01; }
-html.bd-on { --bd-k: 1; transition: --bd-k var(--bd-show, 0.8s) ease; }
+/* Only the phone's fills read --bd-k, so only a phone animates it (an inherited number animating on
+   <html> works the whole page's style out again in every frame). */
+@media (max-width: 899px) {
+  html.bd-warm { --bd-k: 0.01; }
+  html.bd-on { --bd-k: 1; transition: --bd-k var(--bd-show, 0.8s) ease; }
+}
 
 /* ── Layers ── */
 .bd-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; visibility: hidden; }
@@ -76,7 +80,7 @@ html.bd-warm .lobby .topbar, html.bd-warm .lobby .footer .status, html.bd-warm .
   html.bd-on .menu .input, html.bd-on .menu .code { background: rgba(13, 13, 15, calc(1 - 0.18 * var(--bd-k))); }
   html.bd-on .menu .code .box { background: rgba(27, 27, 30, calc(1 - 0.18 * var(--bd-k))); }
   html.bd-on .menu .tray { background: var(--print), rgba(20, 20, 22, calc(1 - 0.18 * var(--bd-k))); }
-  html.bd-on .menu .title .version-tag { background: color-mix(in srgb, rgba(232, 183, 48, 0.08), rgba(30, 24, 14, 0.7) calc(100% * var(--bd-k))); }
+  html.bd-on .menu .title .version-tag { background: rgba(calc(232 - 202 * var(--bd-k)), calc(183 - 159 * var(--bd-k)), calc(48 - 34 * var(--bd-k)), calc(0.08 + 0.62 * var(--bd-k))); }
   html.bd-on .menu .tutor-row, html.bd-on .menu .old-saves-note { border-radius: 12px; }
   /* Blurred behind: compared on a phone with and without, the board's lines show clearly through
      the buttons without it, so it stays (as in the approved look). */

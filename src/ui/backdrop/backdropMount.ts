@@ -22,7 +22,7 @@ import { isIntroOpen, onIntroOpen } from '../intro/open';
 import { movingPortals, onPortalMotionChange } from '../portalPref';
 import { BackdropPlayer, type BackdropClock, type BackdropDeps, type BackdropTable, type BackdropView, type ReelApi } from './backdrop';
 import type { Show, ShowPrep } from './reel';
-import type { Table } from '../../table/types';
+import { showBoardClasses, whenDrawn, type DrawnPage } from './drawn';
 
 export interface Backdrop {
   /** The layer, to put behind the screens. */
@@ -59,103 +59,28 @@ const clock: BackdropClock = {
   },
 };
 
-/**
- * `fn` once the table's next frame (the position or view just asked for) is on the screen: after the
- * frame is drawn, a GPU fence tells when the graphics card has finished it, shader compilation and
- * uploads included (on some devices that work comes well after the frame's own code returned, and a
- * fade started earlier shows an empty layer and then the board in one step); one more frame after
- * that, the picture is on the screen. Without a WebGL 2 context to ask, two frames after the draw.
- */
-function whenDrawn(t: Table, stage: HTMLElement, fn: () => void): () => void {
-  const root = document.documentElement;
-  let done = false;
-  let raf = 0;
-  let gl: WebGL2RenderingContext | null = null;
-  let fence: WebGLSync | null = null;
-  const drop = (): void => {
-    if (fence && gl) { try { gl.deleteSync(fence); } catch { /* the context is gone */ } }
-    fence = null;
-  };
-  // Drawn: the layer is put on the screen almost invisibly (html.bd-warm, backdrop.css), so that the
-  // browser's own first work on it (the blur behind the menu's glass, putting the canvas on the
-  // screen) happens before the fade rather than during it: the fade starts once the frames come
-  // steadily again (WARM_STEADY in a row no further apart than WARM_GAP_MS, WARM_MAX_FRAMES at most).
-  const shown = (): void => {
-    root.classList.add('bd-warm');
-    let last = 0;
-    let steady = 0;
-    let frames = 0;
-    const tick = (now: number): void => {
-      raf = 0;
-      if (done) return;
-      frames++;
-      steady = last && now - last <= WARM_GAP_MS ? steady + 1 : 0;
-      last = now;
-      if (steady >= WARM_STEADY || frames >= WARM_MAX_FRAMES) { done = true; fn(); return; }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-  };
-  const poll = (): void => {
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      if (done) return;
-      let waiting = false;
-      if (fence && gl) {
-        try { waiting = gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.UNSIGNALED; } catch { waiting = false; }
-      }
-      if (waiting) { poll(); return; }
-      drop();
-      shown();
-    });
-  };
-  const offFrame = t.onFrame(() => {
-    offFrame();
-    if (done) return;
-    // The context the table draws with (asking a canvas again for the same kind returns it).
-    try {
-      gl = stage.querySelector('canvas')?.getContext('webgl2') ?? null;
-      fence = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? null;
-      gl?.flush();
-    } catch {
-      gl = null;
-      fence = null;
-    }
-    poll();
-  });
-  return () => {
-    done = true;
-    offFrame();
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
-    drop();
-    root.classList.remove('bd-warm');
-  };
-}
-
-/** The warm-up before the fade (whenDrawn): frames in a row... */
-const WARM_STEADY = 2;
-/** ... no further apart than this (ms)... */
-const WARM_GAP_MS = 40;
-/** ... or this many frames at most. */
-const WARM_MAX_FRAMES = 12;
-
 export function createBackdrop(): Backdrop {
   const stage = h('div', { class: 'bd-stage' });
   const black = h('div', { class: 'bd-black' });
   const el = h('div', { class: 'bd-layer', attrs: { 'aria-hidden': 'true' } }, stage, black, h('div', { class: 'bd-scrim' }));
   const root = document.documentElement;
+  const drawnPage: DrawnPage = {
+    raf: (fn) => requestAnimationFrame(fn),
+    cancelRaf: (id) => cancelAnimationFrame(id),
+    classes: root.classList,
+    // The context the table draws with (asking a canvas again for the same kind returns it).
+    gl: () => stage.querySelector('canvas')?.getContext('webgl2') ?? null,
+  };
 
   const view: BackdropView = {
     showBoard: (on, fadeMs) => {
       if (on) {
         mark('bd:on');
-        // The board and the menu's see-through look fade in over this long (backdrop.css --bd-k).
+        // The board and the menu's see-through look fade in over this long (backdrop.css).
         if (fadeMs !== undefined) root.style.setProperty('--bd-show', `${fadeMs}ms`);
       }
-      root.classList.toggle('bd-on', on);
-      // The warm-up before the fade (whenDrawn) is over either way.
-      root.classList.remove('bd-warm');
+      // From the warm-up's look (drawn.ts); reading a size makes the browser work the style out.
+      showBoardClasses(root.classList, on, () => { void document.body.offsetWidth; });
     },
     black: (on) => { black.classList.toggle('on', on); },
     size: () => ({ w: stage.clientWidth || window.innerWidth, h: stage.clientHeight || window.innerHeight }),
@@ -167,7 +92,7 @@ export function createBackdrop(): Backdrop {
       mark('bd:borrow');
       return borrowTable(stage, { label: '', onLost }).then((t): BackdropTable | null => {
         mark('bd:table');
-        return t && { ...t, whenDrawn: (fn) => whenDrawn(t, stage, fn) };
+        return t && { ...t, whenDrawn: (fn) => whenDrawn((f) => t.onFrame(f), drawnPage, fn) };
       });
     },
     loadReel: () => {

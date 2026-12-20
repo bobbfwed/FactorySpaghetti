@@ -679,6 +679,46 @@ describe('BackdropPlayer', () => {
     expect(r.view.board).toBe(true);
   });
 
+  it('leaving the menu while the board waits to be drawn: the wait stops, nothing is handed to the game', async () => {
+    const r = rig();
+    r.table.drawAtOnce = false;
+    await boardUp(r);
+    expect(r.table.waiting.size).toBe(1);
+    r.player.setActive(false);
+    expect(r.table.waiting.size).toBe(0);
+    expect(r.player.handOver()).toEqual({ board: null });
+    r.table.drawn();
+    r.clock.advance(B.drawWaitMs * 2);
+    expect(r.view.log).toEqual([]);
+  });
+
+  it('the table taken by another screen while the board waits to be drawn: the board never shows', async () => {
+    const r = rig();
+    let lost: (() => void) | null = null;
+    r.deps.borrow = (onLost): Promise<BackdropTable> => { lost = onLost; return Promise.resolve(r.table); };
+    r.table.drawAtOnce = false;
+    await boardUp(r);
+    expect(r.table.waiting.size).toBe(1);
+    lost!();
+    expect(r.table.waiting.size).toBe(0);
+    r.clock.advance(B.drawWaitMs * 2);
+    expect(r.view.log.filter(e => e === 'board')).toEqual([]);
+    expect(r.view.board).toBe(false);
+  });
+
+  it('the backdrop failing while the board waits to be drawn: the board never shows', async () => {
+    const r = rig();
+    r.table.drawAtOnce = false;
+    await boardUp(r);
+    // Reached in play through the reel or the table failing; called directly here.
+    (r.player as unknown as { fail(): void }).fail();
+    expect(r.table.waiting.size).toBe(0);
+    r.table.drawn();
+    r.clock.advance(B.drawWaitMs * 2);
+    expect(r.view.board).toBe(false);
+    expect(r.player.phase).toBe('failed');
+  });
+
   it('back on the menu while the board is still on the table: it fades in again once drawn, not at once', async () => {
     const r = rig();
     await boardUp(r);
