@@ -76,6 +76,7 @@ export const JOIN_ERROR_TEXT: Record<JoinErrorKind, string> = {
     + '(a phone on mobile data, for example).',
   'code-taken': 'That room code is already in use.',
   timeout: 'The connection timed out.',
+  version: 'The host runs another version of the game. Everyone refresh the page, then join again.',
   other: 'Could not connect.',
 };
 
@@ -187,17 +188,20 @@ class PeerTransport implements Transport {
       peer.on('open', () => {
         if (closed) return;
         globalThis.clearTimeout(timer);
-        if (ready) return; // a reconnect to the broker after a drop
+        if (ready) { handle.onRegained?.(); return; } // a reconnect to the broker after a drop: the code is still ours
         ready = true;
-        resolve({
-          close: (): void => {
-            if (closed) return;
-            closed = true;
-            for (const c of [...conns]) c.close();
-            peer.destroy();
-          },
-        });
+        resolve(handle);
       });
+      const handle: HostHandle = {
+        close: (): void => {
+          if (closed) return;
+          closed = true;
+          for (const c of [...conns]) c.close();
+          peer.destroy();
+        },
+        onLost: null,
+        onRegained: null,
+      };
       peer.on('connection', (dc: DataConnection) => {
         dc.on('open', () => {
           if (closed) { dc.close(); return; }
@@ -221,7 +225,14 @@ class PeerTransport implements Transport {
         globalThis.setTimeout(retry, 500);
       });
       peer.on('open', () => { backoff = 1000; });
-      peer.on('error', (e: unknown) => fail(hostErrorKind(errType(e)), errType(e)));
+      peer.on('error', (e: unknown) => {
+        // Hosting already: reconnecting to the broker after this page slept found the room code
+        // registered by another browser (a player took over as host meanwhile). This host must stop.
+        // (Written from the PeerJS source: on reconnect the broker answers a taken id with this
+        // error. Not yet seen on real phones.)
+        if (ready && !closed && errType(e) === 'unavailable-id') { handle.onLost?.(); return; }
+        fail(hostErrorKind(errType(e)), errType(e));
+      });
     });
   }
 

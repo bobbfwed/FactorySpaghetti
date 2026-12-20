@@ -406,9 +406,12 @@ function footer(ctrl: AppController, room: Room, info: ReturnType<typeof lobbyIn
   } else {
     status = [h('b', { text: `${info.readyCount} of ${room.seats.length}` }), ' seats ready · ', info.needs];
     if (mySeat?.kind === 'human' && !ctrl.state.solo) {
+      // A press whose answer has not come back within a second says so (the page joins again by
+      // itself if it never comes, and sends the press again).
+      const sending = ctrl.sending;
       buttons.push(mySeat.ready
-        ? actionButton('Not ready', 'btn btn-quiet btn-xl', () => ctrl.setReady(false))
-        : actionButton([icon('check'), 'Ready'], info.isHost ? 'btn btn-dark btn-xl' : 'btn btn-gold btn-xl', () => ctrl.setReady(true)));
+        ? actionButton(sending ? 'Sending…' : 'Not ready', 'btn btn-quiet btn-xl', () => ctrl.setReady(false))
+        : actionButton(sending ? 'Sending…' : [icon('check'), 'Ready'], info.isHost ? 'btn btn-dark btn-xl' : 'btn btn-gold btn-xl', () => ctrl.setReady(true)));
     }
     if (info.isHost) buttons.push(actionButton([icon('play'), 'Start'], 'btn btn-gold btn-xl', () => ctrl.start(), { disabled: !info.canStart }));
   }

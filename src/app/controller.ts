@@ -11,7 +11,8 @@ import type { JoinErrorKind, Transport } from '../net/conn';
 import { JoinError } from '../net/conn';
 import { CODE_LETTERS, codeFromLocation, inviteLink, normalizeCode } from '../net/roomCode';
 import type { OnlineOptions, OnlineStatus } from '../online/onlineRoom';
-import { OnlineRoom } from '../online/onlineRoom';
+import { HOST_DEVICE_TEXT, OnlineRoom, REPLACED_TEXT, nameTakenText } from '../online/onlineRoom';
+import { sameRelease, versionDisplay, versionMismatchText } from '../session/versionText';
 import { autoplay } from '../online/autoplay';
 import { DEFAULT_BOT_ID } from './lobby';
 import type { ActResult, ChatRefusal, ChatSend } from '../session/clientSession';
@@ -132,6 +133,8 @@ export interface AppState {
   transportKind: 'internet' | 'local';
   busy: string | null;
   error: string | null;
+  /** The error is that the host runs another version: the menu offers to refresh the page. */
+  errorReload?: boolean;
   notice: string | null;
   linkBox: LinkBox | null;
   saves: SaveListing[];
@@ -162,9 +165,9 @@ export interface AppState {
 }
 
 export interface Banner {
-  kind: 'reconnecting' | 'taking-over' | 'lost' | 'closed';
+  kind: 'sending' | 'reconnecting' | 'taking-over' | 'lost' | 'closed';
   text: string;
-  actions: ('host-copy' | 'menu' | 'reload' | 'rejoin')[];
+  actions: ('host-copy' | 'menu' | 'reload' | 'rejoin' | 'play-here')[];
 }
 
 /** The time limits a new solo game starts with: all three off (the solo set-up can switch them on). */
@@ -192,6 +195,8 @@ export function joinErrorMessage(kind: JoinErrorKind, code: string | null, detai
       return 'The connection timed out. Try again; if it keeps happening, open the network check page.';
     case 'code-taken':
       return 'That room code is already in use. Try again for a new code.';
+    case 'version':
+      return detail || 'The host runs another version of the game. Everyone refresh the page, then join again.';
     case 'other':
       return detail || 'Could not connect.';
   }
@@ -224,11 +229,27 @@ export function saveErrorMessage(e: unknown, source: 'device' | 'link' | 'file')
 
 const CLOSED_TEXT: Record<string, string> = {
   full: 'The game is full.',
-  version: 'The host runs a different version of the game. Reload the page to update.',
   ended: 'The host ended the game.',
-  replaced: 'This seat was opened on another device or tab, so this one was disconnected.',
+  replaced: REPLACED_TEXT,
   invalid: 'The host did not accept this player name or device.',
+  'host-device': HOST_DEVICE_TEXT,
 };
+
+/** Said on the host's device when someone was turned away for running another version of the game. */
+export function refusedVersionText(name: string, theirs: string | null, mine: string): string {
+  if (theirs && sameRelease(theirs, mine)) {
+    return `${name} could not join: their copy of ${versionDisplay(mine).text} differs from yours. Everyone refresh the page, then join again.`;
+  }
+  const v = theirs ? `version ${versionDisplay(theirs).text}` : 'an older version';
+  return `${name} could not join: their game is ${v} and yours is ${versionDisplay(mine).text}. Everyone refresh the page, then join again.`;
+}
+
+/** The words while this page joins again by itself because its link stopped answering. */
+export const NOT_CONNECTED_TEXT = 'Not connected. Joining again…';
+/** The words while a request has waited a second or more for the host's answer. */
+export const SENDING_TEXT = 'Sending…';
+/** The words while players wait for a host whose page is hidden (its phone locked or switched apps). */
+export const HOST_HIDDEN_TEXT = 'Lost the connection to the host, whose screen is off or in another app. Waiting for the host to come back…';
 
 /**
  * Said to a player the host removed. It is not a ban: during a game a bot plays their seat
@@ -242,12 +263,15 @@ export function kickedText(room: Room | null): string {
 }
 
 /** The connection banner for a room, or null while all is well. */
-export function connectionBanner(online: OnlineRoom): Banner | null {
+export function connectionBanner(online: OnlineRoom, appVersion = 'dev'): Banner | null {
   const room = online.client.room;
   switch (online.status) {
     case 'online':
-      return null;
+      // A request that has waited a second for the host's answer (a quiet rejoin follows if none comes).
+      return online.role === 'client' && online.client.sending ? { kind: 'sending', text: SENDING_TEXT, actions: [] } : null;
     case 'reconnecting': {
+      if (online.quiet) return { kind: 'reconnecting', text: NOT_CONNECTED_TEXT, actions: [] };
+      if (online.client.hostHidden) return { kind: 'reconnecting', text: HOST_HIDDEN_TEXT, actions: [] };
       const next = room ? chooseSuccessor(room) : null;
       const name = next !== null ? room?.seats[next]?.name : undefined;
       const who = next !== null && next === online.client.seat ? 'you will take over as host' : name ? `${name} will take over` : 'another player will take over';
@@ -263,10 +287,16 @@ export function connectionBanner(online: OnlineRoom): Banner | null {
       };
     case 'closed': {
       const why = online.closedWhy;
+      const mine = online.client.seat !== null ? room?.seats[online.client.seat]?.name ?? null : null;
+      const text = why === 'kicked' ? kickedText(room)
+        : why === 'version' ? versionMismatchText(online.client.hostApp, appVersion)
+          : why === 'name-taken' ? nameTakenText(mine)
+            : (why && CLOSED_TEXT[why]) || 'The room closed.';
       return {
         kind: 'closed',
-        text: why === 'kicked' ? kickedText(room) : (why && CLOSED_TEXT[why]) || 'The room closed.',
-        actions: why === 'version' ? ['reload', 'menu'] : why === 'kicked' ? ['rejoin', 'menu'] : ['menu'],
+        text,
+        actions: why === 'version' ? ['reload', 'menu'] : why === 'kicked' ? ['rejoin', 'menu']
+          : why === 'replaced' || why === 'name-taken' ? ['play-here', 'menu'] : ['menu'],
       };
     }
   }
@@ -362,6 +392,7 @@ export class AppController {
   private readonly sched: Scheduler;
   private readonly listeners = new Set<() => void>();
   private offRoom: (() => void) | null = null;
+  private offVersion: (() => void) | null = null;
   private offPreview: (() => void) | null = null;
   private offChatRefused: (() => void) | null = null;
   private readonly chatRefusedListeners = new Set<(r: ChatRefusal) => void>();
@@ -427,6 +458,8 @@ export class AppController {
   }
 
   private set(patch: Partial<AppState>): void {
+    // The offer to refresh belongs to the version error only.
+    if ('error' in patch && !('errorReload' in patch)) patch = { ...patch, errorReload: false };
     this.state = { ...this.state, ...patch };
     this.emit();
   }
@@ -450,7 +483,7 @@ export class AppController {
   }
 
   get banner(): Banner | null {
-    return this.state.online ? connectionBanner(this.state.online) : null;
+    return this.state.online ? connectionBanner(this.state.online, this.deps.appVersion) : null;
   }
 
   /** Milliseconds until a host-clock deadline. */
@@ -481,7 +514,7 @@ export class AppController {
     this.set({ notice: text });
   }
 
-  dismissError(): void { this.set({ error: null, moveError: null }); }
+  dismissError(): void { this.set({ error: null, errorReload: false, moveError: null }); }
   dismissLinkBox(): void { this.set({ linkBox: null }); }
 
   // ── Identity ────────────────────────────────────────────────────────────────────
@@ -547,6 +580,8 @@ export class AppController {
   private attach(online: OnlineRoom, solo: boolean): void {
     this.detach();
     this.offRoom = online.subscribe(() => this.onRoomChange());
+    // The host hears who was turned away for running another version of the game.
+    this.offVersion = online.onVersionRefused(r => this.notify(refusedVersionText(r.name, r.app, this.deps.appVersion)));
     // The room's ClientSession stays the same across reconnects and a host change.
     this.offPreview = online.client.onPreview((seat, p) => this.emitPreview(seat, p));
     this.offChatRefused = online.client.onChatRefused((r) => { for (const fn of [...this.chatRefusedListeners]) fn(r); });
@@ -556,6 +591,8 @@ export class AppController {
   private detach(): void {
     this.offRoom?.();
     this.offRoom = null;
+    this.offVersion?.();
+    this.offVersion = null;
     this.offPreview?.();
     this.offPreview = null;
     this.offChatRefused?.();
@@ -586,7 +623,7 @@ export class AppController {
       this.attach(online, solo);
       return online;
     } catch (e) {
-      this.set({ busy: null, error: connectErrorMessage(e, code) });
+      this.set({ busy: null, error: connectErrorMessage(e, code), errorReload: e instanceof JoinError && e.kind === 'version' });
       return null;
     }
   }
@@ -943,6 +980,27 @@ export class AppController {
    */
   pageHidden(): void {
     this.pause();
+  }
+
+  /**
+   * The page was hidden or shown again (online rooms): a host tells the players its page is hidden,
+   * so they wait for it longer before anyone takes over; a player's page shown again checks that its
+   * link still answers (and joins again quietly if not).
+   */
+  pageVisibility(hidden: boolean): void {
+    if (this.state.solo) return;
+    this.state.online?.setPageHidden(hidden);
+  }
+
+  /** A request of this player has waited a second or more for the host's answer ("Sending…"). */
+  get sending(): boolean {
+    const o = this.state.online;
+    return !!o && o.status === 'online' && o.role === 'client' && o.client.sending;
+  }
+
+  /** On a page told "You joined from another tab or device": play on this page instead. */
+  async playHere(): Promise<void> {
+    await this.state.online?.playHere();
   }
 
   // ── Saving ──────────────────────────────────────────────────────────────────────

@@ -33,6 +33,11 @@ export interface HubLink {
   readonly joiner: MemoryTransport;
   /** Drop the link abruptly: messages in flight are lost and both sides see it close. */
   sever(): void;
+  /**
+   * Lose every message sent one way from now on (`on` false: deliver again), while the link stays
+   * open: a link that works in one direction only.
+   */
+  mute(direction: 'to-joiner' | 'to-host', on?: boolean): void;
 }
 
 export interface MemoryTransport extends Transport {
@@ -48,6 +53,17 @@ export interface MemoryHub {
   sever(t: MemoryTransport): void;
   /** The browser vanishes: every link it has is dropped and it can no longer host or join. */
   kill(t: MemoryTransport): void;
+  /**
+   * The browser's page is frozen (a phone that locked): every link it has is dropped, the service
+   * forgets the codes it hosts (another browser may now register them), and it can neither host nor
+   * join until `thaw`. Its sessions are not told anything beyond their links closing.
+   */
+  freeze(t: MemoryTransport): void;
+  /**
+   * The page wakes. Each code it hosted before `freeze` is registered to it again if still free;
+   * a code another browser registered meanwhile is lost, and that host's handle hears it (onLost).
+   */
+  thaw(t: MemoryTransport): void;
   /** Whether a code is registered (including a code still held after its host stopped). */
   isTaken(code: string): boolean;
   /** Messages sent but not yet delivered. */
@@ -58,6 +74,7 @@ export interface MemoryHub {
 
 interface Registration {
   owner: Transport_;
+  handle: HostHandle;
   onConnection: ((conn: Conn) => void) | null; // null once stopped (the code may still be held)
   links: Set<Link>;
 }
@@ -80,7 +97,7 @@ class End implements Conn {
   }
 
   send(msg: unknown): void {
-    if (!this.isOpen || !this.peer) return;
+    if (!this.isOpen || !this.peer || this.link.mutes(this)) return;
     const text = JSON.stringify(msg);
     if (text === undefined) return;
     if (this.hub.maxBytes !== undefined && utf8Length(text) > this.hub.maxBytes) {
@@ -122,11 +139,20 @@ class End implements Conn {
 class Link implements HubLink {
   readonly hostEnd: End;
   readonly joinEnd: End;
+  private toJoinerMuted = false;
+  private toHostMuted = false;
   constructor(private readonly hub: Hub, readonly code: string, readonly host: Transport_, readonly joiner: Transport_) {
     this.hostEnd = new End(hub, this);
     this.joinEnd = new End(hub, this);
     this.hostEnd.peer = this.joinEnd;
     this.joinEnd.peer = this.hostEnd;
+  }
+  mute(direction: 'to-joiner' | 'to-host', on = true): void {
+    if (direction === 'to-joiner') this.toJoinerMuted = on; else this.toHostMuted = on;
+  }
+  /** True when what `from` sends is lost (see mute). */
+  mutes(from: End): boolean {
+    return from === this.hostEnd ? this.toJoinerMuted : this.toHostMuted;
   }
   sever(): void {
     this.hostEnd.shut();
@@ -141,15 +167,18 @@ class Link implements HubLink {
 
 class Transport_ implements MemoryTransport {
   alive = true;
+  /** Codes this transport hosted when it was frozen, with what it needs to host them again (see Hub.freeze). */
+  readonly frozenCodes = new Map<string, Registration>();
   constructor(private readonly hub: Hub, readonly id: number) {}
 
   host(code: string, onConnection: (conn: Conn) => void): Promise<HostHandle> {
     return this.hub.settle(() => {
       if (!this.alive) throw new JoinError('broker-unreachable', 'This browser is offline.');
       if (this.hub.registry.has(code)) throw new JoinError('code-taken', `The room code ${code} is already in use.`);
-      const reg: Registration = { owner: this, onConnection, links: new Set() };
+      const handle: HostHandle = { close: (): void => { this.frozenCodes.delete(code); this.hub.stopHosting(code, reg, true); }, onLost: null, onRegained: null };
+      const reg: Registration = { owner: this, handle, onConnection, links: new Set() };
       this.hub.registry.set(code, reg);
-      return { close: (): void => this.hub.stopHosting(code, reg, true) };
+      return handle;
     });
   }
 
@@ -210,6 +239,27 @@ class Hub implements MemoryHub {
     tr.alive = false;
     for (const link of [...this.allLinks]) if (link.joiner === tr || link.host === tr) link.sever();
     for (const [code, reg] of [...this.registry]) if (reg.owner === tr) this.stopHosting(code, reg, false);
+  }
+
+  freeze(t: MemoryTransport): void {
+    const tr = t as Transport_;
+    tr.alive = false;
+    for (const link of [...this.allLinks]) if (link.joiner === tr || link.host === tr) link.sever();
+    for (const [code, reg] of [...this.registry]) {
+      if (reg.owner !== tr || !reg.onConnection) continue;
+      tr.frozenCodes.set(code, { ...reg, links: new Set() });
+      this.registry.delete(code);
+    }
+  }
+
+  thaw(t: MemoryTransport): void {
+    const tr = t as Transport_;
+    tr.alive = true;
+    for (const [code, reg] of [...tr.frozenCodes]) {
+      tr.frozenCodes.delete(code);
+      if (!this.registry.has(code)) { this.registry.set(code, reg); this.later(() => reg.handle.onRegained?.()); continue; }
+      this.later(() => reg.handle.onLost?.());
+    }
   }
 
   isTaken(code: string): boolean { return this.registry.has(code); }

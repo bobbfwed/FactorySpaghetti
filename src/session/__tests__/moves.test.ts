@@ -130,7 +130,7 @@ describe('moves', () => {
     host.accept(hostEnd);
     const got: HostMsg[] = [];
     raw.onmessage = (m): void => { got.push(m as HostMsg); };
-    raw.send({ t: 'hello', v: PROTOCOL, name: 'Bea', token: 'tok-bea-0123456789' });
+    raw.send({ t: 'hello', v: PROTOCOL, app: 'dev', name: 'Bea', token: 'tok-bea-0123456789' });
     const action = greedy(game, active);
     raw.send({ t: 'act', id: 'move-1', action });
     raw.send({ t: 'act', id: 'move-1', action });
@@ -161,7 +161,7 @@ describe('recorded moves and stale re-sends', () => {
     host.accept(hostEnd);
     const got: HostMsg[] = [];
     beaEnd.onmessage = (m): void => { got.push(m as HostMsg); };
-    beaEnd.send({ t: 'hello', v: PROTOCOL, name: 'Bea', token: 'tok-bea-0123456789' });
+    beaEnd.send({ t: 'hello', v: PROTOCOL, app: 'dev', name: 'Bea', token: 'tok-bea-0123456789' });
     await settle();
     return { host, active, other, raw: m => beaEnd.send(m), got, ann };
   }
@@ -211,7 +211,7 @@ describe('recorded moves and stale re-sends', () => {
     host.accept(hostEnd);
     const got: HostMsg[] = [];
     raw.onmessage = (m): void => { got.push(m as HostMsg); };
-    raw.send({ t: 'hello', v: PROTOCOL, name: 'Bea', token: 'tok-bea-0123456789' }); // replaces Bea's first connection
+    raw.send({ t: 'hello', v: PROTOCOL, app: 'dev', name: 'Bea', token: 'tok-bea-0123456789' }); // replaces Bea's first connection
     raw.send({ t: 'act', id: 'late-answer', action: { type: 'SKIP_FACTORY_ROLL', pieceId: entry.pieceId }, seq: host.room.seq - 5 });
     await settle();
     expect(got.some(m => m.t === 'nope')).toBe(false);

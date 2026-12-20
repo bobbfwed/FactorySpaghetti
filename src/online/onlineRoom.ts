@@ -24,6 +24,7 @@ import { realScheduler } from '../session/scheduler';
 import type { HostOptions } from '../session/hostSession';
 import { HostSession } from '../session/hostSession';
 import { ClientSession, chooseSuccessor, promoteToHost } from '../session/clientSession';
+import { versionMismatchText } from '../session/versionText';
 
 export interface OnlineOptions {
   transport: Transport;
@@ -50,6 +51,11 @@ export type OnlineStatus =
 
 /** How many times a new host tries fresh codes when it picked the code itself. */
 const FRESH_CODE_TRIES = 6;
+/**
+ * A player who loses a host that last said its page is hidden (a phone that locked or switched
+ * apps) keeps trying to reach it this long before anyone takes over: the host is probably coming back.
+ */
+export const HIDDEN_HOST_WAIT_MS = 60_000;
 
 interface Settings {
   transport: Transport;
@@ -121,6 +127,11 @@ export class OnlineRoom {
   hostSession: HostSession | null;
   /** The last transport failure seen while reconnecting or taking over (for the interface). */
   lastError: JoinErrorKind | null = null;
+  /**
+   * While status is 'reconnecting': true when this page is joining again by itself because its link
+   * stopped answering (nobody else is told; the interface says "Not connected").
+   */
+  quiet = false;
 
   private readonly s: Settings;
   private handle: HostHandle | null;
@@ -130,19 +141,36 @@ export class OnlineRoom {
   private epoch = 0;
   private readonly timers = new Set<unknown>();
   private readonly listeners = new Set<() => void>();
+  private readonly versionListeners = new Set<(r: { name: string; app: string | null }) => void>();
+  private offVersion: (() => void) | null = null;
   private readonly offClient: () => void;
   private readonly offLost: () => void;
+  private readonly offStale: () => void;
 
   private constructor(s: Settings, code: string, client: ClientSession, parts: { host?: HostSession; handle?: HostHandle; conn?: Conn }) {
     this.s = s;
     this.code = code;
     this.client = client;
-    this.hostSession = parts.host ?? null;
-    this.handle = parts.handle ?? null;
+    this.hostSession = null;
+    this.handle = null;
     this.conn = parts.conn ?? null;
     this.role = parts.host ? 'host' : 'client';
+    if (parts.host && parts.handle) this.becomeHost(parts.host, parts.handle);
     this.offLost = client.onHostLost(() => this.onHostLost());
     this.offClient = client.subscribe(() => this.onClientChange());
+    this.offStale = client.onStale(() => this.onStale());
+  }
+
+  /** Run `session` under `handle`: hear version refusals, and hear if the code is lost while the page slept. */
+  private becomeHost(session: HostSession, handle: HostHandle): void {
+    this.hostSession = session;
+    this.handle = handle;
+    this.role = 'host';
+    this.offVersion?.();
+    this.offVersion = session.onVersionRefused(r => { for (const fn of [...this.versionListeners]) fn(r); });
+    handle.onLost = (): void => this.onCodeLost(handle);
+    // Registered again after the page slept: the timers this host held since waking may run now.
+    handle.onRegained = (): void => { if (this.handle === handle) this.hostSession?.regained(); };
   }
 
   // ── Creating a room ───────────────────────────────────────────────────────────
@@ -224,7 +252,7 @@ export class OnlineRoom {
       };
       const off = this.client.subscribe(() => {
         if (this.client.status === 'joined') finish(null);
-        else if (this.client.status === 'closed') finish(refusal(this.client.closedWhy));
+        else if (this.client.status === 'closed') finish(refusal(this.client.closedWhy, this.client.hostApp, this.s.appVersion ?? 'dev'));
       });
       const offLost = this.client.onHostLost(() => finish(new JoinError('other', 'The host closed the connection before letting us in.')));
       if (timed) timer = this.after(this.s.welcomeTimeoutMs, () => finish(new JoinError('timeout', 'Connected, but the host never let us in.')));
@@ -238,17 +266,58 @@ export class OnlineRoom {
     return () => { this.listeners.delete(fn); };
   }
 
+  /** While this browser hosts: someone was turned away because their page runs another version. */
+  onVersionRefused(fn: (r: { name: string; app: string | null }) => void): () => void {
+    this.versionListeners.add(fn);
+    return () => { this.versionListeners.delete(fn); };
+  }
+
+  /**
+   * This page was hidden (true: the phone locked, another app or tab) or shown again. A host tells
+   * the players, so that if they lose it they wait longer before anyone takes over. A player's page
+   * that is shown again checks that its link still answers.
+   */
+  setPageHidden(hidden: boolean): void {
+    if (this.left) return;
+    if (this.role === 'host') this.hostSession?.setHidden(hidden);
+    else if (!hidden && this.status === 'online') this.client.probe();
+  }
+
+  /**
+   * On a page told it was replaced by another tab or device ("You joined from another tab or
+   * device"): play here instead. This page takes its seat back; the other page is told why.
+   */
+  async playHere(): Promise<void> {
+    const why = this.closedWhy;
+    if (this.left || this.role !== 'client' || this.status !== 'closed' || (why !== 'replaced' && why !== 'name-taken')) return;
+    const epoch = ++this.epoch;
+    this.closedWhy = null;
+    this.setStatus('reconnecting');
+    const conn = await this.tryJoin();
+    if (this.stale(epoch)) { conn?.close(); return; }
+    if (!conn) { this.closedWhy = why; this.setStatus('closed'); return; }
+    this.conn = conn;
+    this.lastError = null;
+    this.client.reattach(conn, { playHere: true });
+    this.setStatus('online');
+  }
+
   /**
    * Leave on purpose. A host that leaves hands the room over to the next player unless
    * `endRoom` is set, which ends it for everyone.
    */
   leave(opts: { endRoom?: boolean } = {}): void {
     if (this.left) return;
+    this.client.bye(); // leaving on purpose: a lobby seat opens at once
     this.left = true;
     this.epoch++;
     for (const t of this.timers) this.s.sched.clearTimeout(t);
     this.timers.clear();
     this.offLost();
+    this.offStale();
+    this.offVersion?.();
+    this.offVersion = null;
+    if (this.handle) this.handle.onLost = null;
     if (this.hostSession) this.hostSession.dispose(opts.endRoom ? { notify: true } : {});
     this.handle?.close();
     this.conn?.close();
@@ -278,6 +347,59 @@ export class OnlineRoom {
   private onHostLost(): void {
     if (this.left || this.joining || this.role !== 'client' || this.status === 'closed') return;
     const epoch = ++this.epoch;
+    this.quiet = false;
+    void this.recover(epoch);
+  }
+
+  /**
+   * A request got no answer for too long (ClientSession.onStale): the link does not work, though it
+   * may look open. Join again quietly: the old link is not closed first (the host would tell everyone
+   * this player left); the host replaces it when the new one arrives, as the same device and seat.
+   * If the host cannot be reached at all, this becomes an ordinary reconnect (recover).
+   */
+  private onStale(): void {
+    if (this.left || this.joining || this.role !== 'client' || this.status !== 'online') return;
+    const epoch = ++this.epoch;
+    void this.quietRejoin(epoch);
+  }
+
+  private async quietRejoin(epoch: number): Promise<void> {
+    this.quiet = true;
+    this.setStatus('reconnecting');
+    const conn = await this.tryJoin();
+    if (this.stale(epoch)) { conn?.close(); return; }
+    this.quiet = false;
+    if (!conn) {
+      // Nobody answers on that code: the host is gone, not only this link. Drop the old link; the
+      // ordinary reconnect (and, if need be, the hand-over) takes it from here.
+      const old = this.conn;
+      this.conn = null;
+      if (old?.open) old.close(); else void this.recover(++this.epoch);
+      return;
+    }
+    this.conn = conn;
+    this.lastError = null;
+    this.client.reattach(conn, { quiet: true });
+    this.setStatus('online');
+  }
+
+  /**
+   * This browser hosted, its page slept, and the matchmaking service gave the room code to another
+   * browser meanwhile (a player took over as host). Two games must not go on: this copy stops, and
+   * this browser joins the other game as a returning player (its device gets its seat back).
+   */
+  private onCodeLost(handle: HostHandle): void {
+    if (this.left || this.role !== 'host' || handle !== this.handle) return;
+    const epoch = ++this.epoch;
+    const session = this.hostSession;
+    this.offVersion?.();
+    this.offVersion = null;
+    handle.onLost = null;
+    this.hostSession = null;
+    this.handle = null;
+    this.role = 'client';
+    session?.dispose();
+    try { handle.close(); } catch { /* the code is someone else's now */ }
     void this.recover(epoch);
   }
 
@@ -287,10 +409,23 @@ export class OnlineRoom {
 
   private async recover(epoch: number): Promise<void> {
     this.setStatus('reconnecting');
+    const lostAt = this.s.sched.now();
     // Perhaps only this browser's link dropped: try the host straight away.
     const first = await this.tryJoin();
     if (this.stale(epoch)) { first?.close(); return; }
     if (first) { this.reattach(first); return; }
+
+    // The host last said its page is hidden (its phone locked or switched apps): it is probably
+    // coming back. Keep trying to reach it for HIDDEN_HOST_WAIT_MS before anyone takes over.
+    if (this.client.hostHidden) {
+      while (this.s.sched.now() - lostAt < HIDDEN_HOST_WAIT_MS) {
+        await this.wait(this.s.retryMs);
+        if (this.stale(epoch)) return;
+        const conn = await this.tryJoin();
+        if (this.stale(epoch)) { conn?.close(); return; }
+        if (conn) { this.reattach(conn); return; }
+      }
+    }
 
     const room = this.client.room;
     const me = this.client.seat;
@@ -379,9 +514,7 @@ export class OnlineRoom {
       return;
     }
     door.open(session);
-    this.hostSession = session;
-    this.handle = handle;
-    this.role = 'host';
+    this.becomeHost(session, handle);
     const old = this.conn;
     this.conn = null;
     old?.close();
@@ -401,6 +534,7 @@ export class OnlineRoom {
   private reattach(conn: Conn): void {
     this.conn = conn;
     this.lastError = null;
+    this.quiet = false;
     this.client.reattach(conn);
     this.setStatus('online');
   }
@@ -428,14 +562,27 @@ export class OnlineRoom {
   }
 }
 
-function refusal(why: string | null): JoinError {
+function refusal(why: string | null, hostApp: string | null, mine: string): JoinError {
+  if (why === 'version') return new JoinError('version', versionMismatchText(hostApp, mine));
   const text: Record<string, string> = {
     full: 'The game is full.',
-    version: 'The host runs a different version of the game. Reload the page to get the newest version.',
     kicked: 'The host removed you from this game. You can join again with the room code.',
     ended: 'The host ended the game.',
-    replaced: 'This seat was taken over from another tab or device.',
+    replaced: REPLACED_TEXT,
     invalid: 'The host did not accept this player name or device.',
+    'host-device': HOST_DEVICE_TEXT,
+    'name-taken': nameTakenText(null),
   };
   return new JoinError('other', (why && text[why]) || 'The host turned the connection away.');
 }
+
+/** Said to a page whose seat another tab or device took over (it offers to play here instead). */
+export const REPLACED_TEXT = 'You joined from another tab or device.';
+
+/** Said to a page whose seat the same person (by name) took from another device. */
+export function nameTakenText(name: string | null): string {
+  return `Someone joined as ${name || 'you'} from another device and has your seat.`;
+}
+
+/** Said to a page that opened the invite link on the host's own device (another tab of it). */
+export const HOST_DEVICE_TEXT = 'This device is already hosting this game in another tab or window. Go back to that one to play.';

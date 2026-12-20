@@ -11,6 +11,7 @@
 import type { Conn, HostHandle, Transport } from './conn';
 import { JoinError } from './conn';
 import { MAX_TO_HOST_BYTES, chunked } from './chunk';
+import { SLEPT_MS } from './heartbeat';
 
 export const LOCAL_CHANNEL_PREFIX = 'factory-spaghetti-';
 
@@ -94,7 +95,10 @@ function wire(data: unknown): Wire | null {
 /** One end of a tab-to-tab link. */
 class TabConn implements Conn {
   onclose: (() => void) | null = null;
-  lastHeard: number;
+  /** Running time since anything arrived, counted as heartbeat.ts counts it (a page that slept does not count its sleep). */
+  private silence = 0;
+  private counted: number;
+  private afterGap = false;
   private handler: ((msg: unknown) => void) | null = null;
   private queue: unknown[] = [];
   private isOpen = true;
@@ -105,8 +109,32 @@ class TabConn implements Conn {
     readonly other: string,
     private readonly onShut: () => void,
   ) {
-    this.lastHeard = Date.now();
+    this.counted = Date.now();
   }
+
+  /** Something arrived from the other tab. */
+  heard(): void { this.silence = 0; this.afterGap = false; this.counted = Date.now(); }
+
+  /**
+   * One beat of this tab's timer: true when the link has been silent for `deadAfter` of running time,
+   * or when this run and the one before both came after a gap (a throttled background tab) with
+   * nothing heard in between (as heartbeat.ts).
+   */
+  beat(interval: number, deadAfter: number): boolean {
+    const now = Date.now();
+    const gap = Math.max(0, now - this.counted);
+    this.silence += Math.min(gap, interval);
+    this.counted = now;
+    if (gap >= SLEPT_MS) {
+      if (this.afterGap) return true;
+      this.afterGap = true;
+      return false;
+    }
+    this.afterGap = false;
+    return this.silence > deadAfter;
+  }
+
+  silentMs(): number { return this.silence; }
 
   get open(): boolean { return this.isOpen; }
   get onmessage(): ((msg: unknown) => void) | null { return this.handler; }
@@ -229,8 +257,8 @@ class LocalTransport implements Transport {
             onConnection(this.wrap(c, MAX_TO_HOST_BYTES));
             break;
           }
-          case 'msg': if (w.to === me) { const c = conns.get(w.from); if (c) { c.lastHeard = Date.now(); c.receive(w.d); } } break;
-          case 'ping': if (w.to === me) { const c = conns.get(w.from); if (c) c.lastHeard = Date.now(); } break;
+          case 'msg': if (w.to === me) { const c = conns.get(w.from); if (c) { c.heard(); c.receive(w.d); } } break;
+          case 'ping': if (w.to === me) { const c = conns.get(w.from); if (c) c.heard(); } break;
           case 'bye': if (w.to === me) conns.get(w.from)?.shut(); break;
           default: break;
         }
@@ -242,8 +270,7 @@ class LocalTransport implements Transport {
         state = 'hosting';
         beatTimer = setInterval(() => {
           post({ k: 'ping', from: me, to: null });
-          const now = Date.now();
-          for (const c of [...conns.values()]) if (now - c.lastHeard > this.deadAfter) c.shut();
+          for (const c of [...conns.values()]) if (c.beat(this.beat, this.deadAfter)) c.shut();
         }, this.beat);
         offHide = onPageHide(close);
         resolve({ close });
@@ -280,14 +307,14 @@ class LocalTransport implements Transport {
           conn = c;
           beatTimer = setInterval(() => {
             post({ k: 'ping', from: me, to: c.other });
-            if (Date.now() - c.lastHeard > this.deadAfter) c.shut();
+            if (c.beat(this.beat, this.deadAfter)) c.shut();
           }, this.beat);
           offHide = onPageHide(() => c.close());
           resolve(this.wrap(c));
           return;
         }
-        if (w.k === 'ping' && w.from === conn.other) conn.lastHeard = Date.now();
-        else if (w.k === 'msg' && w.to === me && w.from === conn.other) { conn.lastHeard = Date.now(); conn.receive(w.d); }
+        if (w.k === 'ping' && w.from === conn.other) conn.heard();
+        else if (w.k === 'msg' && w.to === me && w.from === conn.other) { conn.heard(); conn.receive(w.d); }
         else if (w.k === 'bye' && w.to === me && w.from === conn.other) conn.shut();
       };
       post({ k: 'join', from: me });

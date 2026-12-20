@@ -102,6 +102,9 @@ class ChunkedConn implements Conn {
 
   get open(): boolean { return this.raw.open; }
 
+  /** The link's silence (heartbeat.ts), when the link below measures it; otherwise 0 (heard just now). */
+  silentMs(): number { return this.raw.silentMs ? this.raw.silentMs() : 0; }
+
   get onmessage(): ((msg: unknown) => void) | null { return this.handler; }
   set onmessage(fn: ((msg: unknown) => void) | null) {
     this.handler = fn;

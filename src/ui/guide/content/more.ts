@@ -6,6 +6,8 @@ import {
 } from '../../../engine/config';
 import { defaultSettings, roundEndFollowUpMs, stepFollowUpMs } from '../../../session/room';
 import { BOT_TYPES } from '../../../bots/registry';
+import { LOBBY_HOLD_MS } from '../../../session/hostSession';
+import { HIDDEN_HOST_WAIT_MS } from '../../../online/onlineRoom';
 import type { Topic } from '../types';
 import { minePointRows } from './turn';
 import { MINE_FIGURE, MINE_REWARDS_FIGURE, TESSERACT_COUNT_FIGURE } from './figures';
@@ -143,14 +145,19 @@ export const online: Topic = {
     { k: 'h', t: 'Room codes and invite links', id: 'codes' },
     { k: 'p', t: 'The host\'s browser runs the game. The others connect to it directly over the internet, using the 5-letter room code to find it. **Copy invite link** in the lobby gives a link that opens the game with the code already filled in.' },
     { k: 'p', t: 'The host\'s device rolls every die and checks every move, so all devices see the same game and nobody can make a move the rules do not allow.' },
+    { k: 'p', t: 'Everyone plays the same version of the game. If yours differs from the host\'s, joining says which two versions they are (or that your copies of one version differ): everyone refreshes the page, then joins again.' },
+    { k: 'p', t: 'If you open the game again in another tab or on another device, that one takes over your seat, and the first one says so and offers **Play here instead**. The host\'s own device does not get a second seat.' },
     { k: 'h', t: 'Saving and resuming', id: 'saving' },
     { k: 'p', t: 'The game saves itself on your device after every move. The start menu lists your saved games: press **Resume**.' },
     { k: 'p', t: 'To carry a game to another device, or to a friend, use the game menu: **Copy save link**, **Download save file** or **Share save…**. On the other device, open the link, or choose **Load a save (link or file)** on the start menu.' },
     { k: 'p', t: 'A resumed online game opens in the lobby. Players get their seat back by joining with the same name as before; the host can also hand an empty seat to someone waiting, or to a bot. The host presses **Continue game** when ready.' },
     { k: 'h', t: 'If someone drops out', id: 'away' },
+    { k: 'p', t: `In the lobby, a player whose connection drops keeps their seat, name and **Ready** for ${secs(LOBBY_HOLD_MS)}, shown as not connected; coming back in time gives the same seat. After that the seat opens again.` },
+    { k: 'p', t: 'If the host stops answering, a button you pressed says **Sending…**; a few seconds later the screen says **Not connected**, and your device joins again by itself, keeping your seat and sending your press again. Nobody else is told.' },
     { k: 'p', t: `If a player loses their connection, their seat keeps everything. The host chooses what happens: a bot plays the seat until the player comes back (by default after ${secs(st.awayGraceMs)}), or the game waits for them.` },
     { k: 'p', t: 'The host does not have to wait: **Remove player** on an away player\'s seat lets a bot play it at once. The host can remove any other player at any time the same way (tap their seat to find the button). A removed player is not banned: if they join again with the room code, they get their seat back.' },
     { k: 'p', t: 'If the host leaves, another player takes over as host by themselves, under the same room code, and the game carries on. If nobody hosting can be reached, your device still holds the game, and you can host it from your copy.' },
+    { k: 'p', t: `If the host's phone locks or switches to another app, the others wait up to ${secs(HIDDEN_HOST_WAIT_MS)} for it to come back before another player takes over. A host that comes back after someone took over joins that game as a player, with its seat back: there is never a second game.` },
     { k: 'h', t: 'Autoplay' },
     { k: 'p', t: '**Autoplay my seat** in the game menu lets a bot on your device play for you. **Take my seat back** to play again.' },
     { k: 'h', t: 'Timers', id: 'timers' },

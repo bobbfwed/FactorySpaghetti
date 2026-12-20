@@ -149,7 +149,7 @@ describe('the waiting list, and rooms from a host', () => {
       const [h, c] = memoryPair();
       host.accept(h);
       c.onmessage = (m): void => { if ((m as { t: string }).t === 'closed') closed.push(m); };
-      c.send({ t: 'hello', v: PROTOCOL, name: `Visitor ${i}`, token: `tok-visitor-${i}-0123456789` });
+      c.send({ t: 'hello', v: PROTOCOL, app: 'dev', name: `Visitor ${i}`, token: `tok-visitor-${i}-0123456789` });
     }
     await settle();
     expect(host.room.waiting).toHaveLength(MAX_WAITING);
@@ -282,7 +282,7 @@ describe('journal requests are limited', () => {
     const [h, c] = memoryPair();
     host.accept(h);
     c.onmessage = (m): void => { const t = (m as { t: string }).t; if (t === 'journal' || t === 'nope') answers.push(m as never); };
-    c.send({ t: 'hello', v: PROTOCOL, name: 'Visitor', token: 'tok-visitor-0123456789' });
+    c.send({ t: 'hello', v: PROTOCOL, app: 'dev', name: 'Visitor', token: 'tok-visitor-0123456789' });
     await settle();
     c.send({ t: 'journal', seed: game.seed, have: null, id: 'v1' });
     await settle();

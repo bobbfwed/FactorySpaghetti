@@ -1,3 +1,4 @@
+import { LOBBY_HOLD_MS } from '../hostSession';
 import { describe, it, expect, vi } from 'vitest';
 import { HostSession } from '../hostSession';
 import { ClientSession } from '../clientSession';
@@ -65,7 +66,7 @@ describe('host robustness', () => {
 
 describe('client dispose', () => {
   it('settles a waiting move as CLOSED and ignores later messages', async () => {
-    const { host, me } = await newLobby({ settings: { playerCount: 2, botDelayMs: 0 } });
+    const { host, me, sched } = await newLobby({ settings: { playerCount: 2, botDelayMs: 0 } });
     const bea = join(host, 'Bea', 'tok-bea-0123456789');
     await settle();
     bea.clientEnd.dropOutgoing = true;
@@ -76,7 +77,10 @@ describe('client dispose', () => {
     expect(await bea.client.act({ type: 'END_TURN' })).toMatchObject({ ok: false, error: { code: 'CLOSED' } });
     await settle();
     expect(bea.clientEnd.open).toBe(false);
-    expect(host.room.seats[1]!.kind).toBe('open'); // in the lobby the seat opened again
+    // Nothing Bea sent got out (not even her goodbye): the lobby holds her seat for a moment, then opens it.
+    expect(host.room.seats[1]).toMatchObject({ kind: 'human', connected: false });
+    await sched.advance(LOBBY_HOLD_MS);
+    expect(host.room.seats[1]!.kind).toBe('open');
     expect(me.status).toBe('joined');
   });
 });

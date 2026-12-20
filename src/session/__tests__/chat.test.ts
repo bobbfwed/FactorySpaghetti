@@ -217,7 +217,7 @@ describe('chat through the host', () => {
     raw.send({ t: 'chat', text: 'hi', id: 'c1' });
     await settle();
     expect(raw.heard).toEqual([{ t: 'nope', id: 'c1', error: expect.objectContaining({ code: 'HELLO_FIRST' }) }]);
-    raw.send({ t: 'hello', v: PROTOCOL, name: 'Bea', token: 'tok-bea-0123456789' });
+    raw.send({ t: 'hello', v: PROTOCOL, app: 'dev', name: 'Bea', token: 'tok-bea-0123456789' });
     await settle();
     raw.heard.length = 0;
     raw.send({ t: 'chat', text: 5, id: 'c2' });
@@ -254,7 +254,7 @@ describe('chat through the host', () => {
   it('refuses a sixth message inside 10 seconds with CHAT_TOO_FAST, and allows one again after the window', async () => {
     const { host, sched } = await newLobby();
     const raw = rawConn(host);
-    raw.send({ t: 'hello', v: PROTOCOL, name: 'Bea', token: 'tok-bea-0123456789' });
+    raw.send({ t: 'hello', v: PROTOCOL, app: 'dev', name: 'Bea', token: 'tok-bea-0123456789' });
     await settle();
     raw.heard.length = 0;
     const start = sched.t;

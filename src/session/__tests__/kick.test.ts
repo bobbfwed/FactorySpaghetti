@@ -58,8 +58,14 @@ describe('removing a player during a game', () => {
     expect(host.room.log.some(e => e.text.startsWith('A bot plays for Bea'))).toBe(false);
     expect(host.room.seats[1]).toMatchObject({ autopilot: true, botId: STAND_IN_BOT });
 
-    // Bea's device was only disconnected (it never heard it was removed): it reconnects and plays again.
-    const back = rejoin(host, bea);
+    // Bea's device was only disconnected (it never heard it was removed): its page's own reconnect is
+    // told it was removed, so the removal sticks; joining again from a fresh page gets the seat back.
+    rejoin(host, bea);
+    await settle();
+    await sched.advance(50);
+    expect(bea.client.closedWhy).toBe('kicked');
+    expect(host.room.seats[1]).toMatchObject({ connected: false, autopilot: true });
+    const back = join(host, 'Bea', BEA);
     await settle();
     expect(back.client.seat).toBe(1);
     expect(host.room.seats[1]).toMatchObject({ connected: true, awaySince: null, autopilot: false, botId: null });

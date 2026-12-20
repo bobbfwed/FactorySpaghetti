@@ -195,6 +195,8 @@ export function menuView(ctrl: AppController, version: string): View {
     else if (s.error) {
       errorBox.append(h('div', { class: 'error' },
         h('span', { text: s.error }),
+        // The host runs another version: the way out is a fresh copy of the page.
+        s.errorReload ? h('button', { class: 'btn btn-gold', attrs: { 'data-error-action': 'reload' }, onclick: () => window.location.reload() }, 'Refresh') : null,
         h('button', { class: 'x', title: 'Dismiss', attrs: { 'aria-label': 'Dismiss' }, onclick: () => ctrl.dismissError() }, icon('cross'))));
     }
     if (codeInput.value !== s.joinCode && document.activeElement !== codeInput) { codeInput.value = s.joinCode; drawBoxes(); }

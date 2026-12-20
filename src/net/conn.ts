@@ -16,6 +16,11 @@ export interface Conn {
   onclose: (() => void) | null;
   /** True until the channel has closed. */
   readonly open: boolean;
+  /**
+   * Optional: how long nothing has arrived on this link, counted only in time this page was running
+   * (see heartbeat.ts). Links without a heartbeat (in-memory, the host's own) do not have it.
+   */
+  silentMs?(): number;
 }
 
 /** Why a join attempt failed, so the interface can say something useful. */
@@ -25,6 +30,7 @@ export type JoinErrorKind =
   | 'no-route'            // the room exists but the two browsers could not connect (router / firewall)
   | 'code-taken'          // host only: that room code is already registered
   | 'timeout'
+  | 'version'             // the host runs another version of the game (everyone should refresh)
   | 'other';
 
 export class JoinError extends Error {
@@ -38,6 +44,16 @@ export class JoinError extends Error {
 export interface HostHandle {
   /** Stop accepting connections and release the room code. Existing connections are closed. */
   close(): void;
+  /**
+   * Set by the user of the handle: called if this host finds, after its page slept, that the
+   * matchmaking service gave its room code to another browser meanwhile (a player took over as host).
+   */
+  onLost?: (() => void) | null;
+  /**
+   * Set by the user of the handle: called when the matchmaking service accepted this host again
+   * after it lost touch (its page slept), so the code is still its own.
+   */
+  onRegained?: (() => void) | null;
 }
 
 /** One way of connecting browsers. */

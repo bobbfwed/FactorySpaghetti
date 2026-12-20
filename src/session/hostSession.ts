@@ -19,6 +19,8 @@ import {
 } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, WireError } from './protocol';
 import { PROTOCOL, parseClientMsg } from './protocol';
+import { sameBuild } from './versionText';
+import { WakeHoldScheduler } from './wakeHold';
 import { dedupeName, firstOpenSeat, hasAwayHumanSeat, namesInUse, resizeSeats } from './seating';
 import { describeAction, roundLines } from './describe';
 import { nextCardPlays } from './cardPlays';
@@ -80,6 +82,8 @@ interface ConnInfo {
   seat: number | null;
   waitingId: string | null;
   name: string;             // the name given in `hello` (a waiting visitor's shown name may be de-duplicated)
+  page: string | null;      // the page id given in `hello` (protocol 8), or null
+  bye: boolean;             // said `bye`: leaving on purpose (a lobby seat opens at once)
   journalAt: number | null; // host clock when this connection's last journal request was answered
 }
 
@@ -100,6 +104,17 @@ const CLOSE_DELAY_MS = 50;
 export const MAX_WAITING = 8;
 /** A connection gets at most one journal answer this often. */
 export const JOURNAL_ANSWER_MS = 5000;
+/**
+ * In the lobby, a player's seat whose link closed is held this long for the same device (shown to
+ * the others as not connected, name and Ready kept), so a phone switching to another app for a
+ * moment keeps its seat. When it runs out the seat opens. In a game the away rules apply instead.
+ */
+export const LOBBY_HOLD_MS = 30_000;
+/**
+ * A player back from another browser (unknown device) may take, by name, a seat that still looks
+ * connected once the host has heard nothing on its link for this long (see Conn.silentMs).
+ */
+export const NAME_TAKEOVER_SILENT_MS = 5000;
 const TOKEN_MIN = 16;
 const TOKEN_MAX = 64;
 
@@ -131,6 +146,8 @@ export class HostSession {
   private readonly hostToken: string;
   private readonly store: SaveStore | undefined;
   private readonly sched: Scheduler;
+  /** This host's timers, held for a moment after the page slept (wakeHold.ts). */
+  private readonly wake: WakeHoldScheduler;
   private readonly randomSeed: () => number;
   private readonly app: string;
 
@@ -178,6 +195,32 @@ export class HostSession {
   private readonly introReturnTimers = new Map<number, unknown>();
   /** Previews being passed on, by the connection they came from (see preview.ts). */
   private readonly peeks = new Map<Conn, PeekRelay>();
+  /** The host player's own links (connectLocal); any other link with the host's device token is refused. */
+  private readonly localConns = new Set<Conn>();
+  /**
+   * Pages whose seat another page took over (the same device in another tab, or the same person from
+   * another browser). Such a page is told it was replaced and never gets the seat back by itself,
+   * only when its player chooses "play here" (hello `here`). Kept out of the room, like tokens.
+   */
+  private readonly displacedPages = new Map<string, ClosedWhy>();
+  /**
+   * Pages of players the host removed: such a page that reconnects by itself (it never heard it was
+   * removed) is told again and gets no seat. The player may still join again from a fresh page
+   * (Rejoin): removing is not a ban.
+   */
+  private readonly removedPages = new Set<string>();
+  /** The page that last held each seat (kept after its link closes, so removing an away player sticks). */
+  private readonly seatPages = new Map<number, string>();
+  /**
+   * A seat the same person took over by name from another device (NAME_TAKEOVER_SILENT_MS): the
+   * device token that held it before. Only that device's "play here" takes it back by its token.
+   */
+  private readonly nameTakenFrom = new Map<number, string>();
+  /** In the lobby, the timer of each seat held for a player whose link closed (LOBBY_HOLD_MS). */
+  private readonly holdTimers = new Map<number, unknown>();
+  private readonly versionListeners = new Set<(r: { name: string; app: string | null }) => void>();
+  /** Whether the host's page is hidden, as last told to the players (setHidden). */
+  private hidden = false;
   /** Each connection's chat rate limit (chat.ts); kept out of the room, like tokens. */
   private readonly chatLimits = new Map<Conn, ChatRateLimit>();
 
@@ -196,7 +239,8 @@ export class HostSession {
   constructor(opts: HostOptions) {
     this.hostToken = opts.hostToken;
     this.store = opts.store;
-    this.sched = opts.scheduler ?? realScheduler;
+    this.wake = new WakeHoldScheduler(opts.scheduler ?? realScheduler);
+    this.sched = this.wake;
     this.randomSeed = opts.randomSeed ?? cryptoUint32;
     this.app = opts.appVersion ?? 'dev';
     const hostName = clipName(opts.hostName);
@@ -311,7 +355,7 @@ export class HostSession {
   /** A client connected. */
   accept(conn: Conn): void {
     if (this.disposed) { conn.close(); return; }
-    this.conns.set(conn, { token: null, seat: null, waitingId: null, name: '', journalAt: null });
+    this.conns.set(conn, { token: null, seat: null, waitingId: null, name: '', page: null, bye: false, journalAt: null });
     conn.onmessage = (m): void => this.onMessage(conn, m);
     conn.onclose = (): void => this.guard(() => this.onClose(conn));
   }
@@ -319,6 +363,7 @@ export class HostSession {
   /** The client end of an in-process pair, for the host player's own ClientSession. */
   connectLocal(): Conn {
     const [hostEnd, clientEnd] = memoryPair();
+    this.localConns.add(hostEnd);
     this.accept(hostEnd);
     return clientEnd;
   }
@@ -326,6 +371,40 @@ export class HostSession {
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => { this.listeners.delete(fn); };
+  }
+
+  /**
+   * Someone was turned away because their page runs another release of the game (or an older build
+   * that does not say its version: `app` null). The host's interface says who must refresh.
+   */
+  onVersionRefused(fn: (r: { name: string; app: string | null }) => void): () => void {
+    this.versionListeners.add(fn);
+    return () => { this.versionListeners.delete(fn); };
+  }
+
+  /**
+   * The matchmaking service has accepted this host again after its page slept: timers held since it
+   * woke (wakeHold.ts) run now instead of after WAKE_HOLD_MAX_MS.
+   */
+  regained(): void {
+    if (!this.disposed) this.wake.release();
+  }
+
+  /** True while this host holds its timers after waking (wakeHold.ts); for tests and the interface. */
+  get wakingUp(): boolean {
+    return this.wake.held;
+  }
+
+  /**
+   * The host's page was hidden (a phone locked or switched apps) or shown again: the players are
+   * told, so that if they lose the host they wait longer for it before anyone takes over.
+   */
+  setHidden(hidden: boolean): void {
+    if (this.disposed || hidden === this.hidden) return;
+    this.hidden = hidden;
+    for (const [conn, info] of this.conns) {
+      if (info.token !== null && !this.localConns.has(conn)) this.send(conn, { t: 'hostAway', hidden });
+    }
   }
 
   /**
@@ -372,6 +451,10 @@ export class HostSession {
     for (const seat of [...this.discardTimers.keys()]) this.clearDiscardTimer(seat);
     for (const h of this.awayTimers.values()) this.sched.clearTimeout(h);
     this.awayTimers.clear();
+    for (const h of this.holdTimers.values()) this.sched.clearTimeout(h);
+    this.holdTimers.clear();
+    this.versionListeners.clear();
+    this.wake.dispose(); // timers held after a sleep never run (wakeHold.ts)
     this.clearIntroReturn('all');
     for (const conn of [...this.peeks.keys()]) this.dropPeeks(conn);
     for (const conn of [...this.conns.keys()]) {
@@ -432,6 +515,7 @@ export class HostSession {
     const msg = parseClientMsg(raw);
     if (!msg) { this.nope(conn, rawId, err('BAD_MESSAGE', 'That message was not understood.')); return; }
     if (msg.t === 'hello') { this.onHello(conn, info, msg); return; }
+    if (msg.t === 'bye') { info.bye = true; return; } // the link closes next; never answered
     const id = msg.t === 'act' ? msg.id : (msg.id ?? null);
     if (info.token === null) { this.nope(conn, id, err('HELLO_FIRST', 'Say hello first.')); return; }
 
@@ -457,18 +541,43 @@ export class HostSession {
   }
 
   private onHello(conn: Conn, info: ConnInfo, msg: Extract<ClientMsg, { t: 'hello' }>): void {
-    if (msg.v !== PROTOCOL) { this.closeWith(conn, 'version'); return; }
     const name = cleanName(msg.name);
+    // Another protocol, another build (another release, or another copy of the same release:
+    // versionText.ts sameBuild), or no version at all (an older build): the page does not play. It
+    // is told the host's version; the host's interface hears who must refresh.
+    if (msg.v !== PROTOCOL || msg.app === undefined || !sameBuild(msg.app, this.app)) {
+      this.closeWith(conn, 'version');
+      for (const fn of [...this.versionListeners]) {
+        try { fn({ name: name || 'Someone', app: msg.app ?? null }); } catch { /* the interface's problem */ }
+      }
+      return;
+    }
     if (msg.token.length < TOKEN_MIN || msg.token.length > TOKEN_MAX || name.length < 1 || name.length > NAME_MAX) {
       this.closeWith(conn, 'invalid');
       return;
     }
     if (info.token !== null) { this.welcomes.add(conn); this.afterChange(); return; } // repeated hello: re-welcome
+    // Another tab of the host's own device (the host opened the invite link): the host already
+    // plays on this device, so no second player is seated and the host's own page stays connected.
+    // (A host player whose own link dropped comes back as before.)
+    if (msg.token === this.hostToken && this.seatConn.has(this.room.hostSeat) && this.seatConn.get(this.room.hostSeat) !== conn) {
+      this.closeWith(conn, 'host-device');
+      return;
+    }
+    // A page whose seat another page took over does not take it back by itself (two pages of one
+    // device would otherwise replace each other for ever); only when its player chose "play here".
+    if (msg.page !== undefined && this.removedPages.has(msg.page)) { this.closeWith(conn, 'kicked'); return; }
+    const displaced = msg.page !== undefined ? this.displacedPages.get(msg.page) : undefined;
+    if (msg.page !== undefined && displaced !== undefined) {
+      if (msg.here !== true) { this.closeWith(conn, displaced); return; }
+      this.displacedPages.delete(msg.page);
+    }
 
     const r = this.room;
     info.token = msg.token;
     info.name = name;
-    const seat = this.findSeat(msg.token, msg.seat, name);
+    info.page = msg.page ?? null;
+    const seat = this.findSeat(msg.token, msg.seat, name, msg.here === true);
     if (seat === null) {
       // A few people may wait for a seat; more are turned away (the room is full).
       if (hasAwayHumanSeat(r) && r.waiting.length < MAX_WAITING) {
@@ -488,11 +597,12 @@ export class HostSession {
 
   /**
    * The seat for a hello, in this order: (1) a known token; (2) the hinted seat, if it is an
-   * away player seat with that name; (3) any away player seat with that name; (4) in the
-   * lobby, the first open seat. The host's own seat is never taken by name. A player the host
+   * away player seat with that name; (3) any away player seat with that name; (4) a seat with that
+   * name whose link has been silent for NAME_TAKEOVER_SILENT_MS; (5) in the lobby, the first open
+   * seat. The host's own seat is never taken by name. A player the host
    * removed is not barred: they come back like anyone returning (by token or by name).
    */
-  private findSeat(token: string, hint: number | undefined, name: string): number | null {
+  private findSeat(token: string, hint: number | undefined, name: string, playHere = false): number | null {
     const r = this.room;
     const known = this.tokens.get(token);
     if (known !== undefined) {
@@ -502,6 +612,9 @@ export class HostSession {
       if (s && !heldByOther && (s.kind === 'human' || (r.phase === 'lobby' && s.kind === 'open'))) {
         return known;
       }
+      // "Play here" on a page whose seat the same person took over from another browser: this
+      // device held the seat, and the seat still has the name it played under.
+      if (s && heldByOther && playHere && s.kind === 'human' && sameName(s.name, name) && this.nameTakenFrom.get(known) === token) return known;
       if (token !== this.hostToken) this.tokens.delete(token);
     }
     const awayMatch = (i: number): boolean => {
@@ -511,6 +624,16 @@ export class HostSession {
     if (hint !== undefined && awayMatch(hint)) return hint;
     const byName = r.seats.find(s => awayMatch(s.index));
     if (byName) return byName.index;
+    // The same person back from another browser (another device token) while their old link still
+    // looks open: a seat with their name whose link has been silent for NAME_TAKEOVER_SILENT_MS. A
+    // link that still beats is never taken, so two people of the same name keep their own seats.
+    // (There is no default player name in this game: a name is always typed.)
+    const silent = r.seats.find(s => {
+      if (s.kind !== 'human' || !s.connected || s.index === r.hostSeat || !sameName(s.name, name)) return false;
+      const holder = this.seatConn.get(s.index);
+      return !!holder && !this.localConns.has(holder) && (holder.silentMs?.() ?? 0) >= NAME_TAKEOVER_SILENT_MS;
+    });
+    if (silent) return silent.index;
     return r.phase === 'lobby' ? firstOpenSeat(r) : null;
   }
 
@@ -587,7 +710,7 @@ export class HostSession {
     }
     if (info.seat === null || this.seatConn.get(info.seat) !== conn) return;
     this.seatConn.delete(info.seat);
-    this.markLeft(info.seat);
+    this.markLeft(info.seat, info.bye);
     this.afterChange();
   }
 
@@ -955,6 +1078,7 @@ export class HostSession {
         if (seat.kind === 'human' && seat.connected) return err('SEAT_OCCUPIED', 'That player is still connected.');
         const bot = botById(msg.botId ?? DEFAULT_BOT_ID);
         if (r.phase === 'lobby') {
+          this.clearHold(seat.index);
           this.forgetSeatTokens(seat.index);
           const next: Seat = msg.kind === 'open'
             ? openSeat(seat.index, seat.color)
@@ -1085,13 +1209,22 @@ export class HostSession {
         // Removing a player is not a ban: they may join again like anyone returning.
         const seat = r.seats[msg.seat];
         if (!seat || seat.kind !== 'human' || seat.index === r.hostSeat) return err('BAD_SEAT', 'That seat cannot be removed.');
+        // The page that last held the seat may not take it back by itself, also when its link is
+        // already down (an away player, a held lobby seat): its own reconnect is told it was removed.
+        const lastPage = this.seatPages.get(seat.index);
+        if (lastPage) this.removedPages.add(lastPage);
+        this.seatPages.delete(seat.index);
+        this.nameTakenFrom.delete(seat.index);
         const conn = this.seatConn.get(seat.index);
         if (conn) {
+          const page = this.conns.get(conn)?.page;
+          if (page) this.removedPages.add(page);
           this.seatConn.delete(seat.index);
           this.closeWith(conn, 'kicked');
         }
         if (r.phase === 'lobby') {
           // The seat opens for someone else; the device that held it may join again as a newcomer.
+          this.clearHold(seat.index);
           this.forgetSeatTokens(seat.index);
           this.patchSeat(seat.index, openSeat(seat.index, seat.color));
           this.seatWaiting();
@@ -1121,11 +1254,30 @@ export class HostSession {
   /** Put a connection in a seat (reattaching a returning player, or seating a newcomer). */
   private attach(conn: Conn, info: ConnInfo, seat: number, name: string, rename = false): void {
     const old = this.seatConn.get(seat);
-    if (old && old !== conn) this.closeWith(old, 'replaced'); // the same seat connected again
+    if (old && old !== conn) {
+      // The same seat connected again: from another page (another tab of the device, the same person
+      // in another browser), which takes it over; or from the same page joining again by itself after
+      // its link went quiet (clientSession.ts), which nobody needs to hear about.
+      // Another device (another token) taking the seat is the same person by name: the page that
+      // loses it is told someone joined under its name from another device, not "another tab".
+      const oldInfo = this.conns.get(old);
+      const why: ClosedWhy = oldInfo?.token != null && info.token !== null && oldInfo.token !== info.token ? 'name-taken' : 'replaced';
+      if (why === 'name-taken' && oldInfo?.token != null) {
+        // The device that held the seat may take it back with "play here", by its token at once; the
+        // device that took it may not take it back again that way once it has lost it.
+        if (this.nameTakenFrom.get(seat) === info.token) this.nameTakenFrom.delete(seat);
+        else this.nameTakenFrom.set(seat, oldInfo.token);
+      }
+      const oldPage = oldInfo?.page ?? null;
+      if (oldPage !== null && oldPage !== info.page) this.displacedPages.set(oldPage, why);
+      this.closeWith(old, why);
+    }
     this.seatConn.set(seat, conn);
     info.seat = seat;
+    if (info.page !== null) this.seatPages.set(seat, info.page);
     if (info.token !== null) this.tokens.set(info.token, seat);
     this.clearAway(seat);
+    this.clearHold(seat);
     this.clearIntroReturn(seat); // back in time: still watching the introduction
     this.welcomes.add(conn);
 
@@ -1133,9 +1285,11 @@ export class HostSession {
     const s = r.seats[seat]!;
     if (r.phase === 'lobby' || rename) {
       const keep = s.kind === 'human' && sameName(s.name, name);
+      // The same player back in their own seat (still connected elsewhere, or held while their link
+      // was closed) keeps their Ready; a newcomer starts not ready.
       this.patchSeat(seat, {
         kind: 'human', name: keep ? s.name : dedupeName(name, namesInUse(r, seat)),
-        connected: true, ready: false, awaySince: null, autopilot: false, botId: null,
+        connected: true, ready: keep && !rename ? s.ready : false, awaySince: null, autopilot: false, botId: null,
       });
     } else {
       const wasAway = !s.connected;
@@ -1184,8 +1338,8 @@ export class HostSession {
     }
   }
 
-  /** A seated player's connection went away. */
-  private markLeft(seat: number): void {
+  /** A seated player's connection went away (`onPurpose`: they said `bye` first). */
+  private markLeft(seat: number, onPurpose = false): void {
     const r = this.room;
     const s = r.seats[seat];
     if (!s) return;
@@ -1195,9 +1349,14 @@ export class HostSession {
         this.patchSeat(seat, { connected: false, ready: false });
         return;
       }
-      this.forgetSeatTokens(seat);
-      this.patchSeat(seat, openSeat(seat, s.color));
-      this.seatWaiting();
+      // Held for the same device for LOBBY_HOLD_MS (a phone that switched apps for a moment): shown
+      // as not connected, keeping its name and Ready. When the hold runs out the seat opens.
+      if (s.kind === 'human' && !onPurpose) {
+        this.patchSeat(seat, { connected: false });
+        this.armHold(seat);
+        return;
+      }
+      this.openHeldSeat(seat);
       return;
     }
     if (s.kind !== 'human') return;
@@ -1209,6 +1368,32 @@ export class HostSession {
     const visitor = seat === r.hostSeat ? null : this.waitingConn(n => sameName(n, s.name));
     if (visitor) { this.seatVisitor(visitor[0], visitor[1], seat, true); return; }
     this.armAway(seat);
+  }
+
+  /** In the lobby, hold a seat whose link closed; open it when LOBBY_HOLD_MS ends with nobody back. */
+  private armHold(seat: number): void {
+    this.clearHold(seat);
+    this.holdTimers.set(seat, this.timer(() => {
+      this.holdTimers.delete(seat);
+      const s = this.room.seats[seat];
+      if (this.room.phase !== 'lobby' || !s || s.kind !== 'human' || s.connected || seat === this.room.hostSeat) return;
+      this.openHeldSeat(seat);
+      this.afterChange();
+    }, LOBBY_HOLD_MS));
+  }
+
+  private clearHold(seat: number): void {
+    const h = this.holdTimers.get(seat);
+    if (h !== undefined) { this.sched.clearTimeout(h); this.holdTimers.delete(seat); }
+  }
+
+  /** Open a lobby seat for someone else (its device may come back as a newcomer); waiting visitors fill it. */
+  private openHeldSeat(seat: number): void {
+    const s = this.room.seats[seat];
+    if (!s) return;
+    this.forgetSeatTokens(seat);
+    this.patchSeat(seat, openSeat(seat, s.color));
+    this.seatWaiting();
   }
 
   /** Forget every token pointing at a seat (except the host's own); returns the forgotten tokens. */
@@ -1802,7 +1987,8 @@ export class HostSession {
     for (const [conn, info] of this.conns) {
       if (info.token === null) continue;
       if (this.welcomes.has(conn)) {
-        this.send(conn, { t: 'welcome', v: PROTOCOL, seat: info.seat, room: this.room, now, ...moves });
+        // A player who joins (or joins again) while the host's page is hidden learns it here.
+        this.send(conn, { t: 'welcome', v: PROTOCOL, seat: info.seat, room: this.room, now, ...moves, app: this.app, ...(this.hidden ? { hostHidden: true } : {}) });
       } else {
         const id = re && re.conn === conn ? re.id : null;
         this.send(conn, id !== null ? { t: 'room', room: this.room, now, re: id, ...moves } : { t: 'room', room: this.room, now, ...moves });
@@ -1854,7 +2040,8 @@ export class HostSession {
     this.chatLimits.delete(conn);
     this.conns.delete(conn);
     this.welcomes.delete(conn);
-    this.send(conn, { t: 'closed', why });
+    // A page of another version is told the host's (it names both versions to its player).
+    this.send(conn, why === 'version' ? { t: 'closed', why, app: this.app } : { t: 'closed', why });
     this.closing.add(conn);
     this.sched.setTimeout(() => { this.closing.delete(conn); conn.close(); }, CLOSE_DELAY_MS);
   }

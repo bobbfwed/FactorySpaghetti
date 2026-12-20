@@ -37,7 +37,13 @@ import { CHAT_RAW_MAX } from './chat';
 // the host's new time-out event; an older host taking over would stop timing the steps the room's
 // setting promises. So the versions are kept apart at `hello`, as for chat. Not stored in saves (the
 // setting is; an older save loads with the limit off).
-export const PROTOCOL = 7;
+// 8: the app version in `hello` and the host's answers (a page of another release is told both
+// versions and does not play; the host hears who must refresh), the page id and "play here" in
+// `hello` (a page told it was replaced never takes its seat back by itself), the refusal
+// 'host-device', the `hostAway` notice (the host's page is hidden) and the lobby's hold on a seat
+// whose link closed. An older build is refused at `hello` with 'version', which it already explains.
+// Not stored in saves.
+export const PROTOCOL = 8;
 
 /** Error codes the host uses for refusals it makes itself (the engine adds its own codes). */
 export type SessionErrorCode =
@@ -77,13 +83,18 @@ export interface WireError { code: string; message: string }
 
 export type ClientMsg =
   // `seat`: on a reconnect, the seat this client held (a hint; the host checks the name).
-  | { t: 'hello'; v: number; name: string; token: string; seat?: number }
+  // `app`: this page's app version (a page without one is refused). `page`: an id of this page,
+  // new on every page load. `here`: the player chose "play here" on a page told it was replaced.
+  | { t: 'hello'; v: number; name: string; token: string; seat?: number; app?: string; page?: string; here?: boolean }
   // `seq`: room.seq when the move was first sent. `resend`: sent again after a reconnect;
   // the host refuses it (STALE) if it was not applied and the game has moved on since.
   | { t: 'act'; id: string; action: Action; seq?: number; resend?: boolean }
   | { t: 'ready'; ready: boolean; id?: string }
   | { t: 'color'; color: SeatColor; id?: string }
   | { t: 'sync'; id?: string }
+  // Leaving on purpose (protocol 8): sent just before the link closes, so a lobby seat opens at once
+  // instead of being held for the device's return (LOBBY_HOLD_MS). Never answered.
+  | { t: 'bye'; id?: string }
   // Ask for the moves this client's journal is missing. `have`: the move number its journal of
   // the game with this `seed` reaches, or null when it has none. Answered with `journal`.
   | { t: 'journal'; seed: number; have: number | null; id?: string }
@@ -113,17 +124,25 @@ export type ClientMsg =
 
 // ── Host → client ─────────────────────────────────────────────────────────────
 
-export type ClosedWhy = 'full' | 'version' | 'kicked' | 'ended' | 'replaced' | 'invalid';
-export const CLOSED_WHY: readonly ClosedWhy[] = ['full', 'version', 'kicked', 'ended', 'replaced', 'invalid'];
+// 'host-device': the page is on the host's own device (another tab of it), which already plays.
+// 'name-taken': the same person (by name) joined from another device and has the seat now.
+export type ClosedWhy = 'full' | 'version' | 'kicked' | 'ended' | 'replaced' | 'invalid' | 'host-device' | 'name-taken';
+export const CLOSED_WHY: readonly ClosedWhy[] = ['full', 'version', 'kicked', 'ended', 'replaced', 'invalid', 'host-device', 'name-taken'];
 
 /** Moves applied since the previous broadcast: list[i] is move number from + i + 1. */
 export interface MovesBlock { from: number; list: Action[] }
 
 export type HostMsg =
-  | { t: 'welcome'; v: number; seat: number | null; room: Room; now: number; moves?: MovesBlock }
+  // `app`: the host's app version (protocol 8 on).
+  // `hostHidden`: the host's page is hidden now (see `hostAway`).
+  | { t: 'welcome'; v: number; seat: number | null; room: Room; now: number; moves?: MovesBlock; app?: string; hostHidden?: boolean }
   | { t: 'room'; room: Room; now: number; re?: string; moves?: MovesBlock }
   | { t: 'nope'; id: string | null; error: WireError }
-  | { t: 'closed'; why: ClosedWhy }
+  // `app`: with 'version', the host's app version.
+  | { t: 'closed'; why: ClosedWhy; app?: string }
+  // The host's page was hidden (true: a phone locked or switched apps) or shown again (false).
+  // Players who lose the host after "hidden" wait longer before anyone takes over (onlineRoom.ts).
+  | { t: 'hostAway'; hidden: boolean }
   // The answer to `journal`. With `start`: the host's whole journal (the client's could not be
   // continued). Without: the moves after move number `from`. With neither: the host has none.
   | { t: 'journal'; re?: string; from?: number; moves?: Action[]; start?: ReplayStart }
@@ -145,6 +164,9 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'hello':
       return isInt(raw.v) && typeof raw.name === 'string' && typeof raw.token === 'string'
         && (raw.seat === undefined || isInt(raw.seat))
+        && (raw.app === undefined || (typeof raw.app === 'string' && raw.app.length <= 64))
+        && (raw.page === undefined || (typeof raw.page === 'string' && raw.page.length <= 64))
+        && (raw.here === undefined || typeof raw.here === 'boolean')
         ? (raw as ClientMsg) : null;
     case 'act':
       return typeof raw.id === 'string' && raw.id.length > 0 && raw.id.length <= 64
@@ -155,7 +177,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       return typeof raw.ready === 'boolean' ? (raw as ClientMsg) : null;
     case 'color':
       return SEAT_COLORS.includes(raw.color as SeatColor) ? (raw as ClientMsg) : null;
-    case 'sync': case 'start': case 'resume': case 'introDone': case 'introSkipAll':
+    case 'sync': case 'start': case 'resume': case 'introDone': case 'introSkipAll': case 'bye':
       return raw as ClientMsg;
     case 'journal':
       return isInt(raw.seed) && (raw.have === null || isInt(raw.have)) ? (raw as ClientMsg) : null;
@@ -218,7 +240,10 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
         && typeof raw.error.code === 'string' && typeof raw.error.message === 'string'
         ? (raw as HostMsg) : null;
     case 'closed':
-      return CLOSED_WHY.includes(raw.why as ClosedWhy) ? (raw as HostMsg) : null;
+      if (!CLOSED_WHY.includes(raw.why as ClosedWhy)) return null;
+      return typeof raw.app === 'string' ? { t: 'closed', why: raw.why as ClosedWhy, app: raw.app.slice(0, 64) } : { t: 'closed', why: raw.why as ClosedWhy };
+    case 'hostAway':
+      return typeof raw.hidden === 'boolean' ? { t: 'hostAway', hidden: raw.hidden } : null;
     case 'peek': {
       if (jsonSize(raw) > previewMaxBytes(raw) || !isInt(raw.seat) || raw.seat < 0 || raw.seat >= MAX_PLAYERS || !isInt(raw.seq)) return null;
       const p = raw.p === null ? null : normalizePreview(raw.p);

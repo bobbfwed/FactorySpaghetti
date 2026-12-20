@@ -3,7 +3,7 @@ import { lobbyInfo } from '../../app/lobby';
 import { PROTOCOL } from '../protocol';
 import type { HostMsg } from '../protocol';
 import { memoryPair } from '../memoryConn';
-import { HostSession } from '../hostSession';
+import { HostSession, LOBBY_HOLD_MS } from '../hostSession';
 import { ManualScheduler, join, newLobby, settle } from './helpers';
 
 describe('lobby', () => {
@@ -133,7 +133,7 @@ describe('lobby', () => {
     clientEnd.onmessage = (m): void => { got.push(m as HostMsg); };
     clientEnd.send({ t: 'hello', v: PROTOCOL + 1, name: 'Old', token: 'tok-old-0123456789' });
     await settle();
-    expect(got).toEqual([{ t: 'closed', why: 'version' }]);
+    expect(got).toEqual([{ t: 'closed', why: 'version', app: 'dev' }]);
     expect(clientEnd.open).toBe(true);           // the close follows shortly, so the message gets out first
     await sched.advance(50);
     expect(clientEnd.open).toBe(false);
@@ -159,14 +159,15 @@ describe('lobby', () => {
   });
 
   it('changes the player count, but never removes a seated player', async () => {
-    const { host, me } = await newLobby();
+    const { host, me, sched } = await newLobby();
     join(host, 'Bea', 'tok-bea-0123456789');
     const cy = join(host, 'Cy', 'tok-cy-0123456789');
     await settle();
     expect(await me.configure({ playerCount: 2 })).toMatchObject({ ok: false, error: { code: 'SEAT_OCCUPIED' } });
 
-    cy.clientEnd.close(); // Cy leaves: in the lobby the seat simply opens again
+    cy.clientEnd.close(); // Cy's link closes: the lobby holds the seat for a moment, then it opens again
     await settle();
+    await sched.advance(LOBBY_HOLD_MS);
     expect(host.room.seats[2]).toMatchObject({ kind: 'open', name: '', connected: false });
 
     expect((await me.configure({ playerCount: 2 })).ok).toBe(true);

@@ -113,6 +113,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // no time limit runs out unseen; it stays paused until the player presses Resume.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ctrl.pageHidden(); });
 window.addEventListener('pagehide', () => ctrl.pageHidden());
+// Online: a host tells the players its page is hidden (they wait longer for it before anyone takes
+// over); a player's page shown again checks that its link still answers.
+document.addEventListener('visibilitychange', () => ctrl.pageVisibility(document.visibilityState === 'hidden'));
 
 // ── Installing: Chrome's install button, or a "how to install" note, or nothing when installed ──
 const standalone = (): boolean => window.matchMedia?.('(display-mode: standalone)').matches

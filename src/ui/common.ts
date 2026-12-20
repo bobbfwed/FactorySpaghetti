@@ -59,12 +59,13 @@ export function connectionBanner(ctrl: AppController): HTMLElement | null {
   const buttons: Child[] = b.actions.map(a => {
     switch (a) {
       case 'host-copy': return h('button', { class: 'btn btn-gold', onclick: () => { void ctrl.hostFromMyCopy(); } }, 'Host it from my copy');
-      case 'reload': return h('button', { class: 'btn btn-gold', onclick: () => window.location.reload() }, 'Reload to update');
+      case 'reload': return h('button', { class: 'btn btn-gold', attrs: { 'data-banner-action': 'reload' }, onclick: () => window.location.reload() }, 'Refresh');
       case 'menu': return h('button', { class: 'btn btn-dark', onclick: () => ctrl.backToMenu() }, 'Back to menu');
-      case 'rejoin': return h('button', { class: 'btn btn-gold', onclick: () => { void ctrl.rejoin(); } }, 'Join again');
+      case 'rejoin': return h('button', { class: 'btn btn-gold', attrs: { 'data-banner-action': 'rejoin' }, onclick: () => { void ctrl.rejoin(); } }, 'Join again');
+      case 'play-here': return h('button', { class: 'btn btn-gold', attrs: { 'data-banner-action': 'play-here' }, onclick: () => { void ctrl.playHere(); } }, 'Play here instead');
     }
   });
-  const spinning = b.kind === 'reconnecting' || b.kind === 'taking-over';
+  const spinning = b.kind === 'reconnecting' || b.kind === 'taking-over' || b.kind === 'sending';
   return h('div', { class: `banner banner-${b.kind}`, attrs: { role: 'status' } },
     h('div', { class: 'banner-text' }, spinning ? h('span', { class: 'spinner' }) : null, h('span', { text: b.text })),
     buttons.length ? h('div', { class: 'banner-actions' }, buttons) : null);
