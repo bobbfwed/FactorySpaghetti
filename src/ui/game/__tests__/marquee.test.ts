@@ -121,6 +121,26 @@ describe('the chip marquee', () => {
     expect(b.animate).toHaveBeenCalledTimes(4);
   });
 
+  it('new words in the middle of a scroll get their own full passes (battery review)', () => {
+    const b = box('Bea · placing a piece', 60, 140);
+    const at = (now: number): string => syncMarquee(b.box as unknown as HTMLElement, true, now);
+    noteMarqueeInput(-Infinity);
+    at(0);
+    const [, opts] = b.animate.mock.calls[0] as unknown as [unknown, { duration: number; iterations: number }];
+    const end = opts.duration * opts.iterations;
+    // Two thirds through, the words change: a new scroll from the start, with all its passes.
+    b.inner.textContent = 'Bea · buying a Leverage';
+    at(end * 0.66);
+    expect(b.animate).toHaveBeenCalledTimes(2);
+    expect(b.cancels[0]).toHaveBeenCalled();
+    // Still scrolling past the first scroll's end: no new animation, and none of the old end applies.
+    at(end * 1.2);
+    expect(b.animate).toHaveBeenCalledTimes(2);
+    noteMarqueeInput(end * 1.3);
+    at(end * 1.4);
+    expect(b.animate).toHaveBeenCalledTimes(2); // a tap while it still scrolls changes nothing
+  });
+
   it('pure parts: the mode and the timing', () => {
     expect(marqueeMode(0, true)).toBe('still');
     expect(marqueeMode(30, true)).toBe('scroll');

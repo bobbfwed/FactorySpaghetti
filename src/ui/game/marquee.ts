@@ -1,7 +1,8 @@
 // Text that does not fit its box (a crowded phone chip's name or status line) scrolls sideways
 // so all of it can be read: there and back at about 35 px a second, with a pause at each end,
-// MARQUEE_PASSES times, then it rests at its start. It scrolls again when its text changes (other
-// than a countdown's digits) and after the player's next tap or key: a phone left waiting does not
+// MARQUEE_PASSES times, then it rests at its start. New text (other
+// than a countdown's digits) gets its full passes from the start, also mid-scroll; rested text
+// scrolls again after the player's next tap or key: a phone left waiting does not
 // keep its screen redrawing for ever (battery, 2026-12-20). Only text that is actually cut moves;
 // text that fits stays still. Without motion
 // (the device's reduced-motion setting, or the game's Animation setting off) nothing moves: the
@@ -123,7 +124,9 @@ export function syncMarquee(box: HTMLElement, motion: boolean, now: number = per
   const words = wordsOf(full);
   const cur = running.get(inner);
   const ended = !!cur && now >= cur.endsAt;
-  const again = ended && (cur.words !== words || lastInputAt >= cur.endsAt);
+  // New words (not only a countdown's digits) get their own full passes, also in the middle of a
+  // scroll; a tap or key starts a scroll that has ended again.
+  const again = !!cur && (cur.words !== words || (ended && lastInputAt >= cur.endsAt));
   if (!cur || Math.abs(cur.distance - distance) > KEEP_WITHIN || again) {
     stopScroll(inner);
     running.set(inner, startScroll(inner, distance, words, now));
