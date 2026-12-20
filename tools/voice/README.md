@@ -20,7 +20,7 @@ the full list of voices is in `voice.mjs`).
 
 ## Change the game's voice or speed
 
-The game's voice is in `voice.json`: `{ "voice": "am_fenrir", "speed": 1.1 }` (no `speed` means
+The game's voice is in `voice.json`: `{ "voice": "am_fenrir", "speed": 1.15 }` (no `speed` means
 normal speed, 1).
 
 - `node generate.mjs --voice bm_george` changes the voice.
