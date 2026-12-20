@@ -13,11 +13,11 @@
 .tg-edgeglow.on, .tg-edgechipw.on { opacity: 1; visibility: visible; transition: opacity 0.3s ease; }
 
 /* The glow: about 120 px along the edge and 13 px deep, brightest at the edge, fading inwards and at
-   both ends, with a slow gentle pulse. */
-.tg-edgeglow .bar {
-  position: absolute; display: block; opacity: 0.8;
-  animation: tg-edge-pulse 2.4s ease-in-out infinite alternate;
-}
+   both ends, with a slow gentle pulse when it shows. The pulse beats a few times and then the glow
+   stays fully lit: a pulse for ever kept a phone's screen redrawing while it waited for the player
+   (battery, 2026-12-20). */
+.tg-edgeglow .bar { position: absolute; display: block; opacity: 0.8; }
+.tg-edgeglow.on .bar { animation: tg-edge-pulse 2.4s ease-in-out 7 alternate forwards; }
 .tg-edgeglow[data-side="top"] .bar, .tg-edgeglow[data-side="bottom"] .bar { left: -60px; width: 120px; height: 13px; }
 .tg-edgeglow[data-side="left"] .bar, .tg-edgeglow[data-side="right"] .bar { top: -60px; width: 13px; height: 120px; }
 .tg-edgeglow[data-side="top"] .bar { top: 0; background: linear-gradient(to bottom, var(--hint) 0 3px, color-mix(in srgb, var(--hint) 55%, transparent) 4px, transparent); }
@@ -81,9 +81,9 @@
 .tg-edgechipw[data-side="right"] .caret { right: -9px; top: calc(50% - 5px); border-left-color: var(--gold); }
 
 /* No pulse and no fades with reduced motion, or with the game's animation speed set to off. */
-.tg-edge.still .bar { animation: none; }
+.tg-edge.still .tg-edgeglow.on .bar { animation: none; }
 .tg-edge.still .tg-edgeglow, .tg-edge.still .tg-edgechipw { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .tg-edgeglow .bar { animation: none; }
+  .tg-edgeglow.on .bar { animation: none; }
   .tg-edgeglow, .tg-edgechipw { transition: none; }
 }

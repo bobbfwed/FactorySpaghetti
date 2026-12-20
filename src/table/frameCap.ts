@@ -4,8 +4,9 @@
 // drawing: on such a screen the next animation frame is asked for only once the gap has passed (a
 // timer bridges the wait), so the page is not woken at every refresh just to skip it.
 //
-// The limit costs nothing on a screen of 60 Hz or less: no timer is used until two frames are seen
-// closer together than the gap (a faster screen); from then on every frame waits out the gap.
+// The limit costs nothing on a screen of 60 Hz or less: no timer is used until frames are seen
+// closer together than the gap twice in a row (a faster screen); from then on every frame waits out
+// the gap.
 //
 // The gap is a little under 1/60 s, so a 60 Hz screen keeps every refresh even when the timer fires
 // a few milliseconds late. A 120 Hz screen gets every second refresh (60 a second), a 90 Hz screen
@@ -31,6 +32,8 @@ export function frameWait(now: number, lastFrameAt: number | null, gap = MIN_FRA
 export class FrameCap {
   private last: number | null = null;
   private fast = false;
+  /** Frame-to-frame gaps shorter than the limit's, in a row. */
+  private short = 0;
 
   constructor(private readonly gap = MIN_FRAME_GAP_MS) {}
 
@@ -39,8 +42,13 @@ export class FrameCap {
 
   /** A frame starts, at this animation-frame timestamp. */
   frame(stamp: number): void {
-    // Two frames closer together than the gap: only a screen faster than about 80 Hz can do that.
-    if (this.last !== null && stamp - this.last > 0 && stamp - this.last < this.gap - 1) this.fast = true;
+    // Frames closer together than the gap, twice in a row: only a screen faster than about 80 Hz
+    // does that (once can be a late frame followed by a punctual one).
+    if (this.last !== null) {
+      const dt = stamp - this.last;
+      this.short = dt > 0 && dt < this.gap - 1 ? this.short + 1 : 0;
+      if (this.short >= 2) this.fast = true;
+    }
     this.last = stamp;
   }
 

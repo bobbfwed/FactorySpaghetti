@@ -15,6 +15,7 @@
 //              so CSS animations count too, and a two-page scene counts both pages)
 //   busy       share of the main thread's time spent working (an indication only)
 //   gpu        processor ms a second of the browser's graphics process (all pages; an indication)
+//   util       processor ms a second of the browser's utility processes (the audio service among them)
 //   anims      CSS / Web animations running at the end (a loop is marked (loop))
 // Scenes (the app is driven through its debug hook, ?debug; games come from tools/perf/states.ts):
 //   menu, lobby, onlineWait (a 2-person game, the other player's turn), onlineOwn (the same game, your
@@ -284,13 +285,14 @@ async function drag(page, stop) {
 }
 
 let browserCdp = null;
-/** Processor time (s) the browser's graphics process has used: drawing and compositing for every page. */
-async function gpuTime() {
+/** Processor time (s) the browser's processes of one type have used ('GPU': drawing and compositing for every page; 'utility': among others the audio service). */
+async function procTime(type) {
   try {
     const r = await browserCdp.send('SystemInfo.getProcessInfo');
-    return r.processInfo.filter((p) => p.type === 'GPU').reduce((s, p) => s + p.cpuTime, 0);
+    return r.processInfo.filter((p) => p.type === type).reduce((s, p) => s + p.cpuTime, 0);
   } catch { return null; }
 }
+const gpuTime = () => procTime('GPU');
 
 async function compositorFrames(cdp) {
   let n = 0;
@@ -314,7 +316,7 @@ async function measure(pages, during) {
   for (const n of names) { cdps[n] = await pages[n].context().newCDPSession(pages[n]); await cdps[n].send('Performance.enable'); }
   const metric = async (n) => Object.fromEntries((await cdps[n].send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   const a = {}, ra = {};
-  const ga = await gpuTime();
+  const ga = await gpuTime(), ua = await procTime('utility');
   for (const n of names) { a[n] = await metric(n); ra[n] = await pages[n].evaluate(READ); }
   const t0 = Date.now();
   let stopped = false;
@@ -325,8 +327,9 @@ async function measure(pages, during) {
   const dt = (Date.now() - t0) / 1000;
   const b0 = {}, rb0 = {};
   for (const n of names) { b0[n] = await metric(n); rb0[n] = await pages[n].evaluate(READ); }
-  const gb = await gpuTime();
+  const gb = await gpuTime(), ub = await procTime('utility');
   const gpu = ga !== null && gb !== null ? +(((gb - ga) / ((Date.now() - t0) / 1000)) * 1000).toFixed(0) : '';
+  const util = ua !== null && ub !== null ? +(((ub - ua) / ((Date.now() - t0) / 1000)) * 1000).toFixed(1) : '';
   // Frames the compositor drew (CSS animations included): a short trace afterwards. The trace covers
   // the whole browser, so a scene of two pages gets the two pages' frames together.
   const comp = {};
@@ -357,6 +360,7 @@ async function measure(pages, during) {
       netB: Math.round(per(ra[n].net.bytes, rb.net.bytes)),
       busy: +(per(a[n].TaskDuration, b.TaskDuration) * 100).toFixed(1),
       gpu,
+      util,
       script: +(per(a[n].ScriptDuration, b.ScriptDuration) * 1000).toFixed(0),
       errors: (pages[n].__errors || []).length,
       anims: [...new Set(rb.anims)].join(' '),
@@ -365,7 +369,7 @@ async function measure(pages, during) {
   return rows;
 }
 
-const COLS = ['frames', 'shadow', 'raf', 'comp', 'calls', 'ktris', 'Mpx', 'timers', 'nodes', 'net', 'beats', 'pings', 'busy', 'gpu', 'script'];
+const COLS = ['frames', 'shadow', 'raf', 'comp', 'calls', 'ktris', 'Mpx', 'timers', 'nodes', 'net', 'beats', 'pings', 'busy', 'gpu', 'util', 'script'];
 const median = (xs) => { const s = [...xs].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 const browser = await chromium.launch(LAUNCH);

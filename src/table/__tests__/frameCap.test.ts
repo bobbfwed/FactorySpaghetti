@@ -49,16 +49,16 @@ describe('the frame limit', () => {
   it('halves a 120 Hz screen to 60 frames a second, and wakes the page only for them', () => {
     const r = run(1000 / 120);
     expect(r.frames).toBeGreaterThanOrEqual(59);
-    expect(r.frames).toBeLessThanOrEqual(62); // the first two frames show it is a fast screen
+    expect(r.frames).toBeLessThanOrEqual(62); // the first three frames show it is a fast screen
     expect(r.callbacks).toBe(r.frames);
     expect(run(1000 / 120, 3).frames).toBeLessThanOrEqual(62);
   });
   it('a fast screen keeps every 60 Hz-paced frame even with the timer a few ms late', () => {
     // Once known fast, a screen that drops to 60 Hz (adaptive refresh) still gets every refresh.
     const cap = new FrameCap();
-    cap.frame(0); cap.frame(8.3);
+    cap.frame(0); cap.frame(8.3); cap.frame(16.7);
     expect(cap.limiting).toBe(true);
-    let t = 8.3, frames = 0;
+    let t = 16.7, frames = 0;
     while (t < 1000) {
       frames++;
       cap.frame(t);
@@ -66,6 +66,11 @@ describe('the frame limit', () => {
       t = Math.ceil((askAt + wait + 3 + 1e-9) / (1000 / 60)) * (1000 / 60);
     }
     expect(frames).toBeGreaterThanOrEqual(58);
+  });
+  it('a late frame followed by a punctual one on a 60 Hz screen is not taken for a fast screen', () => {
+    const cap = new FrameCap();
+    for (const t of [0, 16.7, 40, 50, 66.7, 83.3, 100, 125, 133.3]) cap.frame(t);
+    expect(cap.limiting).toBe(false);
   });
   it('never goes above 60 on a 90 Hz screen (every second refresh: 45)', () => {
     const r = run(1000 / 90);
