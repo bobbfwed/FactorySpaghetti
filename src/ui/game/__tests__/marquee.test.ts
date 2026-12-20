@@ -7,7 +7,7 @@ import { playingRoom } from '../../../session/__tests__/helpers';
 import { installFakeDom, type FakeEl } from '../../guide/__tests__/fakeDom';
 import type { Ctx } from '../context';
 import { initialUi } from '../context';
-import { MARQUEE_MIN_MOVE_MS, MARQUEE_PAUSE_MS, MARQUEE_SPEED, marqueeMode, marqueeText, marqueeTiming, syncMarquee, syncMarquees } from '../marquee';
+import { MARQUEE_MIN_MOVE_MS, MARQUEE_PASSES, MARQUEE_PAUSE_MS, MARQUEE_SPEED, marqueeMode, marqueeText, marqueeTiming, noteMarqueeInput, syncMarquee, syncMarquees } from '../marquee';
 import { seatChips } from '../seats';
 
 let undo: () => void = () => undefined;
@@ -32,18 +32,19 @@ function box(text: string, boxW: number, textW: number): Box {
 const sync = (b: Box, motion: boolean): string => syncMarquee(b.box as unknown as HTMLElement, motion);
 
 describe('the chip marquee', () => {
-  it('scrolls text that overflows: the marquee class and one slow, endless there-and-back animation', () => {
-    const b = box('away · bot in 0:42 · next', 60, 140);
+  it('scrolls text that overflows: the marquee class and one slow there-and-back animation, MARQUEE_PASSES times', () => {
+    const b = box('away Â· bot in 0:42 Â· next', 60, 140);
     expect(sync(b, true)).toBe('scroll');
     expect(b.box.classList.contains('mq-on')).toBe(true);
     expect(b.animate).toHaveBeenCalledTimes(1);
     const [frames, opts] = b.animate.mock.calls[0] as unknown as [{ transform: string; offset: number }[], { duration: number; iterations: number; direction: string }];
     expect(frames.map(f => f.transform)).toEqual(['translateX(0px)', 'translateX(0px)', 'translateX(-82px)', 'translateX(-82px)']);
-    expect(opts).toMatchObject({ iterations: Infinity, direction: 'alternate' });
+    // An even number of one-way passes: it ends back at the start.
+    expect(opts).toMatchObject({ iterations: MARQUEE_PASSES * 2, direction: 'alternate' });
     // About 35 px a second while moving, plus the rests at each end.
     expect(opts.duration).toBe(Math.round((82 / MARQUEE_SPEED) * 1000 + MARQUEE_PAUSE_MS));
     // Its full text is its name.
-    expect(b.box.getAttribute('title')).toBe('away · bot in 0:42 · next');
+    expect(b.box.getAttribute('title')).toBe('away Â· bot in 0:42 Â· next');
   });
 
   it('leaves text that fits still', () => {
@@ -57,15 +58,15 @@ describe('the chip marquee', () => {
   });
 
   it('does not move with reduced motion or the animation off', () => {
-    const b = box('away · bot in 0:42 · next', 60, 140);
+    const b = box('away Â· bot in 0:42 Â· next', 60, 140);
     expect(sync(b, false)).toBe('nomotion');
     expect(b.box.classList.contains('mq-on')).toBe(false);
     expect(b.animate).not.toHaveBeenCalled();
-    expect(b.box.getAttribute('title')).toBe('away · bot in 0:42 · next');
+    expect(b.box.getAttribute('title')).toBe('away Â· bot in 0:42 Â· next');
   });
 
   it('keeps a running scroll through a small change (a countdown digit), restarts for a big one, and stops once the text fits', () => {
-    const b = box('away · bot in 0:42', 60, 140);
+    const b = box('away Â· bot in 0:42', 60, 140);
     sync(b, true);
     b.setText(142);
     sync(b, true);
@@ -85,6 +86,41 @@ describe('the chip marquee', () => {
     expect(b.cancels[2]).toHaveBeenCalled();
   });
 
+  it('rests at its start after its passes, and scrolls again after a tap or when its words change (battery)', () => {
+    const b = box('Bea Â· placing a piece', 60, 140);
+    const at = (now: number): string => syncMarquee(b.box as unknown as HTMLElement, true, now);
+    noteMarqueeInput(-Infinity);
+    at(0);
+    const [, opts] = b.animate.mock.calls[0] as unknown as [unknown, { duration: number; iterations: number }];
+    const end = opts.duration * opts.iterations;
+    // Still scrolling, and after its end with nothing new: it rests (no new animation).
+    at(end / 2);
+    at(end + 5000);
+    expect(b.animate).toHaveBeenCalledTimes(1);
+    // A tap during the scroll does not count; one after it has ended does.
+    noteMarqueeInput(end / 2);
+    at(end + 6000);
+    expect(b.animate).toHaveBeenCalledTimes(1);
+    noteMarqueeInput(end + 7000);
+    at(end + 7500);
+    expect(b.animate).toHaveBeenCalledTimes(2);
+    expect(b.cancels[0]).toHaveBeenCalled();
+    // Rested again: a countdown's digits ticking do not start it, other words do.
+    const end2 = end + 7500 + end;
+    b.inner.textContent = 'Bea Â· placing a piece 0:41';
+    at(end2 + 100);
+    b.inner.textContent = 'Bea Â· placing a piece 0:40';
+    at(end2 + 1100);
+    expect(b.animate).toHaveBeenCalledTimes(3); // the first change of words (the countdown appeared)
+    at(end2 + 1100 + end + 100);
+    b.inner.textContent = 'Bea Â· placing a piece 0:39';
+    at(end2 + 1100 + end + 1100);
+    expect(b.animate).toHaveBeenCalledTimes(3);
+    b.inner.textContent = 'Bea Â· rolling the dice';
+    at(end2 + 1100 + end + 2100);
+    expect(b.animate).toHaveBeenCalledTimes(4);
+  });
+
   it('pure parts: the mode and the timing', () => {
     expect(marqueeMode(0, true)).toBe('still');
     expect(marqueeMode(30, true)).toBe('scroll');
@@ -96,7 +132,7 @@ describe('the chip marquee', () => {
     expect(marqueeTiming(4).duration).toBe(MARQUEE_MIN_MOVE_MS + MARQUEE_PAUSE_MS);
   });
 
-  it('a bot\'s status on a crowded chip never says "away" (the text the owner saw cut: "away · NEX…")', () => {
+  it('a bot\'s status on a crowded chip never says "away" (the text the owner saw cut: "away Â· NEXâ€¦")', () => {
     const game = createGame(5, 4);
     const room = playingRoom(game, [{ kind: 'human', name: 'Ann' }, { kind: 'bot', name: 'Bea' }, { kind: 'bot', name: 'Cal' }, { kind: 'bot', name: 'Dee' }], 0);
     const ctx = {
