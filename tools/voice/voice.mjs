@@ -56,6 +56,15 @@ export function checkVoice(voice) {
   return voice;
 }
 
+/** Speaking speeds the tool accepts (1 is Kokoro's normal speed). */
+export const SPEED_RANGE = [0.7, 1.4];
+
+export function checkSpeed(speed) {
+  if (typeof speed !== 'number' || !Number.isFinite(speed) || speed < SPEED_RANGE[0] || speed > SPEED_RANGE[1])
+    throw new Error(`Speed "${String(speed)}" is not allowed; use a number from ${SPEED_RANGE[0]} to ${SPEED_RANGE[1]} (1 is normal).`);
+  return speed;
+}
+
 /** Kokoro phonemes for a line in a voice, with the pronunciation overrides applied. */
 export function phonemesFor(text, voice, overrides = loadOverrides()) {
   return lineToPhonemes(text, { voice, overrides, phonemize });
@@ -158,18 +167,24 @@ export function splitPhonemes(phonemes, max = MAX_SYMBOLS) {
 }
 
 let model;
-/** Renders a line of text in a voice; returns the MP3 bytes and facts about the clip. */
-export async function render(text, voice, overrides = loadOverrides()) {
+/**
+ * Renders a line of text in a voice; returns the MP3 bytes and facts about the
+ * clip. `speed` goes to Kokoro's own speed input (the model speaks faster; the
+ * audio is not stretched afterwards).
+ */
+export async function render(text, voice, overrides = loadOverrides(), speed = 1) {
   checkVoice(voice);
+  checkSpeed(speed);
   const phonemes = await phonemesFor(text, voice, overrides);
   model ??= await KokoroTTS.from_pretrained(MODEL, { dtype: 'fp32', device: 'cpu' });
   const pieces = [];
   let rate = SAMPLE_RATE;
   for (const part of splitPhonemes(phonemes)) {
     const { input_ids } = model.tokenizer(part, { truncation: true });
-    const audio = await model.generate_from_ids(input_ids, { voice });
+    const audio = await model.generate_from_ids(input_ids, { voice, speed });
     rate = audio.sampling_rate;
-    if (pieces.length) pieces.push(new Float32Array(Math.round(rate * (SENTENCE_GAP_MS - 2 * PAD_MS) / 1000)));
+    // The pause between parts shortens with the speed, as Kokoro's own pauses do; the 60 ms pads do not.
+    if (pieces.length) pieces.push(new Float32Array(Math.round(rate * (SENTENCE_GAP_MS / speed - 2 * PAD_MS) / 1000)));
     pieces.push(trimSilence(audio.audio, rate));
   }
   const joined = new Float32Array(pieces.reduce((n, piece) => n + piece.length, 0));

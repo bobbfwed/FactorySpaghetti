@@ -13,13 +13,21 @@ In this folder (`tools/voice`), run `npm install`. The first render downloads th
 
 ## Listen to the voices and choose one
 
-`node samples.mjs` renders six sample lines in seven voices and writes `samples/index.html`.
-Double-click that file to open it in a browser and press play. Other voices:
-`node samples.mjs --voices af_sky,bm_fable` (the full list is in `voice.mjs`).
+`node samples.mjs` renders six sample lines in seven voices, plus the chosen voice (Fenrir at
+1.1x), and writes `samples/index.html`. Double-click that file to open it in a browser and press
+play. Other voices: `node samples.mjs --voices af_sky,bm_fable,am_fenrir@1.2` (`@` sets a speed;
+the full list of voices is in `voice.mjs`).
 
-## Change the game's voice
+## Change the game's voice or speed
 
-`node generate.mjs --voice bm_george` saves the voice in `voice.json` and renders every clip again.
+The game's voice is in `voice.json`: `{ "voice": "am_fenrir", "speed": 1.1 }` (no `speed` means
+normal speed, 1).
+
+- `node generate.mjs --voice bm_george` changes the voice.
+- `node generate.mjs --speed 1.2` changes the speed (from 0.7 to 1.4). The model itself speaks
+  faster or slower; the sound is not stretched.
+
+Either one saves `voice.json` and renders every clip again.
 
 ## After the lines changed
 

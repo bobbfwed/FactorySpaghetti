@@ -2,6 +2,7 @@
 //
 //   node generate.mjs                       render the lines that are new or whose text changed
 //   node generate.mjs --voice bm_george     change the voice (saved in voice.json) and render every line again
+//   node generate.mjs --speed 1.1           change the speaking speed (0.7 to 1.4, saved in voice.json) and render every line again
 //   node generate.mjs --force               render every line again (after a pronunciation fix)
 //   node generate.mjs --only turn.yours     render only these lines (ids, separated by commas)
 //   node generate.mjs --check               render nothing; fail when lines.json and the clips disagree
@@ -18,7 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkVoice, here, loadOverrides, phonemesFor, readJson, render, sha256 } from './voice.mjs';
+import { checkSpeed, checkVoice, here, loadOverrides, phonemesFor, readJson, render, sha256 } from './voice.mjs';
 
 export const ID = /^[a-z0-9.-]+$/;
 const VOICE_FILE = here('./voice.json');
@@ -42,21 +43,25 @@ export function validateLines(lines) {
 }
 
 /** The index the game imports: keys sorted, version from the sorted "id:file" list. */
-export function buildIndex(voice, clips) {
+export function buildIndex(voice, speed, clips) {
   const ids = Object.keys(clips).sort();
   const sorted = Object.fromEntries(ids.map(id => [id, { file: clips[id].file, text: clips[id].text, ms: clips[id].ms }]));
   const version = sha256(ids.map(id => `${id}:${clips[id].file}`).sort().join('\n')).slice(0, 12);
-  return { version, voice, clips: sorted };
+  return { version, voice, speed, clips: sorted };
 }
 
 export const indexJson = index => `${JSON.stringify(index, null, 2)}\n`;
 
+/** The speed an index was rendered at (an index without the field is at normal speed). */
+export const speedOf = index => index?.speed ?? 1;
+
 /** Every way the index disagrees with the lines and the clip folder (empty when all is well). */
-export function differences(lines, index, voice, clipExists) {
+export function differences(lines, index, { voice, speed }, clipExists) {
   const out = [];
   const clips = index?.clips ?? {};
   if (!index) return ['the index does not exist yet'];
   if (index.voice !== voice) out.push(`the index is in voice ${index.voice}, voice.json says ${voice}`);
+  if (speedOf(index) !== speed) out.push(`the index is at speed ${speedOf(index)}, voice.json says ${speed}`);
   const wanted = new Map(lines.map(line => [line.id, line.text]));
   for (const [id, text] of wanted) {
     const clip = clips[id];
@@ -67,7 +72,7 @@ export function differences(lines, index, voice, clipExists) {
     }
   }
   for (const id of Object.keys(clips)) if (!wanted.has(id)) out.push(`${id}: clip for a line that is no longer in lines.json`);
-  const expected = buildIndex(index.voice, clips).version;
+  const expected = buildIndex(index.voice, speedOf(index), clips).version;
   if (index.version !== expected) out.push(`the index version is ${index.version}, its clips give ${expected}`);
   return out;
 }
@@ -81,12 +86,14 @@ function option(args, name) {
 }
 
 async function main(args) {
-  const voiceArg = option(args, '--voice');
-  const voice = checkVoice(voiceArg ?? readJson(VOICE_FILE, { voice: 'af_bella' }).voice);
+  const settings = readJson(VOICE_FILE, { voice: 'af_bella' });
+  const voiceArg = option(args, '--voice'), speedArg = option(args, '--speed');
+  const voice = checkVoice(voiceArg ?? settings.voice);
+  const speed = checkSpeed(speedArg !== undefined ? Number(speedArg) : settings.speed ?? 1);
 
   if (args.includes('--phonemes')) {
     const overrides = loadOverrides();
-    const texts = args.slice(args.indexOf('--phonemes') + 1).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--voice');
+    const texts = args.slice(args.indexOf('--phonemes') + 1).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--voice' && all[i - 1] !== '--speed');
     for (const text of texts)
       console.log(`${text.padEnd(24)} ${await phonemesFor(text, voice, overrides)}`);
     return 0;
@@ -101,12 +108,12 @@ async function main(args) {
   const clipExists = file => existsSync(join(out.clips, file));
 
   if (args.includes('--check')) {
-    const problems = differences(lines, old, voice, clipExists);
+    const problems = differences(lines, old, { voice, speed }, clipExists);
     if (problems.length) {
       console.error(`The voice clips do not match ${linesFile}:\n  ${problems.join('\n  ')}\nRun: node generate.mjs`);
       return 1;
     }
-    console.log(`The voice clips match lines.json (${lines.length} lines, voice ${voice}).`);
+    console.log(`The voice clips match lines.json (${lines.length} lines, voice ${voice} at speed ${speed}).`);
     return 0;
   }
 
@@ -117,10 +124,12 @@ async function main(args) {
     const unknown = [...only].filter(id => !lines.some(line => line.id === id));
     if (unknown.length) throw new Error(`--only: no line with id ${unknown.join(', ')}.`);
     if (old && old.voice !== voice) throw new Error(`--only cannot change the voice (the clips are in ${old.voice}); run without --only.`);
+    if (old && speedOf(old) !== speed) throw new Error(`--only cannot change the speed (the clips are at ${speedOf(old)}); run without --only.`);
   }
 
   const overrides = loadOverrides();
-  const previous = old && old.voice === voice ? old.clips : {};
+  // A changed voice or speed renders every line again.
+  const previous = old && old.voice === voice && speedOf(old) === speed ? old.clips : {};
   const clips = {};
   let rendered = 0, kept = 0;
   mkdirSync(out.clips, { recursive: true });
@@ -133,7 +142,7 @@ async function main(args) {
       continue;
     }
     if (current && !force && !only) { clips[line.id] = prev; kept++; continue; }
-    const clip = await render(line.text, voice, overrides);
+    const clip = await render(line.text, voice, overrides, speed);
     const file = `${line.id}-${clip.sha256.slice(0, 8)}.mp3`;
     writeFileSync(join(out.clips, file), clip.mp3);
     clips[line.id] = { file, text: line.text, ms: clip.ms };
@@ -142,10 +151,10 @@ async function main(args) {
     if (clip.rms < 0.01) console.warn(`${line.id}: WARNING, the clip is nearly silent`);
   }
 
-  const index = buildIndex(voice, clips);
+  const index = buildIndex(voice, speed, clips);
   mkdirSync(join(out.index, '..'), { recursive: true });
   writeFileSync(out.index, indexJson(index));
-  if (voiceArg) writeFileSync(VOICE_FILE, `{ "voice": "${voice}" }\n`);
+  if (voiceArg || speedArg !== undefined) writeFileSync(VOICE_FILE, `{ "voice": "${voice}", "speed": ${speed} }\n`);
 
   const names = new Set(Object.values(clips).map(clip => clip.file));
   let removed = 0;
@@ -153,7 +162,7 @@ async function main(args) {
 
   let bytes = 0, ms = 0;
   for (const clip of Object.values(clips)) { bytes += readFileSync(join(out.clips, clip.file)).length; ms += clip.ms; }
-  console.log(`done: ${lines.length} lines in voice ${voice}, ${rendered} rendered, ${kept} kept, ${removed} old clips removed; `
+  console.log(`done: ${lines.length} lines in voice ${voice} at speed ${speed}, ${rendered} rendered, ${kept} kept, ${removed} old clips removed; `
     + `${Object.keys(clips).length} clips, ${(bytes / 1024 / 1024).toFixed(2)} MB, ${(ms / 1000).toFixed(1)} s of speech; index version ${index.version}`);
   return 0;
 }

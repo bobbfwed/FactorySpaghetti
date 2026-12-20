@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lineToPhonemes, splitOverrides, toKokoro } from './phonemes.mjs';
 import { buildIndex, differences, validateLines } from './generate.mjs';
-import { limitPeak, splitPhonemes, trimSilence } from './voice.mjs';
+import { checkSpeed, limitPeak, splitPhonemes, trimSilence } from './voice.mjs';
+import { take } from './samples.mjs';
 
 test('ch and j become the single symbols Kokoro was trained on', () => {
   assert.equal(toKokoro('tʃˈɪp'), 'ʧˈɪp');
@@ -68,23 +69,48 @@ test('lines are checked for ids and text', () => {
   assert.doesNotThrow(() => validateLines([{ id: 'intro.03', text: 'x' }, { id: 'turn-yours', text: 'y' }]));
 });
 
-test('the index has sorted keys and a version from the sorted id:file list', () => {
-  const index = buildIndex('af_bella', { 'turn.yours': { file: 't-1.mp3', text: 'Your turn.', ms: 640 }, 'a.b': { file: 'a-2.mp3', text: 'A.', ms: 300 } });
+test('the index has sorted keys, the voice and speed, and a version from the sorted id:file list', () => {
+  const index = buildIndex('am_fenrir', 1.1, { 'turn.yours': { file: 't-1.mp3', text: 'Your turn.', ms: 640 }, 'a.b': { file: 'a-2.mp3', text: 'A.', ms: 300 } });
+  assert.deepEqual(Object.keys(index), ['version', 'voice', 'speed', 'clips']);
+  assert.equal(index.speed, 1.1);
   assert.deepEqual(Object.keys(index.clips), ['a.b', 'turn.yours']);
   assert.match(index.version, /^[0-9a-f]{12}$/);
-  assert.equal(index.version, buildIndex('af_bella', { 'a.b': { file: 'a-2.mp3', text: 'other', ms: 1 }, 'turn.yours': { file: 't-1.mp3', text: 'x', ms: 2 } }).version);
-  assert.notEqual(index.version, buildIndex('af_bella', { 'a.b': { file: 'a-3.mp3', text: 'A.', ms: 300 }, 'turn.yours': { file: 't-1.mp3', text: 'Your turn.', ms: 640 } }).version);
+  assert.equal(index.version, buildIndex('af_bella', 1, { 'a.b': { file: 'a-2.mp3', text: 'other', ms: 1 }, 'turn.yours': { file: 't-1.mp3', text: 'x', ms: 2 } }).version);
+  assert.notEqual(index.version, buildIndex('am_fenrir', 1.1, { 'a.b': { file: 'a-3.mp3', text: 'A.', ms: 300 }, 'turn.yours': { file: 't-1.mp3', text: 'Your turn.', ms: 640 } }).version);
 });
 
 test('the check names every disagreement', () => {
-  const index = buildIndex('af_bella', { one: { file: 'one-1.mp3', text: 'One.', ms: 1 }, gone: { file: 'gone-1.mp3', text: 'Gone.', ms: 1 }, two: { file: 'two-1.mp3', text: 'Two.', ms: 1 } });
+  const settings = { voice: 'af_bella', speed: 1 };
+  const index = buildIndex('af_bella', 1, { one: { file: 'one-1.mp3', text: 'One.', ms: 1 }, gone: { file: 'gone-1.mp3', text: 'Gone.', ms: 1 }, two: { file: 'two-1.mp3', text: 'Two.', ms: 1 } });
   const lines = [{ id: 'one', text: 'One.' }, { id: 'two', text: 'Two!' }, { id: 'new', text: 'New.' }];
-  const problems = differences(lines, index, 'af_bella', file => file !== 'one-1.mp3');
+  const problems = differences(lines, index, settings, file => file !== 'one-1.mp3');
   assert.equal(problems.length, 4);
   assert.ok(problems.some(p => p.startsWith('one: file')));
   assert.ok(problems.some(p => p.startsWith('two: text changed')));
   assert.ok(problems.some(p => p.startsWith('new: no clip')));
   assert.ok(problems.some(p => p.startsWith('gone:')));
-  assert.deepEqual(differences([{ id: 'one', text: 'One.' }], buildIndex('af_bella', { one: { file: 'one-1.mp3', text: 'One.', ms: 1 } }), 'af_bella', () => true), []);
-  assert.ok(differences([], buildIndex('af_bella', {}), 'bm_george', () => true)[0].includes('voice'));
+  const good = buildIndex('af_bella', 1, { one: { file: 'one-1.mp3', text: 'One.', ms: 1 } });
+  assert.deepEqual(differences([{ id: 'one', text: 'One.' }], good, settings, () => true), []);
+  assert.ok(differences([], buildIndex('af_bella', 1, {}), { voice: 'bm_george', speed: 1 }, () => true)[0].includes('voice'));
+});
+
+test('the check reports a speed that differs from voice.json; an index without speed is at 1', () => {
+  const lines = [{ id: 'one', text: 'One.' }];
+  const index = buildIndex('am_fenrir', 1, { one: { file: 'one-1.mp3', text: 'One.', ms: 1 } });
+  assert.deepEqual(differences(lines, index, { voice: 'am_fenrir', speed: 1.1 }, () => true), ['the index is at speed 1, voice.json says 1.1']);
+  const { speed: _dropped, ...withoutSpeed } = index;
+  assert.deepEqual(differences(lines, withoutSpeed, { voice: 'am_fenrir', speed: 1 }, () => true), []);
+  assert.equal(differences(lines, withoutSpeed, { voice: 'am_fenrir', speed: 1.1 }, () => true).length, 1);
+});
+
+test('speeds from 0.7 to 1.4 are accepted, others refused', () => {
+  for (const ok of [0.7, 1, 1.1, 1.4]) assert.equal(checkSpeed(ok), ok);
+  for (const bad of [0.69, 1.41, 2, 0, NaN, Number('fast'), '1.1', undefined]) assert.throws(() => checkSpeed(bad), /not allowed/);
+});
+
+test('a sample column can name a speed', () => {
+  assert.deepEqual(take('am_fenrir@1.1'), { voice: 'am_fenrir', speed: 1.1, key: 'am_fenrir-1.1x', id: 'am_fenrir at 1.1x', name: 'Fenrir at 1.1x' });
+  assert.deepEqual(take('bf_emma'), { voice: 'bf_emma', speed: 1, key: 'bf_emma', id: 'bf_emma', name: 'Emma' });
+  assert.throws(() => take('am_fenrir@3'), /not allowed/);
+  assert.throws(() => take('xx_nobody'), /Unknown voice/);
 });
