@@ -1,9 +1,12 @@
 // Table sounds, synthesized with the Web Audio API (no audio files). The audio context is only
 // created after a user gesture (browser autoplay rules); until then, and wherever audio is
-// unavailable, play() does nothing. Nothing here ever throws.
+// unavailable, play() does nothing. Nothing here ever throws. The context is put to sleep where
+// nothing can sound or on a quiet screen after a few seconds of silence (audioSleep.ts); a sound
+// or a voice line asked for meanwhile wakes it first, and so does a tap.
 
 import type { SoundName } from '../../table/transition';
 import { deviceStorage, loadFeel, onFeelChange } from './feel';
+import { audioSleep, canSound } from './audioSleep';
 
 type Ctx = AudioContext;
 /**
@@ -15,12 +18,32 @@ export type Cue = SoundName | 'tesseract' | 'lastRound' | 'reminder';
 /** The same sound is not started again within this many milliseconds (a burst of ticks). */
 const MIN_GAP_MS: Partial<Record<Cue, number>> = { tick: 70, belt: 60, place: 60, card: 90, dice: 300, tesseract: 400, reminder: 1500 };
 
+/** The longest table sound (s): the audio is not put to sleep before one has finished. */
+const LONGEST_CUE_MS = 1200;
+/** A wake that takes longer than this (ms) counts as failed: the sound or line is dropped. */
+const WAKE_TIMEOUT_MS = 1500;
+
 export class Sound {
   enabled = true;
+  /** The "Voice" switch: the voice plays through this context, so it must stay awake for it (audioSleep.ts). */
+  voiceOn = false;
   private ctx: Ctx | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private last = new Map<Cue, number>();
+  /** The context is suspended by this page (audioSleep.ts), not by the browser: it may be woken without a tap. */
+  private asleep = false;
+  /** A quiet screen (a solo game paused, a game over, the start menu): the audio may sleep there. */
+  private quiet = false;
+  /** When the last sound ends, or the audio last woke (page clock, ms). */
+  private lastSoundAt = -Infinity;
+  private lookTimer: ReturnType<typeof setTimeout> | null = null;
+  private waking: Promise<boolean> | null = null;
+  private readonly now: () => number;
+
+  constructor(opts: { now?: () => number } = {}) {
+    this.now = opts.now ?? ((): number => performance.now());
+  }
 
   /** Call from a user gesture (pointerdown / keydown): creates or resumes the audio context. */
   unlock(): void {
@@ -32,8 +55,15 @@ export class Sound {
         this.master = this.ctx.createGain();
         this.master.gain.value = 0.5;
         this.master.connect(this.ctx.destination);
+        this.noteSound(0);
       }
-      if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
+      // A tap wakes the audio (iPhones may allow it only in a tap), unless nothing could sound.
+      if (this.ctx.state === 'suspended' && canSound({ soundOn: this.enabled, voiceOn: this.voiceOn })) {
+        this.asleep = false;
+        this.noteSound(0);
+        void this.ctx.resume().catch(() => undefined);
+      }
+      this.review();
     } catch {
       this.ctx = null;
     }
@@ -42,20 +72,94 @@ export class Sound {
   get ready(): boolean { return !!this.ctx && this.ctx.state === 'running'; }
 
   /**
+   * The audio may play: running, or put to sleep by this page (then wake() starts it again first).
+   * False before the first tap, and while the browser holds it suspended.
+   */
+  get usable(): boolean { return !!this.ctx && (this.ctx.state === 'running' || this.asleep); }
+
+  /** The context is asleep by this page's own doing (for checks). */
+  get sleeping(): boolean { return this.asleep; }
+
+  /**
    * The audio context once a user gesture has created it (null before): the spoken voice
    * (ui/voice) plays its clips through it, independent of the "Sound" switch.
    */
   get context(): Ctx | null { return this.ctx; }
 
   play(name: Cue): void {
-    if (!this.enabled || !this.ctx || !this.master || this.ctx.state !== 'running') return;
-    const now = performance.now();
+    if (!this.enabled || !this.ctx || !this.master) return;
+    if (this.ctx.state !== 'running' && !this.asleep) return;
+    const now = this.now();
     const gap = MIN_GAP_MS[name] ?? 0;
     if (now - (this.last.get(name) ?? -1e9) < gap) return;
     this.last.set(name, now);
-    try {
-      RECIPES[name](this.ctx, this.master, this);
-    } catch { /* a node type missing in an old browser: stay silent */ }
+    this.noteSound(LONGEST_CUE_MS);
+    const go = (): void => {
+      if (!this.ctx || !this.master || this.ctx.state !== 'running') return;
+      try {
+        RECIPES[name](this.ctx, this.master, this);
+      } catch { /* a node type missing in an old browser: stay silent */ }
+    };
+    if (this.ctx.state === 'running') { go(); return; }
+    // Asleep by our own doing: woken first, then played (a few milliseconds late).
+    void this.wake().then(ok => { if (ok) go(); });
+  }
+
+  /**
+   * Something will sound for `ms` from now (a voice line): the audio stays awake until then and
+   * AUDIO_IDLE_MS after.
+   */
+  noteSound(ms: number): void {
+    this.lastSoundAt = Math.max(this.lastSoundAt, this.now() + Math.max(0, ms));
+    this.review();
+  }
+
+  /**
+   * Wake the audio if this page put it to sleep. Resolves true once it runs (at once when it
+   * already does), false when it cannot (no context, the browser refused, too slow).
+   */
+  wake(): Promise<boolean> {
+    const ctx = this.ctx;
+    if (!ctx) return Promise.resolve(false);
+    if (ctx.state === 'running') return Promise.resolve(true);
+    if (!this.asleep) return Promise.resolve(false);
+    if (this.waking) return this.waking;
+    this.asleep = false;
+    this.noteSound(0);
+    const p = new Promise<boolean>(resolve => {
+      const timer = setTimeout(() => resolve(false), WAKE_TIMEOUT_MS);
+      ctx.resume().then(
+        () => { clearTimeout(timer); resolve(ctx.state === 'running'); },
+        () => { clearTimeout(timer); resolve(false); },
+      );
+    }).finally(() => { this.waking = null; });
+    this.waking = p;
+    return p;
+  }
+
+  /** The screen became quiet or not (audioSleep.ts). */
+  setQuiet(quiet: boolean): void {
+    if (quiet === this.quiet) return;
+    this.quiet = quiet;
+    // Quiet from now: the idle time counts from here, not from a sound long ago.
+    if (quiet) this.lastSoundAt = Math.max(this.lastSoundAt, this.now());
+    this.review();
+  }
+
+  /** Look at the rules again (audioSleep.ts): sleep now, or later, or wake for the switches. */
+  review(): void {
+    if (this.lookTimer) { clearTimeout(this.lookTimer); this.lookTimer = null; }
+    const ctx = this.ctx;
+    if (!ctx || ctx.state === 'closed') return;
+    const r = audioSleep({ soundOn: this.enabled, voiceOn: this.voiceOn, quiet: this.quiet, lastSoundAt: this.lastSoundAt, now: this.now() });
+    if (r.sleep) {
+      if (ctx.state === 'running' && !this.waking) {
+        this.asleep = true;
+        void ctx.suspend().catch(() => { this.asleep = false; });
+      }
+      return;
+    }
+    if (r.lookAt !== null) this.lookTimer = setTimeout(() => { this.lookTimer = null; this.review(); }, Math.max(0, r.lookAt - this.now()) + 20);
   }
 
   /** One second of white noise, made once. */
@@ -72,6 +176,8 @@ export class Sound {
   }
 
   dispose(): void {
+    if (this.lookTimer) clearTimeout(this.lookTimer);
+    this.lookTimer = null;
     try { void this.ctx?.close(); } catch { /* already closed */ }
     this.ctx = null;
     this.master = null;
@@ -82,13 +188,16 @@ let shared: Sound | null = null;
 
 /**
  * The page's one Sound (one audio context per page): the table view plays through it and the turn
- * reminder, which outlives the views, too. It follows the "Sound" switch by itself. Never disposed.
+ * reminder, which outlives the views, too. It follows the "Sound" and "Voice" switches by itself
+ * (both off: the audio sleeps, audioSleep.ts). Never disposed.
  */
 export function pageSound(): Sound {
   if (!shared) {
     const s = new Sound();
-    s.enabled = loadFeel(deviceStorage(), false).sound;
-    onFeelChange(f => { s.enabled = f.sound; });
+    const f = loadFeel(deviceStorage(), false);
+    s.enabled = f.sound;
+    s.voiceOn = f.voice;
+    onFeelChange(next => { s.enabled = next.sound; s.voiceOn = next.voice; s.review(); });
     shared = s;
   }
   return shared;

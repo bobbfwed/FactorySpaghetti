@@ -24,6 +24,8 @@ import { createBackdrop } from './backdrop/backdropMount';
 import { createVoiceNotice } from './voice/notice';
 import { pageVoice } from './voice/voice';
 import { createTenSecondsWatch } from './voice/watch';
+import { intervalWhile } from './intervalWhile';
+import { pageSound } from './game/sound';
 
 type ViewKey = Exclude<Screen, 'game'> | 'game-table' | 'game-text';
 
@@ -124,17 +126,29 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
 
   ctrl.subscribe(schedule);
   onViewChange(schedule);
+  // The page's audio may sleep on a quiet screen after a few seconds of silence (game/audioSleep.ts):
+  // the start menu, a solo game paused, a game that is over. From each the next sound follows a tap.
+  const quietScreen = (): boolean => ctrl.screen === 'menu' || ctrl.paused || (ctrl.screen === 'game' && !!ctrl.room?.game?.gameOver);
+  ctrl.subscribe(() => pageSound().setQuiet(quietScreen()));
+  pageSound().setQuiet(quietScreen());
   // The introduction opened, closed or failed to load: the notices over the game change.
   onIntroOpen(schedule);
   draw();
-  // Countdowns (operate prompts, round-end turns, away grace) are drawn from the clock.
-  setInterval(() => {
-    const room = ctrl.room;
-    if (!room || (key !== 'game-text' && key !== 'lobby')) return;
-    const ticking = room.opDeadline !== null || room.roundEndDeadline !== null || room.stepDeadline !== undefined
-      || room.seats.some(s => s.awaySince !== null && !s.connected);
-    if (ticking) schedule();
-  }, 1000);
+  // Countdowns (operate prompts, round-end turns, away grace) are drawn from the clock: once a
+  // second on the text view and the lobby while one runs (the 3D table's screen keeps its own).
+  // No timer at all otherwise.
+  intervalWhile({
+    subscribe: (fn) => { const a = ctrl.subscribe(fn); const b = onViewChange(fn); return (): void => { a(); b(); }; },
+    wanted: () => {
+      const room = ctrl.room;
+      const k = keyFor(ctrl.screen);
+      if (!room || (k !== 'game-text' && k !== 'lobby')) return false;
+      return room.opDeadline !== null || room.roundEndDeadline !== null || room.stepDeadline !== undefined
+        || room.seats.some(s => s.awaySince !== null && !s.connected);
+    },
+    tick: schedule,
+    ms: 1000,
+  });
 }
 
 function linkBoxView(ctrl: AppController, box: LinkBox): HTMLElement {

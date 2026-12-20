@@ -33,8 +33,12 @@ export class WebVoiceBackend implements VoiceBackend {
 
   constructor(private readonly sound: Sound, private readonly index: VoiceIndex, private readonly fetcher: Fetcher = (u, i) => fetch(u, i)) {}
 
+  /**
+   * Running, or asleep by the page's own doing (game/audioSleep.ts): a line is never lost because
+   * the page put the audio to sleep; load() wakes it first.
+   */
   unlocked(): boolean {
-    return this.sound.ready;
+    return this.sound.usable;
   }
 
   has(id: string): boolean {
@@ -55,9 +59,10 @@ export class WebVoiceBackend implements VoiceBackend {
     return ms && ms > 0 ? ms : null;
   }
 
+  /** Decoded and the audio running: it can start at once (asleep: load() wakes it). */
   ready(id: string): boolean {
     const f = this.fileOf(id);
-    return f !== null && this.decoded.has(f);
+    return f !== null && this.decoded.has(f) && this.sound.ready;
   }
 
   async load(id: string): Promise<boolean> {
@@ -65,6 +70,8 @@ export class WebVoiceBackend implements VoiceBackend {
       const file = this.fileOf(id);
       const ctx = this.sound.context;
       if (!file || !ctx) return false;
+      // The page may have put the audio to sleep (game/audioSleep.ts): wake it for the line.
+      if (!(await this.sound.wake())) return false;
       if (this.decoded.has(file)) return true;
       let buffer: AudioBuffer;
       if (this.fakeMs !== null) buffer = fakeClip(ctx, this.fakeMs);
@@ -87,6 +94,8 @@ export class WebVoiceBackend implements VoiceBackend {
     const buffer = file ? this.decoded.get(file) : undefined;
     if (!ctx || !buffer || !file || ctx.state !== 'running') return null;
     this.keep(file, buffer);
+    // The audio stays awake for the whole line (and a few seconds after).
+    this.sound.noteSound(buffer.duration * 1000);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     const gain = ctx.createGain();
