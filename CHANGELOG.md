@@ -18,6 +18,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 - A press that does not reach the host says "Sending…", then the game reconnects by itself and sends it again.
 - Everyone in a game must be on the same version. If not, joining says which versions differ and offers a Refresh button.
 - Every information card now starts with one line saying what the part does and what it costs or gives. On a phone the card no longer covers the part you tapped.
+- Easier on a phone's battery while you wait, on the menu and with a game paused. A board with a Teleporter no longer redraws all the time: the portals come to rest after 15 seconds and swirl again at the next touch. Long names on small chips scroll three times and then rest, and the glow at the edge of the board pulses a few times and then stays lit.
 - The game playing behind the start menu now fades in smoothly once it is ready, together with the menu's glass look, instead of popping in.
 
 **Fixed**
