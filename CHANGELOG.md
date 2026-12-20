@@ -8,6 +8,10 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 
 ## 0.2.03 · 20 December 2026
 
+**New**
+- A voice. It reads the introduction aloud and calls out a few moments of the game: "Your turn.", "End of the round.", "Last round.", "Game over.", "The other players are waiting for you.", "Ten seconds left." on a longer time limit, and a Leverage card played on you. Two calls never talk over each other.
+- You choose what is spoken: a Voice switch beside Sound in the game menu, with a switch for each kind of call. The small notice that shows a spoken call has "Don't say this again", and the introduction has its own speaker button.
+
 **Better**
 - The game playing behind the start menu now fades in smoothly once it is ready, together with the menu's glass look, instead of popping in.
 
