@@ -11,6 +11,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 **New**
 - A voice. It reads the introduction aloud and calls out a few moments of the game: "Your turn.", "End of the round.", "Last round.", "Game over.", "The other players are waiting for you.", "Ten seconds left." on a longer time limit, and a Leverage card played on you. Two calls never talk over each other.
 - You choose what is spoken: a Voice switch beside Sound in the game menu, with a switch for each kind of call. The small notice that shows a spoken call has "Don't say this again", and the introduction has its own speaker button.
+- The introduction has four new pages: how Ore becomes Plates, Spheres and Tesseracts and which material may stand in for another, and how a Power Plant makes the Power Tokens that pay for running factories.
 
 **Better**
 - Online games hold together better on phones. A host whose phone locks no longer drops everyone, and the others wait up to a minute for it to come back. A lobby seat is kept for 30 seconds when you switch to another app.
