@@ -39,6 +39,8 @@ export class Sound {
   private lastSoundAt = -Infinity;
   private lookTimer: ReturnType<typeof setTimeout> | null = null;
   private waking: Promise<boolean> | null = null;
+  /** A suspend() asked for by review() and not settled yet: the state still reads running meanwhile. */
+  private suspending: Promise<void> | null = null;
   private readonly now: () => number;
 
   constructor(opts: { now?: () => number } = {}) {
@@ -57,11 +59,13 @@ export class Sound {
         this.master.connect(this.ctx.destination);
         this.noteSound(0);
       }
-      // A tap wakes the audio (iPhones may allow it only in a tap), unless nothing could sound.
-      if (this.ctx.state === 'suspended' && canSound({ soundOn: this.enabled, voiceOn: this.voiceOn })) {
-        this.asleep = false;
-        this.noteSound(0);
-        void this.ctx.resume().catch(() => undefined);
+      // A tap wakes the audio (iPhones may allow it only in a tap), unless nothing could sound. It
+      // goes through wake(), so a sound or voice line asked for in the same tap waits for the
+      // resume to settle instead of being dropped.
+      const st = this.ctx.state;
+      if (st !== 'closed' && canSound({ soundOn: this.enabled, voiceOn: this.voiceOn }) && (st !== 'running' || this.asleep || this.suspending)) {
+        this.asleep = true;
+        void this.wake();
       }
       this.review();
     } catch {
@@ -69,13 +73,14 @@ export class Sound {
     }
   }
 
-  get ready(): boolean { return !!this.ctx && this.ctx.state === 'running'; }
+  /** Running and staying so: a sound can start at once (not while a sleep or a wake is under way). */
+  get ready(): boolean { return !!this.ctx && this.ctx.state === 'running' && !this.asleep && !this.suspending && !this.waking; }
 
   /**
-   * The audio may play: running, or put to sleep by this page (then wake() starts it again first).
+   * The audio may play: running, put to sleep by this page, or waking (wake() is waited on first).
    * False before the first tap, and while the browser holds it suspended.
    */
-  get usable(): boolean { return !!this.ctx && (this.ctx.state === 'running' || this.asleep); }
+  get usable(): boolean { return !!this.ctx && (this.ctx.state === 'running' || this.asleep || !!this.suspending || !!this.waking); }
 
   /** The context is asleep by this page's own doing (for checks). */
   get sleeping(): boolean { return this.asleep; }
@@ -87,8 +92,7 @@ export class Sound {
   get context(): Ctx | null { return this.ctx; }
 
   play(name: Cue): void {
-    if (!this.enabled || !this.ctx || !this.master) return;
-    if (this.ctx.state !== 'running' && !this.asleep) return;
+    if (!this.enabled || !this.ctx || !this.master || !this.usable) return;
     const now = this.now();
     const gap = MIN_GAP_MS[name] ?? 0;
     if (now - (this.last.get(name) ?? -1e9) < gap) return;
@@ -100,8 +104,8 @@ export class Sound {
         RECIPES[name](this.ctx, this.master, this);
       } catch { /* a node type missing in an old browser: stay silent */ }
     };
-    if (this.ctx.state === 'running') { go(); return; }
-    // Asleep by our own doing: woken first, then played (a few milliseconds late).
+    if (this.ready) { go(); return; }
+    // Asleep, falling asleep or waking by our own doing: woken first, then played (a little late).
     void this.wake().then(ok => { if (ok) go(); });
   }
 
@@ -121,19 +125,35 @@ export class Sound {
   wake(): Promise<boolean> {
     const ctx = this.ctx;
     if (!ctx) return Promise.resolve(false);
-    if (ctx.state === 'running') return Promise.resolve(true);
-    if (!this.asleep) return Promise.resolve(false);
     if (this.waking) return this.waking;
+    if (!this.asleep && !this.suspending) return Promise.resolve(ctx.state === 'running');
     this.asleep = false;
-    this.noteSound(0);
-    const p = new Promise<boolean>(resolve => {
+    const pendingSuspend = this.suspending;
+    // resume() is asked for at once (still inside the tap when a tap asked: iPhones may allow it only
+    // there); the browser carries out suspend and resume in the order asked. A suspend still pending
+    // is waited for, and resume() asked again if the audio does not run after it.
+    let first: Promise<void>;
+    try { first = ctx.resume(); } catch (e) { first = Promise.reject(e); }
+    first.catch(() => undefined);
+    const p: Promise<boolean> = new Promise<boolean>(resolve => {
       const timer = setTimeout(() => resolve(false), WAKE_TIMEOUT_MS);
-      ctx.resume().then(
-        () => { clearTimeout(timer); resolve(ctx.state === 'running'); },
-        () => { clearTimeout(timer); resolve(false); },
-      );
-    }).finally(() => { this.waking = null; });
+      void (async (): Promise<void> => {
+        try {
+          await first;
+          if (pendingSuspend) {
+            await pendingSuspend;
+            if (ctx.state !== 'running') await ctx.resume();
+          }
+          clearTimeout(timer);
+          resolve(ctx.state === 'running');
+        } catch {
+          clearTimeout(timer);
+          resolve(false);
+        }
+      })();
+    }).finally(() => { if (this.waking === p) this.waking = null; });
     this.waking = p;
+    this.noteSound(0);
     return p;
   }
 
@@ -153,12 +173,17 @@ export class Sound {
     if (!ctx || ctx.state === 'closed') return;
     const r = audioSleep({ soundOn: this.enabled, voiceOn: this.voiceOn, quiet: this.quiet, lastSoundAt: this.lastSoundAt, now: this.now() });
     if (r.sleep) {
-      if (ctx.state === 'running' && !this.waking) {
+      if (ctx.state === 'running' && !this.waking && !this.asleep && !this.suspending) {
         this.asleep = true;
-        void ctx.suspend().catch(() => { this.asleep = false; });
+        const sp: Promise<void> = ctx.suspend()
+          .catch(() => { if (!this.waking) this.asleep = false; })
+          .finally(() => { if (this.suspending === sp) this.suspending = null; });
+        this.suspending = sp;
       }
       return;
     }
+    // Something can sound again while the audio sleeps or is falling asleep: wake it.
+    if ((this.asleep || this.suspending) && !this.waking) void this.wake();
     if (r.lookAt !== null) this.lookTimer = setTimeout(() => { this.lookTimer = null; this.review(); }, Math.max(0, r.lookAt - this.now()) + 20);
   }
 
@@ -197,6 +222,8 @@ export function pageSound(): Sound {
     const f = loadFeel(deviceStorage(), false);
     s.enabled = f.sound;
     s.voiceOn = f.voice;
+    // A switch turned on while the audio slept (Sound and Voice both off): this runs inside the
+    // click, so the audio is woken now, while a tap allows it (review() wakes it).
     onFeelChange(next => { s.enabled = next.sound; s.voiceOn = next.voice; s.review(); });
     shared = s;
   }

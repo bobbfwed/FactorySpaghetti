@@ -206,3 +206,112 @@ describe('the voice and a sleeping audio context', () => {
     expect(b.unlocked()).toBe(false);
   });
 });
+
+/**
+ * A context like a real one: suspend() and resume() are carried out in the order asked, and the state
+ * changes only when each one settles, 30 ms later. Records the state each time a node is made.
+ */
+class SlowContext extends FakeContext {
+  private queue: Promise<void> = Promise.resolve();
+  statesAtNodes: string[] = [];
+  override createOscillator(): FakeNode { this.statesAtNodes.push(this.state); return super.createOscillator(); }
+  override createBufferSource(): FakeNode { this.statesAtNodes.push(this.state); return super.createBufferSource(); }
+  private later(to: 'running' | 'suspended'): Promise<void> {
+    this.queue = this.queue.then(() => new Promise<void>(ok => setTimeout(() => { this.state = to; ok(); }, 30)));
+    return this.queue;
+  }
+  override suspend(): Promise<void> { this.suspends++; return this.later('suspended'); }
+  override resume(): Promise<void> { this.resumes++; return this.later('running'); }
+}
+
+describe('a real context changes its state only when suspend() or resume() settles', () => {
+  const index = { version: 't', voice: 't', speed: 1, clips: { 'turn.yours': { file: 'turn.yours.ogg', ms: 800, text: 'Your turn.' } } } as unknown as VoiceIndex;
+  const fetcher = (): Promise<Response> => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) } as Response);
+
+  async function asleepSlow(opts: { sound?: boolean; voice?: boolean } = {}): Promise<{ s: Sound; ctx: SlowContext }> {
+    (globalThis as unknown as { window: unknown }).window = { AudioContext: SlowContext };
+    const s = new Sound({ now: (): number => now });
+    s.enabled = opts.sound ?? true;
+    s.voiceOn = opts.voice ?? true;
+    s.unlock();
+    const ctx = FakeContext.made[0] as SlowContext;
+    s.setQuiet(true);
+    await advance(AUDIO_IDLE_MS + 100);
+    expect(ctx.state).toBe('suspended');
+    expect(s.sleeping).toBe(true);
+    return { s, ctx };
+  }
+
+  it('a tap that wakes the audio does not lose the sound asked for in the same tap', async () => {
+    const { s, ctx } = await asleepSlow();
+    const made = ctx.nodes;
+    s.unlock();
+    s.play('turn');
+    expect(ctx.state).toBe('suspended'); // the resume has not settled yet
+    await advance(40);
+    expect(ctx.state).toBe('running');
+    expect(ctx.nodes).toBeGreaterThan(made);
+    expect(ctx.statesAtNodes.every(st => st === 'running')).toBe(true);
+  });
+
+  it('a tap that wakes the audio does not lose the voice line asked for in the same tap', async () => {
+    const { VoicePlayer } = await import('../../voice/player');
+    const { s, ctx } = await asleepSlow();
+    const b = new WebVoiceBackend(s, index, fetcher);
+    const heard: string[] = [];
+    const player = new VoicePlayer({
+      backend: b,
+      clock: { now: (): number => now, later: (fn, ms): unknown => setTimeout(fn, ms), cancel: (h): void => clearTimeout(h as ReturnType<typeof setTimeout>) },
+      settings: () => ({ on: true, off: new Set() }),
+      events: { started: (id): void => { heard.push(id); } },
+    });
+    // The next step's caption, asked for in the tap or key press that wakes the audio.
+    s.unlock();
+    expect(player.say('turn.yours')).toBe(true);
+    await advance(200);
+    expect(ctx.state).toBe('running');
+    expect(heard).toEqual(['turn.yours']);
+    expect(ctx.statesAtNodes.at(-1)).toBe('running');
+  });
+
+  it('a sound asked for while a suspend is still pending plays once the audio runs again, and the audio stays awake', async () => {
+    (globalThis as unknown as { window: unknown }).window = { AudioContext: SlowContext };
+    const s = new Sound({ now: (): number => now });
+    s.enabled = true; s.voiceOn = true;
+    s.unlock();
+    const ctx = FakeContext.made[0] as SlowContext;
+    s.setQuiet(true);
+    await advance(AUDIO_IDLE_MS + 25); // the suspend was asked for: still pending
+    expect(ctx.suspends).toBe(1);
+    expect(ctx.state).toBe('running');
+    s.play('turn');
+    await advance(100);
+    expect(ctx.state).toBe('running');
+    expect(ctx.resumes).toBeGreaterThanOrEqual(1);
+    expect(ctx.statesAtNodes.length).toBeGreaterThan(0);
+    expect(ctx.statesAtNodes.every(st => st === 'running')).toBe(true);
+    // And falls asleep again only after the idle time.
+    await advance(AUDIO_IDLE_MS + 1500);
+    expect(ctx.state).toBe('suspended');
+  });
+
+  it('turning Voice on after Sound and Voice were both off wakes the audio in that click (resume asked at once)', async () => {
+    (globalThis as unknown as { window: unknown }).window = { AudioContext: SlowContext };
+    const s = new Sound({ now: (): number => now });
+    s.enabled = true; s.voiceOn = true;
+    s.unlock();
+    const ctx = FakeContext.made[0] as SlowContext;
+    s.enabled = false; s.voiceOn = false; s.review();
+    await advance(40);
+    expect(ctx.state).toBe('suspended');
+    // The tap on the switch: unlock() first (nothing can sound yet), then the switch's change.
+    s.unlock();
+    expect(ctx.resumes).toBe(0);
+    const before = ctx.resumes;
+    s.voiceOn = true; s.review(); // what the feel-change handler does
+    expect(ctx.resumes).toBe(before + 1); // asked inside the click, not later
+    expect(s.usable).toBe(true);
+    await advance(40);
+    expect(ctx.state).toBe('running');
+  });
+});
