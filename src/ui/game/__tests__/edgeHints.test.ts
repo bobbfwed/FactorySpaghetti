@@ -1,9 +1,10 @@
 // Hints at the edge of the free area for lit things out of view (edgeHints.ts): the pure part.
 
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { installFakeDom } from '../../guide/__tests__/fakeDom';
 import {
   chipLabel, cluster, distanceOutside, EDGE, edgeHints, edgeLine, edgePoint, glideTime, glowColor, glowLabel, hintPoint, isOut, landingPoint, plainArea, topSymbol,
-  BUTTON_CLEAR_PX, buttonCentre, clearAlong, edgeFeed, type EdgeEntry, type EdgeInput, type FreeArea,
+  BUTTON_CLEAR_PX, buttonCentre, clearAlong, edgeFeed, restartPulse, type EdgeEntry, type EdgeInput, type FreeArea,
 } from '../edgeHints';
 import type { Ctx } from '../context';
 
@@ -298,5 +299,22 @@ describe('colour and words', () => {
     expect(glowLabel('bottom', 3)).toBe('Show the nearest of 3 highlighted places below');
     expect(chipLabel('right', ['upgrade'], 1)).toBe('Show the building to the right where you can upgrade');
     expect(chipLabel('top', ['upgrade', 'claim'], 2)).toBe('Show the nearest of 2 buildings above where you can claim or upgrade');
+  });
+});
+
+describe('the glow pulses again when it moves to another edge or count while it stays on (battery)', () => {
+  let undo: () => void = () => undefined;
+  beforeAll(() => { undo = installFakeDom(); });
+  afterAll(() => undo());
+  it('replaces the glow\'s bar with a fresh one, which replays its few beats', () => {
+    let replacedWith: unknown = null;
+    const bar = { replaceWith: (n: unknown): void => { replacedWith = n; } };
+    const glow = { querySelector: (sel: string): unknown => (sel === '.bar' ? bar : null) } as unknown as Element;
+    restartPulse(glow);
+    expect(replacedWith).not.toBeNull();
+    expect((replacedWith as { classList: { contains(c: string): boolean } }).classList.contains('bar')).toBe(true);
+  });
+  it('does nothing without a bar', () => {
+    expect(() => restartPulse({ querySelector: () => null } as unknown as Element)).not.toThrow();
   });
 });

@@ -306,6 +306,13 @@ export function topSymbol(list: readonly TileSymbol[]): TileSymbol | null {
 
 const DIR_WORDS: Record<Side, string> = { left: 'to the left', right: 'to the right', top: 'above', bottom: 'below' };
 
+/** Replay a glow's pulse from its first beat: a fresh bar starts the CSS animation again. */
+export function restartPulse(glow: Element): void {
+  const bar = glow.querySelector('.bar');
+  if (!bar || typeof (bar as { replaceWith?: unknown }).replaceWith !== 'function') return;
+  bar.replaceWith(h('span', { class: 'bar' }));
+}
+
 /** The accessible name of a glow's arrow button. */
 export function glowLabel(side: Side, count: number): string {
   return count > 1 ? `Show the nearest of ${count} highlighted places ${DIR_WORDS[side]}` : `Show the highlighted place ${DIR_WORDS[side]}`;
@@ -493,6 +500,9 @@ export class EdgeHints {
     }, i);
     const key = `${cl.side}|${cl.entries.length}`;
     if (key !== n.key) {
+      // A glow that stays on while it moves to another edge or another count pulses again from the
+      // start: its pulse is a CSS animation of a few beats (edgeHints.css), which a new bar replays.
+      if (n.on && n.key !== '') restartPulse(n.el);
       n.key = key;
       n.el.dataset.side = cl.side;
       const label = glowLabel(cl.side, cl.entries.length);
