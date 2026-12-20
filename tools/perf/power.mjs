@@ -408,7 +408,7 @@ for (const name of names) {
   for (const build of builds) {
     const rs = all.filter((x) => x.name === name && x.build === build).map((x) => x.row);
     if (!rs.length) continue;
-    const med = Object.fromEntries(COLS.map((c) => [c, median(rs.map((r) => r[c]))]));
+    const med = Object.fromEntries(COLS.map((c) => { const v = median(rs.map((r) => r[c])); return [c, typeof v === "number" ? +v.toFixed(2) : v]; }));
     const tl = {};
     for (const r of rs) for (const [k, v] of Object.entries(r.timerList)) (tl[k] = tl[k] || []).push(v);
     const tlm = Object.entries(tl).map(([k, v]) => [k, median([...v, ...Array(rs.length - v.length).fill(0)])]).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
