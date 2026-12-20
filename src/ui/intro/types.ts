@@ -17,6 +17,18 @@ export type FlatPicture =
    * 4 = the Tesseract.
    */
   | { readonly k: 'values'; readonly stage: 1 | 2 | 3 | 4 }
+  /**
+   * From Ore to Tesseract: each factory (its real tile) with the inputs of its first recipe, every
+   * material below the one it makes, and what it makes; the Mine gives the Ore. From the engine's
+   * recipes (config.FACTORY_RECIPES).
+   */
+  | { readonly k: 'chain' }
+  /**
+   * A higher-value material standing in for a lower one: the Sphere Factory and the Tesseract
+   * Factory, each with its first recipe and one recipe where a higher material takes a lower one's
+   * place (marked). Every row is a recipe of config.FACTORY_RECIPES.
+   */
+  | { readonly k: 'standIn' }
   /** One die per Mine, and how often each total comes up (computed from the dice). */
   | { readonly k: 'dice'; readonly mines: 1 | 2 | 3 }
   /** Leverage card faces, with the card price for one Mine. */

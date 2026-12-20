@@ -16,40 +16,59 @@ import { USUAL_TESSERACTS_TO_WIN, diceOdds, exchangeDown, likeliest, toWinWords 
 import { MATERIAL_NAME } from '../guide/content/facts';
 import type { FigureCache } from '../guide/figures/jobs';
 import { picJob } from '../guide/figures/render';
+import type { FigModel } from '../guide/figures/types';
+import { BUILDING_NAME } from '../guide/content/facts';
+import { chainRows, standInRows, type ChainFactory } from './chain';
 import type { FlatPicture } from './types';
 
 const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
 
-/** The rendered picture of each material, shared by every flat picture (drawn once). */
+/**
+ * The rendered picture of each material (and of the factory tiles and the first Mine), shared by
+ * every flat picture (drawn once).
+ */
 export class MaterialPictures {
-  private readonly urls = new Map<Material, string | null>();
+  private readonly urls = new Map<FigModel, string | null>();
   private readonly waiting = new Set<HTMLElement>();
   constructor(private readonly cache: FigureCache | null) {}
 
   /** A material picture: the game's icon now, the rendered piece once it is drawn. */
   pic(m: Material, cls = ''): HTMLElement {
     const el = h('span', { class: `in-mat in-${m}${cls ? ` ${cls}` : ''}`, attrs: { 'data-mat': m } });
-    const url = this.urls.get(m);
-    if (url) el.append(img(url));
-    else el.append(icon(MATERIAL_ICON[m]));
+    return this.fill(el, m, icon(MATERIAL_ICON[m]), false);
+  }
+
+  /**
+   * A piece picture (a factory tile, the Mine): `stand` (the piece's name, or its icon) until the
+   * rendered piece is drawn, and where 3D cannot be drawn.
+   */
+  piece(model: FigModel, cls: string, stand: HTMLElement): HTMLElement {
+    const el = h('span', { class: `in-piece ${cls}`, attrs: { 'data-model': model } });
+    return this.fill(el, model, stand, true);
+  }
+
+  private fill(el: HTMLElement, model: FigModel, stand: HTMLElement, big: boolean): HTMLElement {
+    el.dataset.fig = model;
+    const url = this.urls.get(model);
+    el.append(url ? img(url) : stand);
     if (url === undefined && this.cache) {
       this.waiting.add(el);
-      this.load(m);
+      this.load(model, big);
     }
     return el;
   }
 
-  private load(m: Material): void {
-    const job = picJob({ model: m });
+  private load(model: FigModel, big: boolean): void {
+    const job = picJob({ model }, false, big);
     if (!job || !this.cache) return;
     void this.cache.get(job).then(res => {
-      this.urls.set(m, res?.url ?? null);
+      this.urls.set(model, res?.url ?? null);
       for (const el of [...this.waiting]) {
-        if (el.dataset.mat !== m) continue;
+        if (el.dataset.fig !== model) continue;
         this.waiting.delete(el);
         if (res?.url && el.isConnected !== false) el.replaceChildren(img(res.url));
       }
-    }, () => { this.urls.set(m, null); });
+    }, () => { this.urls.set(model, null); });
   }
 }
 
@@ -136,6 +155,54 @@ function values(mp: MaterialPictures, stage: 1 | 2 | 3 | 4): HTMLElement {
   return h('div', { class: `in-flat in-values stage-${stage}` }, eq);
 }
 
+// ── From Ore to Tesseract (chain.ts) ──
+
+const TILE: Readonly<Record<ChainFactory, FigModel>> = {
+  plateFact: 'tile-plate-factory', sphereFact: 'tile-sphere-factory', tesseractFact: 'tile-tesseract-factory',
+};
+
+/** A factory: its rendered tile (a plain hexagon until drawn, or without 3D) and its name. */
+function factory(mp: MaterialPictures, f: ChainFactory): HTMLElement {
+  return h('div', { class: 'in-fac', attrs: { 'data-factory': f } },
+    mp.piece(TILE[f], 'in-tile3d', h('span', { class: 'in-hex', attrs: { 'aria-hidden': 'true' } })),
+    h('span', { class: 'in-facname', text: BUILDING_NAME[f] }));
+}
+
+/** A factory's inputs, joined by plus signs; `at`: the input holding a higher material in a lower one's place. */
+function inputs(mp: MaterialPictures, mats: readonly Material[], at: number | null = null): HTMLElement {
+  const box = h('div', { class: 'in-ins' });
+  mats.forEach((m, i) => {
+    if (i > 0) box.append(sign('+'));
+    box.append(mp.pic(m, i === at ? 'in-swap' : ''));
+  });
+  return box;
+}
+
+/** Each factory makes the next material from one of every material below it; the Mine gives the Ore. */
+function chain(mp: MaterialPictures): HTMLElement {
+  const rows = chainRows().map((r, i) => {
+    const d = i * 900;
+    const ins = inputs(mp, r.inputs);
+    // The first row starts at the Mine: Ore comes out of it.
+    if (i === 0) ins.prepend(h('span', { class: 'in-mineic', attrs: { 'aria-hidden': 'true' } }, icon('mine')), sign('→'));
+    return h('div', { class: 'in-crow', attrs: { 'data-product': r.product } },
+      fresh(ins, d), sign('→', d + 250), fresh(factory(mp, r.factory), d + 400), sign('→', d + 600),
+      fresh(mp.pic(r.product, 'in-out'), d + 750));
+  });
+  return h('div', { class: 'in-flat in-chain' }, rows);
+}
+
+/** A higher-value material in a lower one's place: one factory each, its first recipe and one with a stand-in (ringed). */
+function standIn(mp: MaterialPictures): HTMLElement {
+  const blocks = standInRows().map((r, i) => {
+    const d = i * 1200;
+    const row = (mats: readonly Material[], at: number | null, delay: number): HTMLElement =>
+      h('div', { class: `in-srow${at === null ? '' : ' swapped'}` }, fresh(inputs(mp, mats, at), delay), sign('→', delay + 150), fresh(mp.pic(r.product, 'in-out'), delay + 250));
+    return h('div', { class: 'in-sblock' }, fresh(factory(mp, r.factory), d), row(r.base, null, d + 250), row(r.swapped, r.at, d + 700));
+  });
+  return h('div', { class: 'in-flat in-standin' }, blocks);
+}
+
 // ── More Mines, more dice ──
 
 function dice(mines: 1 | 2 | 3): HTMLElement {
@@ -181,6 +248,8 @@ function close(): HTMLElement {
 export function flatPicture(f: FlatPicture, mp: MaterialPictures, still: boolean, k: number): HTMLElement {
   const el = f.k === 'goal' ? goal(mp)
     : f.k === 'values' ? values(mp, f.stage)
+      : f.k === 'chain' ? chain(mp)
+      : f.k === 'standIn' ? standIn(mp)
       : f.k === 'dice' ? dice(f.mines)
         : f.k === 'cards' ? cards(f.cards)
           : close();

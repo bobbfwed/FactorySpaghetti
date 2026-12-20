@@ -163,6 +163,55 @@ html.intro-open, html.intro-open body { overflow: hidden; }
 .in-val { font-weight: 900; font-size: 20px; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .in-one .in-val { font-size: 34px; }
 
+/* From Ore to Tesseract (flat.ts chain, standIn): rows of inputs, the factory's own tile, and what
+   it makes; the material standing in for a lower one is ringed in gold. */
+.in-chain, .in-standin { gap: 14px; }
+.in-crow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto; align-items: center; gap: 4px; width: min(100%, 520px); }
+.in-ins { display: flex; align-items: center; justify-content: flex-end; gap: 1px; min-width: 0; }
+.in-ins .in-sign, .in-crow > .in-sign, .in-srow > .in-sign { font-size: 18px; padding: 0 1px; }
+.in-chain .in-mat, .in-standin .in-mat { --s: 34px; }
+.in-mat.in-out { --s: 42px; }
+.in-mat.in-swap { border-radius: 50%; box-shadow: 0 0 0 2px var(--gold), 0 0 12px rgba(232, 183, 48, 0.45); background: rgba(232, 183, 48, 0.12); }
+.in-ins .in-mineic .ic { width: 38px; }
+.in-fac { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 86px; }
+.in-piece.in-tile3d { display: grid; place-items: center; width: 76px; height: 57px; }
+.in-piece.in-tile3d img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.in-hex { width: 46px; height: 40px; background: #d9d4cb; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); opacity: 0.85; }
+.in-facname { font-size: 12.5px; font-weight: 750; color: var(--text-2); text-align: center; line-height: 1.15; }
+.in-standin { flex-direction: column; }
+.in-sblock { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.in-srow { display: flex; align-items: center; gap: 4px; }
+@media (min-width: 700px) {
+  .in-standin { flex-direction: row; flex-wrap: wrap; gap: 24px; }
+  .in-chain .in-mat, .in-standin .in-mat { --s: 48px; }
+  .in-mat.in-out { --s: 58px; }
+  .in-fac { width: 120px; }
+  .in-piece.in-tile3d { width: 112px; height: 84px; }
+  .in-facname { font-size: 14px; }
+  .in-crow { width: min(100%, 640px); gap: 8px; }
+  .in-ins .in-sign, .in-crow > .in-sign, .in-srow > .in-sign { font-size: 24px; }
+}
+@media (min-width: 1100px) and (min-height: 760px) {
+  .in-chain .in-mat, .in-standin .in-mat { --s: 64px; }
+  .in-mat.in-out { --s: 76px; }
+  .in-fac { width: 160px; }
+  .in-piece.in-tile3d { width: 150px; height: 112px; }
+  .in-facname { font-size: 16px; }
+  .in-crow { width: min(100%, 860px); }
+  .in-ins .in-mineic .ic { width: 64px; }
+}
+@media (max-height: 520px) {
+  .in-chain, .in-standin { gap: 4px; }
+  .in-chain .in-mat, .in-standin .in-mat { --s: 26px; }
+  .in-mat.in-out { --s: 30px; }
+  .in-fac { flex-direction: row; width: auto; gap: 4px; }
+  .in-piece.in-tile3d { width: 46px; height: 34px; }
+  .in-facname { font-size: 11.5px; max-width: 64px; }
+  .in-standin { flex-direction: row; gap: 10px; }
+  .in-sblock { padding: 4px 8px; gap: 2px; }
+  .in-ins .in-mineic .ic { width: 30px; }
+}
+
 .in-dicerow { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .in-mines, .in-faces { display: flex; gap: 8px; align-items: center; }
 /* The Mine icon is two hexagons side by side: wider than tall (the icon's own proportions), as

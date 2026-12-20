@@ -16,6 +16,9 @@ import type { Callout, GlowAt, PlayStart, ScenePiece } from '../guide/figures/ty
 import { CARD_NAME, ORDINAL, USUAL_TESSERACTS_TO_WIN, amount, likeliest, listWords, toWinWords } from '../guide/content/facts';
 import { pointWorld, hexCentreOf } from '../../table/layout';
 import type { BoardPart, IntroScene } from './types';
+import { chainRows, standInRows } from './chain';
+import { BUILDING_NAME, MATERIAL_NAME } from '../../session/describe';
+import { supplyWords } from '../../play/words';
 
 const MINE: ScenePiece = { id: 'mine-1', type: 'mine', q: 0, r: 0 };
 
@@ -142,6 +145,15 @@ export const OWN_BUILDING_CAPTION = 'Your meeple can also go on a building you h
 const amountWords = (r: { readonly material: Material; readonly amount: number }): string => amount(r.amount, r.material);
 const RESOURCE_WORDS = listWords(MINE_RESOURCE_REWARDS.map((r, i) => `${amountWords(r)} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
 const UPGRADE_WORDS = listWords(MINE_UPGRADE_REWARDS.map((n, i) => `${n} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
+
+/** The chain from Ore to Tesseract (RULES.md "Factories (recipes)": each factory's first recipe). */
+export const CHAIN_CAPTION = 'Each factory needs one of every lower material: a Plate Factory takes Ore, a Sphere Factory Ore and a Plate, and a Tesseract Factory Ore, a Plate and a Sphere.';
+/**
+ * A higher-value material in a lower one's place: only materials below what the factory makes
+ * (so no factory takes its own product and a Tesseract is never an input). The two examples are
+ * the pictures' (chain.ts standInRows).
+ */
+export const STAND_IN_CAPTION = 'A higher-value material can stand in for a lower one, as long as it is below what the factory makes: two Plates also make a Sphere, and Ore with two Spheres a Tesseract.';
 
 /** Leverage cards shown: extra pieces, a free claim, material, Power Tokens. */
 export const CARD_EXAMPLES: readonly CardType[] = ['overstockSupplies', 'shortSale', 'solarFlare'];
@@ -303,6 +315,24 @@ export const INTRO: readonly IntroScene[] = [
         callouts: [{ mark: '✗', at: { piece: 'pf', point: SIDE_PF.facing }, text: 'Belt connection points: nothing enters here.' }],
       }],
     }],
+  },
+  {
+    // The whole chain, once the player has seen a Plate Factory and a Sphere Factory run (chain.ts
+    // works the pictures out from the engine's recipes; the tests check these captions against it).
+    id: 'chain',
+    title: 'From Ore to Tesseract',
+    steps: [
+      {
+        caption: CHAIN_CAPTION,
+        alt: `${chainRows().map(r => `${BUILDING_NAME[r.factory]}: ${supplyWords(r.inputs)} ${r.inputs.length === 1 ? 'makes' : 'make'} a ${MATERIAL_NAME[r.product]}`).join('. ')}. The Ore comes from the Mine.`,
+        flat: { k: 'chain' },
+      },
+      {
+        caption: STAND_IN_CAPTION,
+        alt: `${standInRows().map(r => `${BUILDING_NAME[r.factory]}: ${supplyWords(r.base)}, or ${supplyWords(r.swapped)}, make a ${MATERIAL_NAME[r.product]}`).join('. ')}. The material standing in is ringed.`,
+        flat: { k: 'standIn' },
+      },
+    ],
   },
   {
     id: 'belts',

@@ -167,18 +167,18 @@ describe('the introduction overlay', () => {
   });
 
   it('with motion, a step plays once; Next during the animation goes straight on; Play again repeats it', async () => {
-    const { root, view, clock } = await open({ step: 15 }, 'normal');
+    const { root, view, clock } = await open({ step: 17 }, 'normal');
     expect(text(root, '.in-title')).toBe('Material values');
     expect(view.animating).toBe(true);
     expect(q(root, '[data-intro="again"]').hidden).toBe(true);
     click(q(root, '[data-intro="next"]'));
-    expect(view.step).toBe(16);
+    expect(view.step).toBe(18);
     expect(view.animating).toBe(true);
     clock.advance(5000);
     expect(view.animating).toBe(false);
     expect(q(root, '[data-intro="again"]').hidden).toBe(false);
     click(q(root, '[data-intro="again"]'));
-    expect(view.step).toBe(16);
+    expect(view.step).toBe(18);
     expect(view.animating).toBe(true);
   });
 
@@ -186,7 +186,7 @@ describe('the introduction overlay', () => {
     const { flatDuration } = await import('../flat');
     const { INTRO_SLOWDOWN } = await import('../speed');
     for (const [motion, k] of [['normal', 2], ['fast', 1]] as const) {
-      const { root, view, clock } = await open({ step: 17 }, motion);
+      const { root, view, clock } = await open({ step: 19 }, motion);
       expect(text(root, '.in-caption')).toMatch(/^A Sphere is worth/);
       const el = q(root, '.in-flat');
       expect((el as unknown as HTMLElement).style.getPropertyValue('--k')).toBe(String(k));
@@ -207,14 +207,14 @@ describe('the introduction overlay', () => {
   });
 
   it('without motion every step shows its finished picture and offers no Play again', async () => {
-    const { root, view } = await open({ step: 16 });
+    const { root, view } = await open({ step: 18 });
     expect(view.animating).toBe(false);
     expect(q(root, '[data-intro="again"]').hidden).toBe(true);
     expect(q(root, '.in-flat').className).toContain('is-still');
   });
 
   it('the dice bars are computed: one bar per total, the likeliest marked', async () => {
-    const { root } = await open({ step: 28 });
+    const { root } = await open({ step: 30 });
     const bars = root.querySelectorAll('.in-bar');
     expect(bars).toHaveLength(12);
     expect(root.querySelectorAll('.in-bar.top').map(b => b.dataset.total)).toEqual(['7']);
