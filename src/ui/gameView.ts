@@ -1,6 +1,8 @@
 // The text view of a game: compact and readable, not pretty. Header, seats, the moves this
 // seat may make (from legalActions), operate-or-skip prompts, hand, log, and the game menu.
-// The 3D table will replace it as the main game screen; this stays as a fallback.
+// The 3D table will replace it as the main game screen; this stays as a fallback. As on the table,
+// the roll and "End my turn" count down and press themselves, and a Finish of the round end asks
+// first when it would give something up (textAuto.ts).
 
 import type { AppController } from '../app/controller';
 import type { GameOption, OptionGroup } from '../app/gameText';
@@ -22,7 +24,7 @@ import { askLeave, connectionBanner, messageStrip } from './common';
 import type { View } from './menuView';
 import { playtestItems } from './playtestMenu';
 import { versionTag } from './version';
-import { openGuide } from './guide/open';
+import { isGuideOpen, onGuideOpen, openGuide } from './guide/open';
 import { canRemovePlayer } from '../app/lobby';
 import { removePlayerButton } from './removePlayer';
 import { tutorTextBlock } from './tutorText';
@@ -34,29 +36,97 @@ import { cardPlaysBlock } from './game/cardPlaysPanel';
 import { pauseMenuItem, pausePanel } from './game/pausePanel';
 import { PAUSED_TITLE } from './game/lockedView';
 import { busyAtRoundEnd, cardDealFacts, claimWaitingFor, namesOf, roundEndFacts, roundEndNotes, seatDeadline, waitingLine } from '../play/roundEnd';
+import type { Action } from '../engine/actions';
+import { AutoContinue, type AutoFacts } from '../play/autoContinue';
+import { autoOption, autoOptionButton, autoStepOfOption, finishAskBlock, finishAskFor, finishKind, textAutoFacts } from './textAuto';
+import { onTutorModeChange, tutorMode } from './tutorPref';
+import { isIntroOpen, onIntroOpen } from './intro/open';
+import { confirmOpen } from './confirmDialog';
 
 const LOG_LINES = 15;
 
 export function gameView(ctrl: AppController): View {
   const el = h('main', { class: 'screen game' });
-  const ui = { menuOpen: false, expanded: new Set<string>() };
+  const ui: UiState = { menuOpen: false, expanded: new Set<string>(), finishAsk: null, focus: null };
+  let mounted = false;
+  const offs: (() => void)[] = [];
+  const groupsNow = (): OptionGroup[] => {
+    const room = ctrl.room;
+    return room?.game ? optionGroups(room, ctrl.mySeat) : [];
+  };
+  // The countdown that rolls the dice or ends the turn by itself (src/play/autoContinue.ts, as on
+  // the table): looked at on every redraw; it presses the big button's own action.
+  const auto = new AutoContinue({
+    facts: (): AutoFacts => textAutoFacts({
+      room: ctrl.room, me: ctrl.mySeat, groups: groupsNow(), mounted,
+      autoplay: ctrl.state.autoplay, sending: !!ctrl.state.online?.client.pending, closed: ctrl.state.connection === 'closed',
+      tutor: tutorMode(), hidden: !!document.hidden, covered: isGuideOpen() || isIntroOpen(),
+      menuOpen: ui.menuOpen, asking: ui.finishAsk !== null, confirmOpen: confirmOpen(),
+    }),
+    press: (step): void => {
+      const o = autoOption(groupsNow(), step);
+      if (o) void ctrl.act(o.action);
+    },
+    changed: (): void => update(),
+  });
   const update = (): void => {
     const room = ctrl.room;
-    if (!room || !room.game) { el.replaceChildren(); return; }
+    if (!room || !room.game) { el.replaceChildren(); auto.sync(); return; }
+    const groups = optionGroups(room, ctrl.mySeat);
+    // The finish question closes by itself once it no longer applies (the Finish is no longer
+    // offered, the free upgrade was used, the round moved on).
+    if (ui.finishAsk && !finishAskFor(room, ctrl.mySeat, groups, ui.finishAsk)) ui.finishAsk = null;
+    auto.sync();
     const fresh = h('main', { class: 'screen game' });
-    append(fresh, render(ctrl, room, ui, update));
+    append(fresh, render(ctrl, room, ui, update, { groups, auto }));
     morph(el, fresh);
+    // Focus goes to the question when it opens (its safe answer), and back to the Finish pressed.
+    const focus = ui.focus;
+    ui.focus = null;
+    if (focus) {
+      const target = focus === 'ask' ? el.querySelector('[data-finish-ask="no"]') : el.querySelector(`[data-finish="${focus}"]`) ?? el.querySelector('[data-finish]');
+      (target as HTMLElement | null)?.focus();
+    }
   };
-  return { el, update };
+  // The countdown stops while the page is hidden and starts again from the full time when it is shown.
+  const onVisibility = (): void => update();
+  return {
+    el,
+    update,
+    mounted(): void {
+      mounted = true;
+      document.addEventListener('visibilitychange', onVisibility);
+      // The guide or the introduction opened or closed over the page; Tutorial mode switched.
+      offs.push(onGuideOpen(() => update()), onIntroOpen(() => update()), onTutorModeChange(() => update()));
+      update();
+    },
+    unmounted(): void {
+      // Left (the table view, the menu, another screen): the countdown never presses after this.
+      mounted = false;
+      auto.dispose();
+      document.removeEventListener('visibilitychange', onVisibility);
+      for (const off of offs.splice(0)) off();
+    },
+  };
 }
 
-interface UiState { menuOpen: boolean; expanded: Set<string> }
+interface UiState {
+  menuOpen: boolean;
+  expanded: Set<string>;
+  /** The Finish pressed while the round end asks first (textAuto.ts finishAskFor), or null. */
+  finishAsk: Action | null;
+  /** Where focus goes after the next redraw: the question, or back to a Finish button. */
+  focus: 'ask' | 'card' | 'ore' | null;
+}
+
+/** What the options panel draws from besides the room: the options offered and the countdown. */
+interface OptionsCtx { groups: OptionGroup[]; auto: AutoContinue }
 
 function seconds(ms: number | null): string {
   return ms === null ? '' : `${Math.ceil(ms / 1000)} s`;
 }
 
-function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void): Child[] {
+function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void, opts: OptionsCtx): Child[] {
   const g = room.game!;
   const me = ctrl.mySeat;
   const turn = activeSeat(g);
@@ -134,7 +204,7 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
         live ? introWaitNotice(ctrl, 'in-text') : null,
         live ? promptsBlock(ctrl, room) : null,
         live ? tutorTextBlock(ctrl, room, redraw) : null,
-        live ? optionsBlock(ctrl, room, ui, redraw) : null),
+        live ? optionsBlock(ctrl, room, ui, redraw, opts) : null),
       h('div', { class: 'col-side' },
         seatsBlock(ctrl, room),
         handBlock(room, me),
@@ -253,34 +323,64 @@ function seatsBlock(ctrl: AppController, room: Room): HTMLElement {
     }));
 }
 
-function optionButton(ctrl: AppController, o: GameOption, cls: string, busy: boolean): HTMLButtonElement {
-  return actionButton(o.label, cls, () => ctrl.act(o.action), { disabled: busy });
+function optionButton(ctrl: AppController, room: Room, o: GameOption, cls: string, busy: boolean, ui: UiState, x: OptionsCtx, redraw: () => void): HTMLElement {
+  const big = cls !== 'opt';
+  // The roll and "End my turn": the countdown may press them (textAuto.ts).
+  const step = big ? autoStepOfOption(o) : null;
+  if (step) {
+    const a = x.auto.view;
+    const running = a && a.step === step && a.seconds !== null ? a : null;
+    return autoOptionButton(o, cls, busy, running, () => ctrl.act(o.action), () => x.auto.wait());
+  }
+  // A Finish of the round end asks first when it would give up a free upgrade or the free claim.
+  const kind = big ? finishKind(o, room) : null;
+  const btn = actionButton(o.label, cls, () => {
+    if (kind && finishAskFor(room, ctrl.mySeat, x.groups, o.action)) {
+      ui.finishAsk = o.action;
+      ui.focus = 'ask';
+      redraw();
+      return undefined;
+    }
+    return ctrl.act(o.action);
+  }, { disabled: busy });
+  if (kind) btn.setAttribute('data-finish', kind);
+  return btn;
 }
 
-function groupBody(ctrl: AppController, grp: OptionGroup, busy: boolean): Child[] {
+function groupBody(ctrl: AppController, room: Room, grp: OptionGroup, busy: boolean, ui: UiState, x: OptionsCtx, redraw: () => void): Child[] {
   const big = grp.id === 'roll' || grp.id === 'end';
   const cls = big ? 'btn btn-gold btn-lg opt-big' : 'opt';
+  // The question before finishing the round end, in place of the Finish buttons.
+  const ask = grp.id === 'end' && ui.finishAsk ? finishAskFor(room, ctrl.mySeat, x.groups, ui.finishAsk) : null;
+  if (ask && ui.finishAsk) {
+    const take = ui.finishAsk;
+    const back = take.type === 'END_ACTIONS' && take.take === 'ore' ? 'ore' : 'card';
+    return [finishAskBlock(ask, busy,
+      () => { void ctrl.act(take); ui.finishAsk = null; redraw(); },
+      () => { ui.finishAsk = null; ui.focus = back; redraw(); })];
+  }
   const subs = new Map<string, GameOption[]>();
   const plain: GameOption[] = [];
   for (const o of grp.options) {
     if (o.sub === undefined) plain.push(o);
     else subs.set(o.sub, [...(subs.get(o.sub) ?? []), o]);
   }
+  const button = (o: GameOption): HTMLElement => optionButton(ctrl, room, o, cls, busy, ui, x, redraw);
   return [
-    plain.length ? h('div', { class: 'opts' }, plain.map(o => optionButton(ctrl, o, cls, busy))) : null,
+    plain.length ? h('div', { class: 'opts' }, plain.map(button)) : null,
     [...subs].map(([sub, opts]) => h('div', { class: 'sub' },
       h('div', { class: 'sub-title', text: sub }),
-      h('div', { class: 'opts' }, opts.map(o => optionButton(ctrl, o, cls, busy))))),
+      h('div', { class: 'opts' }, opts.map(button)))),
   ];
 }
 
-function optionsBlock(ctrl: AppController, room: Room, ui: UiState, redraw: () => void): HTMLElement | null {
+function optionsBlock(ctrl: AppController, room: Room, ui: UiState, redraw: () => void, x: OptionsCtx): HTMLElement | null {
   const g = room.game!;
   if (g.gameOver) return null;
   const me = ctrl.mySeat;
   const mySeat = me === null ? undefined : room.seats[me];
   const busy = !!ctrl.state.online?.client.pending;
-  const groups = optionGroups(room, me);
+  const groups = x.groups;
   const body: Child[] = [];
 
   if (me === null) {
@@ -321,7 +421,7 @@ function optionsBlock(ctrl: AppController, room: Room, ui: UiState, redraw: () =
           onclick: () => { if (open) ui.expanded.delete(grp.id); else ui.expanded.add(grp.id); redraw(); },
         }, h('span', { text: `${grp.title} — ${grp.options.length} ${grp.noun}` }), icon('chevron', undefined, `ic chev${open ? ' up' : ''}`))
         : h('div', { class: 'group-head', text: grp.title });
-      body.push(h('div', { class: `group g-${grp.id}` }, head, open ? groupBody(ctrl, grp, busy) : null));
+      body.push(h('div', { class: `group g-${grp.id}` }, head, open ? groupBody(ctrl, room, grp, busy, ui, x, redraw) : null));
     }
   }
   return h('section', { class: 'tray panel options' },
