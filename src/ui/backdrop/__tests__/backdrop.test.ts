@@ -62,6 +62,17 @@ class FakeTable implements BackdropTable {
   setPortalMotion(on: boolean | null): void { this.portals = on; }
   resize(): void { this.calls.push(['resize']); }
   screenPosition(): { x: number; y: number } { return { x: 1, y: 2 }; }
+  /** Pictures waiting to be reported drawn; with `drawAtOnce` (the default) each is reported at once. */
+  drawAtOnce = true;
+  waiting = new Set<() => void>();
+  whenDrawn(fn: () => void): () => void {
+    this.calls.push(['whenDrawn']);
+    if (this.drawAtOnce) { fn(); return () => undefined; }
+    this.waiting.add(fn);
+    return () => { this.waiting.delete(fn); };
+  }
+  /** The picture asked for is drawn (as the real table reports it). */
+  drawn(): void { const w = [...this.waiting]; this.waiting.clear(); for (const fn of w) fn(); }
   dispose(): void { this.disposed = true; this.calls.push(['dispose']); }
   /** The transition playing ends (as the real table tells it). */
   end(): void { if (!this.animating) return; this.animating = false; for (const fn of [...this.ends]) fn(); }
@@ -144,7 +155,7 @@ interface Rig {
   table: FakeTable;
   reel: ReturnType<typeof fakeReel>;
   player: BackdropPlayer;
-  view: { board: boolean; black: boolean; log: string[] };
+  view: { board: boolean; black: boolean; log: string[]; fadeMs: number | undefined };
   deps: BackdropDeps;
   speed: { now: AnimSpeed };
   portals: { on: boolean };
@@ -154,18 +165,18 @@ interface Rig {
   settle(): Promise<void>;
 }
 
-function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: boolean } = {}): Rig {
+function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: boolean; reduced?: boolean } = {}): Rig {
   const clock = new FakeClock();
   const table = new FakeTable();
   const reel = fakeReel(o);
-  const view = { board: false, black: false, log: [] as string[] };
+  const view = { board: false, black: false, log: [] as string[], fadeMs: undefined as number | undefined };
   const speed = { now: 'normal' as AnimSpeed };
   const portals = { on: true };
   const size = { now: o.size ?? { w: 412, h: 915 } };
   const deps: BackdropDeps = {
     clock,
     view: {
-      showBoard: (on) => { view.board = on; view.log.push(on ? 'board' : 'noboard'); },
+      showBoard: (on, fadeMs) => { view.board = on; view.log.push(on ? 'board' : 'noboard'); if (on) view.fadeMs = fadeMs; },
       black: (on) => { if (on !== view.black) view.log.push(on ? 'black' : 'unblack'); view.black = on; },
       size: () => size.now,
     },
@@ -174,6 +185,7 @@ function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: bool
     plan: (_p, next) => (name(next).endsWith(':a') ? [{ kind: 'place' } as unknown as AnimStep] : []),
     speed: () => speed.now,
     portals: () => portals.on,
+    reducedMotion: () => o.reduced ?? false,
     // Move i of a clip happens at (10 i, -5 i) on the board; moves named "...:x" happen nowhere on it.
     focus: (_p, next) => { const n = Number(name(next).split(':')[1]); return name(next).endsWith(':x') ? null : { x: 10 * n, z: -5 * n }; },
     seed: 7,
@@ -237,7 +249,10 @@ describe('BackdropPlayer', () => {
     expect(r.table.calls[k + 1]).toEqual(['pin', 206, 457.5, B.phoneSpacePx]);
     expect(r.player.stats.clips.map(c => c.spec.stage)).toEqual(['start']);
     expect(r.reel.starts).toEqual([7]);
-    // The next clip (a game under way) is prepared in slices only now, while the first one plays.
+    // The next clip (a game under way) is prepared in slices only once the board has faded in, while
+    // the first one plays (its work would hold up the fade's frames).
+    expect(r.reel.dealt).toHaveLength(0);
+    r.clock.advance(B.showMs - 1);
     expect(r.reel.dealt).toHaveLength(0);
     r.clock.advance(10);
     expect(r.reel.dealt.map(s => `${s.playerCount}/${s.stage}`)).toEqual(['2/early']);
@@ -247,6 +262,7 @@ describe('BackdropPlayer', () => {
     const r = rig();
     await boardUp(r);
     expect(r.reel.starts).toEqual([7]);
+    r.clock.advance(B.showMs + 50);
     // A game takes the table; back on the menu, the clip prepared meanwhile opens (no new set-up game).
     r.player.setActive(false);
     r.clock.advance(B.graceMs + 1);
@@ -479,7 +495,7 @@ describe('BackdropPlayer', () => {
   it('a clip the reel cannot make is skipped for the next one', async () => {
     const r = rig({ bad: new Set([0]) });
     await boardUp(r);
-    r.clock.advance(50);
+    r.clock.advance(B.showMs + 50);
     expect(r.player.stats.errors).toBe(1);
     expect(r.view.board).toBe(true);
     while (r.player.stats.clips.length < 2) play(r, 200);
@@ -588,6 +604,100 @@ describe('BackdropPlayer', () => {
     await r.settle();
     r.clock.advance(50);
     expect(r.view.board).toBe(true);
+  });
+
+  it('the board shows only once its first picture is drawn, then fades in over showMs; the first move comes firstMs after', async () => {
+    const r = rig();
+    r.table.drawAtOnce = false;
+    await boardUp(r);
+    // The opening position is on the table and asked to be drawn, out of sight.
+    expect(r.table.calls.map(c => c[0])).toContain('whenDrawn');
+    expect(r.table.shown && name(r.table.shown)).toBe('s0:0');
+    expect(r.view.board).toBe(false);
+    expect(r.player.phase).toBe('loading');
+    // No moves while it waits, however long the drawing takes (up to the safety limit).
+    r.clock.advance(B.drawWaitMs - 200);
+    expect(r.view.board).toBe(false);
+    expect(r.player.stats.moves).toBe(0);
+    expect(r.player.stats.boardAt).toBeNull();
+    r.table.drawn();
+    expect(r.view.board).toBe(true);
+    expect(r.view.fadeMs).toBe(B.showMs);
+    expect(r.player.stats.boardAt).toBe(r.clock.t);
+    expect(r.player.phase).toBe('playing');
+    // The board fades in before anything moves.
+    r.clock.advance(B.firstMs - 1);
+    expect(r.player.stats.moves).toBe(0);
+    r.clock.advance(1);
+    expect(r.player.stats.moves).toBe(1);
+    expect(B.firstMs).toBeGreaterThanOrEqual(B.showMs);
+    expect(B.showMs).toBeGreaterThanOrEqual(600);
+    expect(B.showMs).toBeLessThanOrEqual(1200);
+  });
+
+  it('a table that never reports the picture drawn: the board shows anyway after drawWaitMs', async () => {
+    const r = rig();
+    r.table.drawAtOnce = false;
+    await boardUp(r);
+    r.clock.advance(B.drawWaitMs - 101);
+    expect(r.view.board).toBe(false);
+    r.clock.advance(2);
+    expect(r.view.board).toBe(true);
+    // A late report changes nothing.
+    r.table.drawn();
+    expect(r.view.log).toEqual(['board']);
+  });
+
+  it('Animation Off or the device\'s reduced-motion setting: the board fades in quickly (quickShowMs)', async () => {
+    const off = rig();
+    off.speed.now = 'off';
+    await boardUp(off);
+    expect(off.view.board).toBe(true);
+    expect(off.view.fadeMs).toBe(B.quickShowMs);
+
+    const reduced = rig({ reduced: true });
+    await boardUp(reduced);
+    expect(reduced.view.fadeMs).toBe(B.quickShowMs);
+    expect(B.quickShowMs).toBeLessThanOrEqual(200);
+    // Only a board fully in view is handed to a game: with the quick fade, after quickShowMs.
+    reduced.clock.advance(B.quickShowMs);
+    reduced.player.setActive(false);
+    expect(reduced.player.handOver()?.board).not.toBeNull();
+  });
+
+  it('hidden while the picture is drawn: the wait stops, and starts again when the page shows', async () => {
+    const r = rig();
+    r.table.drawAtOnce = false;
+    await boardUp(r);
+    r.player.setHidden(true);
+    expect(r.table.waiting.size).toBe(0);
+    r.clock.advance(B.drawWaitMs * 2);
+    expect(r.view.board).toBe(false);
+    r.player.setHidden(false);
+    expect(r.table.waiting.size).toBe(1);
+    r.table.drawn();
+    expect(r.view.board).toBe(true);
+  });
+
+  it('back on the menu while the board is still on the table: it fades in again once drawn, not at once', async () => {
+    const r = rig();
+    await boardUp(r);
+    play(r, 3000);
+    r.player.setActive(false);
+    expect(r.view.board).toBe(false);
+    r.clock.advance(1000);
+    r.table.drawAtOnce = false;
+    r.table.calls = [];
+    r.player.setActive(true);
+    // The view is pinned (a frame is asked for) before the wait.
+    expect(r.table.kinds().slice(0, 2)).toEqual(['pin', 'whenDrawn']);
+    expect(r.view.board).toBe(false);
+    r.table.drawn();
+    expect(r.view.board).toBe(true);
+    expect(r.view.fadeMs).toBe(B.showMs);
+    const moves = r.player.stats.moves;
+    play(r, B.firstMs + B.restMs + 100);
+    expect(r.player.stats.moves).toBeGreaterThan(moves);
   });
 
   it('portals follow the player\'s setting, and stand still on a still board', async () => {

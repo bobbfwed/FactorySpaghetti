@@ -7,10 +7,33 @@
    a phone darkens the board with a shade, a desktop does not (the slab's blur is enough).
    Page colour: #0e0b09 (14, 11, 9), app.css. */
 
+/* ── The fade in ──
+   html.bd-on is set once the board's first picture is fully drawn (backdrop.ts revealBoard). The
+   layer then fades in over --bd-show (an opacity fade, run by the compositor), and every change to
+   the menu's and the lobby's look fades with it, over the same time with the same easing:
+   - the desktop's glass slab (fill, edge, shadow) is a layer of its own (::before) whose opacity
+     fades like the board's;
+   - the phone's button and panel fills are written with --bd-k, a number that runs from 0 (the
+     menu as it always was) to 1 (the see-through fill); a browser without @property sets it at once;
+   - what would change nothing to see at the start is there at full strength from the start, so
+     that nothing is drawn afresh in every frame of the fade (drawing them afresh, cold, held up the
+     fade's frames for 100-450 ms in the checks): the blur behind the glass (behind it is still the
+     plain page, and the phone's buttons are still solid) and the dark halo round the text straight
+     on the page (dark on the dark page). They show as the board fades in behind them.
+   Just before bd-on, html.bd-warm (backdropMount.ts whenDrawn) puts all of this on the screen at
+   1 % (the layer, the slab) or in place (the blur, the halo) for a few frames, so the browser's
+   first work on them is done before the fade starts. Removing bd-on puts everything back at once
+   (the screen is leaving anyway). */
+@property --bd-k { syntax: '<number>'; inherits: true; initial-value: 0; }
+html { --bd-k: 0; }
+html.bd-warm { --bd-k: 0.01; }
+html.bd-on { --bd-k: 1; transition: --bd-k var(--bd-show, 0.8s) ease; }
+
 /* ── Layers ── */
 .bd-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; visibility: hidden; }
-html.bd-on .bd-layer { opacity: 1; visibility: visible; transition: opacity var(--bd-show, 0.6s) ease; }
-html.bd-on .screen-host { position: relative; z-index: 1; }
+html.bd-warm .bd-layer { opacity: 0.01; visibility: visible; }
+html.bd-on .bd-layer { opacity: 1; visibility: visible; transition: opacity var(--bd-show, 0.8s) ease; }
+html.bd-on .screen-host, html.bd-warm .screen-host { position: relative; z-index: 1; }
 .bd-stage { position: absolute; inset: 0; overflow: hidden; }
 .bd-black { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity var(--bd-fade, 0.35s) ease; }
 .bd-black.on { opacity: 1; }
@@ -34,34 +57,40 @@ html.bd-on .screen-host { position: relative; z-index: 1; }
 .bd-cover { position: absolute; inset: 0; background: #000; pointer-events: none; animation: bd-fade-out 0.35s ease 0.05s forwards; }
 @keyframes bd-fade-out { from { opacity: 1; } to { opacity: 0; } }
 
-/* Text straight on the board keeps a dark halo. */
+/* Text straight on the board keeps a dark halo (from the warm-up on, see "The fade in"). */
 html.bd-on .menu .title p, html.bd-on .menu .label, html.bd-on .menu .hint, html.bd-on .menu .old-saves-note, html.bd-on .menu .ver a,
-html.bd-on .lobby .topbar, html.bd-on .lobby .footer .status, html.bd-on .lobby > .hint, html.bd-on .lobby .waiting > .label {
+html.bd-on .lobby .topbar, html.bd-on .lobby .footer .status, html.bd-on .lobby > .hint, html.bd-on .lobby .waiting > .label,
+html.bd-warm .menu .title p, html.bd-warm .menu .label, html.bd-warm .menu .hint, html.bd-warm .menu .old-saves-note, html.bd-warm .menu .ver a,
+html.bd-warm .lobby .topbar, html.bd-warm .lobby .footer .status, html.bd-warm .lobby > .hint, html.bd-warm .lobby .waiting > .label {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.7);
 }
 
-/* ── Phone: no slab; each button and panel keeps its fill at about 82 % ── */
+/* ── Phone: no slab; each button and panel keeps its fill at about 82 % ──
+   Each fill goes from its usual colour (app.css; at --bd-k 0 the same) to the see-through one. */
 @media (max-width: 899px) {
-  html.bd-on .menu .btn-dark, html.bd-on .lobby .btn-dark { background: rgba(38, 38, 42, 0.82); }
-  html.bd-on .menu .btn-gold, html.bd-on .lobby .btn-gold { background: linear-gradient(180deg, rgba(244, 202, 82, 0.9), rgba(232, 183, 48, 0.86) 60%, rgba(214, 165, 36, 0.86)); }
-  html.bd-on .menu .btn-quiet, html.bd-on .lobby .btn-quiet { background: rgba(14, 11, 9, 0.5); }
-  html.bd-on .menu .input, html.bd-on .menu .code { background: rgba(13, 13, 15, 0.82); }
-  html.bd-on .menu .code .box { background: rgba(27, 27, 30, 0.82); }
-  html.bd-on .menu .tray { background: var(--print), rgba(20, 20, 22, 0.82); }
-  html.bd-on .menu .title .version-tag { background: rgba(30, 24, 14, 0.7); }
+  html.bd-on .menu .btn-dark, html.bd-on .lobby .btn-dark { background: rgba(38, 38, 42, calc(1 - 0.18 * var(--bd-k))); }
+  html.bd-on .menu .btn-gold, html.bd-on .lobby .btn-gold {
+    background: linear-gradient(180deg, rgba(244, 202, 82, calc(1 - 0.1 * var(--bd-k))), rgba(232, 183, 48, calc(1 - 0.14 * var(--bd-k))) 60%, rgba(214, 165, 36, calc(1 - 0.14 * var(--bd-k))));
+  }
+  html.bd-on .menu .btn-quiet, html.bd-on .lobby .btn-quiet { background: rgba(14, 11, 9, calc(0.5 * var(--bd-k))); }
+  html.bd-on .menu .input, html.bd-on .menu .code { background: rgba(13, 13, 15, calc(1 - 0.18 * var(--bd-k))); }
+  html.bd-on .menu .code .box { background: rgba(27, 27, 30, calc(1 - 0.18 * var(--bd-k))); }
+  html.bd-on .menu .tray { background: var(--print), rgba(20, 20, 22, calc(1 - 0.18 * var(--bd-k))); }
+  html.bd-on .menu .title .version-tag { background: color-mix(in srgb, rgba(232, 183, 48, 0.08), rgba(30, 24, 14, 0.7) calc(100% * var(--bd-k))); }
   html.bd-on .menu .tutor-row, html.bd-on .menu .old-saves-note { border-radius: 12px; }
   /* Blurred behind: compared on a phone with and without, the board's lines show clearly through
      the buttons without it, so it stays (as in the approved look). */
-  html.bd-on .menu .btn, html.bd-on .menu .input, html.bd-on .menu .code, html.bd-on .menu .tray, html.bd-on .menu .title .version-tag {
+  html.bd-on .menu .btn, html.bd-on .menu .input, html.bd-on .menu .code, html.bd-on .menu .tray, html.bd-on .menu .title .version-tag,
+  html.bd-warm .menu .btn, html.bd-warm .menu .input, html.bd-warm .menu .code, html.bd-warm .menu .tray, html.bd-warm .menu .title .version-tag {
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
   /* The lobby is read more than it is looked at: its panels stay nearly solid. */
-  html.bd-on .lobby .tray { background: var(--print), rgba(20, 20, 22, 0.9); }
+  html.bd-on .lobby .tray { background: var(--print), rgba(20, 20, 22, calc(1 - 0.1 * var(--bd-k))); }
 }
 
 /* ── Desktop: one tall glass slab behind the column ──
    The column has the slab's box with or without the board (not only under html.bd-on), so nothing
-   moves when the board appears: only the fill, the border's colour and the blur change. */
+   moves when the board appears: only the fill, the border's colour, the shadow and the blur fade in. */
 @media (min-width: 900px) {
   /* The column's top margin stays inside (no band of the page's end colour above the glow). */
   .screen-host { display: flow-root; }
@@ -73,14 +102,19 @@ html.bd-on .lobby .topbar, html.bd-on .lobby .footer .status, html.bd-on .lobby 
     max-width: 1212px; margin: 3vh auto; padding: 22px;
     border: 1px solid transparent; border-radius: 22px;
   }
-  html.bd-on .screen.menu {
-    background: rgba(18, 14, 10, 0.62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    border-color: rgba(255, 255, 255, 0.06); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  /* The blur behind the glass, at full strength from the warm-up on. (The blur already makes the
+     column the box its positioned contents go by, so position: relative changes nothing there.) */
+  html.bd-on .screen.menu, html.bd-on .screen.lobby, html.bd-warm .screen.menu, html.bd-warm .screen.lobby {
+    position: relative; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   }
-  html.bd-on .screen.lobby {
-    background: rgba(18, 14, 10, 0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    border-color: rgba(255, 255, 255, 0.06); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  /* The slab's fill, edge and shadow: a layer behind the column's contents, over its 1 px edge. */
+  html.bd-on .screen.menu::before, html.bd-on .screen.lobby::before, html.bd-warm .screen.menu::before, html.bd-warm .screen.lobby::before {
+    content: ""; position: absolute; inset: -1px; z-index: -1; pointer-events: none; border-radius: inherit;
+    background: rgba(18, 14, 10, 0.62); border: 1px solid rgba(255, 255, 255, 0.06); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    opacity: 0.01;
   }
+  html.bd-on .screen.lobby::before, html.bd-warm .screen.lobby::before { background: rgba(18, 14, 10, 0.72); }
+  html.bd-on .screen.menu::before, html.bd-on .screen.lobby::before { opacity: 1; transition: opacity var(--bd-show, 0.8s) ease; }
 }
 @media (min-width: 900px) and (max-width: 1260px) {
   html .screen.lobby { margin-left: 16px; margin-right: 16px; }

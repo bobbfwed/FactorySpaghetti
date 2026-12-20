@@ -12,7 +12,10 @@
 //             (with Animation Off the one still picture is a game under way, prepared in idle time
 //             as the later clips are); until then (and for good if the table cannot be made) the
 //             menu looks as it always did
-//   playing   moves at normal speed, a rest after each move that showed something; after about
+//   revealing the board's first picture is put on the table and drawn out of sight; once the table
+//             says it is fully drawn (whenDrawn), the board and the menu's see-through look fade in
+//             together (showMs; quickShowMs with Animation Off or reduced motion)
+//   playing  moves at normal speed, a rest after each move that showed something; after about
 //             clipMs (startClipMs for the newly set-up game) the clip ends at the next start of a
 //             turn, once the next clip is ready (hardMs at most, or the game's end)
 //   switching fade to black, the next clip's opening position, fade back in
@@ -41,8 +44,16 @@ export const BACKDROP = {
   restMs: 1000,
   /** The board fades to black (and back in) this long. */
   fadeMs: 350,
-  /** The board layer fades in this long when it first shows (and is not handed to a game before). */
-  showMs: 600,
+  /**
+   * The board layer, and with it the menu's see-through look, fades in this long when it first shows
+   * (and is not handed to a game before). The fade starts only once the board's first picture is
+   * fully drawn (BackdropTable.whenDrawn), so nothing appears in one step.
+   */
+  showMs: 800,
+  /** ... this long instead with Animation Off or the device's reduced-motion setting. */
+  quickShowMs: 150,
+  /** The longest wait for the first picture to be drawn: the board shows anyway after this (a safety net). */
+  drawWaitMs: 3000,
   /** The first board fades in this long before the first move. */
   firstMs: 900,
   /** Work slices of the clip preparation. */
@@ -97,13 +108,22 @@ export interface BackdropTable {
   setPortalMotion(on: boolean | null): void;
   resize(): void;
   screenPosition(of: Target): { x: number; y: number } | null;
+  /**
+   * Call `fn` once the picture asked for last (a new position, a new view) has been drawn and is
+   * ready on the screen, the heavy first-frame work (shaders, uploads) included; returns the way
+   * to cancel.
+   */
+  whenDrawn(fn: () => void): () => void;
   dispose(): void;
 }
 
 /** The page side: the layer behind the screens. */
 export interface BackdropView {
-  /** The board layer shows (with the menu's see-through look) or not (the menu as it always was). */
-  showBoard(on: boolean): void;
+  /**
+   * The board layer shows (with the menu's see-through look), fading in over `fadeMs`, or not (the
+   * menu as it always was, at once).
+   */
+  showBoard(on: boolean, fadeMs?: number): void;
   /** The black layer over the board fades in (on) or out over BACKDROP.fadeMs. */
   black(on: boolean): void;
   /** The canvas's size (CSS px). */
@@ -154,6 +174,8 @@ export interface BackdropDeps {
   speed(): AnimSpeed;
   /** The player's "Moving Teleporter portals" setting. */
   portals(): boolean;
+  /** The device asks for reduced motion (the board then fades in quickly). */
+  reducedMotion?(): boolean;
   /** Where on the board a move that shows something happens (table/focus.ts), or null. */
   focus(prev: GameState, next: GameState, steps: readonly AnimStep[]): { x: number; z: number } | null;
   seed: number;
@@ -215,8 +237,11 @@ export class BackdropPlayer {
   private clip: Clip | null = null;
   private shown: GameState | null = null;
   private visible = false;
-  /** When the board layer last started to show (it fades in over BACKDROP.showMs). */
+  /** When the board layer last started to show, and how long it fades in (showDuration). */
   private visibleSince = 0;
+  private visibleFadeMs = 0;
+  /** Waiting for the board's picture to be drawn before it shows: the ways to stop waiting. */
+  private reveal: (() => void) | null = null;
   private fade: 'out' | 'in' | null = null;
   private animating = false;
   private lastFrameAt: number | null = null;
@@ -269,15 +294,13 @@ export class BackdropPlayer {
     if (on) {
       this.left = null;
       if (this.releaseTimer !== null) { c.clearTimeout(this.releaseTimer); this.releaseTimer = null; }
-      if (this.table && this.clip) {
-        this.showBoard();
-        this.pin();
-      }
+      // The board left on the table shows again once drawn (sync, revealBoard).
+      if (this.table && this.clip) this.pin();
       this.sync();
       return;
     }
     // Only a board fully in view (not fading to black, not still fading in) can be handed to a game.
-    const inView = this.table && this.visible && !this.fade && this.clip && c.now() - this.visibleSince >= this.cfg.showMs;
+    const inView = this.table && this.visible && !this.fade && this.clip && c.now() - this.visibleSince >= this.visibleFadeMs;
     this.left = { at: c.now(), board: inView ? this.shown : null };
     this.halt();
     this.unfollow();
@@ -362,7 +385,8 @@ export class BackdropPlayer {
     if (!this.started) return 'off';
     if (this.failed) return 'failed';
     if (!this.active) return 'away';
-    if (!this.clip) return 'loading';
+    // Also while the first picture is drawn out of sight (revealBoard).
+    if (!this.clip || !this.visible) return 'loading';
     if (this.fade) return 'fading';
     if (this.still) return 'still';
     if (this.paused()) return 'paused';
@@ -373,10 +397,47 @@ export class BackdropPlayer {
 
   // ── The loop ──────────────────────────────────────────────────────────────────────────────────
 
+  /** How long the board fades in when it shows: short with Animation Off or reduced motion. */
+  showDuration(): number {
+    const quick = this.deps.speed() === 'off' || (this.deps.reducedMotion?.() ?? false);
+    return quick ? this.cfg.quickShowMs : this.cfg.showMs;
+  }
+
   private showBoard(): void {
-    this.deps.view.showBoard(true);
+    this.visibleFadeMs = this.showDuration();
+    this.deps.view.showBoard(true, this.visibleFadeMs);
     this.visible = true;
     this.visibleSince = this.deps.clock.now();
+  }
+
+  /**
+   * The clip's position is on the table but the board does not show yet: wait until the table has
+   * drawn it (or drawWaitMs at most), then let it fade in, and the moves begin firstMs later.
+   */
+  private revealBoard(): void {
+    const t = this.table;
+    if (this.reveal || !t) return;
+    const c = this.deps.clock;
+    let offDrawn: (() => void) | null = null;
+    let timer: unknown = null;
+    const stop = (): void => {
+      offDrawn?.();
+      offDrawn = null;
+      if (timer !== null) { c.clearTimeout(timer); timer = null; }
+      this.reveal = null;
+    };
+    const go = (): void => {
+      if (this.reveal !== stop) return;
+      stop();
+      if (!this.running() || this.visible || !this.clip || this.table !== t) return;
+      this.showBoard();
+      if (this.stats.boardAt === null) this.stats.boardAt = c.now();
+      if (!this.still && !this.fade && !this.animating && !this.clip.over) this.schedule(this.cfg.firstMs);
+      this.sync();
+    };
+    this.reveal = stop;
+    timer = c.setTimeout(() => { timer = null; go(); }, this.cfg.drawWaitMs);
+    offDrawn = t.whenDrawn(go);
   }
 
   private paused(): boolean { return this.hidden || this.covered; }
@@ -397,6 +458,8 @@ export class BackdropPlayer {
       if (this.ready) this.present(); else this.prepare();
       return;
     }
+    // Back on the menu with the board still on the table: it shows again once drawn.
+    if (!this.visible) { this.revealBoard(); return; }
     if (this.fade === 'out' && this.fadeTimer === null) { this.swap(); return; }
     if (this.fade === 'in' && this.fadeTimer === null) { this.fadedIn(); return; }
     if (this.fade || this.still) return;
@@ -427,6 +490,8 @@ export class BackdropPlayer {
     if (this.fadeTimer !== null) { c.clearTimeout(this.fadeTimer); this.fadeTimer = null; }
     this.cancelPrep?.();
     this.cancelPrep = null;
+    // Waiting for the board to be drawn: asked again when the backdrop runs again (sync).
+    this.reveal?.();
   }
 
   private borrow(): void {
@@ -530,7 +595,19 @@ export class BackdropPlayer {
     // A still board needs no next clip (only a first one).
     if (this.ready || this.cancelPrep || (this.still && this.clip)) return;
     if (!this.reel) { this.loadReel(); return; }
-    this.cancelPrep = this.deps.clock.idle(() => { this.cancelPrep = null; this.slice(); });
+    const c = this.deps.clock;
+    // A board on the table that is not fully in view yet (being drawn, or fading in): the next clip
+    // waits, so its work does not hold up the fade's frames (revealBoard calls again once it shows).
+    if (this.clip) {
+      if (!this.visible) return;
+      const left = this.visibleSince + this.visibleFadeMs - c.now();
+      if (left > 0) {
+        const id = c.setTimeout(() => { this.cancelPrep = null; this.prepare(); }, left);
+        this.cancelPrep = (): void => c.clearTimeout(id);
+        return;
+      }
+    }
+    this.cancelPrep = c.idle(() => { this.cancelPrep = null; this.slice(); });
   }
 
   private slice(): void {
@@ -590,15 +667,13 @@ export class BackdropPlayer {
     this.prepare();
   }
 
-  /** The first clip (or the first after coming back to the menu): the board fades in. */
+  /** The first clip (or the first after coming back to the menu): the board fades in once drawn. */
   private present(): void {
     this.still = this.deps.speed() === 'off' ? 'off' : this.still === 'slow' ? 'slow' : null;
     this.portalsChanged();
     this.put();
     this.deps.view.black(false);
-    this.showBoard();
-    if (this.stats.boardAt === null) this.stats.boardAt = this.deps.clock.now();
-    if (!this.still) this.schedule(this.cfg.firstMs);
+    this.revealBoard();
   }
 
   /** The clip is over: fade to black. */
