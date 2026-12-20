@@ -5,3 +5,4 @@ dist/
 .playwright-mcp/
 .claude/reports/
 tools/voice/samples/
+tools/perf/out/
