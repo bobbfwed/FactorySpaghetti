@@ -8,6 +8,7 @@ import { AUDIO_IDLE_MS, audioSleep, canSound } from '../audioSleep';
 import { Sound } from '../sound';
 import { WebVoiceBackend } from '../../voice/webAudio';
 import type { VoiceIndex } from '../../voice/clips';
+import type { VoiceSettings } from '../../voice/player';
 
 class FakeNode {
   gain = { value: 1, setValueAtTime: (): void => undefined, exponentialRampToValueAtTime: (): void => undefined, linearRampToValueAtTime: (): void => undefined, cancelScheduledValues: (): void => undefined };
@@ -262,7 +263,7 @@ describe('a real context changes its state only when suspend() or resume() settl
     const player = new VoicePlayer({
       backend: b,
       clock: { now: (): number => now, later: (fn, ms): unknown => setTimeout(fn, ms), cancel: (h): void => clearTimeout(h as ReturnType<typeof setTimeout>) },
-      settings: () => ({ on: true, off: new Set() }),
+      settings: (): VoiceSettings => ({ on: true, off: new Set() }),
       events: { started: (id): void => { heard.push(id); } },
     });
     // The next step's caption, asked for in the tap or key press that wakes the audio.

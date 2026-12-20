@@ -46,35 +46,53 @@ describe('the frame limit', () => {
     expect(r.frames).toBeGreaterThanOrEqual(59);
     expect(r.timers).toBe(0);
   });
-  it('halves a 120 Hz screen to 60 frames a second, and wakes the page only for them', () => {
+  it('halves a 120 Hz screen to about 60 frames a second, and wakes the page only for them', () => {
     const r = run(1000 / 120);
+    // The first frames show it is a fast screen; a look without waiting every PROBE_EVERY frames adds a few.
     expect(r.frames).toBeGreaterThanOrEqual(59);
-    expect(r.frames).toBeLessThanOrEqual(62); // the first three frames show it is a fast screen
+    expect(r.frames).toBeLessThanOrEqual(66);
     expect(r.callbacks).toBe(r.frames);
-    expect(run(1000 / 120, 3).frames).toBeLessThanOrEqual(62);
+    expect(run(1000 / 120, 3).frames).toBeLessThanOrEqual(66);
   });
-  it('a fast screen keeps every 60 Hz-paced frame even with the timer a few ms late', () => {
-    // Once known fast, a screen that drops to 60 Hz (adaptive refresh) still gets every refresh.
+  it('leaves a 90 Hz screen alone: every refresh, no timer', () => {
+    const r = run(1000 / 90);
+    expect(r.frames).toBeGreaterThanOrEqual(89);
+    expect(r.timers).toBe(0);
+  });
+  it('a 144 Hz screen gets every second refresh', () => {
+    const r = run(1000 / 144);
+    expect(r.frames).toBeLessThanOrEqual(78);
+    expect(r.frames).toBeGreaterThanOrEqual(70);
+  });
+  it('a fast screen that falls back to 60 Hz (adaptive refresh) is noticed and left alone again', () => {
     const cap = new FrameCap();
     cap.frame(0); cap.frame(8.3); cap.frame(16.7);
     expect(cap.limiting).toBe(true);
-    let t = 16.7, frames = 0;
-    while (t < 1000) {
+    // From now on the screen refreshes at 60 Hz; the timer fires 5 ms late.
+    let t = 16.7, frames = 0, timers = 0, limitedAt1s = true;
+    while (t < 2000) {
       frames++;
       cap.frame(t);
+      if (t > 1000 && limitedAt1s) limitedAt1s = cap.limiting;
       const askAt = t + 2, wait = cap.wait(askAt);
-      t = Math.ceil((askAt + wait + 3 + 1e-9) / (1000 / 60)) * (1000 / 60);
+      if (wait > 0) timers++;
+      t = Math.ceil((askAt + (wait > 0 ? wait + 5 : 0) + 1e-9) / (1000 / 60)) * (1000 / 60);
     }
-    expect(frames).toBeGreaterThanOrEqual(58);
+    expect(limitedAt1s).toBe(false); // noticed within PROBE_EVERY frames
+    expect(cap.limiting).toBe(false);
+    // Over the second second: every 60 Hz refresh drawn.
+    expect(frames).toBeGreaterThanOrEqual(80);
+  });
+  it('a rest ends the limit: the next burst is measured again', () => {
+    const cap = new FrameCap();
+    cap.frame(0); cap.frame(8.3); cap.frame(16.7);
+    expect(cap.limiting).toBe(true);
+    cap.frame(2000);
+    expect(cap.limiting).toBe(false);
   });
   it('a late frame followed by a punctual one on a 60 Hz screen is not taken for a fast screen', () => {
     const cap = new FrameCap();
     for (const t of [0, 16.7, 40, 50, 66.7, 83.3, 100, 125, 133.3]) cap.frame(t);
     expect(cap.limiting).toBe(false);
-  });
-  it('never goes above 60 on a 90 Hz screen (every second refresh: 45)', () => {
-    const r = run(1000 / 90);
-    expect(r.frames).toBeLessThanOrEqual(62);
-    expect(r.frames).toBeGreaterThanOrEqual(44);
   });
 });
