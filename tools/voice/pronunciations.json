@@ -1,0 +1,4 @@
+{
+  "about": "Pronunciation fixes for words espeak gets wrong, in Kokoro symbols (see phonemes.mjs). Keys are whole words or phrases, matched in any case inside a line. \"phonemes\" is used for every voice; an optional \"phonemesGb\" replaces it for the British voices. See what a word becomes with: node generate.mjs --phonemes \"word\". Checked on 2026-12-20 and left as espeak says them: Tesseract, Leverage, meeple, Teleporter, Control Module, Spaghetti, Embezzlement, Power Token.",
+  "words": {}
+}

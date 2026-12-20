@@ -1,0 +1,180 @@
+// Shared Kokoro rendering for the sample page, the clip generator and the
+// review page. Adapted from WordShip's voice tool (same model, settings and
+// MP3 encoding).
+import { KokoroTTS } from 'kokoro-js';
+import { phonemize } from 'phonemizer';
+import { Mp3Encoder } from '@breezystack/lamejs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { lineToPhonemes } from './phonemes.mjs';
+
+export const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+export const SAMPLE_RATE = 24000;
+const BITRATE = 48;
+/** Silence left before the first and after the last sound of a clip. */
+export const PAD_MS = 60;
+
+export const here = path => fileURLToPath(new URL(path, import.meta.url));
+export const readJson = (path, fallback) => existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
+export const loadOverrides = () => readJson(here('./pronunciations.json'), { words: {} }).words ?? {};
+
+/** The English voices kokoro-js 1.2.1 offers, with the grades its authors gave them. */
+export const VOICES = {
+  af_heart: { name: 'Heart', accent: 'American', gender: 'female', grade: 'A' },
+  af_bella: { name: 'Bella', accent: 'American', gender: 'female', grade: 'A-' },
+  af_nicole: { name: 'Nicole', accent: 'American', gender: 'female', grade: 'B-' },
+  af_aoede: { name: 'Aoede', accent: 'American', gender: 'female', grade: 'C+' },
+  af_kore: { name: 'Kore', accent: 'American', gender: 'female', grade: 'C+' },
+  af_sarah: { name: 'Sarah', accent: 'American', gender: 'female', grade: 'C+' },
+  af_alloy: { name: 'Alloy', accent: 'American', gender: 'female', grade: 'C' },
+  af_nova: { name: 'Nova', accent: 'American', gender: 'female', grade: 'C' },
+  af_sky: { name: 'Sky', accent: 'American', gender: 'female', grade: 'C-' },
+  af_jessica: { name: 'Jessica', accent: 'American', gender: 'female', grade: 'D' },
+  af_river: { name: 'River', accent: 'American', gender: 'female', grade: 'D' },
+  am_fenrir: { name: 'Fenrir', accent: 'American', gender: 'male', grade: 'C+' },
+  am_michael: { name: 'Michael', accent: 'American', gender: 'male', grade: 'C+' },
+  am_puck: { name: 'Puck', accent: 'American', gender: 'male', grade: 'C+' },
+  am_echo: { name: 'Echo', accent: 'American', gender: 'male', grade: 'D' },
+  am_eric: { name: 'Eric', accent: 'American', gender: 'male', grade: 'D' },
+  am_liam: { name: 'Liam', accent: 'American', gender: 'male', grade: 'D' },
+  am_onyx: { name: 'Onyx', accent: 'American', gender: 'male', grade: 'D' },
+  am_santa: { name: 'Santa', accent: 'American', gender: 'male', grade: 'D-' },
+  am_adam: { name: 'Adam', accent: 'American', gender: 'male', grade: 'F+' },
+  bf_emma: { name: 'Emma', accent: 'British', gender: 'female', grade: 'B-' },
+  bf_isabella: { name: 'Isabella', accent: 'British', gender: 'female', grade: 'C' },
+  bf_alice: { name: 'Alice', accent: 'British', gender: 'female', grade: 'D' },
+  bf_lily: { name: 'Lily', accent: 'British', gender: 'female', grade: 'D' },
+  bm_fable: { name: 'Fable', accent: 'British', gender: 'male', grade: 'C' },
+  bm_george: { name: 'George', accent: 'British', gender: 'male', grade: 'C' },
+  bm_lewis: { name: 'Lewis', accent: 'British', gender: 'male', grade: 'D+' },
+  bm_daniel: { name: 'Daniel', accent: 'British', gender: 'male', grade: 'D' },
+};
+
+export function checkVoice(voice) {
+  if (!VOICES[voice]) throw new Error(`Unknown voice "${voice}". English voices: ${Object.keys(VOICES).join(', ')}.`);
+  return voice;
+}
+
+/** Kokoro phonemes for a line in a voice, with the pronunciation overrides applied. */
+export function phonemesFor(text, voice, overrides = loadOverrides()) {
+  return lineToPhonemes(text, { voice, overrides, phonemize });
+}
+
+// Remove the long silences Kokoro adds around a clip. Speech is found at 2 %
+// of the peak (as in WordShip); from there the clip reaches out to the faint
+// edges of the first and last sounds (0.5 % of the peak, at most 250 ms, so
+// soft onsets and final stops such as the t in "left" survive) and then keeps
+// PAD_MS of silence on each side, with short fades. A lone click well away
+// from the speech (Kokoro sometimes leaves one in the trailing silence) is not
+// speech and is cut off.
+export function trimSilence(samples, rate = SAMPLE_RATE) {
+  const window = Math.round(rate * .01), count = Math.ceil(samples.length / window), envelope = new Float32Array(count);
+  let peak = 0;
+  for (let w = 0; w < count; w++) {
+    let m = 0;
+    for (let j = w * window; j < Math.min(samples.length, (w + 1) * window); j++) m = Math.max(m, Math.abs(samples[j]));
+    envelope[w] = m; peak = Math.max(peak, m);
+  }
+  if (peak === 0) return samples.slice(0, 0);
+  const loud = peak * .02, faint = peak * .005, reach = 25, blip = 4, gap = 15; // in 10 ms windows
+  let first = envelope.findIndex(m => m > loud), last = count - 1;
+  while (last > first && envelope[last] <= loud) last--;
+  // Drop short isolated sounds at either end.
+  const runStart = w => { while (w > 0 && envelope[w - 1] > faint) w--; return w; };
+  const runEnd = w => { while (w < count - 1 && envelope[w + 1] > faint) w++; return w; };
+  for (;;) {
+    const from = runStart(last);
+    let quiet = 0; for (let w = from - 1; w >= 0 && envelope[w] <= faint; w--) quiet++;
+    if (last - from + 1 >= blip || quiet < gap || from - quiet <= first) break;
+    last = from - quiet - 1; while (last > first && envelope[last] <= loud) last--;
+  }
+  for (;;) {
+    const to = runEnd(first);
+    let quiet = 0; for (let w = to + 1; w < count && envelope[w] <= faint; w++) quiet++;
+    if (to - first + 1 >= blip || quiet < gap || to + quiet >= last) break;
+    first = to + quiet + 1; while (first < last && envelope[first] <= loud) first++;
+  }
+  // Reach out to the faint edges of the first and last sounds.
+  let start = first, end = last;
+  for (let n = 0; n < reach && start > 0 && envelope[start - 1] > faint; n++) start--;
+  for (let n = 0; n < reach && end < count - 1 && envelope[end + 1] > faint; n++) end++;
+  const pad = Math.round(rate * PAD_MS / 1000);
+  const from = Math.max(0, start * window - pad), to = Math.min(samples.length, (end + 1) * window + pad);
+  const out = samples.slice(from, to), fade = Math.min(Math.round(rate * .008), Math.floor(out.length / 4));
+  for (let i = 0; i < fade; i++) { out[i] *= i / fade; out[out.length - 1 - i] *= i / fade; }
+  return out;
+}
+
+/** Scales a clip down when its loudest sample would clip in the MP3 (Kokoro can exceed 1.0). */
+export function limitPeak(samples, ceiling = .95) {
+  let peak = 0;
+  for (const value of samples) peak = Math.max(peak, Math.abs(value));
+  if (peak <= ceiling) return samples;
+  const gain = ceiling / peak;
+  return samples.map(value => value * gain);
+}
+
+export function encodeMp3(samples, rate = SAMPLE_RATE) {
+  const pcm = Int16Array.from(samples, value => Math.max(-32768, Math.min(32767, Math.round(value * 32767))));
+  const encoder = new Mp3Encoder(1, rate, BITRATE), parts = [];
+  for (let i = 0; i < pcm.length; i += 1152) { const chunk = encoder.encodeBuffer(pcm.subarray(i, i + 1152)); if (chunk.length) parts.push(Buffer.from(chunk)); }
+  const tail = encoder.flush(); if (tail.length) parts.push(Buffer.from(tail));
+  return Buffer.concat(parts);
+}
+
+export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+
+/** Loudness facts of a clip, used to catch a broken (silent) render. */
+export function levels(samples) {
+  let peak = 0, sum = 0;
+  for (const value of samples) { peak = Math.max(peak, Math.abs(value)); sum += value * value; }
+  return { peak, rms: Math.sqrt(sum / Math.max(1, samples.length)) };
+}
+
+// Kokoro reads at most 510 symbols at once and silently cuts the rest, so a
+// long line is rendered in parts, split after sentences (or, for one very long
+// sentence, after commas), and the parts are joined with a sentence pause.
+export const MAX_SYMBOLS = 480;
+const SENTENCE_GAP_MS = 250;
+
+export function splitPhonemes(phonemes, max = MAX_SYMBOLS) {
+  if (phonemes.length <= max) return [phonemes];
+  const pack = (pieces, joiner) => {
+    const out = [];
+    for (const piece of pieces) {
+      const last = out.at(-1);
+      if (last !== undefined && last.length + joiner.length + piece.length <= max) out[out.length - 1] = `${last}${joiner}${piece}`;
+      else out.push(piece);
+    }
+    return out;
+  };
+  const sentences = phonemes.split(/(?<=[.!?…])\s+/).flatMap(sentence => (sentence.length <= max
+    ? [sentence] : pack(sentence.split(/(?<=[,;:—])\s+/), ' ')));
+  const parts = pack(sentences, ' ');
+  const tooLong = parts.find(part => part.length > max);
+  if (tooLong) throw new Error(`A sentence is too long for Kokoro (${tooLong.length} symbols, at most ${max}); add a comma or split the line.`);
+  return parts;
+}
+
+let model;
+/** Renders a line of text in a voice; returns the MP3 bytes and facts about the clip. */
+export async function render(text, voice, overrides = loadOverrides()) {
+  checkVoice(voice);
+  const phonemes = await phonemesFor(text, voice, overrides);
+  model ??= await KokoroTTS.from_pretrained(MODEL, { dtype: 'fp32', device: 'cpu' });
+  const pieces = [];
+  let rate = SAMPLE_RATE;
+  for (const part of splitPhonemes(phonemes)) {
+    const { input_ids } = model.tokenizer(part, { truncation: true });
+    const audio = await model.generate_from_ids(input_ids, { voice });
+    rate = audio.sampling_rate;
+    if (pieces.length) pieces.push(new Float32Array(Math.round(rate * (SENTENCE_GAP_MS - 2 * PAD_MS) / 1000)));
+    pieces.push(trimSilence(audio.audio, rate));
+  }
+  const joined = new Float32Array(pieces.reduce((n, piece) => n + piece.length, 0));
+  let at = 0; for (const piece of pieces) { joined.set(piece, at); at += piece.length; }
+  const samples = limitPeak(joined);
+  const mp3 = encodeMp3(samples, rate);
+  return { mp3, phonemes, parts: Math.ceil(pieces.length / 2), sha256: sha256(mp3), ms: Math.round(samples.length / rate * 1000), ...levels(samples) };
+}
