@@ -29,10 +29,11 @@ const rollSteps = intro.steps.flatMap(st => {
 });
 
 describe('the thrown die', () => {
-  it('is in every introduction step with a roll (the four of them)', () => {
+  it('is in every introduction step with a roll (the five of them)', () => {
     expect(rollSteps.map(r => r.caption.slice(0, 30))).toEqual([
       'When the dice show the number ',
       'When its number is rolled: 2 P',
+      'A Power Plant makes the Power ',
       'A Teleporter on a building\'s o',
       'A Teleporter on an input lets ',
     ]);

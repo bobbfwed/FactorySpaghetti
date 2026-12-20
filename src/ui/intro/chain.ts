@@ -7,7 +7,9 @@
 // higher-value material in place of a lower one. No factory takes the material it makes, and a
 // Tesseract is never an input.
 
-import { FACTORY_RECIPES, MATERIAL_VALUES, type Material, type PieceType } from '../../engine/config';
+import {
+  FACTORY_RECIPES, MATERIAL_VALUES, POWER_PLANT_BASE_YIELD, POWER_PLANT_INPUTS, POWER_PLANT_MATERIAL_YIELD, type Material, type PieceType,
+} from '../../engine/config';
 
 export type ChainFactory = 'plateFact' | 'sphereFact' | 'tesseractFact';
 export const CHAIN_FACTORIES: readonly ChainFactory[] = ['plateFact', 'sphereFact', 'tesseractFact'];
@@ -72,4 +74,15 @@ export function standInRows(): StandInRow[] {
     }
     return { factory, product: row.product, base: row.inputs, swapped, at };
   });
+}
+
+/**
+ * The Power Plant's page: what lies in its input (null: nothing) and the Power Tokens it gives
+ * (RULES.md "Production": 1, or 2, 5 or 10 for the Ore, Plate or Sphere it uses up).
+ */
+export function powerRows(): { input: Material | null; tokens: number }[] {
+  return [
+    { input: null, tokens: POWER_PLANT_BASE_YIELD },
+    ...POWER_PLANT_INPUTS.map(m => ({ input: m, tokens: POWER_PLANT_MATERIAL_YIELD[m as Exclude<Material, 'tesseract'>] })),
+  ];
 }

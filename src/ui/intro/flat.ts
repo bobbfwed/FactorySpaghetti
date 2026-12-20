@@ -7,7 +7,9 @@
 // and every delay and duration is scaled by --k on the picture (the introduction's time scale,
 // speed.ts). With motion off the picture carries `is-still` and shows its finished state.
 
-import { MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, cardCost, type Material } from '../../engine/config';
+import {
+  MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, cardCost, type Material,
+} from '../../engine/config';
 import { h, type Child } from '../dom';
 import { icon } from '../icons';
 import { cardFace, die, pips, MATERIAL_ICON } from '../game/pieces';
@@ -18,7 +20,7 @@ import type { FigureCache } from '../guide/figures/jobs';
 import { picJob } from '../guide/figures/render';
 import type { FigModel } from '../guide/figures/types';
 import { BUILDING_NAME } from '../guide/content/facts';
-import { chainRows, standInRows, type ChainFactory } from './chain';
+import { chainRows, powerRows, standInRows, type ChainFactory } from './chain';
 import type { FlatPicture } from './types';
 
 const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
@@ -203,6 +205,24 @@ function standIn(mp: MaterialPictures): HTMLElement {
   return h('div', { class: 'in-flat in-standin' }, blocks);
 }
 
+// ── The Power Plant ──
+
+/** What a Power Plant gives for nothing, Ore, a Plate and a Sphere in its input. */
+function powerYield(mp: MaterialPictures): HTMLElement {
+  const rows = powerRows().map((r, i) => {
+    const d = i * 650;
+    const input = r.input ? mp.pic(r.input) : h('span', { class: 'in-mat in-empty', attrs: { 'aria-hidden': 'true' } });
+    const plant = h('div', { class: 'in-fac', attrs: { 'data-factory': 'powerPlant' } },
+      mp.piece('tile-power-plant', 'in-tile3d', h('span', { class: 'in-hex', attrs: { 'aria-hidden': 'true' } })));
+    const gain = h('div', { class: 'in-gain' },
+      mp.piece('power-token', 'in-token', icon('power')),
+      h('span', { class: 'in-val', text: String(r.tokens) }));
+    return h('div', { class: 'in-crow', attrs: { 'data-tokens': String(r.tokens) } },
+      fresh(h('div', { class: 'in-ins' }, input), d), sign('→', d + 150), fresh(plant, d + 250), sign('→', d + 400), fresh(gain, d + 500));
+  });
+  return h('div', { class: 'in-flat in-chain in-power' }, h('div', { class: 'in-powername', text: BUILDING_NAME.powerPlant }), rows);
+}
+
 // ── More Mines, more dice ──
 
 function dice(mines: 1 | 2 | 3): HTMLElement {
@@ -250,6 +270,7 @@ export function flatPicture(f: FlatPicture, mp: MaterialPictures, still: boolean
     : f.k === 'values' ? values(mp, f.stage)
       : f.k === 'chain' ? chain(mp)
       : f.k === 'standIn' ? standIn(mp)
+      : f.k === 'powerYield' ? powerYield(mp)
       : f.k === 'dice' ? dice(f.mines)
         : f.k === 'cards' ? cards(f.cards)
           : close();

@@ -29,6 +29,12 @@ export type FlatPicture =
    * place (marked). Every row is a recipe of config.FACTORY_RECIPES.
    */
   | { readonly k: 'standIn' }
+  /**
+   * What a Power Plant gives: one row each for an empty input, Ore, a Plate and a Sphere, with the
+   * Power Plant's tile and the Power Tokens it gives (config.POWER_PLANT_BASE_YIELD and
+   * POWER_PLANT_MATERIAL_YIELD).
+   */
+  | { readonly k: 'powerYield' }
   /** One die per Mine, and how often each total comes up (computed from the dice). */
   | { readonly k: 'dice'; readonly mines: 1 | 2 | 3 }
   /** Leverage card faces, with the card price for one Mine. */

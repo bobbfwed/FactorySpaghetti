@@ -53,86 +53,94 @@
   },
   {
     "id": "intro.14",
-    "text": "A belt lies on one board piece and joins two of its connection points. Belts continue from piece to piece where their ends meet."
+    "text": "A Power Plant makes the Power Tokens that pay for running factories. When its number is rolled it runs for free and uses up the material in its input."
   },
   {
     "id": "intro.15",
-    "text": "To feed a building, the belt lies on the piece next to it, with one end facing the building's input."
+    "text": "With nothing in its input it gives 1 Power Token; with Ore 2, a Plate 5 and a Sphere 10. Every player starts with a Power Plant and 3 Power Tokens, and may hold up to 10."
   },
   {
     "id": "intro.16",
-    "text": "No tight turns: the two ends of a belt must be more than two connection points apart."
+    "text": "A belt lies on one board piece and joins two of its connection points. Belts continue from piece to piece where their ends meet."
   },
   {
     "id": "intro.17",
-    "text": "A belt end may not face the input or output of another player's building. Here the point next to Red's input is refused."
+    "text": "To feed a building, the belt lies on the piece next to it, with one end facing the building's input."
   },
   {
     "id": "intro.18",
-    "text": "Ore is worth 1."
+    "text": "No tight turns: the two ends of a belt must be more than two connection points apart."
   },
   {
     "id": "intro.19",
-    "text": "A Plate is worth 3."
+    "text": "A belt end may not face the input or output of another player's building. Here the point next to Red's input is refused."
   },
   {
     "id": "intro.20",
-    "text": "A Sphere is worth 7."
+    "text": "Ore is worth 1."
   },
   {
     "id": "intro.21",
-    "text": "A Tesseract is worth 23. Prices are paid in these values, and the bank breaks a Plate, Sphere or Tesseract down into smaller materials of the same value."
+    "text": "A Plate is worth 3."
   },
   {
     "id": "intro.22",
-    "text": "At the end of every round each player gets free Control Module upgrades: one for each Mine on the board, all on one building."
+    "text": "A Sphere is worth 7."
   },
   {
     "id": "intro.23",
-    "text": "An upgrade swaps the Control Module on one of your buildings for a higher one from your tray, one number per upgrade. Only numbers still in your tray can be used."
+    "text": "A Tesseract is worth 23. Prices are paid in these values, and the bank breaks a Plate, Sphere or Tesseract down into smaller materials of the same value."
   },
   {
     "id": "intro.24",
-    "text": "Your turn ends by placing your meeple. Every Mine has two meeple points."
+    "text": "At the end of every round each player gets free Control Module upgrades: one for each Mine on the board, all on one building."
   },
   {
     "id": "intro.25",
-    "text": "The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third."
+    "text": "An upgrade swaps the Control Module on one of your buildings for a higher one from your tray, one number per upgrade. Only numbers still in your tray can be used."
   },
   {
     "id": "intro.26",
-    "text": "The upgrade point gives Mine credits: upgrades for the end of the round, 2 on the first Mine, 3 on the second and 4 on the third. Apart from Leverage cards, they are the only way to claim another building."
+    "text": "Your turn ends by placing your meeple. Every Mine has two meeple points."
   },
   {
     "id": "intro.27",
-    "text": "Your meeple can also go on a building you have claimed. At the end of the round you may then collect what is in its output and run it once yourself, without a roll, paying its Power Tokens as usual."
+    "text": "The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third."
   },
   {
     "id": "intro.28",
-    "text": "A Teleporter on a building's output sends what the building makes straight into your materials."
+    "text": "The upgrade point gives Mine credits: upgrades for the end of the round, 2 on the first Mine, 3 on the second and 4 on the third. Apart from Leverage cards, they are the only way to claim another building."
   },
   {
     "id": "intro.29",
-    "text": "A Teleporter on an input lets you fill that input from your materials when the building runs."
+    "text": "Your meeple can also go on a building you have claimed. At the end of the round you may then collect what is in its output and run it once yourself, without a roll, paying its Power Tokens as usual."
   },
   {
     "id": "intro.30",
-    "text": "One die is rolled for each Mine on the board. With one Mine, every number from 1 to 6 is equally likely."
+    "text": "A Teleporter on a building's output sends what the building makes straight into your materials."
   },
   {
     "id": "intro.31",
-    "text": "With two Mines, 7 comes up most often and 1 never: Control Modules near 7 now run most often."
+    "text": "A Teleporter on an input lets you fill that input from your materials when the building runs."
   },
   {
     "id": "intro.32",
-    "text": "With three Mines the middle numbers, 10 and 11, come up most often."
+    "text": "One die is rolled for each Mine on the board. With one Mine, every number from 1 to 6 is equally likely."
   },
   {
     "id": "intro.33",
-    "text": "Leverage cards bend the rules in your favour: extra pieces, free claims, material, Power Tokens. You buy them in your actions step for the number of Mines + 1, and may play up to 2 a turn."
+    "text": "With two Mines, 7 comes up most often and 1 never: Control Modules near 7 now run most often."
   },
   {
     "id": "intro.34",
+    "text": "With three Mines the middle numbers, 10 and 11, come up most often."
+  },
+  {
+    "id": "intro.35",
+    "text": "Leverage cards bend the rules in your favour: extra pieces, free claims, material, Power Tokens. You buy them in your actions step for the number of Mines + 1, and may play up to 2 a turn."
+  },
+  {
+    "id": "intro.36",
     "text": "That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions."
   },
   {

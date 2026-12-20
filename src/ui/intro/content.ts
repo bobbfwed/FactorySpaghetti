@@ -5,7 +5,8 @@
 // engine's config, so a tuning change cannot leave the introduction wrong without a test failing.
 
 import {
-  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, cardCost, pieceTemplate,
+  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD,
+  POWER_TOKEN_CAP, STARTING_POWER_TOKENS, cardCost, pieceTemplate,
   type CardType, type Material,
 } from '../../engine/config';
 import { MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS } from '../../engine/rules/mineRewards';
@@ -154,6 +155,13 @@ export const CHAIN_CAPTION = 'Each factory needs one of every lower material: a 
  * the pictures' (chain.ts standInRows).
  */
 export const STAND_IN_CAPTION = 'A higher-value material can stand in for a lower one, as long as it is below what the factory makes: two Plates also make a Sphere, and Ore with two Spheres a Tesseract.';
+
+/** Blue's Power Plant (scene "The Power Plant"): its input faces an ore exit of the Mine's smaller half. */
+const PP_AT = { q: 0, r: 1, rot: 1 } as const;
+/** Where Power Tokens come from (RULES.md "Production": Power Plants cost nothing to run). */
+export const POWER_PLANT_CAPTION = 'A Power Plant makes the Power Tokens that pay for running factories. When its number is rolled it runs for free and uses up the material in its input.';
+/** What a Power Plant gives (config POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD), the start and the limit. */
+export const POWER_YIELD_CAPTION = `With nothing in its input it gives ${POWER_PLANT_BASE_YIELD === 1 ? '1 Power Token' : `${POWER_PLANT_BASE_YIELD} Power Tokens`}; with Ore ${POWER_PLANT_MATERIAL_YIELD.ore}, a Plate ${POWER_PLANT_MATERIAL_YIELD.plate} and a Sphere ${POWER_PLANT_MATERIAL_YIELD.sphere}. Every player starts with a Power Plant and ${STARTING_POWER_TOKENS} Power Tokens, and may hold up to ${POWER_TOKEN_CAP}.`;
 
 /** Leverage cards shown: extra pieces, a free claim, material, Power Tokens. */
 export const CARD_EXAMPLES: readonly CardType[] = ['overstockSupplies', 'shortSale', 'solarFlare'];
@@ -331,6 +339,40 @@ export const INTRO: readonly IntroScene[] = [
         caption: STAND_IN_CAPTION,
         alt: `${standInRows().map(r => `${BUILDING_NAME[r.factory]}: ${supplyWords(r.base)}, or ${supplyWords(r.swapped)}, make a ${MATERIAL_NAME[r.product]}`).join('. ')}. The material standing in is ringed.`,
         flat: { k: 'standIn' },
+      },
+    ],
+  },
+  {
+    // Where the Power Tokens that pay for running factories come from: Blue's Power Plant, with
+    // Control Module 2 and Ore from the Mine in its input, runs on Red's roll of 2.
+    id: 'power-plant',
+    title: 'The Power Plant',
+    board: {
+      start: {
+        scene: { pieces: [MINE, { id: 'pp', type: 'powerPlant', q: PP_AT.q, r: PP_AT.r, rot: PP_AT.rot, claims: [[0, 2]], input: ['ore'] }] },
+        turn: { seat: 1, phase: 'roll' },
+        players: [{ power: STARTING_POWER_TOKENS }],
+      },
+      portraitTurn: 1.5,
+      side: { player: 0, holdings: [0], roll: true },
+      throwDice: { q: 1, r: 1, from: { q: 2, r: 1 }, ...INTRO_DIE },
+    },
+    steps: [
+      {
+        caption: POWER_PLANT_CAPTION,
+        alt: `Red rolls a 2: Blue's Power Plant, with Control Module 2, runs; the Ore in its input is used up and Blue's Power Tokens go from ${STARTING_POWER_TOKENS} to ${STARTING_POWER_TOKENS + POWER_PLANT_MATERIAL_YIELD.ore}.`,
+        parts: [{ moves: [{ act: { type: 'ROLL_DICE', rolls: [2] } }] }],
+      },
+    ],
+  },
+  {
+    id: 'power-yield',
+    title: 'The Power Plant',
+    steps: [
+      {
+        caption: POWER_YIELD_CAPTION,
+        alt: `A Power Plant with nothing in its input gives ${tokens(POWER_PLANT_BASE_YIELD)}, with Ore ${tokens(POWER_PLANT_MATERIAL_YIELD.ore)}, with a Plate ${tokens(POWER_PLANT_MATERIAL_YIELD.plate)}, with a Sphere ${tokens(POWER_PLANT_MATERIAL_YIELD.sphere)}.`,
+        flat: { k: 'powerYield' },
       },
     ],
   },

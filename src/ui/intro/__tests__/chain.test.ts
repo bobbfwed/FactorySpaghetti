@@ -65,10 +65,10 @@ describe('from Ore to Tesseract', () => {
     expect(STAND_IN_CAPTION).toContain('Ore with two Spheres a Tesseract');
   });
 
-  it('comes right after "One way only" and before "Belts", as two flat pictures', () => {
+  it('comes right after "One way only" and before the Power Plant, as two flat pictures', () => {
     const ids = INTRO.map(s => s.id);
     expect(ids.indexOf('chain')).toBe(ids.indexOf('one-way-side') + 1);
-    expect(ids[ids.indexOf('chain') + 1]).toBe('belts');
+    expect(ids[ids.indexOf('chain') + 1]).toBe('power-plant');
     const steps = buildIntro(INTRO).steps.filter(s => s.sceneId === 'chain');
     expect(steps.map(s => s.picture)).toEqual([{ kind: 'flat', flat: { k: 'chain' } }, { kind: 'flat', flat: { k: 'standIn' } }]);
     expect(steps.map(s => s.caption)).toEqual([CHAIN_CAPTION, STAND_IN_CAPTION]);

@@ -1,5 +1,5 @@
 {
-  "version": "e561041facd8",
+  "version": "3c5259521eef",
   "voice": "am_fenrir",
   "speed": 1.15,
   "clips": {
@@ -84,107 +84,117 @@
       "ms": 9570
     },
     "intro.14": {
-      "file": "intro.14-bba82fae.mp3",
+      "file": "intro.14-6936b784.mp3",
+      "text": "A Power Plant makes the Power Tokens that pay for running factories. When its number is rolled it runs for free and uses up the material in its input.",
+      "ms": 8620
+    },
+    "intro.15": {
+      "file": "intro.15-e988ae6b.mp3",
+      "text": "With nothing in its input it gives 1 Power Token; with Ore 2, a Plate 5 and a Sphere 10. Every player starts with a Power Plant and 3 Power Tokens, and may hold up to 10.",
+      "ms": 10100
+    },
+    "intro.16": {
+      "file": "intro.16-bba82fae.mp3",
       "text": "A belt lies on one board piece and joins two of its connection points. Belts continue from piece to piece where their ends meet.",
       "ms": 7030
     },
-    "intro.15": {
-      "file": "intro.15-a0227556.mp3",
+    "intro.17": {
+      "file": "intro.17-a0227556.mp3",
       "text": "To feed a building, the belt lies on the piece next to it, with one end facing the building's input.",
       "ms": 4990
     },
-    "intro.16": {
-      "file": "intro.16-f1d6c1ef.mp3",
+    "intro.18": {
+      "file": "intro.18-f1d6c1ef.mp3",
       "text": "No tight turns: the two ends of a belt must be more than two connection points apart.",
       "ms": 4380
     },
-    "intro.17": {
-      "file": "intro.17-c4b8c2d5.mp3",
+    "intro.19": {
+      "file": "intro.19-c4b8c2d5.mp3",
       "text": "A belt end may not face the input or output of another player's building. Here the point next to Red's input is refused.",
       "ms": 6820
     },
-    "intro.18": {
-      "file": "intro.18-dcaceabe.mp3",
+    "intro.20": {
+      "file": "intro.20-dcaceabe.mp3",
       "text": "Ore is worth 1.",
       "ms": 920
     },
-    "intro.19": {
-      "file": "intro.19-47e92144.mp3",
+    "intro.21": {
+      "file": "intro.21-47e92144.mp3",
       "text": "A Plate is worth 3.",
       "ms": 1080
     },
-    "intro.20": {
-      "file": "intro.20-8c75b799.mp3",
+    "intro.22": {
+      "file": "intro.22-8c75b799.mp3",
       "text": "A Sphere is worth 7.",
       "ms": 1130
     },
-    "intro.21": {
-      "file": "intro.21-4c1b1fbc.mp3",
+    "intro.23": {
+      "file": "intro.23-4c1b1fbc.mp3",
       "text": "A Tesseract is worth 23. Prices are paid in these values, and the bank breaks a Plate, Sphere or Tesseract down into smaller materials of the same value.",
       "ms": 8970
     },
-    "intro.22": {
-      "file": "intro.22-e4500411.mp3",
+    "intro.24": {
+      "file": "intro.24-e4500411.mp3",
       "text": "At the end of every round each player gets free Control Module upgrades: one for each Mine on the board, all on one building.",
       "ms": 6810
     },
-    "intro.23": {
-      "file": "intro.23-dd4df6fe.mp3",
+    "intro.25": {
+      "file": "intro.25-dd4df6fe.mp3",
       "text": "An upgrade swaps the Control Module on one of your buildings for a higher one from your tray, one number per upgrade. Only numbers still in your tray can be used.",
       "ms": 8830
     },
-    "intro.24": {
-      "file": "intro.24-9e8b0ad5.mp3",
+    "intro.26": {
+      "file": "intro.26-9e8b0ad5.mp3",
       "text": "Your turn ends by placing your meeple. Every Mine has two meeple points.",
       "ms": 3970
     },
-    "intro.25": {
-      "file": "intro.25-491ab73a.mp3",
+    "intro.27": {
+      "file": "intro.27-491ab73a.mp3",
       "text": "The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third.",
       "ms": 7050
     },
-    "intro.26": {
-      "file": "intro.26-e91b8a0b.mp3",
+    "intro.28": {
+      "file": "intro.28-e91b8a0b.mp3",
       "text": "The upgrade point gives Mine credits: upgrades for the end of the round, 2 on the first Mine, 3 on the second and 4 on the third. Apart from Leverage cards, they are the only way to claim another building.",
       "ms": 10840
     },
-    "intro.27": {
-      "file": "intro.27-d313586a.mp3",
+    "intro.29": {
+      "file": "intro.29-d313586a.mp3",
       "text": "Your meeple can also go on a building you have claimed. At the end of the round you may then collect what is in its output and run it once yourself, without a roll, paying its Power Tokens as usual.",
       "ms": 10070
     },
-    "intro.28": {
-      "file": "intro.28-156b0775.mp3",
+    "intro.30": {
+      "file": "intro.30-156b0775.mp3",
       "text": "A Teleporter on a building's output sends what the building makes straight into your materials.",
       "ms": 4610
     },
-    "intro.29": {
-      "file": "intro.29-d3566af6.mp3",
+    "intro.31": {
+      "file": "intro.31-d3566af6.mp3",
       "text": "A Teleporter on an input lets you fill that input from your materials when the building runs.",
       "ms": 4930
     },
-    "intro.30": {
-      "file": "intro.30-784a3892.mp3",
+    "intro.32": {
+      "file": "intro.32-784a3892.mp3",
       "text": "One die is rolled for each Mine on the board. With one Mine, every number from 1 to 6 is equally likely.",
       "ms": 6140
     },
-    "intro.31": {
-      "file": "intro.31-4c771f8f.mp3",
+    "intro.33": {
+      "file": "intro.33-4c771f8f.mp3",
       "text": "With two Mines, 7 comes up most often and 1 never: Control Modules near 7 now run most often.",
       "ms": 6110
     },
-    "intro.32": {
-      "file": "intro.32-1ebf3741.mp3",
+    "intro.34": {
+      "file": "intro.34-1ebf3741.mp3",
       "text": "With three Mines the middle numbers, 10 and 11, come up most often.",
       "ms": 3490
     },
-    "intro.33": {
-      "file": "intro.33-d0fdb6dc.mp3",
+    "intro.35": {
+      "file": "intro.35-d0fdb6dc.mp3",
       "text": "Leverage cards bend the rules in your favour: extra pieces, free claims, material, Power Tokens. You buy them in your actions step for the number of Mines + 1, and may play up to 2 a turn.",
       "ms": 10970
     },
-    "intro.34": {
-      "file": "intro.34-50257f0c.mp3",
+    "intro.36": {
+      "file": "intro.36-50257f0c.mp3",
       "text": "That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions.",
       "ms": 7640
     },

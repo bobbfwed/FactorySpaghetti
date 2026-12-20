@@ -219,8 +219,11 @@ describe('a piece paid or gained travels as itself', () => {
             }
           } else {
             gained++;
-            expect(start.x).toBeCloseTo(boardPt.x, 6);
-            expect(start.y).toBeCloseTo(boardPt.y, 6);
+            // A Power Token made by a Power Plant comes out of the building's Control Module.
+            const made = kind === 'power' && (there as { kind?: string }).kind === 'piece'
+              ? onPic(whereOf({ piece: (there as { pieceId: string }).pieceId, centre: true })) : boardPt;
+            expect(start.x).toBeCloseTo(made.x, 6);
+            expect(start.y).toBeCloseTo(made.y, 6);
             expect(end, `step ${step.index + 1}: lands on the next free place`).toEqual(place(before));
           }
           // The well counts each piece as it leaves or lands, and ends at the engine's count.
