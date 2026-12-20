@@ -40,6 +40,10 @@ html.intro-open, html.intro-open body { overflow: hidden; }
 /* Narrow phones: the symbol alone (its name is in its label and tooltip). */
 @media (max-width: 420px) { .in-againtext { display: none; } .in-again { padding: 0; } }
 .in-again .ic { width: 18px; height: 18px; }
+/* Read the introduction aloud (ui/voice): the speaker, on every step; crossed out while off. */
+.in-voice { flex: none; min-height: 44px; min-width: 44px; padding: 0; display: inline-grid; place-items: center; }
+.in-voice .ic { width: 20px; height: 20px; }
+.in-voice[aria-pressed="false"] { color: var(--text-2); }
 
 /* The side panel (tray, Power Tokens, dice) is the guide's; here it stays compact. */
 .in-side .g-ptray .tg-modtray { grid-template-columns: repeat(9, var(--m, 22px)); --m: 24px; --mg: 3px; }

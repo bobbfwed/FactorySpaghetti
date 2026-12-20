@@ -31,6 +31,17 @@ describe('the offline file list', () => {
     expect(isPrecached('./models/mine-1.glb')).toBe(true);
   });
 
+  it('leaves the voice clips out (they are stored as they are first played)', () => {
+    const entries = precacheEntries([
+      { path: 'index.html', bytes: bytes('<html>') },
+      { path: 'voice/turn.yours-1a2b3c4d.mp3', bytes: bytes('mp3') },
+      { path: 'voice\\intro.01-0f0f0f0f.mp3', bytes: bytes('mp3') },
+    ]);
+    expect(entries.map(e => e.url)).toEqual(['./']);
+    expect(isPrecached('./voice/over-12345678.mp3')).toBe(false);
+    expect(isPrecached('assets/voice-index-abc.js')).toBe(true);
+  });
+
   it('gives a file the same revision while it is unchanged, and another when it changes', () => {
     expect(fileRev(bytes('model A'))).toBe(fileRev(bytes('model A')));
     expect(fileRev(bytes('model A'))).not.toBe(fileRev(bytes('model B')));

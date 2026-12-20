@@ -1,0 +1,178 @@
+[
+  {
+    "id": "intro.01",
+    "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts (3 with 5 or 6 players) on their own turn wins."
+  },
+  {
+    "id": "intro.02",
+    "text": "This is the first Mine. Ore comes out of it without end, at any of its 13 exits."
+  },
+  {
+    "id": "intro.03",
+    "text": "A building takes material in at its input, the side with the arrow pointing in. This Plate Factory's input faces a Mine exit."
+  },
+  {
+    "id": "intro.04",
+    "text": "Once the building carries one of your Control Modules it is yours, and Ore flows straight in."
+  },
+  {
+    "id": "intro.05",
+    "text": "When the dice show the number on your Control Module, on anyone's turn, you may run the building."
+  },
+  {
+    "id": "intro.06",
+    "text": "Running a Plate Factory costs 1 Power Token and turns the Ore into a Plate."
+  },
+  {
+    "id": "intro.07",
+    "text": "A Sphere Factory needs two materials: Ore and a Plate, or two Plates. Placed against the Plate Factory's output, it gets the Plate directly."
+  },
+  {
+    "id": "intro.08",
+    "text": "Its second input is not next to the Mine. A board piece placed in between carries a belt from a Mine exit to it."
+  },
+  {
+    "id": "intro.09",
+    "text": "When its number is rolled: 2 Power Tokens, and the Ore and the Plate become a Sphere."
+  },
+  {
+    "id": "intro.10",
+    "text": "Material moves one way: in at the input arrows, out at the output arrow."
+  },
+  {
+    "id": "intro.11",
+    "text": "Material never enters through any other side: a Mine exit or a belt facing a building's belt connection point puts nothing into it."
+  },
+  {
+    "id": "intro.12",
+    "text": "A belt lies on one board piece and joins two of its connection points. Belts continue from piece to piece where their ends meet."
+  },
+  {
+    "id": "intro.13",
+    "text": "To feed a building, the belt lies on the piece next to it, with one end facing the building's input."
+  },
+  {
+    "id": "intro.14",
+    "text": "No tight turns: the two ends of a belt must be more than two connection points apart."
+  },
+  {
+    "id": "intro.15",
+    "text": "A belt end may not face the input or output of another player's building. Here the point next to Red's input is refused."
+  },
+  {
+    "id": "intro.16",
+    "text": "Ore is worth 1."
+  },
+  {
+    "id": "intro.17",
+    "text": "A Plate is worth 3."
+  },
+  {
+    "id": "intro.18",
+    "text": "A Sphere is worth 7."
+  },
+  {
+    "id": "intro.19",
+    "text": "A Tesseract is worth 23. Prices are paid in these values, and the bank breaks a Plate, Sphere or Tesseract down into smaller materials of the same value."
+  },
+  {
+    "id": "intro.20",
+    "text": "At the end of every round each player gets free Control Module upgrades: one for each Mine on the board, all on one building."
+  },
+  {
+    "id": "intro.21",
+    "text": "An upgrade swaps the Control Module on one of your buildings for a higher one from your tray, one number per upgrade. Only numbers still in your tray can be used."
+  },
+  {
+    "id": "intro.22",
+    "text": "Your turn ends by placing your meeple. Every Mine has two meeple points."
+  },
+  {
+    "id": "intro.23",
+    "text": "The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third."
+  },
+  {
+    "id": "intro.24",
+    "text": "The upgrade point gives Mine credits: upgrades for the end of the round, 2 on the first Mine, 3 on the second and 4 on the third. Apart from Leverage cards, they are the only way to claim another building."
+  },
+  {
+    "id": "intro.25",
+    "text": "Your meeple can also go on a building you have claimed. At the end of the round you may then collect what is in its output and run it once yourself, without a roll, paying its Power Tokens as usual."
+  },
+  {
+    "id": "intro.26",
+    "text": "A Teleporter on a building's output sends what the building makes straight into your materials."
+  },
+  {
+    "id": "intro.27",
+    "text": "A Teleporter on an input lets you fill that input from your materials when the building runs."
+  },
+  {
+    "id": "intro.28",
+    "text": "One die is rolled for each Mine on the board. With one Mine, every number from 1 to 6 is equally likely."
+  },
+  {
+    "id": "intro.29",
+    "text": "With two Mines, 7 comes up most often and 1 never: Control Modules near 7 now run most often."
+  },
+  {
+    "id": "intro.30",
+    "text": "With three Mines the middle numbers, 10 and 11, come up most often."
+  },
+  {
+    "id": "intro.31",
+    "text": "Leverage cards bend the rules in your favour: extra pieces, free claims, material, Power Tokens. You buy them in your actions step for the number of Mines + 1, and may play up to 2 a turn."
+  },
+  {
+    "id": "intro.32",
+    "text": "That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions."
+  },
+  {
+    "id": "turn.yours",
+    "text": "Your turn."
+  },
+  {
+    "id": "round.end",
+    "text": "End of the round."
+  },
+  {
+    "id": "round.last",
+    "text": "Last round."
+  },
+  {
+    "id": "over",
+    "text": "Game over."
+  },
+  {
+    "id": "over.win",
+    "text": "Game over. You win."
+  },
+  {
+    "id": "over.shared",
+    "text": "Game over. You share the win."
+  },
+  {
+    "id": "wait.you",
+    "text": "The other players are waiting for you."
+  },
+  {
+    "id": "wait.intro",
+    "text": "The game is waiting for you to finish the introduction."
+  },
+  {
+    "id": "time.ten",
+    "text": "Ten seconds left."
+  },
+  {
+    "id": "card.net-surplus-sell-off",
+    "text": "Net Surplus Sell-Off was played on you."
+  },
+  {
+    "id": "card.asset-forfeiture",
+    "text": "Asset Forfeiture was played on you."
+  },
+  {
+    "id": "card.sink-hole",
+    "text": "Sink Hole was played on you."
+  }
+]

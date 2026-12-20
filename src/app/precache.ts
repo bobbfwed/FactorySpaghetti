@@ -21,11 +21,16 @@ export interface PrecacheEntry {
   bytes: number;
 }
 
-/** Files never stored by the worker: the worker itself, source maps, and hidden files. */
+/**
+ * Files never stored by the worker at install: the worker itself, source maps, hidden files, and the
+ * recorded voice clips (voice/): those are stored one by one as they are first played or warmed up,
+ * in a store of their own (public/sw.js), so the install stays small.
+ */
 export function isPrecached(path: string): boolean {
   const p = path.replace(/\\/g, '/').replace(/^\.?\//, '');
   const name = p.split('/').pop() ?? '';
   if (p === 'sw.js') return false;
+  if (p.startsWith('voice/')) return false;
   if (name.endsWith('.map')) return false;
   if (p.split('/').some(part => part.startsWith('.'))) return false;
   return p.length > 0;

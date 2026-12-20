@@ -30,6 +30,9 @@ import { markIntroSeen } from './introPref';
 import { INTRO_STARTED_TEXT, nameList } from './gameStart';
 import { confirmOpen } from '../confirmDialog';
 import { claimIntroPop, owePop, setIntroOpen, type IntroCloseHow, type IntroOptions } from './open';
+import { onFeelChange } from '../game/feel';
+import { pageVoice } from '../voice/voice';
+import { introLineId } from '../voice/kinds';
 
 const HISTORY_KEY = 'fsIntro';
 
@@ -118,6 +121,8 @@ export class IntroView {
   private readonly backBtn: HTMLButtonElement;
   private readonly closeBtn: HTMLButtonElement;
   private readonly againBtn: HTMLButtonElement;
+  private readonly voiceBtn: HTMLButtonElement;
+  private readonly offFeel: () => void;
   private readonly opener: HTMLElement | null;
   private pushed = false;
   private closing: IntroCloseHow | null | undefined = undefined;
@@ -146,6 +151,8 @@ export class IntroView {
     this.nopic = h('div', { class: 'in-nopic', hidden: true, text: 'The 3D pictures cannot be drawn on this device. The words still tell the whole story.' });
     // In the header, beside Close: it never covers the picture.
     this.againBtn = h('button', { class: 'btn btn-quiet in-again', title: 'Play again', attrs: { 'data-intro': 'again', 'aria-label': 'Play this step again' }, onclick: () => this.again() }, icon('replay'), h('span', { class: 'in-againtext', text: 'Play again' }));
+    // The captions are read aloud (ui/voice); this speaker switches the reading on and off.
+    this.voiceBtn = h('button', { class: 'btn btn-quiet in-voice', attrs: { 'data-intro': 'voice' }, onclick: () => this.toggleVoice() });
     this.captionEl = h('p', { class: 'in-caption', attrs: { id: 'in-caption' } });
     this.gameNote = h('div', { class: 'in-gamenote', hidden: true, attrs: { role: 'status', 'data-intro-note': '1' } });
     this.liveEl = h('div', { class: 'g-sr', attrs: { 'aria-live': 'polite' } });
@@ -155,7 +162,7 @@ export class IntroView {
     this.barEl = h('span', { class: 'in-barfill' });
 
     this.root = h('div', { class: 'intro', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Introduction', 'aria-describedby': 'in-caption' } },
-      h('header', { class: 'in-head' }, h('span', { class: 'in-mark' }, icon('play')), this.titleEl, this.againBtn, this.closeBtn),
+      h('header', { class: 'in-head' }, h('span', { class: 'in-mark' }, icon('play')), this.titleEl, this.voiceBtn, this.againBtn, this.closeBtn),
       h('div', { class: 'in-stage' }, this.picHost, this.loading, this.nopic),
       this.captionEl,
       this.gameNote,
@@ -165,6 +172,9 @@ export class IntroView {
         h('div', { class: 'in-where' }, this.posEl, h('span', { class: 'in-progress', attrs: { 'aria-hidden': 'true' } }, this.barEl)),
         this.nextBtn));
     host.append(this.root);
+    this.offFeel = onFeelChange(() => this.syncVoice());
+    this.syncVoice();
+    pageVoice().warmIntro(clampStep(opts.step, this.intro.steps.length), this.intro.steps.length);
     if (typeof document !== 'undefined') document.documentElement?.classList?.add('intro-open');
     setIntroOpen(true);
     suspendPlays(true);
@@ -276,6 +286,9 @@ export class IntroView {
     if (this.closed) return;
     this.closed = true;
     const how = this.closing ?? null;
+    // The caption being read stops with the overlay.
+    this.offFeel();
+    pageVoice().stopIntro();
     this.stopPicture();
     this.disposeBoard();
     this.root.remove();
@@ -370,9 +383,39 @@ export class IntroView {
     this.stopPicture();
     this.index = i;
     this.label();
+    this.readCaption();
     const step = this.intro.steps[i]!;
     if (step.picture.kind === 'flat') this.showFlat(step, play);
     else this.showBoard(step, play);
+  }
+
+  /**
+   * Read the caption of the step shown (ui/voice): the caption being read stops at once (the player
+   * moved on) and this one starts, unless a notification is being spoken (it waits for its end).
+   * Nothing advances by itself, so no step waits for its reading.
+   */
+  private readCaption(): void {
+    const v = pageVoice();
+    v.stopIntro();
+    v.say(introLineId(this.index));
+  }
+
+  /** Read aloud on or off (the speaker in the header): the "The introduction" switch of Voice. */
+  private toggleVoice(): void {
+    const v = pageVoice();
+    const on = !v.allowed('intro');
+    v.setKind('intro', on);
+    if (on) this.readCaption();
+    this.syncVoice();
+  }
+
+  private syncVoice(): void {
+    const on = pageVoice().allowed('intro');
+    const label = `Read the introduction aloud: ${on ? 'on' : 'off'}`;
+    this.voiceBtn.replaceChildren(icon(on ? 'speaker' : 'speakerOff'));
+    this.voiceBtn.title = label;
+    this.voiceBtn.setAttribute('aria-label', label);
+    this.voiceBtn.setAttribute('aria-pressed', String(on));
   }
 
   private stopPicture(): void {

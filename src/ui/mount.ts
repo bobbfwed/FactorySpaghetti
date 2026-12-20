@@ -21,6 +21,9 @@ import { syncIntroAtStart } from './intro/gameStart';
 import { createChatDock } from './chat/chatDock';
 import { createTurnReminder, reminderSource } from './reminder/turnReminder';
 import { createBackdrop } from './backdrop/backdropMount';
+import { createVoiceNotice } from './voice/notice';
+import { pageVoice } from './voice/voice';
+import { createTenSecondsWatch } from './voice/watch';
 
 type ViewKey = Exclude<Screen, 'game'> | 'game-table' | 'game-text';
 
@@ -45,6 +48,10 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
   const reminderRoot = h('div', { class: 'turn-reminder-root' });
   chatRoot.after(reminderRoot);
   createTurnReminder(reminderRoot, reminderSource(ctrl));
+  // The spoken voice's notice ("Don't say this again") and its "Ten seconds left" watcher (ui/voice),
+  // made once for every screen.
+  reminderRoot.after(createVoiceNotice(pageVoice()).el);
+  createTenSecondsWatch(ctrl);
 
   let key: ViewKey | null = null;
   let view: View | null = null;

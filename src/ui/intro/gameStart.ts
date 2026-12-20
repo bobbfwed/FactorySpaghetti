@@ -14,6 +14,7 @@
 import type { AppController } from '../../app/controller';
 import { h } from '../dom';
 import { askConfirm } from '../confirmDialog';
+import { pageVoice } from '../voice/voice';
 import { closeIntro, isIntroLoading, isIntroOpen, onIntroOpen, openIntro, refreshIntro, type IntroGameStatus } from './open';
 
 /** "Bea", "Bea and Cal", "Bea, Cal and Dan". */
@@ -75,6 +76,8 @@ export function introStatus(ctrl: AppController): IntroGameStatus {
 export const INTRO_FAILED_TEXT = 'The introduction could not be opened. You can watch it later from the menu.';
 /** The safety net: this player is still on the list, but nothing is open or loading. */
 export const INTRO_YOURS_TEXT = 'The game is waiting for you to finish the introduction.';
+/** The notice above is on screen (it is spoken once each time it appears). */
+let yoursShown = false;
 
 /** The game start the overlay was last opened for (room code and the game's seed). */
 let openedFor: string | null = null;
@@ -133,6 +136,10 @@ function openAtStart(ctrl: AppController): void {
  * Null otherwise.
  */
 export function introWaitNotice(ctrl: AppController, cls = ''): HTMLElement | null {
+  const mine = ctrl.introPending && ctrl.introWaitingForMe && !isIntroOpen() && !isIntroLoading();
+  // Spoken once each time "The game is waiting for you…" appears (ui/voice).
+  if (mine && !yoursShown) pageVoice().say('wait.intro');
+  yoursShown = mine;
   if (!ctrl.introPending) return null;
   const c = `intro-wait${cls ? ` ${cls}` : ''}`;
   if (ctrl.introWaitingForMe) {

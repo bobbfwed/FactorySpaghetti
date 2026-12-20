@@ -19,10 +19,23 @@ function appVersion(): string {
 
 const APP_VERSION = appVersion();
 
+// The set of recorded voice clips (src/ui/voice/voice-index.json, written by tools/voice): the
+// service worker keeps the clips in a store named after it. Only letters, digits, dots and hyphens.
+function voiceVersion(): string {
+  try {
+    const index = JSON.parse(readFileSync(new URL('./src/ui/voice/voice-index.json', import.meta.url), 'utf8')) as { version?: unknown };
+    const v = typeof index.version === 'string' ? index.version.replace(/[^A-Za-z0-9.-]/g, '') : '';
+    return v || '0';
+  } catch {
+    return '0';
+  }
+}
+
 /**
  * Fills the placeholders in the copied public/sw.js: the app version (so every deploy changes the
- * worker and triggers the "Update ready" notice) and the list of every built file to store for
- * offline play, each with a content revision (see src/app/precache.ts).
+ * worker and triggers the "Update ready" notice), the list of every built file to store for
+ * offline play, each with a content revision (see src/app/precache.ts; the voice clips are left
+ * out), and the voice clips' version (their own store).
  */
 function listFiles(dir: string, root = dir): { path: string; bytes: Uint8Array }[] {
   const out: { path: string; bytes: Uint8Array }[] = [];
@@ -52,11 +65,13 @@ function serviceWorkerManifest(): Plugin {
       console.log(`service worker: ${entries.length} files, ${(totalBytes(entries) / 1024 / 1024).toFixed(2)} MB stored for offline play`);
       const versionToken = "'__APP_VERSION__'";
       const listToken = '/* __PRECACHE_LIST__ */ []';
+      const voiceToken = "'__VOICE_VERSION__'";
       const source = readFileSync(swPath, 'utf8');
-      if (!source.includes(versionToken) || !source.includes(listToken)) {
+      if (!source.includes(versionToken) || !source.includes(listToken) || !source.includes(voiceToken)) {
         throw new Error('public/sw.js: build placeholders not found');
       }
-      writeFileSync(swPath, source.replace(versionToken, JSON.stringify(APP_VERSION)).replace(listToken, JSON.stringify(files)));
+      writeFileSync(swPath, source.replace(versionToken, JSON.stringify(APP_VERSION)).replace(listToken, JSON.stringify(files))
+        .replace(voiceToken, JSON.stringify(voiceVersion())));
     },
   };
 }

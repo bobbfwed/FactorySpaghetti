@@ -14,6 +14,7 @@ import { COLORS } from '../icons';
 import type { Feel } from '../game/feel';
 import { deviceStorage, loadFeel, onFeelChange, prefersReducedMotion, vibrate } from '../game/feel';
 import { pageSound } from '../game/sound';
+import { pageVoice } from '../voice/voice';
 import { IDLE, REMINDER_MS, check, dueAt, noteInput, setWaiting, type ReminderClock } from './timing';
 import { factsOf, waitingForMe } from './waiting';
 
@@ -97,6 +98,8 @@ export function createTurnReminder(root: HTMLElement, src: ReminderSource, opts:
 
   const remind = (): void => {
     pageSound().play('reminder');
+    // Spoken after the chime (ui/voice): the others are waiting.
+    pageVoice().say('wait.you', { afterCue: true });
     vibrate('reminder', feel);
     setTitle(true);
     // Emptied first, so a repeat is announced again.

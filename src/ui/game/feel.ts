@@ -1,7 +1,8 @@
-// "Feel" settings (animation speed, sound, vibration, turn reminder), remembered per device, and the
+// "Feel" settings (animation speed, sound, vibration, turn reminder, voice), remembered per device, and the
 // haptic patterns. Storage and the vibrate function are passed in, so this is testable without a browser.
 
 import type { AnimSpeed } from '../../table/playback';
+import { VOICE_KINDS, type VoiceKind } from '../voice/kinds';
 
 export interface Feel {
   speed: AnimSpeed;
@@ -9,6 +10,10 @@ export interface Feel {
   vibrate: boolean;
   /** The turn reminder (ui/reminder): a flash and a sound after 45 seconds without input, online only. */
   reminder: boolean;
+  /** Spoken prompts (ui/voice), independent of `sound`. */
+  voice: boolean;
+  /** The kinds of spoken prompt switched off on this device (each has its own switch under Voice). */
+  voiceOff: VoiceKind[];
 }
 
 export const FEEL_KEY = 'fs.feel';
@@ -16,7 +21,13 @@ const SPEEDS: readonly AnimSpeed[] = ['off', 'fast', 'normal'];
 
 /** Normal speed, or no animation when the system asks for reduced motion. */
 export function defaultFeel(reducedMotion: boolean): Feel {
-  return { speed: reducedMotion ? 'off' : 'normal', sound: true, vibrate: true, reminder: true };
+  return { speed: reducedMotion ? 'off' : 'normal', sound: true, vibrate: true, reminder: true, voice: true, voiceOff: [] };
+}
+
+/** Known kinds only, each once, in the order of their switches. */
+function voiceOffOf(v: unknown): VoiceKind[] {
+  if (!Array.isArray(v)) return [];
+  return VOICE_KINDS.filter(k => v.includes(k));
 }
 
 interface KeyValue { getItem(k: string): string | null; setItem(k: string, v: string): void }
@@ -33,6 +44,9 @@ export function loadFeel(storage: KeyValue | null | undefined, reducedMotion: bo
       vibrate: typeof v.vibrate === 'boolean' ? v.vibrate : base.vibrate,
       // Stored before the reminder existed: it is on.
       reminder: typeof v.reminder === 'boolean' ? v.reminder : base.reminder,
+      // Stored before the voice existed: Voice on, nothing switched off.
+      voice: typeof v.voice === 'boolean' ? v.voice : base.voice,
+      voiceOff: voiceOffOf(v.voiceOff),
     };
   } catch {
     return base;

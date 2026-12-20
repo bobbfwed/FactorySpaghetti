@@ -13,20 +13,27 @@
 //
 // Strategies:
 //   page navigations           network first, fall back to the stored page (offline play)
+//   voice clips (voice/*.mp3)  stored copy first, else fetched and stored (their own store)
 //   files of this version      from this version's store (they match the running scripts)
 //   other same-origin GETs     network first, stored copy when offline
 //   anything cross-origin      never touched (the PeerJS broker, STUN/TURN, ...)
 
 const VERSION = '__APP_VERSION__';
 const PRECACHE = /* __PRECACHE_LIST__ */ [];
+// The recorded voice clips' set (src/ui/voice/voice-index.json "version"), filled in at build time.
+const VOICE_VERSION = '__VOICE_VERSION__';
 
 const PREFIX = 'factory-spaghetti-';
 const SHELL_CACHE = `${PREFIX}shell-${VERSION}`; // every built file of this version
 const RUNTIME_CACHE = `${PREFIX}runtime-v1`; // same-origin files outside the build list
+// The voice clips (voice/*.mp3), stored as they are first fetched, never at install: they are named
+// after their content, so a stored clip is never stale. A new set of clips gets a new store.
+const VOICE_CACHE = `${PREFIX}voice-${VOICE_VERSION}`;
 const REV_HEADER = 'X-FS-Rev';
 
 const SCOPE = self.registration.scope; // e.g. https://user.github.io/repo/
 const PAGE_URL = new URL('./', SCOPE).href;
+const VOICE_PREFIX = new URL('voice/', SCOPE).href;
 const abs = (url) => new URL(url, SCOPE).href;
 const LISTED = new Set(PRECACHE.map(([url]) => abs(url)));
 
@@ -85,7 +92,8 @@ self.addEventListener('activate', (event) => {
         Promise.all(
           names
             // Only our own caches: other sites on the same github.io origin share this storage.
-            .filter((name) => name.startsWith(PREFIX) && name !== SHELL_CACHE && name !== RUNTIME_CACHE)
+            // (the stores of older voice clip sets go too; this set's stays)
+            .filter((name) => name.startsWith(PREFIX) && name !== SHELL_CACHE && name !== RUNTIME_CACHE && name !== VOICE_CACHE)
             .map((name) => caches.delete(name)),
         ),
       )
@@ -118,6 +126,8 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirstPage(request));
+  } else if (url.href.startsWith(VOICE_PREFIX) && url.pathname.endsWith('.mp3')) {
+    event.respondWith(voiceClip(request, url.origin + url.pathname));
   } else if (LISTED.has(url.origin + url.pathname)) {
     event.respondWith(fromThisVersion(request, url.origin + url.pathname));
   } else {
@@ -150,6 +160,16 @@ async function fromThisVersion(request, href) {
   const cached = await cache.match(href);
   if (cached) return cached;
   // Not stored yet (install still running): from the network, stored on the way.
+  const response = await fetch(request);
+  if (response.ok && response.type === 'basic') await cache.put(href, response.clone());
+  return response;
+}
+
+/** A voice clip: the stored copy when there is one (clips never change under a name), else fetched and stored. */
+async function voiceClip(request, href) {
+  const cache = await caches.open(VOICE_CACHE);
+  const cached = await cache.match(href);
+  if (cached) return cached;
   const response = await fetch(request);
   if (response.ok && response.type === 'basic') await cache.put(href, response.clone());
   return response;

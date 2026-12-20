@@ -8,6 +8,8 @@ import type { Ctx } from './context';
 import { movingPortals, setMovingPortals } from '../portalPref';
 import { REMINDER_NOTE } from '../reminder/timing';
 import { cardsOn, setCardsOn } from './aboutCard';
+import { VOICE_KINDS, VOICE_NOTE } from '../voice/kinds';
+import { voiceKindSwitch } from '../voice/menuSwitches';
 
 const SPEEDS: readonly [AnimSpeed, string][] = [['off', 'Off'], ['fast', 'Fast'], ['normal', 'Normal']];
 const BOT_SPEEDS: readonly [BotSpeed, string][] = [['instant', 'Instant'], ['fast', 'Fast'], ['normal', 'Normal']];
@@ -37,13 +39,16 @@ function segmented<T extends string>(label: string, options: readonly [T, string
       }, text))));
 }
 
-/** Menu entries: animation speed, sound, vibration (where the device can), turn reminder (online), moving portals, bot speed. */
+/** Menu entries: animation speed, sound, voice and its kinds, vibration (where the device can), turn reminder (online), moving portals, bot speed. */
 export function feelItems(ctx: Ctx): HTMLElement[] {
   const f = ctx.feel.settings;
   const set = (patch: Parameters<Ctx['feel']['set']>[0]): void => { ctx.feel.set(patch); ctx.redraw(); };
   const items: HTMLElement[] = [
     segmented('Animation', SPEEDS, f.speed, 'data-speed', v => set({ speed: v })),
     toggle('Sound', f.sound, 'data-sound', () => set({ sound: !f.sound })),
+    // Spoken prompts (ui/voice), and under it one switch per kind of line (greyed while Voice is off).
+    noted('Voice', VOICE_NOTE, f.voice, 'data-voice', () => set({ voice: !f.voice })),
+    ...VOICE_KINDS.map(k => voiceKindSwitch(k, f.voice, !f.voiceOff.includes(k), on => set({ voiceOff: on ? f.voiceOff.filter(x => x !== k) : [...f.voiceOff, k] }), 'item switch-item')),
   ];
   if (ctx.feel.canVibrate) items.push(toggle('Vibration', f.vibrate, 'data-vibrate', () => set({ vibrate: !f.vibrate })));
   // The turn reminder (ui/reminder) only ever comes in online games, so its switch is shown only there.

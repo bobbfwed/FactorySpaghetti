@@ -44,7 +44,10 @@ import { journalFrom } from '../../session/journal';
 import { planTransition } from '../../table/transition';
 import { tableSeat } from '../../table/seat';
 import type { Feel, Haptic } from './feel';
-import { canVibrate, deviceStorage, loadFeel, prefersReducedMotion, saveFeel, vibrate } from './feel';
+import { canVibrate, deviceStorage, loadFeel, onFeelChange, prefersReducedMotion, saveFeel, vibrate } from './feel';
+import { pageVoice } from '../voice/voice';
+import { GameVoiceTracker, cuedLine } from '../voice/gameEvents';
+import { isHumanControlled } from '../../session/room';
 import { movingPortals, onPortalMotionChange } from '../portalPref';
 import { isGuideOpen, onGuideOpen } from '../guide/open';
 import { isIntroOpen, onIntroOpen } from '../intro/open';
@@ -208,10 +211,25 @@ export function tableGameView(ctrl: AppController): View {
   };
   const haptic = (kind: Haptic): void => vibrate(kind, feelState);
   const unlockAudio = (): void => sound.unlock();
+  // The spoken voice (ui/voice): the same lines as the text view (gameEvents.ts), said when the
+  // picture reaches the move; a line that belongs to a cue starts a moment after it. The last round
+  // is said with its banner (below).
+  const voice = pageVoice();
+  const voiceTracker = new GameVoiceTracker({ lastRound: false });
+  voice.warmGame();
+  /** A bot plays this device's seat ("Autoplay my seat", or the host's autopilot): nothing is said for it. */
+  const botPlaysMe = (): boolean => {
+    const me = ctrl.mySeat, r = room ?? ctrl.room;
+    return ctrl.state.autoplay || (me !== null && !!r && !isHumanControlled(r.seats[me]));
+  };
   // Tesseracts and Bonus Tesseracts gained: banner, pips and the bonus card's flight (tesseractFanfare.ts).
   const fanfare = createFanfare({
     hud, me: () => ctrl.mySeat, phone: () => phone, name: p => seatName(room ?? ctrl.room!, p), color: p => seatHex(room ?? ctrl.room!, p),
-    reduced: () => feelState.speed === 'off' || prefersReducedMotion(), sound: cue => sound.play(cue),
+    reduced: () => feelState.speed === 'off' || prefersReducedMotion(),
+    sound: cue => {
+      sound.play(cue);
+      if (cue === 'lastRound' && !botPlaysMe()) voice.say('round.last', { afterCue: true });
+    },
   });
   root.append(fanfare.el, fanfare.live);
   // A tap anywhere ends the last-round announcement at once (and still does what it does).
@@ -560,6 +578,7 @@ export function tableGameView(ctrl: AppController): View {
         }, wait);
       }
       cues(prev, info.room);
+      for (const id of voiceTracker.lines(prev, info.room, { me: ctrl.mySeat, autoplay: ctrl.state.autoplay })) voice.say(id, { afterCue: cuedLine(id) });
       // After the move's own animation (the Tesseract flying out of its factory), at most 2.5 s.
       fanfare.play(celebrations(prev, info.room), Math.min(2500, (info.plan?.baseMs ?? 0) * info.scale));
       announcePlayOnDraw(info.room, prev.game ? reshuffledBy(prev.game, info.room.lastEvents) : 0);
@@ -699,6 +718,16 @@ export function tableGameView(ctrl: AppController): View {
   };
   // The setup of the board is shown when this screen opens on a new game (stage.ts).
   const stage = new Stage(stageHost, { setup: true });
+  // The settings changed elsewhere (the voice notice's "Don't say this again", the introduction's
+  // speaker button): this screen's copy follows, so its own menu never writes back an old one.
+  offs.push(onFeelChange((f) => {
+    if (f === feelState) return;
+    const before = feelState;
+    feelState = f;
+    sound.enabled = f.sound;
+    if (f.speed !== before.speed) stage.setSpeed(f.speed);
+    schedule();
+  }));
 
   /**
    * Moves can be made now: the picture shows the newest state, or (a round end taken together) it

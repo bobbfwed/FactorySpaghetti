@@ -41,6 +41,12 @@ export class Sound {
 
   get ready(): boolean { return !!this.ctx && this.ctx.state === 'running'; }
 
+  /**
+   * The audio context once a user gesture has created it (null before): the spoken voice
+   * (ui/voice) plays its clips through it, independent of the "Sound" switch.
+   */
+  get context(): Ctx | null { return this.ctx; }
+
   play(name: Cue): void {
     if (!this.enabled || !this.ctx || !this.master || this.ctx.state !== 'running') return;
     const now = performance.now();

@@ -42,6 +42,8 @@ import { autoOption, autoOptionButton, autoStepOfOption, finishAskBlock, finishA
 import { onTutorModeChange, tutorMode } from './tutorPref';
 import { isIntroOpen, onIntroOpen } from './intro/open';
 import { confirmOpen } from './confirmDialog';
+import { pageVoice } from './voice/voice';
+import { GameVoiceTracker } from './voice/gameEvents';
 
 const LOG_LINES = 15;
 
@@ -69,8 +71,16 @@ export function gameView(ctrl: AppController): View {
     },
     changed: (): void => update(),
   });
+  // The spoken voice (ui/voice): the same lines as the table (gameEvents.ts), said as the room
+  // arrives; the text view plays no sound effects, so no line waits for a cue.
+  const voiceTracker = new GameVoiceTracker({ lastRound: true });
+  let voiceRoom: Room | null = null;
   const update = (): void => {
     const room = ctrl.room;
+    if (mounted && room?.game) {
+      for (const id of voiceTracker.lines(voiceRoom, room, { me: ctrl.mySeat, autoplay: ctrl.state.autoplay })) pageVoice().say(id);
+      voiceRoom = room;
+    }
     if (!room || !room.game) { el.replaceChildren(); auto.sync(); return; }
     const groups = optionGroups(room, ctrl.mySeat);
     // The finish question closes by itself once it no longer applies (the Finish is no longer
@@ -95,6 +105,7 @@ export function gameView(ctrl: AppController): View {
     update,
     mounted(): void {
       mounted = true;
+      pageVoice().warmGame();
       document.addEventListener('visibilitychange', onVisibility);
       // The guide or the introduction opened or closed over the page; Tutorial mode switched.
       offs.push(onGuideOpen(() => update()), onIntroOpen(() => update()), onTutorModeChange(() => update()));

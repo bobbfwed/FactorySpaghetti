@@ -1,0 +1,35 @@
+/* The spoken-notification notice (notice.ts): where the game's own notices sit (game.css .tg-notes),
+   which move down below it while it shows. Every button at least 44 px. */
+.voice-notice {
+  position: fixed; z-index: 55; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  top: calc(150px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 24px));
+  padding: 6px 6px 6px 14px; border-radius: 12px;
+  background: rgba(20, 20, 22, 0.96); box-shadow: 0 0 0 2px var(--gold, #e8b730), 0 10px 26px rgba(0, 0, 0, 0.5); color: var(--text, #eee);
+  font-size: 14.5px; font-weight: 650; line-height: 1.3;
+}
+.voice-notice[hidden] { display: none; }
+.voice-notice .vn-icon { flex: none; display: grid; place-items: center; color: var(--gold, #e8b730); }
+.voice-notice .vn-icon .ic { width: 22px; height: 22px; }
+.voice-notice .vn-text { flex: 1 1 160px; min-width: 0; }
+.voice-notice .vn-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.voice-notice .vn-off { min-height: 44px; padding: 0 12px; font-size: 13.5px; white-space: nowrap; }
+.voice-notice.vn-confirm { font-weight: 600; }
+/* The 3D table on a phone held upright: below the top row, clear of the column of round buttons. */
+.voice-notice[data-place="phone"] { top: calc(120px + env(safe-area-inset-top, 0px)); left: 8px; right: 60px; width: auto; transform: none; }
+/* Held sideways: clear of the side panel and the two columns beside it (as the game's notices). */
+.voice-notice[data-place="side"] { top: calc(64px + env(safe-area-inset-top, 0px)); left: 8px; right: calc(var(--side-w, 300px) + 116px); width: auto; transform: none; }
+/* The text view: at the top of the page, over the header. */
+.voice-notice[data-place="page"] { top: calc(8px + env(safe-area-inset-top, 0px)); }
+/* A narrow text view: clear of the menu button at the top right. */
+@media (max-width: 700px) {
+  .voice-notice[data-place="page"] { left: 8px; right: 64px; width: auto; transform: none; }
+}
+
+/* The switch of each kind of line, under "Voice" in both game menus (menuSwitches.ts): indented,
+   a little smaller, greyed while Voice is off. */
+.tg-menu .switch-item.voice-kind, .menu-item.menu-switch.voice-kind { padding-left: 28px; font-size: 13.5px; font-weight: 550; line-height: 1.25; }
+.tg-menu .switch-item.voice-kind:disabled, .menu-item.menu-switch.voice-kind:disabled { opacity: 0.45; cursor: default; }
+.tg-menu .switch-item.voice-kind:disabled:hover { background: none; }
+
+/* The game's own notices make room for it. */
+html.voice-notice-on .tg-notes { margin-top: calc(var(--voice-notice-h, 56px) + 8px); }
