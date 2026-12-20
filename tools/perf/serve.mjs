@@ -1,6 +1,7 @@
 // A plain static server for the battery check (dev only): two builds side by side so they can be
 // measured interleaved, and the saved games.
 //   /before/...  tools/perf/out/before (a copy of a build of the unchanged game)
+//   /main/...    tools/perf/out/main (a copy of a build of the branch the work goes onto, unchanged)
 //   /after/...   dist (the build of the working copy)
 //   /states/...  tools/perf/out (the save files written by states.ts)
 // Usage: node tools/perf/serve.mjs [port=5185] [host=127.0.0.1]
@@ -10,7 +11,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 
 const port = Number(process.argv[2] || 5185);
 const host = process.argv[3] || '127.0.0.1';
-const ROOTS = { before: resolve('tools/perf/out/before'), after: resolve('dist'), states: resolve('tools/perf/out') };
+const ROOTS = { before: resolve('tools/perf/out/before'), main: resolve('tools/perf/out/main'), after: resolve('dist'), states: resolve('tools/perf/out') };
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary',

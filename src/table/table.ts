@@ -42,6 +42,11 @@ export const PORTAL_FPS = 15;
 /** After the wheel last turned, the hovered target is picked again after this long (ms). */
 const HOVER_WHEEL_REST_MS = 150;
 
+/** A device whose main pointer is a finger (a phone or tablet). */
+function touchDevice(): boolean {
+  try { return window.matchMedia?.('(pointer: coarse)').matches ?? false; } catch { return false; }
+}
+
 /** A named moment of the table's start (performance marks, read by the start-up checks). */
 function mark(name: string): void {
   try { performance.mark(name); } catch { /* no performance marks here */ }
@@ -56,7 +61,9 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   const farLib = await farDetail(lib, FAR_KEEP);
   mark('table:far');
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+  // A phone or tablet asks for its ordinary graphics mode, not its fastest: a board game drawn on
+  // demand does not need it (battery, 2026-12-20); a computer keeps asking for its faster chip.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: touchDevice() ? 'default' : 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
