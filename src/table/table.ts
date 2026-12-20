@@ -1,10 +1,14 @@
 // The 3D table: draws any engine GameState as the physical game, read-only for now.
 // Renders on demand: a frame is drawn only when something changed, while an animation runs, or
-// while the user drags / zooms. The one exception is the Teleporters' glowing portals (portal.ts):
-// while at least one is on the board and the page is visible, they are redrawn a few times a second
-// (PORTAL_FPS), without redrawing the shadow map; never when the player turned "Moving Teleporter
-// portals" off (setPortalMotion) or, by default, with prefers-reduced-motion, nor while the game
-// guide covers the table (setCovered).
+// while the user drags / zooms, and never more than about 60 times a second (frameCap.ts). The
+// shadow map is redrawn only when something on the table moved or changed: a frame where only the
+// camera moved (a drag, a pinch, a glide) reuses it, as the sun's view of the table is the same.
+// The one exception to drawing on demand is the Teleporters' glowing portals (portal.ts): while at
+// least one is on the board and the page is visible, they are redrawn a few times a second
+// (PORTAL_FPS), without redrawing the shadow map, for a while after the last change or touch
+// (portal.ts PORTAL_AWAKE_MS), then they slow to a stop until the next one; never when the player
+// turned "Moving Teleporter portals" off (setPortalMotion) or, by default, with
+// prefers-reduced-motion, nor while the game guide covers the table (setCovered).
 
 import * as THREE from 'three';
 import type { GameState } from '../engine/state';
@@ -21,7 +25,8 @@ import type { AnimStep } from './transition';
 import { FrameHold, frameAll, frameArea, framingTableOf, freshView, keepInView as keepAreaInView, shownGame, sideAnchor, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
 import { seatAzimuth } from './seat';
 import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, pieceAt, rayBox, resolvePick, sideBoxes, snapToPoint, targetAnchor, targetKey, type SideHeights } from './pick';
-import { PORTAL_STILL_TIME, portalsRun } from './portal';
+import { PORTAL_STILL_TIME, portalAdvance, portalAwake, portalsRun } from './portal';
+import { frameWait } from './frameCap';
 import { pileFadeAt, startPileFade, type PileFade } from './pileFade';
 import { PLAYER_COLOR_IDS } from '../session/playerColors';
 import { PLAYER_COLOR_HEX, type Ghost, type PlayerColor, type Table, type TableOptions, type TableStats, type Target } from './types';
@@ -146,18 +151,41 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   /** The WebGL context is gone (Android may take it when the app goes to the background). */
   let contextLost = false;
 
-  /** Something besides the portals changed since the last frame: redraw the shadow map too. */
+  /** Something on the table changed since the last frame: redraw the shadow map too. */
   let shadowDirty = true;
+  /** When the table last changed or the player last touched the page (performance.now() ms): the portals rest some time after. */
+  let activeAt = performance.now();
 
   function invalidate(): void {
     shadowDirty = true;
+    viewChanged();
+  }
+
+  /** Only the camera moved (a drag, a pinch, a glide): a new picture, with the shadow map as it is. */
+  function viewChanged(): void {
+    noteActive();
     requestFrame();
   }
+
+  /** The animation-frame timestamp of the last frame drawn (the frame limit counts from it). */
+  let lastFrameStamp: number | null = null;
+  /** The frame limit's wait before asking for the next animation frame (frameCap.ts). */
+  let capTimer: number | undefined;
 
   function requestFrame(): void {
     if (frameRequested || disposed || contextLost) return;
     frameRequested = true;
-    requestAnimationFrame(frame);
+    const wait = frameWait(performance.now(), lastFrameStamp);
+    if (wait <= 0) { requestAnimationFrame(frame); return; }
+    capTimer = window.setTimeout(() => {
+      capTimer = undefined;
+      if (frameRequested && !disposed && !contextLost) requestAnimationFrame(frame);
+    }, wait);
+  }
+
+  function stopCapTimer(): void {
+    if (capTimer !== undefined) window.clearTimeout(capTimer);
+    capTimer = undefined;
   }
 
   // ── The portals' swirl: a slow redraw while a Teleporter is on the board ──
@@ -170,9 +198,24 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   let lastFrameAt = 0;
   /** Something covers the whole table (the guide): the portals rest (setCovered). */
   let covered = false;
+  /** The swirl's own clock (seconds) and when it was last moved on (performance.now() ms): it slows and rests when nothing happens. */
+  let portalTime = (performance.now() / 1000) % 3600;
+  let portalClockAt = performance.now();
   const portalsMove = (): boolean => portalsRun({
     portals: table.portalCount, visible: document.visibilityState === 'visible', swirl: portalsSwirl(), disposed, contextLost, covered,
+    awake: portalAwake(performance.now() - activeAt),
   });
+  /** A change on the table or a touch: the portals turn again if they had come to rest. */
+  function noteActive(): void {
+    const now = performance.now();
+    const resting = !portalAwake(now - activeAt);
+    // The swirl's clock is moved on to now with the activity before (it may have been slowing or
+    // at rest), so the new activity counts only from now.
+    if (portalsSwirl()) portalTime = (portalTime + portalAdvance(portalClockAt, now, activeAt) / 1000) % 3600;
+    portalClockAt = now;
+    activeAt = now;
+    if (resting && portalsMove()) requestFrame();
+  }
   /**
    * Ask for the next portal frame 1/PORTAL_FPS s after the last frame, if the portals are to move
    * at all (the frame itself then waits for the screen's next refresh, about half a refresh on average).
@@ -193,15 +236,27 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   const onMotionPref = (): void => { invalidate(); };
   document.addEventListener('visibilitychange', onVisibility);
   reducedMotion?.addEventListener?.('change', onMotionPref);
+  // Any touch, key or wheel on the page (the table's own canvas or the interface over it) counts
+  // as the player looking: the portals turn again. So does a mouse moving (a phone has none).
+  const onActivity = (e: Event): void => {
+    if (e.type === 'pointermove' && (e as PointerEvent).pointerType === 'touch') return;
+    noteActive();
+  };
+  const ACTIVITY = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const;
+  for (const type of ACTIVITY) window.addEventListener(type, onActivity, { capture: true, passive: true });
 
-  function draw(now: number): boolean {
+  /** What a drawn frame leaves to do: nothing, a camera still moving, or pieces still moving. */
+  type After = 'rest' | 'view' | 'pieces';
+
+  function draw(now: number): After {
     let camMoving = rig.update(now);
     if (!camMoving && turnPending) {
       turnPending = false;
       afterTurn();
       camMoving = rig.animating;
     }
-    table.setFar(rig.scale > FAR_SCALE);
+    // A switch between near and far detail changes the pieces' shapes, and so their shadows.
+    if (table.setFar(rig.scale > FAR_SCALE)) shadowDirty = true;
     const wasAnimating = animator.active;
     animator.update(now);
     table.fx = animator.active ? animator : null;
@@ -218,9 +273,14 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       table.rebuild(now, rig.azimuth);
       lastAz = rig.azimuth;
       pilesDirty = false;
+      shadowDirty = true;
     }
-    // A still swirl when portals are not to move (the setting, or reduced motion); otherwise it turns with the clock.
-    table.setPortalTime(portalsSwirl() ? (now / 1000) % 3600 : PORTAL_STILL_TIME);
+    // A still swirl when portals are not to move (the setting, or reduced motion); otherwise it turns
+    // with the clock, slowing to rest a while after the last change or touch (portal.ts).
+    const clockNow = performance.now();
+    if (portalsSwirl()) portalTime = (portalTime + portalAdvance(portalClockAt, clockNow, activeAt) / 1000) % 3600;
+    portalClockAt = clockNow;
+    table.setPortalTime(portalsSwirl() ? portalTime : PORTAL_STILL_TIME);
     renderer.shadowMap.needsUpdate = shadowDirty;
     shadowDirty = false;
     const t0 = performance.now();
@@ -237,14 +297,18 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     // The camera came to rest (a turn, a re-centre): what is under a resting pointer may have changed.
     if (camWasMoving && !camMoving) scheduleHover();
     camWasMoving = camMoving;
-    return camMoving || table.animating || previews.animating(now) || pilesMoving;
+    if (table.animating || previews.animating(now) || pilesMoving) return 'pieces';
+    return camMoving ? 'view' : 'rest';
   }
 
   function frame(now: number): void {
     frameRequested = false;
     if (disposed || contextLost) return;
     lastFrameAt = performance.now();
-    if (draw(now)) invalidate();
+    lastFrameStamp = now;
+    const after = draw(now);
+    if (after === 'pieces') invalidate();
+    else if (after === 'view') viewChanged();
     else schedulePortals();
   }
 
@@ -295,7 +359,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     const p = local(e);
     if (pointers.size === 1) {
       if (!dragged && Math.hypot(p.x - cur.sx, p.y - cur.sy) > TAP_SLOP_PX) dragged = true;
-      if (dragged) { touched = true; userMoved = true; rig.panPixels(cur.x, cur.y, p.x, p.y); invalidate(); }
+      if (dragged) { touched = true; userMoved = true; rig.panPixels(cur.x, cur.y, p.x, p.y); viewChanged(); }
       cur.x = p.x; cur.y = p.y;
       return;
     }
@@ -309,7 +373,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       rig.panPixels(pinch.mx, pinch.my, mx, my);
       if (pinch.d > 0 && d > 0) rig.zoomAt(mx, my, d / pinch.d);
       pinch = { d, mx, my };
-      invalidate();
+      viewChanged();
     }
   }
 
@@ -332,7 +396,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     touched = true;
     userMoved = true;
     rig.zoomAt(p.x, p.y, Math.exp(-dy * 0.0015));
-    invalidate();
+    viewChanged();
   }
 
   canvas.addEventListener('pointerdown', onDown);
@@ -404,6 +468,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     e.preventDefault();
     contextLost = true;
     frameRequested = false;
+    stopCapTimer();
   }
   function onContextRestored(): void {
     contextLost = false;
@@ -790,6 +855,8 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     dispose() {
       disposed = true;
       stopPortals();
+      stopCapTimer();
+      for (const type of ACTIVITY) window.removeEventListener(type, onActivity, { capture: true });
       document.removeEventListener('visibilitychange', onVisibility);
       reducedMotion?.removeEventListener?.('change', onMotionPref);
       frameListeners.clear();

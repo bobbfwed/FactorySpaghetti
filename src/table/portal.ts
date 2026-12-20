@@ -31,10 +31,55 @@ export interface PortalLoop {
   readonly contextLost: boolean;
   /** Something covers the whole table (the game guide): nothing of it can be seen. */
   readonly covered: boolean;
+  /**
+   * Something happened lately (portalAwake): the board changed or the player touched the page.
+   * A table nobody looks after (a phone waiting for the other players) lets its portals come to
+   * rest instead of redrawing the whole board a few times a second for ever.
+   */
+  readonly awake: boolean;
 }
 
 export function portalsRun(s: PortalLoop): boolean {
-  return s.portals > 0 && s.visible && s.swirl && !s.disposed && !s.contextLost && !s.covered;
+  return s.portals > 0 && s.visible && s.swirl && s.awake && !s.disposed && !s.contextLost && !s.covered;
+}
+
+/**
+ * After the last change on the table or the last touch, the swirl turns at full speed this long
+ * (ms), then slows to a stop over PORTAL_EASE_MS and rests there (still, as with reduced motion)
+ * until the next change or touch sets it turning again from where it stopped.
+ */
+export const PORTAL_AWAKE_MS = 15_000;
+/** How long the swirl takes to slow to a stop (ms). */
+export const PORTAL_EASE_MS = 2_000;
+
+/** Whether the swirl still turns `sinceActive` ms after the last change or touch. */
+export function portalAwake(sinceActive: number): boolean {
+  return sinceActive < PORTAL_AWAKE_MS + PORTAL_EASE_MS;
+}
+
+/** The swirl's speed `sinceActive` ms after the last change or touch: 1 (full) down to 0 (still). */
+export function portalRate(sinceActive: number): number {
+  if (sinceActive <= PORTAL_AWAKE_MS) return 1;
+  return Math.max(0, 1 - (sinceActive - PORTAL_AWAKE_MS) / PORTAL_EASE_MS);
+}
+
+/** The swirl time used up from `sinceActive` = 0 to `s` (ms): the integral of portalRate. */
+function swirlUsed(s: number): number {
+  if (s <= PORTAL_AWAKE_MS) return s;
+  const e = Math.min(s - PORTAL_AWAKE_MS, PORTAL_EASE_MS);
+  return PORTAL_AWAKE_MS + e - (e * e) / (2 * PORTAL_EASE_MS);
+}
+
+/**
+ * How far the swirl's clock moves (ms of swirl time) from `from` to `to` (page clock, ms) when the
+ * last change or touch was at `activeAt`: real time while awake, less while it slows, none at rest.
+ * Measured by the clock, so it turns at the same speed whatever the frame rate. `from` is expected
+ * at or after `activeAt` (the caller moves the clock on to each new activity first); time before
+ * `activeAt` counts at full speed.
+ */
+export function portalAdvance(from: number, to: number, activeAt: number): number {
+  if (!(to > from)) return 0;
+  return Math.max(0, swirlUsed(to - activeAt) - swirlUsed(from - activeAt));
 }
 
 /**

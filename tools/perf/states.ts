@@ -1,4 +1,4 @@
-﻿// Saved games for the battery check (tools/perf/power.mjs): seeded bot games played on through the
+// Saved games for the battery check (tools/perf/power.mjs): seeded bot games played on through the
 // engine and written as save files the game's "Open a save" reads. Dev only, never shipped.
 //   teleporter  a 2-player game (you and a bot) with at least one Teleporter on the board, your roll
 //   heavy       a 4-player game late on (a big board, belts, Teleporters), your roll
