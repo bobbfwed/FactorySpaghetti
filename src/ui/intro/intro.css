@@ -174,6 +174,10 @@ html.intro-open, html.intro-open body { overflow: hidden; }
 .in-ins .in-sign, .in-crow > .in-sign, .in-srow > .in-sign { font-size: 18px; padding: 0 1px; }
 .in-chain .in-mat, .in-standin .in-mat { --s: 34px; }
 .in-mat.in-out { --s: 42px; }
+/* Every material piece of a flat picture stands on a faint light disc, so the dark ones (the
+   Tesseract above all) read on the dark background; the pieces keep their own colours. */
+.in-flat .in-mat { border-radius: 50%; background: radial-gradient(circle closest-side, rgba(255, 246, 225, 0.28) 0%, rgba(255, 246, 225, 0.14) 55%, rgba(255, 246, 225, 0) 100%); }
+.in-flat .in-mat.in-tesseract img { filter: brightness(1.7) drop-shadow(0 0 4px rgba(255, 246, 225, 0.45)); }
 .in-mat.in-swap { border-radius: 50%; box-shadow: 0 0 0 2px var(--gold), 0 0 12px rgba(232, 183, 48, 0.45); background: rgba(232, 183, 48, 0.12); }
 .in-ins .in-mineic .ic { width: 38px; }
 .in-fac { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 86px; }
@@ -188,10 +192,11 @@ html.intro-open, html.intro-open body { overflow: hidden; }
 @media (max-width: 699px) and (min-height: 700px) {
   .in-flat.in-chain { row-gap: 26px; }
   .in-standin { gap: 18px; }
-  .in-chain .in-mat, .in-standin .in-mat { --s: 38px; }
-  .in-mat.in-out { --s: 46px; }
-  .in-fac { width: 96px; }
-  .in-piece.in-tile3d { width: 92px; height: 69px; }
+  .in-chain .in-mat, .in-standin .in-mat { --s: 40px; }
+  .in-mat.in-out { --s: 48px; }
+  .in-fac { width: 100px; }
+  .in-piece.in-tile3d { width: 96px; height: 72px; }
+  .in-facname { font-size: 13px; }
 }
 @media (min-width: 700px) {
   .in-standin { flex-direction: row; flex-wrap: wrap; gap: 24px; }
