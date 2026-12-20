@@ -42,8 +42,14 @@ export function previewMaxBytes(msg: Record<string, unknown>): number {
   const p = msg.p;
   return typeof p === 'object' && p !== null && (p as { k?: unknown }).k === 'belt' ? PREVIEW_BELT_MAX_BYTES : PREVIEW_MAX_BYTES;
 }
-/** At most one preview leaves a device, and one is passed on per player, this often (ms). */
-export const PREVIEW_INTERVAL_MS = 80;
+/**
+ * At most one preview leaves a device, and one is passed on per player, this often (ms). A preview
+ * is sent only when it changes (another space, turn, slot or route), so a finger holding still or
+ * lifted sends nothing. 160 ms (it was 80, battery 2026-12-20): the watching tables glide a preview
+ * to its new place over 320 ms (table/preview.ts), so they see the same movement with half the
+ * messages while a finger sweeps across the board.
+ */
+export const PREVIEW_INTERVAL_MS = 160;
 /** Furthest a previewed space may be from the centre of the table (in either coordinate). */
 const MAX_COORD = 64;
 
