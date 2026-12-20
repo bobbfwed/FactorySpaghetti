@@ -94,10 +94,10 @@ import { chooserEffects, chooserOpen, moduleChooser } from './moduleChooser';
 import { discardPrompt, syncDiscardFocus } from './discardPrompt';
 import { freeCardNotice } from './freeCardNotice';
 import { rowAt, rowBoxes, symbolPills } from './symbolPills';
-import { EdgeHints, edgeFeed, glowColor, plainArea, withoutPointGlows, type FreeArea } from './edgeHints';
+import { EdgeHints, edgeFeed, glideTime, glowColor, plainArea, withoutPointGlows, type FreeArea } from './edgeHints';
 import { TrayHints } from './trayHints';
 import { cardPlaysPanel, openPlays, playNotice, syncPlaysFocus } from './cardPlaysPanel';
-import { aboutPanel, aboutTap, askAbout, hurriedBetweenRounds, phoneCardHalf, syncAboutFocus } from './aboutCard';
+import { aboutGlideTo, aboutPanel, aboutTap, askAbout, hurriedBetweenRounds, phoneCardPlace, syncAboutFocus } from './aboutCard';
 
 /** Phone layout below this width, or when the window is portrait and narrow. */
 const PHONE_MAX_W = 760;
@@ -311,6 +311,8 @@ export function tableGameView(ctrl: AppController): View {
   let rollTimer: ReturnType<typeof setTimeout> | null = null;
   /** The player has dragged or zoomed the table (until they press Re-centre). */
   let userCamera = false;
+  /** The phone's information card whose part was last slid into view (placeAboutPhone), so it slides once per card. */
+  let aboutGlidedFor: string | null = null;
   const offs: (() => void)[] = [];
   let downAt: { x: number; y: number } | null = null;
   /** Where the last tap on the table ended (page coordinates), to match it with a symbol row. */
@@ -819,6 +821,7 @@ export function tableGameView(ctrl: AppController): View {
       feel, busy, skip: () => stage.skip(),
       upcomingOrder: safeUpcoming(game),
       redraw: schedule,
+      notice: showToast,
       camera: {
         rotate: (steps) => table?.rotateBy(steps),
         recenter: (): void => { userCamera = false; table?.recenter(); },
@@ -1303,18 +1306,39 @@ export function tableGameView(ctrl: AppController): View {
   /**
    * Phone: the information card stands just above the sheet (aboutCard.css); when it fits in half
    * the room, it goes to the half that does not hold the part tapped, so that part stays in view.
+   * A taller card leaves a strip of board above it; sideways a narrower card stands on the side
+   * away from the part (aboutCard.ts phoneCardPlace). If the part is not in that strip, the board
+   * slides to bring it there, as an edge hint's arrow does.
    */
   function placeAboutPhone(): void {
     const card = hud.querySelector<HTMLElement>('.tg-about.phone');
-    if (!card) return;
+    if (!card) { aboutGlidedFor = null; return; }
     const hr = hud.getBoundingClientRect();
-    const sheet = isLandscapePhone() ? null : hud.querySelector<HTMLElement>('.tg-sheet')?.getBoundingClientRect();
-    const room = { top: free.top, bottom: sheet && sheet.height > 0 ? sheet.top - 10 : window.innerHeight - 8 };
+    const sideways = isLandscapePhone();
+    const sheet = sideways ? null : hud.querySelector<HTMLElement>('.tg-sheet')?.getBoundingClientRect();
+    // Sideways the card stands left of the side panel (aboutCard.css); upright, above the bar.
+    const sideLeft = sideways ? sidePanelLeft(ui.sheetHidden) : window.innerWidth;
+    const room = sideways
+      ? { left: Math.max(8, hr.left + 8), right: Math.min(hr.right, sideLeft) - 12, top: free.top, bottom: window.innerHeight - 8 }
+      : { left: free.left, right: free.right, top: free.top, bottom: sheet && sheet.height > 0 ? sheet.top - 10 : window.innerHeight - 8 };
     const t = ui.about?.target;
     const p = t ? debug.point(t) : null;
-    const half = phoneCardHalf(room, card.offsetHeight, p ? p.y : null);
-    if (half === 'top') { card.style.top = `${Math.round(room.top - hr.top)}px`; card.style.bottom = 'auto'; }
-    else { card.style.top = ''; card.style.bottom = ''; }
+    // Measured as the stylesheet draws it (no earlier placement left on it).
+    card.style.top = ''; card.style.bottom = ''; card.style.left = ''; card.style.right = ''; card.style.width = ''; card.style.maxHeight = '';
+    const place = phoneCardPlace(room, card.offsetHeight, p, sideways);
+    if (place.top !== null) { card.style.top = `${Math.round(place.top - hr.top)}px`; card.style.bottom = 'auto'; }
+    if (place.left !== null && place.width !== null) { card.style.left = `${Math.round(place.left - hr.left)}px`; card.style.right = 'auto'; card.style.width = `${Math.round(place.width)}px`; }
+    if (place.maxH !== null) card.style.maxHeight = `${Math.round(place.maxH)}px`;
+    // The part tapped still under the card or off the strip of board it leaves: slide the board so
+    // it shows there, once per card (a board the player moves afterwards is left where they put it).
+    const key = t ? `${targetKey(t)}|${card.querySelector('h2')?.textContent ?? ''}` : null;
+    if (!t || !p || !place.strip || !table || key === aboutGlidedFor) return;
+    aboutGlidedFor = key;
+    const strip = { left: Math.max(place.strip.left, free.left), right: Math.min(place.strip.right, free.right), top: Math.max(place.strip.top, free.top), bottom: place.strip.bottom };
+    const to = aboutGlideTo(p, strip);
+    if (!to) return;
+    const still = feelState.speed === 'off' || prefersReducedMotion();
+    if (table.pinView({ at: t, screen: { x: to.x - canvasAt.x, y: to.y - canvasAt.y }, glideMs: still ? 0 : glideTime(p, to) })) userCamera = true;
   }
 
   function placeAnchors(): void {

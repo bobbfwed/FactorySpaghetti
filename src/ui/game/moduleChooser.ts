@@ -8,7 +8,8 @@
 import './moduleChooser.css';
 import type { PlayView, TrayEntry } from '../../play';
 import { W } from '../../play/words';
-import { h } from '../dom';
+import { CONTROL_MODULE_LEAD } from '../../play/leadLines';
+import { h, on } from '../dom';
 import { icon } from '../icons';
 import type { Ctx } from './context';
 import { seatColor, seatHex } from './context';
@@ -25,12 +26,26 @@ export function homeTray(v: Pick<PlayView, 'trayChooser' | 'tray'>): { tray: Tra
   return { tray: v.tray.map((t): TrayEntry => (t.state === 'lit' ? { module: t.module, state: 'inTray' } : t)), away: true };
 }
 
+/** What a tap on Control Module `n` in the tray says (leadLines.ts). */
+export function moduleNotice(n: number): string {
+  return `Control Module ${n}: ${CONTROL_MODULE_LEAD.charAt(0).toLowerCase()}${CONTROL_MODULE_LEAD.slice(1)}`;
+}
+
 /** My tray in my area (desktop panel, phone sheet): dimmed and out of reach while the chooser has it. */
 export function homeModuleTray(ctx: Ctx, cls: 'desk' | 'phone'): HTMLElement {
   const { tray, away } = homeTray(ctx.view);
   const el = moduleTray(tray, seatColor(ctx.room, ctx.me), id => ctx.play.choose(id), away ? `${cls} away` : cls, ctx.view.instruction);
   // Not tappable, not in the tab order, not read out twice.
   if (away) el.setAttribute('inert', '');
+  // A tap on a Control Module waiting in the tray (nothing to choose it for) says what it is for.
+  else if (ctx.notice) {
+    const notice = ctx.notice;
+    on(el, 'click', (e) => {
+      const cell = (e.target as Element | null)?.closest?.('span.tg-mod:not(.empty)');
+      const n = cell?.querySelector('.n')?.textContent;
+      if (n) notice(moduleNotice(Number(n)));
+    });
+  }
   return el;
 }
 

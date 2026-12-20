@@ -27,6 +27,9 @@
 .tg-about .hd > .ic { width: 20px; height: 20px; color: var(--gold); flex: none; }
 .tg-about .hd .x { flex: none; }
 
+/* The one-line lead under the title: what the part does and what it costs or gives (leadLines.ts). */
+.tg-about > p.lead { margin: -2px 0 0; font-size: 14px; font-weight: 650; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
+
 /* The middle: only this part scrolls, and only when the card meets the edge of its room. */
 .tg-about .body {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;

@@ -6,6 +6,7 @@
 import { MAX_CARDS_PLAYED_PER_TURN, POWER_TOKEN_CAP } from '../../engine/config';
 import { BUILDING_NAME, MATERIAL_NAME } from '../../session/describe';
 import { W } from '../../play/words';
+import { POWER_TOKEN_LEAD } from '../../play/leadLines';
 import type { Child } from '../dom';
 import { h } from '../dom';
 import { icon } from '../icons';
@@ -103,7 +104,11 @@ function teleporterButton(ctx: Ctx, cls: string): HTMLElement {
 function components(ctx: Ctx, cls: string): Child[] {
   const p = ctx.game.players[ctx.me!]!;
   return [
-    h('div', { class: `${cls} well`, attrs: { 'aria-label': `Power Tokens: ${p.powerTokens} of ${POWER_TOKEN_CAP}` } },
+    // A tap says what Power Tokens are for (leadLines.ts); nothing else happens.
+    h('div', {
+      class: `${cls} well tg-power`, attrs: { 'aria-label': `Power Tokens: ${p.powerTokens} of ${POWER_TOKEN_CAP}. ${POWER_TOKEN_LEAD}` },
+      onclick: () => ctx.notice?.(POWER_TOKEN_LEAD),
+    },
       icon('power'), h('span', { class: 'nm', text: 'Power Tokens' }), h('span', { class: 'num' }, String(p.powerTokens), h('small', { text: `/${POWER_TOKEN_CAP}` }))),
     h('div', { class: 'tg-beltrow' }, beltButton(ctx, cls), removeBeltButton(ctx)),
     teleporterButton(ctx, cls),

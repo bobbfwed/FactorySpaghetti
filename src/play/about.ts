@@ -19,6 +19,7 @@ import { teleporterOn, teleportersOf } from '../engine/rules/teleporters';
 import { revealedStack } from '../engine/rules/pieces';
 import type { Target } from '../table/types';
 import { BUILDING_NAME, MATERIAL_NAME } from '../session/describe';
+import { BELT_LEAD, STACK_LEAD, deckLead, minePointLead, pieceLead, teleporterLead } from './leadLines';
 
 /** A place in the game guide: a topic, and a heading in it (or null for the top). */
 export interface GuideLink { readonly topic: string; readonly anchor: string | null; readonly label: string }
@@ -52,6 +53,8 @@ export interface AboutCard {
   readonly kind: 'building' | 'mine' | 'minePoint' | 'blank' | 'belt' | 'teleporter' | 'stack' | 'deck';
   readonly title: string;
   readonly seat: number | null;
+  /** What it does and what it costs or gives, in one short line (leadLines.ts): the card's first line. */
+  readonly lead: string;
   /** "Right now": facts about this very part, the reason a tap did nothing first (when given). */
   readonly now: readonly string[];
   /** "How it works": a few plain sentences from the rules. */
@@ -270,7 +273,7 @@ function buildingCard(g: GameState, piece: BoardPiece, opts: AboutOptions): Abou
     }
   }
   return {
-    kind: 'building', title: name, seat: owner, now, how,
+    kind: 'building', title: name, seat: owner, lead: pieceLead(piece.type), now, how,
     diagram: buildingDiagram(piece.type),
     guide: piece.type === 'powerPlant' ? GUIDE_LINKS.powerPlant : GUIDE_LINKS.factories,
     also: GUIDE_LINKS.claiming,
@@ -353,7 +356,7 @@ function mineCard(g: GameState, mine: BoardPiece, opts: AboutOptions): AboutCard
   };
   const both = `${point(0)}; ${point(1)}.`;
   return {
-    kind: 'mine', title: `Mine ${n}`, seat: null,
+    kind: 'mine', title: `Mine ${n}`, seat: null, lead: pieceLead('mine'),
     now: [`${both.charAt(0).toUpperCase()}${both.slice(1)}`],
     how: [
       'Gives out Ore without end: into each touching input of a claimed building, and along belts from its ore exits.',
@@ -382,6 +385,7 @@ function minePointCard(g: GameState, mine: BoardPiece, slot: 0 | 1, opts: AboutO
     kind: 'minePoint',
     title: `${POINT_NAME[slot].charAt(0).toUpperCase()}${POINT_NAME[slot].slice(1)} of Mine ${n}`,
     seat: m,
+    lead: minePointLead(r),
     now: [m === null
       ? 'Free: a player may put their meeple here in step 4 of their turn.'
       : `${possessive(m, opts)} meeple: ${who(m, opts)} get${m === opts.me ? '' : 's'} ${rewardWords(g, mine, slot)} ${when}.`],
@@ -397,7 +401,7 @@ function minePointCard(g: GameState, mine: BoardPiece, slot: 0 | 1, opts: AboutO
 function blankCard(g: GameState, piece: BoardPiece, opts: AboutOptions): AboutCard {
   const facts = belongings(g, piece, opts);
   return {
-    kind: 'blank', title: BUILDING_NAME.blank, seat: null,
+    kind: 'blank', title: BUILDING_NAME.blank, seat: null, lead: pieceLead('blank'),
     now: facts.length > 0 ? facts : ['No belts lie on it.'],
     how: [
       'Makes nothing and cannot be claimed.',
@@ -415,7 +419,7 @@ function beltCard(g: GameState, beltId: string, opts: AboutOptions): AboutCard |
   const on = g.board.find(p => p.id === belt.pieceId);
   const laid = g.beltsPlacedThisTurn.includes(belt.id) ? ', laid this turn' : '';
   return {
-    kind: 'belt', title: 'Belt', seat: belt.ownerId,
+    kind: 'belt', title: 'Belt', seat: belt.ownerId, lead: BELT_LEAD,
     now: [`${possessive(belt.ownerId, opts)} belt on the ${on ? BUILDING_NAME[on.type] : 'board'}${laid}.`],
     how: [
       'Belts chain from piece to piece and carry Ore from a Mine, or the product in an output, into an empty input.',
@@ -432,7 +436,7 @@ function teleporterCard(g: GameState, piece: BoardPiece, buffer: 'input' | 'outp
   const inputs = piece.input?.slots.length ?? 0;
   const where = buffer === 'output' ? 'the output' : inputs > 1 ? `input ${slot + 1}` : 'the input';
   return {
-    kind: 'teleporter', title: 'Teleporter', seat: owner,
+    kind: 'teleporter', title: 'Teleporter', seat: owner, lead: teleporterLead(buffer),
     now: [`${possessive(owner, opts)} teleporter on ${where} of the ${BUILDING_NAME[piece.type]}.`],
     how: [
       buffer === 'output'
@@ -456,7 +460,7 @@ function stackCard(g: GameState, index: number): AboutCard | null {
   const top = s.pieces[0];
   if (top && revealedStack(g) === index) now.push(`Its top piece is face up: ${article(BUILDING_NAME[top.type])}, the next to be placed.`);
   return {
-    kind: 'stack', title: `Stack ${index + 1}`, seat: null, now,
+    kind: 'stack', title: `Stack ${index + 1}`, seat: null, lead: STACK_LEAD, now,
     how: [
       'Board pieces lie face down; in step 1 a player draws from an open stack and places the piece next to the board.',
       'Stacks 2 and 3 open when their Mine comes into play; when a stack runs out, the next Mine drops.',
@@ -469,7 +473,7 @@ function stackCard(g: GameState, index: number): AboutCard | null {
 
 function deckCard(g: GameState): AboutCard {
   return {
-    kind: 'deck', title: 'Leverage deck', seat: null,
+    kind: 'deck', title: 'Leverage deck', seat: null, lead: deckLead(g.mineCount),
     now: [`${cnt(g.cardDeck.length, 'card', 'cards')} in the deck, ${cnt(g.cardDiscard.length, 'card', 'cards')} on the discard pile.`],
     how: [
       `Buy one in your actions step for Mines + 1 (now ${cardCost(g.mineCount)}); you get the top card unseen.`,

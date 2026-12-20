@@ -105,6 +105,8 @@ export interface Ctx {
   redraw(): void;
   /** Camera controls (no-ops until the table has loaded). */
   camera: { rotate(steps: 1 | -1): void; recenter(): void; topDown(on: boolean): void };
+  /** The table's short notice (a tap on a Control Module or the Power Tokens in the tray says what it is for); absent where none is shown. */
+  notice?: (text: string) => void;
   /** The countdown that presses the big button by itself (autoContinueUi.ts); absent where none runs. */
   auto?: { view: AutoView | null; wait(): void } | null;
 }

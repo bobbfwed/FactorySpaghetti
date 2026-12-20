@@ -64,7 +64,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | 
 type Handlers = Record<string, EventListener>;
 interface WithHandlers { _on?: Handlers }
 
-function on(el: Element, type: string, fn: EventListener | undefined): void {
+/** Add a handler as `h` does (in the element's table), so a redraw's `morph` keeps it current. */
+export function on(el: Element, type: string, fn: EventListener | undefined): void {
   if (!fn) return;
   const w = el as Element & WithHandlers;
   w._on = { ...w._on, [type]: fn };
