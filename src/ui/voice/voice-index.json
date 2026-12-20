@@ -1,1 +1,227 @@
-{ "version": "0", "voice": "", "clips": {} }
+{
+  "version": "6840e558feae",
+  "voice": "am_fenrir",
+  "speed": 1.15,
+  "clips": {
+    "card.asset-forfeiture": {
+      "file": "card.asset-forfeiture-5b45a14f.mp3",
+      "text": "Asset Forfeiture was played on you.",
+      "ms": 1570
+    },
+    "card.net-surplus-sell-off": {
+      "file": "card.net-surplus-sell-off-a1a3f2db.mp3",
+      "text": "Net Surplus Sell-Off was played on you.",
+      "ms": 1800
+    },
+    "card.sink-hole": {
+      "file": "card.sink-hole-5b7a7de4.mp3",
+      "text": "Sink Hole was played on you.",
+      "ms": 1250
+    },
+    "intro.01": {
+      "file": "intro.01-237bb081.mp3",
+      "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts (3 with 5 or 6 players) on their own turn wins.",
+      "ms": 9340
+    },
+    "intro.02": {
+      "file": "intro.02-6b225252.mp3",
+      "text": "This is the first Mine. Ore comes out of it without end, at any of its 13 exits.",
+      "ms": 4570
+    },
+    "intro.03": {
+      "file": "intro.03-9fd00a8a.mp3",
+      "text": "A building takes material in at its input, the side with the arrow pointing in. This Plate Factory's input faces a Mine exit.",
+      "ms": 7530
+    },
+    "intro.04": {
+      "file": "intro.04-c7453ccd.mp3",
+      "text": "Once the building carries one of your Control Modules it is yours, and Ore flows straight in.",
+      "ms": 4740
+    },
+    "intro.05": {
+      "file": "intro.05-27ea9e82.mp3",
+      "text": "When the dice show the number on your Control Module, on anyone's turn, you may run the building.",
+      "ms": 4760
+    },
+    "intro.06": {
+      "file": "intro.06-f7227a51.mp3",
+      "text": "Running a Plate Factory costs 1 Power Token and turns the Ore into a Plate.",
+      "ms": 4170
+    },
+    "intro.07": {
+      "file": "intro.07-130062a9.mp3",
+      "text": "A Sphere Factory needs two materials: Ore and a Plate, or two Plates. Placed against the Plate Factory's output, it gets the Plate directly.",
+      "ms": 7510
+    },
+    "intro.08": {
+      "file": "intro.08-c515b6ec.mp3",
+      "text": "Its second input is not next to the Mine. A board piece placed in between carries a belt from a Mine exit to it.",
+      "ms": 6150
+    },
+    "intro.09": {
+      "file": "intro.09-ba119080.mp3",
+      "text": "When its number is rolled: 2 Power Tokens, and the Ore and the Plate become a Sphere.",
+      "ms": 4110
+    },
+    "intro.10": {
+      "file": "intro.10-8f09d5ae.mp3",
+      "text": "Material moves one way: in at the input arrows, out at the output arrow.",
+      "ms": 3660
+    },
+    "intro.11": {
+      "file": "intro.11-85032a13.mp3",
+      "text": "Material never enters through any other side: a Mine exit or a belt facing a building's belt connection point puts nothing into it.",
+      "ms": 7450
+    },
+    "intro.12": {
+      "file": "intro.12-bba82fae.mp3",
+      "text": "A belt lies on one board piece and joins two of its connection points. Belts continue from piece to piece where their ends meet.",
+      "ms": 7030
+    },
+    "intro.13": {
+      "file": "intro.13-a0227556.mp3",
+      "text": "To feed a building, the belt lies on the piece next to it, with one end facing the building's input.",
+      "ms": 4990
+    },
+    "intro.14": {
+      "file": "intro.14-f1d6c1ef.mp3",
+      "text": "No tight turns: the two ends of a belt must be more than two connection points apart.",
+      "ms": 4380
+    },
+    "intro.15": {
+      "file": "intro.15-c4b8c2d5.mp3",
+      "text": "A belt end may not face the input or output of another player's building. Here the point next to Red's input is refused.",
+      "ms": 6820
+    },
+    "intro.16": {
+      "file": "intro.16-dcaceabe.mp3",
+      "text": "Ore is worth 1.",
+      "ms": 920
+    },
+    "intro.17": {
+      "file": "intro.17-47e92144.mp3",
+      "text": "A Plate is worth 3.",
+      "ms": 1080
+    },
+    "intro.18": {
+      "file": "intro.18-8c75b799.mp3",
+      "text": "A Sphere is worth 7.",
+      "ms": 1130
+    },
+    "intro.19": {
+      "file": "intro.19-4c1b1fbc.mp3",
+      "text": "A Tesseract is worth 23. Prices are paid in these values, and the bank breaks a Plate, Sphere or Tesseract down into smaller materials of the same value.",
+      "ms": 8970
+    },
+    "intro.20": {
+      "file": "intro.20-e4500411.mp3",
+      "text": "At the end of every round each player gets free Control Module upgrades: one for each Mine on the board, all on one building.",
+      "ms": 6810
+    },
+    "intro.21": {
+      "file": "intro.21-dd4df6fe.mp3",
+      "text": "An upgrade swaps the Control Module on one of your buildings for a higher one from your tray, one number per upgrade. Only numbers still in your tray can be used.",
+      "ms": 8830
+    },
+    "intro.22": {
+      "file": "intro.22-9e8b0ad5.mp3",
+      "text": "Your turn ends by placing your meeple. Every Mine has two meeple points.",
+      "ms": 3970
+    },
+    "intro.23": {
+      "file": "intro.23-491ab73a.mp3",
+      "text": "The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third.",
+      "ms": 7050
+    },
+    "intro.24": {
+      "file": "intro.24-e91b8a0b.mp3",
+      "text": "The upgrade point gives Mine credits: upgrades for the end of the round, 2 on the first Mine, 3 on the second and 4 on the third. Apart from Leverage cards, they are the only way to claim another building.",
+      "ms": 10840
+    },
+    "intro.25": {
+      "file": "intro.25-d313586a.mp3",
+      "text": "Your meeple can also go on a building you have claimed. At the end of the round you may then collect what is in its output and run it once yourself, without a roll, paying its Power Tokens as usual.",
+      "ms": 10070
+    },
+    "intro.26": {
+      "file": "intro.26-156b0775.mp3",
+      "text": "A Teleporter on a building's output sends what the building makes straight into your materials.",
+      "ms": 4610
+    },
+    "intro.27": {
+      "file": "intro.27-d3566af6.mp3",
+      "text": "A Teleporter on an input lets you fill that input from your materials when the building runs.",
+      "ms": 4930
+    },
+    "intro.28": {
+      "file": "intro.28-784a3892.mp3",
+      "text": "One die is rolled for each Mine on the board. With one Mine, every number from 1 to 6 is equally likely.",
+      "ms": 6140
+    },
+    "intro.29": {
+      "file": "intro.29-4c771f8f.mp3",
+      "text": "With two Mines, 7 comes up most often and 1 never: Control Modules near 7 now run most often.",
+      "ms": 6110
+    },
+    "intro.30": {
+      "file": "intro.30-1ebf3741.mp3",
+      "text": "With three Mines the middle numbers, 10 and 11, come up most often.",
+      "ms": 3490
+    },
+    "intro.31": {
+      "file": "intro.31-d0fdb6dc.mp3",
+      "text": "Leverage cards bend the rules in your favour: extra pieces, free claims, material, Power Tokens. You buy them in your actions step for the number of Mines + 1, and may play up to 2 a turn.",
+      "ms": 10970
+    },
+    "intro.32": {
+      "file": "intro.32-50257f0c.mp3",
+      "text": "That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions.",
+      "ms": 7640
+    },
+    "over": {
+      "file": "over-9a81051f.mp3",
+      "text": "Game over.",
+      "ms": 740
+    },
+    "over.shared": {
+      "file": "over.shared-78669917.mp3",
+      "text": "Game over. You share the win.",
+      "ms": 1340
+    },
+    "over.win": {
+      "file": "over.win-a3e3d556.mp3",
+      "text": "Game over. You win.",
+      "ms": 1010
+    },
+    "round.end": {
+      "file": "round.end-55cb44d5.mp3",
+      "text": "End of the round.",
+      "ms": 850
+    },
+    "round.last": {
+      "file": "round.last-ad32b326.mp3",
+      "text": "Last round.",
+      "ms": 780
+    },
+    "time.ten": {
+      "file": "time.ten-fc258ea6.mp3",
+      "text": "Ten seconds left.",
+      "ms": 1020
+    },
+    "turn.yours": {
+      "file": "turn.yours-0151f3b3.mp3",
+      "text": "Your turn.",
+      "ms": 690
+    },
+    "wait.intro": {
+      "file": "wait.intro-79131771.mp3",
+      "text": "The game is waiting for you to finish the introduction.",
+      "ms": 2510
+    },
+    "wait.you": {
+      "file": "wait.you-cf4651d7.mp3",
+      "text": "The other players are waiting for you.",
+      "ms": 1570
+    }
+  }
+}
