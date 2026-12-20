@@ -26,7 +26,7 @@ import { FrameHold, frameAll, frameArea, framingTableOf, freshView, keepInView a
 import { seatAzimuth } from './seat';
 import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, pieceAt, rayBox, resolvePick, sideBoxes, snapToPoint, targetAnchor, targetKey, type SideHeights } from './pick';
 import { PORTAL_STILL_TIME, portalAdvance, portalAwake, portalsRun } from './portal';
-import { frameWait } from './frameCap';
+import { FrameCap } from './frameCap';
 import { pileFadeAt, startPileFade, type PileFade } from './pileFade';
 import { PLAYER_COLOR_IDS } from '../session/playerColors';
 import { PLAYER_COLOR_HEX, type Ghost, type PlayerColor, type Table, type TableOptions, type TableStats, type Target } from './types';
@@ -174,15 +174,15 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     requestFrame();
   }
 
-  /** The animation-frame timestamp of the last frame drawn (the frame limit counts from it). */
-  let lastFrameStamp: number | null = null;
-  /** The frame limit's wait before asking for the next animation frame (frameCap.ts). */
+  /** The frame limit (frameCap.ts): about 60 frames a second at most. */
+  const cap = new FrameCap();
+  /** The frame limit's wait before asking for the next animation frame. */
   let capTimer: number | undefined;
 
   function requestFrame(): void {
     if (frameRequested || disposed || contextLost) return;
     frameRequested = true;
-    const wait = frameWait(performance.now(), lastFrameStamp);
+    const wait = cap.wait(performance.now());
     if (wait <= 0) { requestAnimationFrame(frame); return; }
     capTimer = window.setTimeout(() => {
       capTimer = undefined;
@@ -312,7 +312,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     frameRequested = false;
     if (disposed || contextLost) return;
     lastFrameAt = performance.now();
-    lastFrameStamp = now;
+    cap.frame(now);
     const after = draw(now);
     if (after === 'pieces') invalidate();
     else if (after === 'view') viewChanged();

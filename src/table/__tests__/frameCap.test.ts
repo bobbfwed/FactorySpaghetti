@@ -1,29 +1,32 @@
 // The table's frame limit (frameCap.ts): at most about 60 frames a second on any screen, with the
-// wait done before asking for the next animation frame. Checked with a made-up screen and clock.
+// wait done before asking for the next animation frame, and no timer at all on a 60 Hz screen.
+// Checked with a made-up screen and clock.
 
 import { describe, it, expect } from 'vitest';
-import { MIN_FRAME_GAP_MS, frameWait } from '../frameCap';
+import { FrameCap, MIN_FRAME_GAP_MS, frameWait } from '../frameCap';
 
 /**
  * A screen refreshing every `refreshMs`, drawing continuously for one second: each frame asks for
- * the next at once (as an animation does); the limit's timer may fire `lateMs` late. Returns the
- * frames drawn and the animation-frame callbacks (the page's wake-ups at refreshes).
+ * the next 2 ms after it starts (as an animation does); the limit's timer may fire `lateMs` late.
+ * Returns the frames drawn, the animation-frame callbacks (the page's wake-ups at refreshes) and
+ * the timers the limit used.
  */
-function run(refreshMs: number, lateMs = 0): { frames: number; callbacks: number } {
-  let frames = 0, callbacks = 0, last: number | null = null;
+function run(refreshMs: number, lateMs = 0): { frames: number; callbacks: number; timers: number } {
+  const cap = new FrameCap();
+  let frames = 0, callbacks = 0, timers = 0;
   let t = 0;
   while (t < 1000) {
-    // The frame at refresh t: drawn; the next is asked for 2 ms later.
     callbacks++;
     frames++;
-    last = t;
+    cap.frame(t);
     const askAt = t + 2;
-    const wait = frameWait(askAt, last);
+    const wait = cap.wait(askAt);
+    if (wait > 0) timers++;
     const askRaf = askAt + (wait > 0 ? wait + lateMs : 0);
     // The animation frame comes at the first refresh after it was asked for.
     t = Math.ceil((askRaf + 1e-9) / refreshMs) * refreshMs;
   }
-  return { frames, callbacks };
+  return { frames, callbacks, timers };
 }
 
 describe('the frame limit', () => {
@@ -38,20 +41,35 @@ describe('the frame limit', () => {
   it('never waits on a clock that went backwards', () => {
     expect(frameWait(90, 100)).toBe(0);
   });
-  it('keeps every refresh of a 60 Hz screen, even with the timer a few ms late', () => {
-    expect(run(1000 / 60).frames).toBeGreaterThanOrEqual(59);
-    expect(run(1000 / 60, 3).frames).toBeGreaterThanOrEqual(59);
+  it('costs nothing on a 60 Hz screen: every refresh drawn, no timer at all', () => {
+    const r = run(1000 / 60);
+    expect(r.frames).toBeGreaterThanOrEqual(59);
+    expect(r.timers).toBe(0);
   });
   it('halves a 120 Hz screen to 60 frames a second, and wakes the page only for them', () => {
     const r = run(1000 / 120);
     expect(r.frames).toBeGreaterThanOrEqual(59);
-    expect(r.frames).toBeLessThanOrEqual(61);
+    expect(r.frames).toBeLessThanOrEqual(62); // the first two frames show it is a fast screen
     expect(r.callbacks).toBe(r.frames);
-    expect(run(1000 / 120, 3).frames).toBeLessThanOrEqual(61);
+    expect(run(1000 / 120, 3).frames).toBeLessThanOrEqual(62);
+  });
+  it('a fast screen keeps every 60 Hz-paced frame even with the timer a few ms late', () => {
+    // Once known fast, a screen that drops to 60 Hz (adaptive refresh) still gets every refresh.
+    const cap = new FrameCap();
+    cap.frame(0); cap.frame(8.3);
+    expect(cap.limiting).toBe(true);
+    let t = 8.3, frames = 0;
+    while (t < 1000) {
+      frames++;
+      cap.frame(t);
+      const askAt = t + 2, wait = cap.wait(askAt);
+      t = Math.ceil((askAt + wait + 3 + 1e-9) / (1000 / 60)) * (1000 / 60);
+    }
+    expect(frames).toBeGreaterThanOrEqual(58);
   });
   it('never goes above 60 on a 90 Hz screen (every second refresh: 45)', () => {
     const r = run(1000 / 90);
-    expect(r.frames).toBeLessThanOrEqual(61);
+    expect(r.frames).toBeLessThanOrEqual(62);
     expect(r.frames).toBeGreaterThanOrEqual(44);
   });
 });

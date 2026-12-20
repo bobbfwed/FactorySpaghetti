@@ -1,8 +1,11 @@
 // The table's frame limit: at most about 60 pictures a second on every screen. A phone with a
 // 120 Hz screen would otherwise redraw the board 120 times a second while a finger drags or a
 // piece flies, twice the work for nothing a player can see. The whole frame waits, not only the
-// drawing: the next animation frame is asked for only once the gap has passed (a timer bridges the
-// wait), so the page is not woken at every refresh just to skip it.
+// drawing: on such a screen the next animation frame is asked for only once the gap has passed (a
+// timer bridges the wait), so the page is not woken at every refresh just to skip it.
+//
+// The limit costs nothing on a screen of 60 Hz or less: no timer is used until two frames are seen
+// closer together than the gap (a faster screen); from then on every frame waits out the gap.
 //
 // The gap is a little under 1/60 s, so a 60 Hz screen keeps every refresh even when the timer fires
 // a few milliseconds late. A 120 Hz screen gets every second refresh (60 a second), a 90 Hz screen
@@ -22,4 +25,27 @@ export function frameWait(now: number, lastFrameAt: number | null, gap = MIN_FRA
   // A clock that went backwards (a test, a restored page): never wait on it.
   if (since < 0 || since >= gap) return 0;
   return gap - since;
+}
+
+/** The limit's memory: when the last frame started, and whether the screen proved faster than the limit. */
+export class FrameCap {
+  private last: number | null = null;
+  private fast = false;
+
+  constructor(private readonly gap = MIN_FRAME_GAP_MS) {}
+
+  /** The screen refreshes faster than the limit allows (seen once; for checks). */
+  get limiting(): boolean { return this.fast; }
+
+  /** A frame starts, at this animation-frame timestamp. */
+  frame(stamp: number): void {
+    // Two frames closer together than the gap: only a screen faster than about 80 Hz can do that.
+    if (this.last !== null && stamp - this.last > 0 && stamp - this.last < this.gap - 1) this.fast = true;
+    this.last = stamp;
+  }
+
+  /** How long to wait (ms) before asking for the next animation frame, asked at `now`. */
+  wait(now: number): number {
+    return this.fast ? frameWait(now, this.last, this.gap) : 0;
+  }
 }
