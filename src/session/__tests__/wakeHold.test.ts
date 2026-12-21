@@ -314,6 +314,111 @@ describe('the guard: when the host checks its room code', () => {
   });
 });
 
+describe('the guard: the first check after the page was shown again', () => {
+  function shownGuard(answers: ConfirmAnswer[], opts: { offline?: () => boolean } = {}): {
+    real: ManualScheduler; g: HostGuard; asked: () => number; seen: string[];
+  } {
+    const real = new ManualScheduler();
+    let n = 0;
+    const seen: string[] = [];
+    const g = new HostGuard(real, () => {
+      n++;
+      return Promise.resolve(answers.length > 1 ? answers.shift()! : answers[0]!);
+    }, {
+      lease: (): void => undefined, stop: (s): void => { seen.push(s ? 'stop' : 'go'); }, taken: (): void => { seen.push('taken'); },
+      refuse: (): void => { seen.push('refuse'); }, changed: (): void => undefined,
+    }, opts.offline);
+    return { real, g, asked: () => n, seen };
+  }
+
+  it('only after 5 s or more hidden: shown after 2 s, the first "no answer" shows the banner at once', async () => {
+    const { real, g, asked } = shownGuard(['unreachable']);
+    g.update({ isolated: true, others: true, someoneAway: true });
+    g.visibility(false);
+    await real.advance(2_000);
+    g.visibility(true); // hidden 2 s: an ordinary check (isolated, no lease)
+    await settle();
+    expect(asked()).toBe(1);
+    expect(g.waiting).toBe(true);
+    g.visibility(false);
+    await real.advance(90_000);
+    g.visibility(true); // hidden 90 s: the check after it is the quiet one
+    await settle();
+    expect(asked()).toBe(2);
+    expect(g.waiting).toBe(false);
+    g.dispose();
+  });
+
+  it('a check started by something else just after the page was shown is the quiet one', async () => {
+    const { real, g, asked } = shownGuard(['unreachable']);
+    g.visibility(false);
+    await real.advance(60_000);
+    g.visibility(true); // nobody else seated: no check yet
+    await settle();
+    expect(asked()).toBe(0);
+    g.update({ isolated: true, others: true, someoneAway: true });
+    g.needLease(true);
+    await settle();
+    expect(asked()).toBe(1);
+    expect(g.waiting).toBe(false);
+    g.dispose();
+  });
+
+  it("its first 'unreachable' holds the game but shows no banner; the second shows it", async () => {
+    const { real, g, seen } = shownGuard(['unreachable']);
+    g.update({ isolated: true, others: true, someoneAway: true });
+    g.visibility(false);
+    await real.advance(90_000);
+    seen.length = 0;
+    g.visibility(true);
+    await settle();
+    expect(seen).toEqual(['go', 'stop', 'refuse']); // shown: the clock runs; 'unreachable': held exactly as for any other
+    expect(g.last).toBe('unreachable');
+    expect(g.waiting).toBe(false); // ...but no banner yet
+    await real.advance(UNREACHABLE_RETRY_MS[0]!); // the retry: 'unreachable' again
+    expect(g.waiting).toBe(true);
+    g.dispose();
+  });
+
+  it("no banner at any moment before the next answer, here 'taken' (the room then joins the other game)", async () => {
+    const { real, g, seen } = shownGuard(['unreachable', 'taken']);
+    g.update({ isolated: true, others: true, someoneAway: true });
+    g.visibility(false);
+    await real.advance(90_000);
+    g.visibility(true);
+    await settle();
+    let shown = false;
+    while (!seen.includes('taken')) {
+      if (g.waiting) shown = true;
+      await real.advance(500);
+    }
+    expect(shown).toBe(false);
+    g.dispose();
+  });
+
+  it('the banner shows at once when the browser says it is offline', async () => {
+    let offline = true;
+    const { real, g } = shownGuard(['unreachable'], { offline: () => offline });
+    g.update({ isolated: true, others: true, someoneAway: true });
+    g.visibility(false);
+    await real.advance(90_000);
+    g.visibility(true);
+    await settle();
+    expect(g.waiting).toBe(true);
+    offline = false;
+    g.dispose();
+  });
+
+  it("an ordinary check's first 'unreachable' still shows the banner at once", async () => {
+    const { g } = shownGuard(['unreachable']);
+    g.update({ isolated: true, others: true, someoneAway: true });
+    g.needLease(true);
+    await settle();
+    expect(g.waiting).toBe(true);
+    g.dispose();
+  });
+});
+
 async function heldSeatAfterSleep(): Promise<Awaited<ReturnType<typeof newLobby>>> {
   const l = await newLobby({ settings: { playerCount: 3 } });
   const bea = join(l.host, 'Bea', 'tok-bea-0123456789');

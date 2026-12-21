@@ -153,6 +153,8 @@ export class OnlineRoom {
   private guard: HostGuard | null = null;
   /** This page is hidden (another app or tab, the screen off): it never starts a take-over then. */
   private hidden = false;
+  /** Times this page was hidden or shown (a rejoin try that saw one proves nothing about the host). */
+  private visibilityChanges = 0;
   private readonly offClient: () => void;
   private readonly offLost: () => void;
   private readonly offStale: () => void;
@@ -188,7 +190,7 @@ export class OnlineRoom {
       taken: (): void => this.onCodeLost(handle),
       refuse: (): void => { if (this.hostSession === session) session.refuseParked(); },
       changed: (): void => this.emit(),
-    });
+    }, browserOffline);
     this.guard = guard;
     // Registered again after a drop (or after the page slept): proof, and the wake hold ends.
     handle.onRegained = (): void => { if (this.handle === handle) { session.regained(); guard.regained(); } };
@@ -344,6 +346,7 @@ export class OnlineRoom {
    */
   setPageHidden(hidden: boolean): void {
     if (this.left) return;
+    if (hidden !== this.hidden) this.visibilityChanges++;
     this.hidden = hidden;
     if (!hidden) this.endHiddenWait?.();
     if (this.role === 'host') {
@@ -486,9 +489,10 @@ export class OnlineRoom {
     this.setStatus('reconnecting');
     const lostAt = this.s.sched.now();
     // Perhaps only this browser's link dropped: try the host straight away.
-    const first = await this.tryJoin();
-    if (this.stale(epoch)) { first?.close(); return; }
-    if (first) { this.reattach(first); return; }
+    const first = await this.tryJoinWatched();
+    if (this.stale(epoch)) { first.conn?.close(); return; }
+    if (first.conn) { this.reattach(first.conn); return; }
+    let fair = first.fair;
 
     // The host last said its page is hidden (its phone locked or switched apps): it is probably
     // coming back. Keep trying to reach it for HIDDEN_HOST_WAIT_MS before anyone takes over.
@@ -496,9 +500,10 @@ export class OnlineRoom {
       while (this.s.sched.now() - lostAt < HIDDEN_HOST_WAIT_MS) {
         await this.wait(this.s.retryMs);
         if (this.stale(epoch)) return;
-        const conn = await this.tryJoin();
-        if (this.stale(epoch)) { conn?.close(); return; }
-        if (conn) { this.reattach(conn); return; }
+        const r = await this.tryJoinWatched();
+        if (this.stale(epoch)) { r.conn?.close(); return; }
+        if (r.conn) { this.reattach(r.conn); return; }
+        fair = r.fair;
       }
     }
 
@@ -510,8 +515,9 @@ export class OnlineRoom {
     // as they pass over any successor that does not appear.
     const mine = (): boolean => !!room && me !== null && this.successor(room, me, passedOver) === me;
     if (mine() && !this.hidden) {
-      await this.takeOver(epoch);
-      return;
+      const go = await this.beforeTakeOver(epoch, fair);
+      if (go === 'done') return;
+      if (go === 'take') { await this.takeOver(epoch); return; }
     }
 
     await this.wait(this.s.rejoinDelayMs);
@@ -519,17 +525,18 @@ export class OnlineRoom {
     const half = Math.max(1, Math.floor(this.s.retries / 2));
     let hiddenPause = HIDDEN_RETRY_FIRST_MS;
     for (let n = 1; ; n++) {
-      const conn = await this.tryJoin();
-      if (this.stale(epoch)) { conn?.close(); return; }
-      if (conn) { this.reattach(conn); return; }
+      const r = await this.tryJoinWatched();
+      if (this.stale(epoch)) { r.conn?.close(); return; }
+      if (r.conn) { this.reattach(r.conn); return; }
       // Every `half` failures, pass over the seat that should have taken over by now.
       if (room && me !== null && n % half === 0) {
         const expected = this.successor(room, me, passedOver);
         if (expected !== null && expected !== me) passedOver.add(expected);
       }
       if (mine() && !this.hidden) {
-        await this.takeOver(epoch);
-        return;
+        const go = await this.beforeTakeOver(epoch, r.fair);
+        if (go === 'done') return;
+        if (go === 'take') { await this.takeOver(epoch); return; }
       }
       // (A hidden page keeps trying for as long as it is hidden, but backs off: 2 s, doubling up to
       // 30 s between tries, each try a new peer and connection; back to normal once it is shown.)
@@ -610,6 +617,33 @@ export class OnlineRoom {
     this.setStatus('online');
   }
 
+  /**
+   * A rejoin try that also says whether its failure means anything: `fair` when the page was shown
+   * for the whole try. A try that began or ran while the page was hidden may have failed only because
+   * the page's timers were frozen and its network asleep (a real phone: a join timer started in the
+   * background fired the moment the page was shown again).
+   */
+  private async tryJoinWatched(): Promise<{ conn: Conn | null; fair: boolean }> {
+    const before = this.visibilityChanges;
+    const shown = !this.hidden;
+    const conn = await this.tryJoin();
+    return { conn, fair: shown && !this.hidden && this.visibilityChanges === before };
+  }
+
+  /**
+   * This page is next in line and its last rejoin try failed. If that try was not fair (the page was
+   * hidden during it), make one plain try first, with the page shown, and take over only if it finds
+   * no room. At most this one try is added before a take-over. 'hidden': the page was hidden again
+   * meanwhile (a hidden page never takes over); 'done': rejoined, or this recovery is over.
+   */
+  private async beforeTakeOver(epoch: number, fair: boolean): Promise<'take' | 'done' | 'hidden'> {
+    if (fair) return 'take';
+    const again = await this.tryJoinWatched();
+    if (this.stale(epoch)) { again.conn?.close(); return 'done'; }
+    if (again.conn) { this.reattach(again.conn); return 'done'; }
+    return this.hidden ? 'hidden' : 'take';
+  }
+
   private async tryJoin(): Promise<Conn | null> {
     try {
       return await this.s.transport.join(this.code);
@@ -675,6 +709,12 @@ function refusal(why: string | null, hostApp: string | null, mine: string): Join
     'name-taken': nameTakenText(null),
   };
   return new JoinError('other', (why && text[why]) || 'The host turned the connection away.');
+}
+
+/** The browser itself says it has no network (navigator.onLine === false); false where there is no browser. */
+function browserOffline(): boolean {
+  const nav = (globalThis as { navigator?: { onLine?: boolean } }).navigator;
+  return nav?.onLine === false;
 }
 
 /** Said to a page whose seat another tab or device took over (it offers to play here instead). */

@@ -279,6 +279,16 @@ export class HostGuard {
   private unreachableEvidence = false;
   private stopSaid = false;
   private disposed = false;
+  /** The page was hidden HIDDEN_CHECK_MS or more and has not checked since it was shown: the next check is a "shown again" check. */
+  private shownAgainPending = false;
+  /** The check now running was started after the page was shown again. */
+  private askShownAgain = false;
+  /**
+   * The first 'unreachable' answer of a "shown again" check: a phone's network may still be waking,
+   * so the banner waits for a second 'unreachable' (or the browser saying it is offline). Timers and
+   * moves are held as for any 'unreachable'; only `waiting` (the banner) ignores it.
+   */
+  private quietUnreachable = false;
   /** The last answer (null: none since the host stopped being isolated). */
   last: ConfirmAnswer | null = null;
   /** Checks made so far (tests count them). */
@@ -297,12 +307,19 @@ export class HostGuard {
       refuse(): void;
       changed(): void;
     },
+    /** True when the browser itself says it has no network (navigator.onLine === false). */
+    private readonly offline: () => boolean = () => false,
   ) {
     this.visibleSince = sched.now();
   }
 
-  /** True while the game waits for the connection: isolated, no lease, and the service did not answer (or a move was refused). */
+  /**
+   * True while the game waits for the connection (the banner says so): isolated, no lease, and the
+   * service did not answer (or a move was refused). Not on the first 'unreachable' of a check made
+   * after the page was shown again, unless the browser says it is offline.
+   */
   get waiting(): boolean {
+    if (this.quietUnreachable && !this.offline()) return false;
     return this.presence.isolated && !this.hasLease() && (this.last === 'unreachable' || this.refusedUntilLease);
   }
 
@@ -324,6 +341,7 @@ export class HostGuard {
       this.clear('unreachable');
       this.unreachableStep = 0;
       this.refusedUntilLease = false;
+      this.quietUnreachable = false;
       if (this.last !== null) this.last = null;
     }
     this.planAway();
@@ -336,6 +354,7 @@ export class HostGuard {
     this.visible = visible;
     if (!visible) {
       this.hiddenSince = now;
+      this.quietUnreachable = false;
       // A hidden host holds no lease, its clock stops while isolated, and its waiting moves are refused.
       this.proofsInRow = 0;
       if (this.leaseUntil > -Infinity) this.setLease(-Infinity);
@@ -347,6 +366,10 @@ export class HostGuard {
     const hiddenFor = this.hiddenSince === null ? 0 : now - this.hiddenSince;
     this.hiddenSince = null;
     this.visibleSince = now;
+    // The next check (whatever starts it) is the first after a while hidden: its first 'unreachable'
+    // does not show the banner yet (a phone's network wakes slowly; a real phone's first check after
+    // 90 s in the background got no answer, the next try got one 2.5 s later).
+    if (hiddenFor >= HIDDEN_CHECK_MS) this.shownAgainPending = true;
     this.updateStop();
     if (hiddenFor >= HIDDEN_CHECK_MS && this.presence.others) this.ask(); // C2
     else if (this.presence.isolated && !this.hasLease()) this.ask();
@@ -421,6 +444,8 @@ export class HostGuard {
     this.clear('linkClosed');
     this.clear('unreachable');
     this.checks++;
+    this.askShownAgain = this.shownAgainPending;
+    this.shownAgainPending = false;
     let answer: Promise<ConfirmAnswer>;
     try { answer = this.confirm(); } catch { answer = Promise.resolve('unreachable'); }
     void answer.catch((): ConfirmAnswer => 'unreachable').then(a => this.answered(a));
@@ -430,6 +455,11 @@ export class HostGuard {
     this.asking = false;
     if (this.disposed) return;
     this.lastCheck = this.sched.now();
+    const shownAgain = this.askShownAgain;
+    this.askShownAgain = false;
+    // Only the first 'unreachable' of a check made after the page was shown again is kept quiet;
+    // any later answer ends that.
+    this.quietUnreachable = a === 'unreachable' && shownAgain && this.visible && !this.offline();
     if (a === 'taken') { this.last = a; this.on.changed(); this.on.taken(); return; }
     if (a === 'held') {
       this.last = a;
@@ -460,6 +490,7 @@ export class HostGuard {
     this.proofsInRow++;
     const len = Math.min(HOST_LEASE_MAX_MS, HOST_LEASE_MS * 2 ** (this.proofsInRow - 1));
     this.refusedUntilLease = false;
+    this.quietUnreachable = false;
     this.unreachableEvidence = false;
     this.updateStop();
     this.setLease(this.sched.now() + len);
