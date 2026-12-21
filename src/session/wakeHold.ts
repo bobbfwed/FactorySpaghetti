@@ -7,8 +7,9 @@
 // Two parts, both pure and on an injected clock:
 //  - HostClock: the host session's clock and timers. The clock stops (timers held, deadlines keep
 //    their time) only on evidence of trouble: a check answered 'unreachable', the page hidden while
-//    isolated, or the wake hold after a sleep; afterwards every deadline has at least AFTER_HOLD_MIN_MS
-//    left. A lease that merely ran out only makes a due timer wait for a check (a few seconds).
+//    isolated, or the wake hold after a sleep; after a stop of 5 s or more each deadline due sooner gets
+//    AFTER_HOLD_MIN_MS, once per deadline. A lease that merely ran out only makes a due timer wait for
+//    a check (a few seconds).
 //  - HostGuard: when to ask the service (`confirm`), what counts as proof, and how long a lease lasts.
 //    Checks are driven by events, never by a steady beat: a seated player's link closing (C1), the
 //    page shown again after a while (C2), a network risk (C3), a slow search for a later take-over
@@ -21,6 +22,8 @@ import type { Scheduler } from './scheduler';
 export const SLEPT_LATE_MS = 10_000;
 /** After any stop of the host clock, every pending deadline has at least this long left. */
 export const AFTER_HOLD_MIN_MS = 15_000;
+/** The floor applies only after a stop that lasted this long or more. */
+export const FLOOR_MIN_STOP_MS = 5_000;
 /** At most one check of the room code is started by risk signals in this long. */
 export const RISK_CHECK_MIN_MS = 30_000;
 /** Timers held after a sleep run after this long at most when the host is not isolated. */
@@ -55,9 +58,13 @@ interface Timer { h: unknown; due: number; fn: () => void }
  * Two kinds of waiting:
  *  - The clock stops (timers held, the clock stands still, every deadline keeps its time) only on
  *    real evidence of trouble: a check answered 'unreachable' (until the next proof), the page hidden
- *    while isolated, or the wake hold after a sleep. When a stop ends, every pending deadline gets at
- *    least AFTER_HOLD_MIN_MS (the time a page was frozen is not known, so it is not given back as
- *    such; the floor keeps a turn from timing out the moment the host is back).
+ *    while isolated, or the wake hold after a sleep (started once per timer, by a timer that fires
+ *    SLEPT_LATE_MS late). The floor: when a stop of FLOOR_MIN_STOP_MS or more ends, a deadline that
+ *    would come due within AFTER_HOLD_MIN_MS is moved to that, at most once per deadline (markDeadline:
+ *    the limits that end a player's chance to act and the seat holds; never other timers). The time a
+ *    page was frozen is not known, so it is not given back as such; the floor keeps a turn from timing
+ *    out the moment the host is back, and raising each deadline only once keeps a hidden, throttled
+ *    page (or a host hiding and showing its page) from putting a limit off for ever.
  *  - A lease that merely ran out, with the page visible: a timer that comes due waits for a check
  *    (onNeedLease) and fires when 'held' arrives, a few seconds late at most; the clock keeps running.
  */
@@ -73,13 +80,22 @@ export class HostClock implements Scheduler {
   private stoppedSince: number | null = null;
   private queue: Timer[] = [];
   private readonly live = new Set<Timer>();
-  private readonly exempt = new WeakSet<Timer>();
+  /** Timers that are deadlines (a limit that ends a player's chance to act, a seat's hold): the floor may raise them. */
+  private readonly deadlines = new WeakSet<Timer>();
+  /** Deadlines the floor has raised once (never again), and timers whose lateness has started a wake hold once. */
+  private readonly floored = new WeakSet<Timer>();
+  private readonly woke = new WeakSet<Timer>();
+  /** How late the timer that started the current wake hold was (part of that stop's length). */
+  private wakeLate = 0;
   /** A timer came due while the host is isolated without a lease (the guard should check). */
   onNeedLease: (() => void) | null = null;
   /** A timer ran (the host is playing). */
   onActivity: (() => void) | null = null;
-  /** The clock stopped (true) or runs again (false; `floorUntil`: every deadline is at least this, on this clock). */
-  onStop: ((stopped: boolean, floorUntil: number | null) => void) | null = null;
+  /**
+   * The clock stopped (true) or runs again (false). `raised`: the deadlines the floor raised just now
+   * (their new time is `floorUntil` on this clock); empty when none was.
+   */
+  onStop: ((stopped: boolean, floorUntil: number | null, raised: ReadonlySet<unknown>) => void) | null = null;
   /** Held timers were let go (a lease arrived, or the clock runs again). */
   onRelease: (() => void) | null = null;
 
@@ -106,8 +122,13 @@ export class HostClock implements Scheduler {
     if (this.queue.length > 0) this.queue = this.queue.filter(q => q !== t);
   }
 
-  /** A timer that is no deadline (a bot's pause, a message's delay): the floor after a stop leaves it alone. */
-  exemptFromFloor(handle: unknown): void { if (handle && typeof handle === 'object') this.exempt.add(handle as Timer); }
+  /**
+   * This timer is a deadline that ends a player's chance to act or a seat's hold (step, operate and
+   * round-end limits, a discard, a lobby seat hold, the away grace). Only such timers are raised by the
+   * floor after a stop, and each at most once. Other timers (a bot's pause, the preview relay, a close
+   * delay) are never moved by it.
+   */
+  markDeadline(handle: unknown): void { if (handle && typeof handle === 'object') this.deadlines.add(handle as Timer); }
 
   /** True while timers wait (the clock stopped, or a check is needed first). */
   get held(): boolean { return this.stoppedSince !== null || this.waitingForCheck; }
@@ -154,7 +175,14 @@ export class HostClock implements Scheduler {
     const expected = this.base.now() + delay;
     t.h = this.base.setTimeout(() => {
       t.h = null;
-      if (!this.wakeHolding && this.base.now() - expected >= SLEPT_LATE_MS) this.startWakeHold();
+      // Late enough to mean the page slept: a wake hold, once per timer (a page that is only hidden
+      // and throttled fires the same deadline late again after the hold: that one simply fires).
+      const late = this.base.now() - expected;
+      if (!this.wakeHolding && late >= SLEPT_LATE_MS && !this.woke.has(t)) {
+        this.woke.add(t);
+        this.wakeLate = late;
+        this.startWakeHold();
+      }
       this.refresh();
       if (this.stoppedSince !== null || this.waitingForCheck) {
         this.queue.push(t);
@@ -179,17 +207,28 @@ export class HostClock implements Scheduler {
     const stop = this.wakeHolding || (this.leaseRule && this.isolated && this.stopFlag);
     if (stop && this.stoppedSince === null) {
       this.stoppedSince = this.base.now();
-      this.onStop?.(true, null);
+      this.onStop?.(true, null, new Set());
       return;
     }
     let floorUntil: number | null = null;
     if (!stop && this.stoppedSince !== null) {
+      const length = this.base.now() - this.stoppedSince + this.wakeLate; // (a wake hold counts the time slept)
       this.stoppedTotal += this.base.now() - this.stoppedSince;
       this.stoppedSince = null;
-      // The floor: nothing comes due sooner than AFTER_HOLD_MIN_MS from now.
-      floorUntil = this.now() + AFTER_HOLD_MIN_MS;
-      for (const t of this.live) if (t.due < floorUntil && !this.exempt.has(t)) t.due = floorUntil;
-      this.onStop?.(false, floorUntil);
+      this.wakeLate = 0;
+      // The floor, after a stop of FLOOR_MIN_STOP_MS or more: no deadline comes due sooner than
+      // AFTER_HOLD_MIN_MS from now; each deadline is raised at most once, however many stops follow.
+      const raised = new Set<unknown>();
+      if (length >= FLOOR_MIN_STOP_MS) {
+        floorUntil = this.now() + AFTER_HOLD_MIN_MS;
+        for (const t of this.live) {
+          if (t.due >= floorUntil || !this.deadlines.has(t) || this.floored.has(t)) continue;
+          t.due = floorUntil;
+          this.floored.add(t);
+          raised.add(t);
+        }
+      }
+      this.onStop?.(false, floorUntil, raised);
     }
     if (stop || this.waitingForCheck || this.queue.length === 0) return;
     const queue = this.queue;

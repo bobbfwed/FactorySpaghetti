@@ -267,11 +267,12 @@ export class HostSession {
       this.guard(() => this.afterChange());
     };
     // The clock stopped or runs again: everyone is told (their countdowns stand still meanwhile), and
-    // when it runs again every deadline the room shows has at least AFTER_HOLD_MIN_MS left.
-    this.wake.onStop = (stopped, floorUntil): void => {
+    // when it runs again (after a stop of 5 s or more) each deadline the room shows has at least
+    // AFTER_HOLD_MIN_MS left, raised at most once (wakeHold.ts).
+    this.wake.onStop = (stopped, floorUntil, raised): void => {
       if (this.disposed) return;
       this.guard(() => {
-        if (!stopped && floorUntil !== null) this.floorDeadlines(floorUntil);
+        if (!stopped && floorUntil !== null) this.floorDeadlines(floorUntil, raised);
         this.afterChange();
       });
     };
@@ -468,21 +469,30 @@ export class HostSession {
     return this.wake.stopped;
   }
 
-  /** After a stop of the clock: no deadline in the room comes due sooner than `until` (host clock). */
-  private floorDeadlines(until: number): void {
-    const up = (d: number | null): number | null => (d !== null && d < until ? until : d);
+  /**
+   * After a stop of the clock: the deadlines the floor raised (`raised`, their timers) come due at
+   * `until` (host clock); the room shows them so. A deadline the floor did not raise (raised once
+   * before, or not due soon) keeps the time it had.
+   */
+  private floorDeadlines(until: number, raised: ReadonlySet<unknown>): void {
+    if (raised.size === 0) return;
     const r = this.room;
-    const next: Room = {
-      ...r,
-      opDeadline: up(r.opDeadline),
-      roundEndDeadline: up(r.roundEndDeadline),
-      ...(r.roundEndDeadlines ? { roundEndDeadlines: r.roundEndDeadlines.map(up) } : {}),
-      ...(r.discardDeadlines ? { discardDeadlines: r.discardDeadlines.map(up) } : {}),
-      ...(r.stepDeadline ? { stepDeadline: { ...r.stepDeadline, at: up(r.stepDeadline.at)! } } : {}),
-    };
+    let next: Room = r;
+    if (this.opTimer !== null && raised.has(this.opTimer)) next = { ...next, opDeadline: until };
+    if (this.roundEndTimer !== null && raised.has(this.roundEndTimer)) next = { ...next, roundEndDeadline: until };
+    if (this.stepTimer !== null && raised.has(this.stepTimer) && next.stepDeadline) next = { ...next, stepDeadline: { ...next.stepDeadline, at: until } };
+    if (next.roundEndDeadlines) {
+      const list = [...next.roundEndDeadlines];
+      for (const [seat, t] of this.seatTimers) if (raised.has(t.handle)) { t.deadline = until; list[seat] = until; }
+      const running = list.filter((d): d is number => d !== null);
+      next = { ...next, roundEndDeadlines: list, roundEndDeadline: running.length > 0 ? Math.min(...running) : null };
+    }
+    if (next.discardDeadlines) {
+      const list = [...next.discardDeadlines];
+      for (const [seat, t] of this.discardTimers) if (raised.has(t.handle)) { t.deadline = until; list[seat] = until; }
+      next = { ...next, discardDeadlines: list };
+    }
     this.room = next;
-    for (const t of this.seatTimers.values()) if (t.deadline < until) t.deadline = until;
-    for (const t of this.discardTimers.values()) if (t.deadline < until) t.deadline = until;
   }
 
   /** The host's moves waiting for the lease are refused: no check can tell now (wakeHold.ts). */
@@ -642,6 +652,13 @@ export class HostSession {
       console.error('HostSession: unexpected error', e);
       if (reply) this.nope(reply.conn, reply.id, err('INTERNAL', 'The host hit an unexpected error; nothing changed.'));
     }
+  }
+
+  /** A timer that is a deadline (wakeHold.ts HostClock.markDeadline): the floor after a stop may raise it once. */
+  private deadline(fn: () => void, ms: number): unknown {
+    const h = this.timer(fn, ms);
+    this.wake.markDeadline(h);
+    return h;
   }
 
   private timer(fn: () => void, ms: number): unknown {
@@ -1547,7 +1564,7 @@ export class HostSession {
   /** In the lobby, hold a seat whose link closed; open it when LOBBY_HOLD_MS ends with nobody back. */
   private armHold(seat: number): void {
     this.clearHold(seat);
-    this.holdTimers.set(seat, this.timer(() => {
+    this.holdTimers.set(seat, this.deadline(() => {
       this.holdTimers.delete(seat);
       const s = this.room.seats[seat];
       if (this.room.phase !== 'lobby' || !s || s.kind !== 'human' || s.connected || seat === this.room.hostSeat) return;
@@ -1595,7 +1612,7 @@ export class HostSession {
       this.note(seat, `A bot plays for ${cur.name} until they return.`);
     };
     if (r.settings.awayGraceMs <= 0) { takeOver(); return; }
-    this.awayTimers.set(seat, this.timer(() => {
+    this.awayTimers.set(seat, this.deadline(() => {
       this.awayTimers.delete(seat);
       takeOver();
       this.afterChange();
@@ -1699,7 +1716,6 @@ export class HostSession {
       if (!instant) this.runBots(1);
       this.afterChange(); // instant bots play their next run here
     }, delay);
-    this.wake.exemptFromFloor(this.botTimer); // (a bot's pause is no deadline)
   }
 
   /** How long the next bot waits, so the previous move can be followed on the table (pacing.ts). */
@@ -1780,7 +1796,7 @@ export class HostSession {
     if (offTurn && opMs > 0) {
       if (this.opTimer === null) {
         opDeadline = now + opMs;
-        this.opTimer = this.timer(() => this.onOpTimeout(), opMs);
+        this.opTimer = this.deadline(() => this.onOpTimeout(), opMs);
       }
     } else {
       this.clearTimer('op');
@@ -1819,7 +1835,7 @@ export class HostSession {
         this.roundEndPaused = null;
         const ms = paused ?? (this.roundEndMovedKey === key ? roundEndFollowUpMs(reMs) : reMs);
         roundEndDeadline = now + ms;
-        this.roundEndTimer = this.timer(() => this.onRoundEndTimeout(), ms);
+        this.roundEndTimer = this.deadline(() => this.onRoundEndTimeout(), ms);
       }
     } else if (!roundEndDeadlines) {
       this.clearTimer('roundEnd');
@@ -1865,7 +1881,7 @@ export class HostSession {
     const armed = { seat: wait.seat, key: wait.key, seq: r.seq };
     this.stepKey = wait.key;
     this.stepSeat = wait.seat;
-    this.stepTimer = this.timer(() => this.onStepTimeout(armed), len);
+    this.stepTimer = this.deadline(() => this.onStepTimeout(armed), len);
     return { seat: wait.seat, at: now + len };
   }
 
@@ -1995,7 +2011,7 @@ export class HostSession {
       const t = this.discardTimers.get(i);
       if (t && t.held === held) { out[i] = t.deadline; continue; }
       this.clearDiscardTimer(i);
-      const handle = this.timer(() => this.onDiscardTimeout(i), ms);
+      const handle = this.deadline(() => this.onDiscardTimeout(i), ms);
       this.discardTimers.set(i, { handle, held, deadline: now + ms });
       out[i] = now + ms;
     }
@@ -2068,7 +2084,7 @@ export class HostSession {
       this.seatPausedLeft.delete(seat.index);
       const ms = left ?? (this.seatMovedRound.get(seat.index) === g.round ? roundEndFollowUpMs(reMs) : reMs);
       const index = seat.index;
-      const handle = this.timer(() => this.onSeatRoundEndTimeout(index), ms);
+      const handle = this.deadline(() => this.onSeatRoundEndTimeout(index), ms);
       this.seatTimers.set(index, { handle, round: g.round, deadline: now + ms });
       out[index] = now + ms;
     }
@@ -2235,7 +2251,7 @@ export class HostSession {
     // A page of another version is told the host's (it names both versions to its player).
     this.send(conn, why === 'version' ? { t: 'closed', why, app: this.app } : { t: 'closed', why });
     this.closing.add(conn);
-    this.wake.exemptFromFloor(this.sched.setTimeout(() => { this.closing.delete(conn); conn.close(); }, CLOSE_DELAY_MS));
+    this.sched.setTimeout(() => { this.closing.delete(conn); conn.close(); }, CLOSE_DELAY_MS);
   }
 }
 

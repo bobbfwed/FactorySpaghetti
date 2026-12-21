@@ -8,6 +8,7 @@ import {
   AFTER_HOLD_MIN_MS, AWAY_CHECKS_MS, HOST_GRACE_MS, RISK_CHECK_MIN_MS, HOST_LEASE_MAX_MS, HOST_LEASE_MS, HostClock, HostGuard, LINK_CLOSED_CHECK_MS, UNREACHABLE_RETRY_MS, WAKE_HOLD_MAX_MS,
 } from '../wakeHold';
 import type { ConfirmAnswer } from '../wakeHold';
+import type { Scheduler } from '../scheduler';
 import { ManualScheduler, join, newLobby, settle } from './helpers';
 
 describe('the host clock (an isolated host)', () => {
@@ -59,7 +60,7 @@ describe('the host clock (an isolated host)', () => {
     c.setLease(Infinity);
     const ran: number[] = [];
     const t0 = c.now();
-    c.setTimeout(() => ran.push(c.now() - t0), 20_000);
+    c.markDeadline(c.setTimeout(() => ran.push(c.now() - t0), 20_000));
     await real.advance(15_000); // 5 s left
     c.setStopped(true);
     await real.advance(300_000);
@@ -68,6 +69,82 @@ describe('the host clock (an isolated host)', () => {
     expect(ran).toEqual([]);
     await real.advance(1);
     expect(ran).toEqual([15_000 + AFTER_HOLD_MIN_MS]);
+  });
+
+  /** Timers as a hidden page whose browser throttles it runs them: on whole minutes only. */
+  const throttled = (clock: ManualScheduler): Scheduler => ({
+    now: () => clock.now(),
+    setTimeout: (fn, ms) => clock.setTimeout(fn, Math.ceil((clock.now() + ms) / 60_000) * 60_000 - clock.now()),
+    clearTimeout: h => clock.clearTimeout(h),
+  });
+
+  it('a hidden, throttled host with a player connected: a 90 s limit still ends (one wake hold, one floor)', async () => {
+    const real = new ManualScheduler();
+    const c = new HostClock(throttled(real));
+    c.enableLease(); // not isolated: a player is connected
+    let firedAfter: number | null = null;
+    const t0 = real.now();
+    c.markDeadline(c.setTimeout(() => { firedAfter = real.now() - t0; }, 90_000));
+    for (let i = 0; i < 10 && firedAfter === null; i++) await real.advance(60_000);
+    expect(firedAfter).not.toBeNull();
+    // 90 s, the throttling (a minute at most each time), the wake hold's own throttled minute, 15 s floor.
+    expect(firedAfter!).toBeLessThanOrEqual(90_000 + 60_000 + 60_000 + AFTER_HOLD_MIN_MS + 60_000);
+  });
+
+  it('an isolated host hiding and showing its page every 10 s extends its limit once, by 15 s at most', async () => {
+    const real = new ManualScheduler();
+    const c = new HostClock(real);
+    c.enableLease();
+    c.setIsolated(true);
+    c.setLease(Infinity);
+    const t0 = c.now();
+    let firedAt: number | null = null;
+    c.markDeadline(c.setTimeout(() => { firedAt = c.now() - t0; }, 20_000));
+    for (let i = 0; i < 40 && firedAt === null; i++) {
+      c.setStopped(true); // hidden
+      await real.advance(10_000);
+      c.setStopped(false); // shown
+      await real.advance(10_000);
+    }
+    expect(firedAt).not.toBeNull();
+    expect(firedAt!).toBeLessThanOrEqual(20_000 + AFTER_HOLD_MIN_MS);
+  });
+
+  it('a timer that is no deadline (the preview relay) is never moved by the floor', async () => {
+    const real = new ManualScheduler();
+    const c = new HostClock(real);
+    c.enableLease();
+    c.setIsolated(true);
+    c.setLease(Infinity);
+    let ran = false;
+    c.setTimeout(() => { ran = true; }, 1_000);
+    c.setStopped(true);
+    await real.advance(60_000);
+    expect(ran).toBe(false);
+    c.setStopped(false);
+    await real.advance(1_000); // its 1 s (the clock stood still meanwhile), not the 15 s floor
+    expect(ran).toBe(true);
+  });
+
+  it('a real sleep through one\'s own turn gets the floor once; a later stop does not raise it again', async () => {
+    const real = new ManualScheduler();
+    const c = new HostClock(real);
+    c.enableLease();
+    c.setLease(Infinity);
+    const t0 = c.now();
+    let firedAt: number | null = null;
+    c.markDeadline(c.setTimeout(() => { firedAt = c.now() - t0; }, 30_000));
+    real.t += 90_000; // the page slept
+    await real.flushDue(); // it wakes: the limit fires 60 s late: the wake hold
+    expect(firedAt).toBeNull();
+    await real.advance(5_000); // the wake hold ends: the floor gives 15 s
+    const floorAt = c.now() + AFTER_HOLD_MIN_MS - t0;
+    c.setIsolated(true);
+    c.setStopped(true); // a later stop of 10 s
+    await real.advance(10_000);
+    c.setStopped(false);
+    await real.advance(AFTER_HOLD_MIN_MS);
+    expect(firedAt).toBe(floorAt); // not raised a second time
   });
 
   it('without the rule nothing is held', async () => {
