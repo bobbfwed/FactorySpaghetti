@@ -258,7 +258,9 @@ describe('online room edges', () => {
     expect(cy.closedWhy).toBe('kicked');
     // Even under the "wait" rule a bot plays the seat at once.
     expect(ann.hostSession!.room.seats[2]).toMatchObject({ connected: false, autopilot: true, botId: STAND_IN_BOT });
-    await pump(w.hub, w.clock, () => w.clock.pending === 0 && w.hub.inFlight === 0);
+    // (The host now and then checks its room code while a seat is away, so the clock never runs dry.)
+    const t0 = w.clock.now();
+    await pump(w.hub, w.clock, () => w.clock.now() - t0 > 10 * 60_000);
     expect(h).toEqual(['online', 'closed']);
   });
 

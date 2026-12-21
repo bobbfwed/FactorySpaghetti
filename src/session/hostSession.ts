@@ -20,7 +20,8 @@ import {
 import type { ClientMsg, ClosedWhy, HostMsg, WireError } from './protocol';
 import { PROTOCOL, parseClientMsg } from './protocol';
 import { sameBuild } from './versionText';
-import { WakeHoldScheduler } from './wakeHold';
+import { HostClock } from './wakeHold';
+import type { Presence } from './wakeHold';
 import { dedupeName, firstOpenSeat, hasAwayHumanSeat, namesInUse, resizeSeats } from './seating';
 import { describeAction, roundLines } from './describe';
 import { nextCardPlays } from './cardPlays';
@@ -84,6 +85,7 @@ interface ConnInfo {
   name: string;             // the name given in `hello` (a waiting visitor's shown name may be de-duplicated)
   page: string | null;      // the page id given in `hello` (protocol 8), or null
   bye: boolean;             // said `bye`: leaving on purpose (a lobby seat opens at once)
+  newSeat?: boolean;        // the next welcome seats a newcomer in a lobby seat that was open
   journalAt: number | null; // host clock when this connection's last journal request was answered
 }
 
@@ -137,6 +139,8 @@ const err = (code: string, message: string): WireError => ({ code, message });
 export const INTRO_PENDING_TEXT = 'The game starts when everyone has finished the introduction.';
 /** The table-wide log line when the last person has finished the introduction. */
 export const INTRO_DONE_TEXT = 'Everyone is ready. The game begins.';
+/** An isolated host without a lease (wakeHold.ts): the game waits; also the host's banner. */
+export const HOST_OFFLINE_TEXT = 'Not connected. The game waits until the connection is back.';
 /** The refusal of a move while a solo game is paused (Room.paused). */
 export const PAUSED_TEXT = 'The game is paused. Press Resume to play on.';
 
@@ -147,7 +151,7 @@ export class HostSession {
   private readonly store: SaveStore | undefined;
   private readonly sched: Scheduler;
   /** This host's timers, held for a moment after the page slept (wakeHold.ts). */
-  private readonly wake: WakeHoldScheduler;
+  private readonly wake: HostClock;
   private readonly randomSeed: () => number;
   private readonly app: string;
 
@@ -211,6 +215,8 @@ export class HostSession {
   private readonly removedPages = new Set<string>();
   /** The page that last held each seat (kept after its link closes, so removing an away player sticks). */
   private readonly seatPages = new Map<number, string>();
+  /** Seats whose player the host removed, until that player comes back (they count for no check: wakeHold.ts). */
+  private readonly removedSeats = new Set<number>();
   /**
    * A seat the same person took over by name from another device (NAME_TAKEOVER_SILENT_MS): the
    * device token that held it before. Only that device's "play here" takes it back by its token.
@@ -221,6 +227,14 @@ export class HostSession {
   private readonly versionListeners = new Set<(r: { name: string; app: string | null }) => void>();
   /** Whether the host's page is hidden, as last told to the players (setHidden). */
   private hidden = false;
+  /** See `isolated`. */
+  private presence: Presence = { isolated: false, others: false, someoneAway: false };
+  private readonly presenceListeners = new Set<(p: Presence) => void>();
+  private leaseEvents: { seatLinkClosed(): void; needLease(forMove: boolean): void; activity(): void } | null = null;
+  /** Moves of the host's own player waiting for the lease (wakeHold.ts): applied on 'held', refused otherwise. */
+  private parked: Array<{ conn: Conn; info: ConnInfo; msg: Extract<ClientMsg, { t: 'act' }> }> = [];
+  /** The real clock (saves and chat show the time of day; the host clock stands still while held). */
+  private readonly realClock: Scheduler;
   /** Each connection's chat rate limit (chat.ts); kept out of the room, like tokens. */
   private readonly chatLimits = new Map<Conn, ChatRateLimit>();
 
@@ -239,8 +253,28 @@ export class HostSession {
   constructor(opts: HostOptions) {
     this.hostToken = opts.hostToken;
     this.store = opts.store;
-    this.wake = new WakeHoldScheduler(opts.scheduler ?? realScheduler);
+    this.realClock = opts.scheduler ?? realScheduler;
+    this.wake = new HostClock(this.realClock);
     this.sched = this.wake;
+    this.wake.onNeedLease = (): void => this.leaseEvents?.needLease(false);
+    this.wake.onActivity = (): void => this.leaseEvents?.activity();
+    // The hold ended: the host's own waiting moves go now, and its player sees the clocks as they are.
+    this.wake.onRelease = (): void => {
+      if (this.disposed) return;
+      const parked = this.parked;
+      this.parked = [];
+      for (const p of parked) this.guard(() => this.onAct(p.conn, p.info, p.msg), { conn: p.conn, id: p.msg.id });
+      this.guard(() => this.afterChange());
+    };
+    // The clock stopped or runs again: everyone is told (their countdowns stand still meanwhile), and
+    // when it runs again every deadline the room shows has at least AFTER_HOLD_MIN_MS left.
+    this.wake.onStop = (stopped, floorUntil): void => {
+      if (this.disposed) return;
+      this.guard(() => {
+        if (!stopped && floorUntil !== null) this.floorDeadlines(floorUntil);
+        this.afterChange();
+      });
+    };
     this.randomSeed = opts.randomSeed ?? cryptoUint32;
     this.app = opts.appVersion ?? 'dev';
     const hostName = clipName(opts.hostName);
@@ -299,6 +333,9 @@ export class HostSession {
       this.room = {
         ...base, settings: normalizeSettings(base.settings), code: opts.code, seats, hostSeat, hold: base.hold, waiting: [],
         opDeadline: null, roundEndDeadline: null, chat: normalizeChat(base.chat, base.seats.length),
+        // Every take-over starts a new host generation (Room.gen): a page that hosted an older one
+        // re-makes nothing of what it did alone (clientSession.ts supersededAfter).
+        gen: (base.gen ?? 0) + 1,
       };
       this.room = withoutSeatDeadlines(this.room);
       this.tokens.set(opts.hostToken, hostSeat);
@@ -390,11 +427,121 @@ export class HostSession {
     if (!this.disposed) this.wake.release();
   }
 
-  /** True while this host holds its timers after waking (wakeHold.ts); for tests and the interface. */
+  /** True while this host holds its timers (after waking, or isolated without a lease: wakeHold.ts). */
   get wakingUp(): boolean {
     return this.wake.held;
   }
 
+  /**
+   * From now on this host advances the game while isolated only with a lease (wakeHold.ts): the
+   * online room calls this for every host it runs. A session alone (tests, a replay) does without.
+   */
+  enableLease(): void {
+    this.wake.enableLease();
+    this.updatePresence(true);
+  }
+
+  /** The lease now runs until `until` on the real clock (-Infinity: none); see wakeHold.ts HostGuard. */
+  setLease(until: number): void {
+    if (this.disposed) return;
+    this.wake.setLease(until);
+    this.flushParked();
+  }
+
+  /** The host's own moves that waited for the lease go now, if it may move the game on. */
+  private flushParked(): void {
+    if (this.parked.length === 0 || this.wake.leaseMissing || this.wake.stopped) return;
+    const parked = this.parked;
+    this.parked = [];
+    for (const p of parked) this.guard(() => this.onAct(p.conn, p.info, p.msg), { conn: p.conn, id: p.msg.id });
+  }
+
+  /** Evidence of trouble from the guard (wakeHold.ts): while isolated, the host clock stops. */
+  setClockStopped(stopped: boolean): void {
+    if (this.disposed) return;
+    this.wake.setStopped(stopped);
+    this.flushParked();
+  }
+
+  /** True while the host clock stands still (the room is sent with `clockStopped`). */
+  get clockStopped(): boolean {
+    return this.wake.stopped;
+  }
+
+  /** After a stop of the clock: no deadline in the room comes due sooner than `until` (host clock). */
+  private floorDeadlines(until: number): void {
+    const up = (d: number | null): number | null => (d !== null && d < until ? until : d);
+    const r = this.room;
+    const next: Room = {
+      ...r,
+      opDeadline: up(r.opDeadline),
+      roundEndDeadline: up(r.roundEndDeadline),
+      ...(r.roundEndDeadlines ? { roundEndDeadlines: r.roundEndDeadlines.map(up) } : {}),
+      ...(r.discardDeadlines ? { discardDeadlines: r.discardDeadlines.map(up) } : {}),
+      ...(r.stepDeadline ? { stepDeadline: { ...r.stepDeadline, at: up(r.stepDeadline.at)! } } : {}),
+    };
+    this.room = next;
+    for (const t of this.seatTimers.values()) if (t.deadline < until) t.deadline = until;
+    for (const t of this.discardTimers.values()) if (t.deadline < until) t.deadline = until;
+  }
+
+  /** The host's moves waiting for the lease are refused: no check can tell now (wakeHold.ts). */
+  refuseParked(): void {
+    const parked = this.parked;
+    this.parked = [];
+    for (const p of parked) this.nope(p.conn, p.msg.id, err('HOST_OFFLINE', HOST_OFFLINE_TEXT));
+  }
+
+  /**
+   * Isolated: a person other than the host has a seat (present, held, away or played by a bot for
+   * them), and no seated player's link is alive. A room whose other seats are all plain bots never is.
+   */
+  get isolated(): boolean {
+    return this.presence.isolated;
+  }
+
+  /** True while the game may not move on: isolated without a lease (the host's own moves wait too). */
+  get waitingForLease(): boolean {
+    return this.wake.leaseMissing;
+  }
+
+  /** Hear the presence picture (isolated, others, someone away) whenever it changes. */
+  onPresence(fn: (p: Presence) => void): () => void {
+    this.presenceListeners.add(fn);
+    return () => { this.presenceListeners.delete(fn); };
+  }
+
+  /**
+   * Hear what the guard (wakeHold.ts) needs: a seated person's link closed, a timer or a move of the
+   * host's player needs the lease (forMove), the host is playing (activity).
+   */
+  onLeaseEvents(fns: { seatLinkClosed(): void; needLease(forMove: boolean): void; activity(): void }): () => void {
+    this.leaseEvents = fns;
+    return () => { if (this.leaseEvents === fns) this.leaseEvents = null; };
+  }
+
+  /** Recompute the presence picture (on every link opened, hello, close and room change). */
+  private updatePresence(force = false): void {
+    const r = this.room;
+    // A seat whose player the host removed counts for neither (its player may come back with "Join
+    // again", but its page never takes over as host, so no second game can start from it).
+    const person = (s: Seat): boolean => s.kind === 'human' && s.index !== r.hostSeat && !this.removedSeats.has(s.index);
+    const others = r.seats.some(person);
+    // Only seated links count: a connection that never said hello proves nothing about the others.
+    const live = [...this.seatConn.entries()].some(([seat, c]) => seat !== r.hostSeat && !this.localConns.has(c) && c.open);
+    const someoneAway = r.seats.some(s => person(s) && !s.connected);
+    const next: Presence = { isolated: others && !live, others, someoneAway };
+    const prev = this.presence;
+    if (!force && prev.isolated === next.isolated && prev.others === next.others && prev.someoneAway === next.someoneAway) return;
+    this.presence = next;
+    this.wake.setIsolated(next.isolated);
+    for (const fn of [...this.presenceListeners]) {
+      try { fn(next); } catch (e) {
+        // eslint-disable-next-line no-console
+        console.error('HostSession: a presence listener failed', e);
+      }
+    }
+  }
   /**
    * The host's page was hidden (a phone locked or switched apps) or shown again: the players are
    * told, so that if they lose the host they wait longer for it before anyone takes over.
@@ -454,6 +601,9 @@ export class HostSession {
     for (const h of this.holdTimers.values()) this.sched.clearTimeout(h);
     this.holdTimers.clear();
     this.versionListeners.clear();
+    this.presenceListeners.clear();
+    this.leaseEvents = null;
+    this.parked = [];
     this.wake.dispose(); // timers held after a sleep never run (wakeHold.ts)
     this.clearIntroReturn('all');
     for (const conn of [...this.peeks.keys()]) this.dropPeeks(conn);
@@ -591,6 +741,9 @@ export class HostSession {
       this.closeWith(conn, 'full');
       return;
     }
+    // A lobby seat that was open: the page is seated as a newcomer (its own seat was not kept for
+    // it, for example after the lobby's hold ran out); its welcome says so.
+    info.newSeat = r.phase === 'lobby' && r.seats[seat]?.kind === 'open';
     this.attach(conn, info, seat, name);
     this.afterChange();
   }
@@ -710,6 +863,8 @@ export class HostSession {
     }
     if (info.seat === null || this.seatConn.get(info.seat) !== conn) return;
     this.seatConn.delete(info.seat);
+    // (The guard checks the room code a little later: a player's link closing may mean ours is gone.)
+    if (info.seat !== this.room.hostSeat) this.leaseEvents?.seatLinkClosed();
     this.markLeft(info.seat, info.bye);
     this.afterChange();
   }
@@ -737,7 +892,7 @@ export class HostSession {
     if (!sender) { this.nope(conn, id, err('NO_SEAT', 'You are not in this room.')); return; }
     let limit = this.chatLimits.get(conn);
     if (!limit) { limit = new ChatRateLimit(); this.chatLimits.set(conn, limit); }
-    const now = this.sched.now();
+    const now = this.realClock.now(); // the time of day (the host clock stands still while held)
     if (!limit.take(now)) { this.nope(conn, id, err('CHAT_TOO_FAST', 'You are sending messages too quickly.')); return; }
     const name = cleanChatName(sender.name) || (sender.seat === null ? 'Guest' : `Seat ${sender.seat + 1}`);
     const entry: ChatEntry = { id: nextChatId(r.chat), seat: sender.seat, name, text, at: Math.round(now) };
@@ -832,6 +987,16 @@ export class HostSession {
     if (r.hold) { this.nope(conn, msg.id, err('ON_HOLD', 'The game is paused until the host continues it.')); return; }
     if (introPending(r)) { this.nope(conn, msg.id, err('INTRO_PENDING', INTRO_PENDING_TEXT)); return; }
     if (isPaused(r)) { this.nope(conn, msg.id, err('PAUSED', PAUSED_TEXT)); return; }
+    // The host's own move while it is isolated without a lease: its copy may have been replaced by
+    // another player's take-over, where the move would be thrown away; it waits for the connection.
+    // It waits for the answer: applied on 'held', refused if no check can tell (refuseParked).
+    if (this.localConns.has(conn) && this.wake.leaseMissing) {
+      if (!this.leaseEvents) { this.nope(conn, msg.id, err('HOST_OFFLINE', HOST_OFFLINE_TEXT)); return; }
+      this.parked.push({ conn, info, msg });
+      this.leaseEvents.needLease(true);
+      return;
+    }
+    if (this.localConns.has(conn)) this.leaseEvents?.activity();
 
     const game = r.game;
     if (!read) { this.nope(conn, msg.id, err('BAD_ACTION', 'That move could not be read.')); return; }
@@ -1211,6 +1376,7 @@ export class HostSession {
         if (!seat || seat.kind !== 'human' || seat.index === r.hostSeat) return err('BAD_SEAT', 'That seat cannot be removed.');
         // The page that last held the seat may not take it back by itself, also when its link is
         // already down (an away player, a held lobby seat): its own reconnect is told it was removed.
+        this.removedSeats.add(seat.index);
         const lastPage = this.seatPages.get(seat.index);
         if (lastPage) this.removedPages.add(lastPage);
         this.seatPages.delete(seat.index);
@@ -1269,10 +1435,18 @@ export class HostSession {
         else this.nameTakenFrom.set(seat, oldInfo.token);
       }
       const oldPage = oldInfo?.page ?? null;
-      if (oldPage !== null && oldPage !== info.page) this.displacedPages.set(oldPage, why);
-      this.closeWith(old, why);
+      if (oldPage !== null && oldPage === info.page) {
+        // A second link from the same page (it joined again quietly, or one join opened two links):
+        // the new one simply takes over. The old one is forgotten without a word: a "replaced"
+        // notice would reach the very page that has just been let in.
+        this.forgetConn(old);
+      } else {
+        if (oldPage !== null) this.displacedPages.set(oldPage, why);
+        this.closeWith(old, why);
+      }
     }
     this.seatConn.set(seat, conn);
+    this.removedSeats.delete(seat); // (a removed player who joined again counts again)
     info.seat = seat;
     if (info.page !== null) this.seatPages.set(seat, info.page);
     if (info.token !== null) this.tokens.set(info.token, seat);
@@ -1456,7 +1630,9 @@ export class HostSession {
 
   private afterChange(re?: Reply): void {
     if (this.disposed) return;
-    if (botSpeedOf(this.room.settings) === 'instant') this.runBots(BOT_BATCH);
+    this.updatePresence();
+    // (An isolated host without a lease moves nothing: its instant bots wait as its timers do.)
+    if (botSpeedOf(this.room.settings) === 'instant' && !this.wake.leaseMissing) this.runBots(BOT_BATCH);
     this.updateTimers();
     this.scheduleBot();
     this.save();
@@ -1523,6 +1699,7 @@ export class HostSession {
       if (!instant) this.runBots(1);
       this.afterChange(); // instant bots play their next run here
     }, delay);
+    this.wake.exemptFromFloor(this.botTimer); // (a bot's pause is no deadline)
   }
 
   /** How long the next bot waits, so the previous move can be followed on the table (pacing.ts). */
@@ -1977,21 +2154,27 @@ export class HostSession {
   private save(): void {
     const r = this.room;
     if (!this.store || r.phase === 'lobby' || !r.game || r === this.savedRoom) return;
-    writeSave(this.store, r, { savedAt: this.sched.now(), app: this.app });
+    writeSave(this.store, r, { savedAt: this.realClock.now(), app: this.app });
     this.savedRoom = r;
   }
 
   private broadcast(re?: Reply): void {
     const now = this.sched.now();
     const moves = this.movesSinceBroadcast();
+    // While the host clock stands still the players' countdowns stand still too (wakeHold.ts).
+    const stopped = this.wake.stopped ? { clockStopped: true as const } : {};
     for (const [conn, info] of this.conns) {
       if (info.token === null) continue;
       if (this.welcomes.has(conn)) {
         // A player who joins (or joins again) while the host's page is hidden learns it here.
-        this.send(conn, { t: 'welcome', v: PROTOCOL, seat: info.seat, room: this.room, now, ...moves, app: this.app, ...(this.hidden ? { hostHidden: true } : {}) });
+        this.send(conn, {
+          t: 'welcome', v: PROTOCOL, seat: info.seat, room: this.room, now, ...moves, app: this.app,
+          ...(this.hidden ? { hostHidden: true } : {}), ...(info.newSeat ? { newSeat: true } : {}), ...stopped,
+        });
+        info.newSeat = false;
       } else {
         const id = re && re.conn === conn ? re.id : null;
-        this.send(conn, id !== null ? { t: 'room', room: this.room, now, re: id, ...moves } : { t: 'room', room: this.room, now, ...moves });
+        this.send(conn, id !== null ? { t: 'room', room: this.room, now, re: id, ...moves, ...stopped } : { t: 'room', room: this.room, now, ...moves, ...stopped });
       }
     }
     this.welcomes.clear();
@@ -2002,7 +2185,8 @@ export class HostSession {
 
   private sendRoom(conn: Conn, re: string | null): void {
     const now = this.sched.now();
-    this.send(conn, re !== null ? { t: 'room', room: this.room, now, re } : { t: 'room', room: this.room, now });
+    const stopped = this.wake.stopped ? { clockStopped: true as const } : {};
+    this.send(conn, re !== null ? { t: 'room', room: this.room, now, re, ...stopped } : { t: 'room', room: this.room, now, ...stopped });
   }
 
   /** The moves a client's journal lacks; the whole journal when its own cannot be continued. */
@@ -2034,6 +2218,14 @@ export class HostSession {
     this.send(conn, { t: 'nope', id, error });
   }
 
+  /** Stop listening to a connection without closing it or telling it anything (its page uses another link). */
+  private forgetConn(conn: Conn): void {
+    this.dropPeeks(conn);
+    this.chatLimits.delete(conn);
+    this.conns.delete(conn);
+    this.welcomes.delete(conn);
+  }
+
   /** Tell a connection why it is being closed, then close it shortly after so the message gets out. */
   private closeWith(conn: Conn, why: ClosedWhy): void {
     this.dropPeeks(conn);
@@ -2043,7 +2235,7 @@ export class HostSession {
     // A page of another version is told the host's (it names both versions to its player).
     this.send(conn, why === 'version' ? { t: 'closed', why, app: this.app } : { t: 'closed', why });
     this.closing.add(conn);
-    this.sched.setTimeout(() => { this.closing.delete(conn); conn.close(); }, CLOSE_DELAY_MS);
+    this.wake.exemptFromFloor(this.sched.setTimeout(() => { this.closing.delete(conn); conn.close(); }, CLOSE_DELAY_MS));
   }
 }
 

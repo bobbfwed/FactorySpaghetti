@@ -462,6 +462,7 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   ON_HOLD: 'The game is paused until the host continues it.',
   INTRO_PENDING: 'The game starts when everyone has finished the introduction.',
   PAUSED: 'The game is paused. Press Resume to play on.',
+  HOST_OFFLINE: 'Not connected. The game waits until the connection is back.',
   NO_SEAT: 'You do not have a seat in this game.',
   NOT_YOUR_TURN: 'It is not your turn.',
   NOT_YOUR_MOVE: 'That move belongs to another player.',

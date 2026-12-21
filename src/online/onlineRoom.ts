@@ -25,6 +25,7 @@ import type { HostOptions } from '../session/hostSession';
 import { HostSession } from '../session/hostSession';
 import { ClientSession, chooseSuccessor, promoteToHost } from '../session/clientSession';
 import { versionMismatchText } from '../session/versionText';
+import { HostGuard } from '../session/wakeHold';
 
 export interface OnlineOptions {
   transport: Transport;
@@ -56,6 +57,9 @@ const FRESH_CODE_TRIES = 6;
  * apps) keeps trying to reach it this long before anyone takes over: the host is probably coming back.
  */
 export const HIDDEN_HOST_WAIT_MS = 60_000;
+/** A hidden page waiting to rejoin tries again after this pause, doubling up to HIDDEN_RETRY_MAX_MS. */
+export const HIDDEN_RETRY_FIRST_MS = 2_000;
+export const HIDDEN_RETRY_MAX_MS = 30_000;
 
 interface Settings {
   transport: Transport;
@@ -143,6 +147,12 @@ export class OnlineRoom {
   private readonly listeners = new Set<() => void>();
   private readonly versionListeners = new Set<(r: { name: string; app: string | null }) => void>();
   private offVersion: (() => void) | null = null;
+  private offGuard: (() => void) | null = null;
+  /** Ends the current pause of a hidden page's retries (it was shown again). */
+  private endHiddenWait: (() => void) | null = null;
+  private guard: HostGuard | null = null;
+  /** This page is hidden (another app or tab, the screen off): it never starts a take-over then. */
+  private hidden = false;
   private readonly offClient: () => void;
   private readonly offLost: () => void;
   private readonly offStale: () => void;
@@ -169,10 +179,65 @@ export class OnlineRoom {
     this.offVersion?.();
     this.offVersion = session.onVersionRefused(r => { for (const fn of [...this.versionListeners]) fn(r); });
     handle.onLost = (): void => this.onCodeLost(handle);
-    // Registered again after the page slept: the timers this host held since waking may run now.
-    handle.onRegained = (): void => { if (this.handle === handle) this.hostSession?.regained(); };
+    // The guard (wakeHold.ts): when to ask the matchmaking service whether this page still holds the
+    // room code, and the lease an isolated host needs to move the game on.
+    this.dropLease();
+    const guard = new HostGuard(this.s.sched, () => (handle.confirm ? handle.confirm() : Promise.resolve('held')), {
+      lease: (until): void => { if (this.hostSession === session) session.setLease(until); },
+      stop: (stopped): void => { if (this.hostSession === session) session.setClockStopped(stopped); },
+      taken: (): void => this.onCodeLost(handle),
+      refuse: (): void => { if (this.hostSession === session) session.refuseParked(); },
+      changed: (): void => this.emit(),
+    });
+    this.guard = guard;
+    // Registered again after a drop (or after the page slept): proof, and the wake hold ends.
+    handle.onRegained = (): void => { if (this.handle === handle) { session.regained(); guard.regained(); } };
+    handle.onIncoming = (): void => { if (this.handle === handle) guard.incoming(); };
+    handle.onRisk = (): void => { if (this.handle === handle) guard.risk(); };
+    const offPresence = session.onPresence(p => { if (this.guard === guard) guard.update(p); });
+    const offEvents = session.onLeaseEvents({
+      seatLinkClosed: () => guard.seatLinkClosed(),
+      needLease: forMove => guard.needLease(forMove),
+      activity: () => guard.activity(),
+    });
+    this.offGuard = (): void => { offPresence(); offEvents(); };
+    session.setHidden(this.hidden);
+    guard.visibility(!this.hidden);
+    session.enableLease(); // (sends the presence picture to the guard)
+    // Its own registration of the room code just now is proof (no check at once, which would free
+    // the code it has just taken for a moment).
+    guard.registered();
   }
 
+  /** Stop the guard of the host session this page ran (it left, or lost the code). */
+  private dropLease(): void {
+    this.offGuard?.();
+    this.offGuard = null;
+    this.guard?.dispose();
+    this.guard = null;
+  }
+
+  /**
+   * True while this page hosts, no seated player's link is alive, it has no lease, and the
+   * matchmaking service did not answer (or a move was refused): the game waits until the connection
+   * is back (the banner says so).
+   */
+  get waitingForConnection(): boolean {
+    return this.role === 'host' && !!this.guard?.waiting;
+  }
+
+  /** Checks of the room code made by this page's current host session (tests count them). */
+  get roomCodeChecks(): number {
+    return this.guard?.checks ?? 0;
+  }
+
+  /**
+   * The browser came back online or its network changed (main.ts): a risk signal. A host checks
+   * the room code at once (when visible); its lease ends meanwhile.
+   */
+  networkChanged(): void {
+    if (this.role === 'host') this.guard?.risk();
+  }
   // ── Creating a room ───────────────────────────────────────────────────────────
 
   /**
@@ -279,8 +344,13 @@ export class OnlineRoom {
    */
   setPageHidden(hidden: boolean): void {
     if (this.left) return;
-    if (this.role === 'host') this.hostSession?.setHidden(hidden);
-    else if (!hidden && this.status === 'online') this.client.probe();
+    this.hidden = hidden;
+    if (!hidden) this.endHiddenWait?.();
+    if (this.role === 'host') {
+      this.hostSession?.setHidden(hidden);
+      // Shown again: the guard may check the room code (wakeHold.ts HostGuard).
+      this.guard?.visibility(!hidden);
+    } else if (!hidden && this.status === 'online') this.client.probe();
   }
 
   /**
@@ -317,6 +387,7 @@ export class OnlineRoom {
     this.offStale();
     this.offVersion?.();
     this.offVersion = null;
+    this.dropLease();
     if (this.handle) this.handle.onLost = null;
     if (this.hostSession) this.hostSession.dispose(opts.endRoom ? { notify: true } : {});
     this.handle?.close();
@@ -394,10 +465,14 @@ export class OnlineRoom {
     const session = this.hostSession;
     this.offVersion?.();
     this.offVersion = null;
+    this.dropLease();
     handle.onLost = null;
+    handle.onRegained = null;
     this.hostSession = null;
     this.handle = null;
     this.role = 'client';
+    // Nothing this copy did alone may enter the game that replaced it (Room.gen).
+    if (session) this.client.supersededAfter(session.room.gen ?? 0);
     session?.dispose();
     try { handle.close(); } catch { /* the code is someone else's now */ }
     void this.recover(epoch);
@@ -430,7 +505,11 @@ export class OnlineRoom {
     const room = this.client.room;
     const me = this.client.seat;
     const passedOver = new Set<number>();
-    if (room && me !== null && this.successor(room, me, passedOver) === me) {
+    // A hidden page (a phone in the background) never starts a take-over: it keeps trying to rejoin
+    // and takes over, if it is still next in line, only once it is shown. The others pass over it
+    // as they pass over any successor that does not appear.
+    const mine = (): boolean => !!room && me !== null && this.successor(room, me, passedOver) === me;
+    if (mine() && !this.hidden) {
       await this.takeOver(epoch);
       return;
     }
@@ -438,6 +517,7 @@ export class OnlineRoom {
     await this.wait(this.s.rejoinDelayMs);
     if (this.stale(epoch)) return;
     const half = Math.max(1, Math.floor(this.s.retries / 2));
+    let hiddenPause = HIDDEN_RETRY_FIRST_MS;
     for (let n = 1; ; n++) {
       const conn = await this.tryJoin();
       if (this.stale(epoch)) { conn?.close(); return; }
@@ -446,13 +526,21 @@ export class OnlineRoom {
       if (room && me !== null && n % half === 0) {
         const expected = this.successor(room, me, passedOver);
         if (expected !== null && expected !== me) passedOver.add(expected);
-        if (this.successor(room, me, passedOver) === me) {
-          await this.takeOver(epoch);
-          return;
-        }
       }
-      if (n >= this.s.retries) { this.setStatus('lost'); return; }
-      await this.wait(this.s.retryMs);
+      if (mine() && !this.hidden) {
+        await this.takeOver(epoch);
+        return;
+      }
+      // (A hidden page keeps trying for as long as it is hidden, but backs off: 2 s, doubling up to
+      // 30 s between tries, each try a new peer and connection; back to normal once it is shown.)
+      if (n >= this.s.retries && !this.hidden) { this.setStatus('lost'); return; }
+      if (this.hidden) {
+        await this.hiddenWait(hiddenPause);
+        hiddenPause = Math.min(hiddenPause * 2, HIDDEN_RETRY_MAX_MS);
+      } else {
+        hiddenPause = HIDDEN_RETRY_FIRST_MS;
+        await this.wait(this.s.retryMs);
+      }
       if (this.stale(epoch)) return;
     }
   }
@@ -549,6 +637,19 @@ export class OnlineRoom {
 
   private wait(ms: number): Promise<void> {
     return new Promise<void>(resolve => { this.after(ms, resolve); });
+  }
+
+  /** A pause while the page is hidden, cut short the moment it is shown again. */
+  private hiddenWait(ms: number): Promise<void> {
+    return new Promise<void>(resolve => {
+      const h = this.after(ms, () => { this.endHiddenWait = null; resolve(); });
+      this.endHiddenWait = (): void => {
+        this.endHiddenWait = null;
+        this.s.sched.clearTimeout(h);
+        this.timers.delete(h);
+        resolve();
+      };
+    });
   }
 
   private setStatus(status: OnlineStatus): void {

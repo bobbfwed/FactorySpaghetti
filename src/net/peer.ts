@@ -5,7 +5,7 @@
 // stay "open" for minutes (see heartbeat.ts). The PeerJS library is loaded on first use, so pages that never go online skip it.
 
 import type { DataConnection, Peer as PeerType, PeerOptions } from 'peerjs';
-import type { Conn, HostHandle, JoinErrorKind, Transport } from './conn';
+import type { Conn, HostConfirm, HostHandle, JoinErrorKind, Transport } from './conn';
 import { JoinError } from './conn';
 import { MAX_TO_HOST_BYTES, chunked } from './chunk';
 import { heartbeat } from './heartbeat';
@@ -17,6 +17,8 @@ export const PEER_CHUNK_BYTES = 15 * 1024;
 export const JOIN_TIMEOUT_MS = 20_000;
 /** How long a host waits for the broker to accept its room code. */
 export const HOST_TIMEOUT_MS = 15_000;
+/** A check that this page still holds its room code (HostHandle.confirm) gives up after this long: 'unreachable'. */
+export const CONFIRM_TIMEOUT_MS = 8_000;
 
 export function hostPeerId(code: string): string {
   return PEER_ID_PREFIX + code.toUpperCase();
@@ -188,54 +190,53 @@ class PeerTransport implements Transport {
       peer.on('open', () => {
         if (closed) return;
         globalThis.clearTimeout(timer);
-        if (ready) { handle.onRegained?.(); return; } // a reconnect to the broker after a drop: the code is still ours
+        if (ready) return; // a reconnect to the broker: the keeper below handles it
         ready = true;
+        keeper.start();
         resolve(handle);
+      });
+      // The keeper: checks of the room code, reconnecting after a drop, and the risk signal.
+      const keeper = brokerKeeper(peer as unknown as BrokerPeer, {
+        isClosed: () => closed,
+        onRegained: () => handle.onRegained?.(),
+        onLost: () => handle.onLost?.(),
+        onRisk: () => handle.onRisk?.(),
       });
       const handle: HostHandle = {
         close: (): void => {
           if (closed) return;
           closed = true;
+          keeper.stop();
           for (const c of [...conns]) c.close();
           peer.destroy();
         },
         onLost: null,
         onRegained: null,
+        onIncoming: null,
+        onRisk: null,
+        confirm: () => keeper.confirm(),
       };
+      // Each data channel is wrapped once, even if PeerJS were to report it open twice (two wrappers
+      // on one channel would hand every message to the session twice: a second `hello`).
+      const wrapped = new WeakSet<DataConnection>();
       peer.on('connection', (dc: DataConnection) => {
         dc.on('open', () => {
           if (closed) { dc.close(); return; }
+          if (wrapped.has(dc)) return;
+          wrapped.add(dc);
           let raw: Conn | null = null;
           raw = wrapData(dc, () => { if (raw) conns.delete(raw); });
           conns.add(raw);
+          handle.onIncoming?.(); // the service put this player through to our id: we still hold it
           onConnection(chunked(heartbeat(raw), PEER_CHUNK_BYTES, MAX_TO_HOST_BYTES));
         });
       });
-      // Losing the broker does not end the game: players already connected keep their links.
-      // Reconnect so new and returning players can find the room again.
-      let backoff = 1000;
-      peer.on('disconnected', () => {
-        if (closed || peer.destroyed || !ready) return;
-        const retry = (): void => {
-          if (closed || peer.destroyed || !peer.disconnected) return;
-          try { peer.reconnect(); } catch { /* try again below */ }
-          backoff = Math.min(backoff * 2, 30_000);
-          globalThis.setTimeout(retry, backoff);
-        };
-        globalThis.setTimeout(retry, 500);
-      });
-      peer.on('open', () => { backoff = 1000; });
       peer.on('error', (e: unknown) => {
-        // Hosting already: reconnecting to the broker after this page slept found the room code
-        // registered by another browser (a player took over as host meanwhile). This host must stop.
-        // (Written from the PeerJS source: on reconnect the broker answers a taken id with this
-        // error. Not yet seen on real phones.)
-        if (ready && !closed && errType(e) === 'unavailable-id') { handle.onLost?.(); return; }
+        if (ready) return; // the keeper handles errors once hosting
         fail(hostErrorKind(errType(e)), errType(e));
       });
     });
   }
-
   async join(code: string): Promise<Conn> {
     const Peer = await loadPeer();
     return new Promise<Conn>((resolve, reject) => {
@@ -276,4 +277,146 @@ class PeerTransport implements Transport {
 /** The PeerJS transport. */
 export function peerTransport(opts: PeerTransportOptions = {}): Transport {
   return new PeerTransport(opts);
+}
+
+/** What the keeper uses of a PeerJS Peer (a fake in tests). */
+export interface BrokerPeer {
+  readonly disconnected: boolean;
+  readonly destroyed: boolean;
+  disconnect(): void;
+  reconnect(): void;
+  on(event: string, fn: (...args: never[]) => void): unknown;
+  off(event: string, fn: (...args: never[]) => void): unknown;
+}
+
+export interface BrokerTimers {
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
+
+const realTimers: BrokerTimers = {
+  setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+  clearTimeout: h => globalThis.clearTimeout(h as ReturnType<typeof globalThis.setTimeout>),
+};
+
+/** After the service connection drops and the reconnects have not got it back within this long: a risk signal. */
+export const BROKER_RISK_MS = 3_000;
+
+/**
+ * Keeps a hosting peer registered with the matchmaking service and answers "does this page still
+ * hold the room code?" with a real round trip (confirm).
+ *
+ * PeerJS (1.5.5) drops its socket on disconnect() and reconnect() opens a new one with the same id
+ * and the same token (made once per Peer object). The public service (0.peerjs.com, tried on
+ * 2026-12-20) answers OPEN to the same token, also while an older socket of that token is still
+ * open (that one is told ID-TAKEOVER and closed); ID-TAKEN to another token; and frees the id at once
+ * when a socket closes cleanly. Data connections already open are not touched.
+ *
+ * - confirm(): 'held' on the open event, 'taken' on the unavailable-id error, 'unreachable' after
+ *   CONFIRM_TIMEOUT_MS. One at a time (a second call gets the same answer). It marks itself as
+ *   running before it disconnects, so the 'disconnected' event it causes is not taken for a drop.
+ * - A drop of the service connection: reconnect after 500 ms, then with a doubling pause up to 30 s,
+ *   for as long as it lasts (also while a check runs: the retry waits its turn, it never stops); a
+ *   check that ends with the peer still disconnected leaves the retries running. onRisk when the
+ *   drop has not been mended within BROKER_RISK_MS. onRegained when a retry gets OPEN again.
+ * - The unavailable-id error outside a check (a retry found the code taken): onLost.
+ */
+export function brokerKeeper(peer: BrokerPeer, opts: {
+  isClosed(): boolean;
+  onRegained(): void;
+  onLost(): void;
+  onRisk(): void;
+  timers?: BrokerTimers;
+  confirmTimeoutMs?: number;
+}): { start(): void; stop(): void; confirm(): Promise<HostConfirm> } {
+  const t = opts.timers ?? realTimers;
+  const confirmTimeout = opts.confirmTimeoutMs ?? CONFIRM_TIMEOUT_MS;
+  let started = false;
+  let stopped = false;
+  let confirming: Promise<HostConfirm> | null = null;
+  let checkOpen: (() => void) | null = null;
+  let checkTaken: (() => void) | null = null;
+  let retryTimer: unknown = null;
+  let riskTimer: unknown = null;
+  let backoff = 1000;
+  const gone = (): boolean => stopped || opts.isClosed() || peer.destroyed;
+
+  const scheduleRetry = (ms: number): void => {
+    if (retryTimer !== null || gone()) return;
+    retryTimer = t.setTimeout(retry, ms);
+  };
+  function retry(): void {
+    retryTimer = null;
+    if (gone() || !peer.disconnected) return;
+    if (confirming) { scheduleRetry(backoff); return; } // a check is reconnecting already; try again after it
+    try { peer.reconnect(); } catch { /* try again below */ }
+    backoff = Math.min(backoff * 2, 30_000);
+    scheduleRetry(backoff);
+  }
+  let riskSaid = false; // onRisk once per drop: failed retries do not each start a check
+  const clearRisk = (): void => { if (riskTimer !== null) { t.clearTimeout(riskTimer); riskTimer = null; } };
+
+  peer.on('open', () => {
+    if (!started || gone()) return;
+    backoff = 1000;
+    clearRisk();
+    riskSaid = false;
+    if (checkOpen) { checkOpen(); return; }
+    opts.onRegained();
+  });
+  peer.on('disconnected', () => {
+    if (!started || gone() || confirming) return; // (a check disconnects on purpose)
+    scheduleRetry(500);
+    if (riskTimer === null && !riskSaid) {
+      riskTimer = t.setTimeout(() => { riskTimer = null; if (!gone() && peer.disconnected) { riskSaid = true; opts.onRisk(); } }, BROKER_RISK_MS);
+    }
+  });
+  peer.on('error', ((e: unknown) => {
+    if (!started || gone() || errType(e) !== 'unavailable-id') return;
+    if (checkTaken) { checkTaken(); return; }
+    opts.onLost();
+  }) as (...args: never[]) => void);
+
+  const confirm = (): Promise<HostConfirm> => {
+    if (gone()) return Promise.resolve('taken');
+    if (confirming) return confirming;
+    let resolveIt: (a: HostConfirm) => void = () => undefined;
+    confirming = new Promise<HostConfirm>(r => { resolveIt = r; });
+    const running = confirming;
+    let settled = false;
+    const done = (answer: HostConfirm): void => {
+      if (settled) return;
+      settled = true;
+      t.clearTimeout(wait);
+      checkOpen = null;
+      checkTaken = null;
+      confirming = null;
+      // Still not registered (no answer, or the code was taken): the retries go on by themselves. A new
+      // socket still connecting when the time ran out is dropped first, so a retry is never left waiting
+      // on it.
+      if (answer === 'unreachable' && !gone() && !peer.disconnected) { try { peer.disconnect(); } catch { /* already closing */ } }
+      if (answer !== 'held' && !gone() && peer.disconnected) scheduleRetry(backoff);
+      resolveIt(answer);
+    };
+    checkOpen = (): void => done('held');
+    checkTaken = (): void => done('taken');
+    const wait = t.setTimeout(() => done('unreachable'), confirmTimeout);
+    try {
+      if (!peer.disconnected) peer.disconnect();
+      peer.reconnect();
+    } catch {
+      done('unreachable');
+    }
+    return running;
+  };
+
+  return {
+    start: (): void => { started = true; },
+    stop: (): void => {
+      stopped = true;
+      if (retryTimer !== null) { t.clearTimeout(retryTimer); retryTimer = null; }
+      clearRisk();
+    },
+    confirm,
+  };
 }

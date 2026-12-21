@@ -63,10 +63,13 @@ function render(ctrl: AppController, room: Room): Child[] {
   const solo = ctrl.state.solo;
   if (solo && !resuming) return soloSetup(ctrl, room, info);
   const title = resuming ? `Saved game · ${room.game ? roundLabel(room.game).toLowerCase() : 'round 0'}` : solo ? 'Solo game' : 'Room lobby';
+  // This page is out of the room (replaced by another tab or device, removed, or the room ended):
+  // what is shown behind the banner is only a picture of the room; nothing in it can be pressed.
+  const out = ctrl.state.online?.status === 'closed';
   return [
     topBar(ctrl, title),
     connectionBanner(ctrl),
-    h('div', { class: 'lobby-grid' },
+    h('div', { class: `lobby-grid${out ? ' is-out' : ''}`, attrs: out ? { inert: '', 'aria-disabled': 'true' } : {} },
       roomPanel(ctrl, room, resuming, solo),
       h('section', { class: 'tray panel seats-panel' },
         h('h2', { text: resuming ? 'Saved seats' : 'Seats' }),
@@ -142,14 +145,17 @@ function soloIntroDefault(ctrl: AppController, room: Room): void {
 function roomPanel(ctrl: AppController, room: Room, resuming: boolean, solo: boolean): HTMLElement {
   const code = ctrl.state.online?.code ?? room.code;
   const me = ctrl.mySeat;
+  const out = ctrl.state.online?.status === 'closed';
   const members: Child[] = [];
   for (const s of room.seats) {
     if (s.kind !== 'human') continue;
     const notes: string[] = [];
     if (s.index === me) notes.push('this device');
     if (s.index === room.hostSeat) notes.push('host');
-    notes.push(s.connected ? (resuming ? 'back' : 'connected') : resuming ? 'not back yet' : 'not connected');
-    members.push(h('div', { class: 'row' }, h('span', { class: `dot ${s.connected ? 'on' : 'off'}` }), h('b', { text: s.name }), ` · ${notes.join(' · ')}`));
+    // A page that is out of the room never reads its own seat as connected (the room it shows is old).
+    const connected = s.connected && !(out && s.index === me);
+    notes.push(connected ? (resuming ? 'back' : 'connected') : resuming ? 'not back yet' : 'not connected');
+    members.push(h('div', { class: 'row' }, h('span', { class: `dot ${connected ? 'on' : 'off'}` }), h('b', { text: s.name }), ` · ${notes.join(' · ')}`));
   }
   for (const w of room.waiting) {
     members.push(h('div', { class: 'row' }, h('span', { class: 'dot on' }), h('b', { text: w.name }), ' · waiting for a seat'));

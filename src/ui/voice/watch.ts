@@ -62,7 +62,8 @@ export function createTenSecondsWatch(ctrl: AppController, timers?: IntervalTime
       const room = ctrl.room;
       const limits = limitsNow(ctrl);
       if (!room || Object.keys(limits).length === 0) { memory = {}; return; }
-      const r = checkAll(memory, limits, at => ctrl.msLeft(at) ?? Infinity, gameLive(room));
+      // (While the host's clock stands still nothing will time out: the countdowns stand still, silent.)
+      const r = checkAll(memory, limits, at => ctrl.msLeft(at) ?? Infinity, gameLive(room) && !ctrl.clockStopped);
       memory = r.memory;
       if (r.say) pageVoice().say('time.ten');
     } catch { memory = {}; }

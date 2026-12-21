@@ -19,7 +19,7 @@ import type { ActResult, ChatRefusal, ChatSend } from '../session/clientSession'
 import { chooseSuccessor } from '../session/seating';
 import type { ChatEntry, Room, RoomSettings, SeatColor } from '../session/room';
 import { NAME_MAX, botRoleOf, cleanName, introPending, introWaitingSeats, isPaused, sameName, seatBotId } from '../session/room';
-import { mayPause } from '../session/hostSession';
+import { HOST_OFFLINE_TEXT, LOBBY_HOLD_MS, mayPause } from '../session/hostSession';
 import type { SaveEnvelope, SaveErrorKind } from '../session/save';
 import {
   SaveError, compressedSaveJson, isCompressedSaveText, oldSavesText, packLink, packSaveFile, parseSaveFile, readSaveFile, sameRules, saveFromHash,
@@ -244,6 +244,9 @@ export function refusedVersionText(name: string, theirs: string | null, mine: st
   return `${name} could not join: their game is ${v} and yours is ${versionDisplay(mine).text}. Everyone refresh the page, then join again.`;
 }
 
+/** Said once to a page that came back to the lobby after its seat's hold ran out (a newcomer again). */
+export const REJOINED_FRESH_TEXT = `You were away for more than ${Math.round(LOBBY_HOLD_MS / 1000)} seconds, so you joined again. Press Ready when you are set.`;
+
 /** The words while this page joins again by itself because its link stopped answering. */
 export const NOT_CONNECTED_TEXT = 'Not connected. Joining again…';
 /** The words while a request has waited a second or more for the host's answer. */
@@ -267,8 +270,12 @@ export function connectionBanner(online: OnlineRoom, appVersion = 'dev'): Banner
   const room = online.client.room;
   switch (online.status) {
     case 'online':
+      // A host with no player's link alive whose check with the matchmaking service got no answer:
+      // the game waits (wakeHold.ts).
+      if (online.waitingForConnection) return { kind: 'reconnecting', text: HOST_OFFLINE_TEXT, actions: [] };
       // A request that has waited a second for the host's answer (a quiet rejoin follows if none comes).
-      return online.role === 'client' && online.client.sending ? { kind: 'sending', text: SENDING_TEXT, actions: [] } : null;
+      // (Also the host's own move waiting for the answer to a check of the room code.)
+      return online.client.sending ? { kind: 'sending', text: SENDING_TEXT, actions: [] } : null;
     case 'reconnecting': {
       if (online.quiet) return { kind: 'reconnecting', text: NOT_CONNECTED_TEXT, actions: [] };
       if (online.client.hostHidden) return { kind: 'reconnecting', text: HOST_HIDDEN_TEXT, actions: [] };
@@ -612,6 +619,7 @@ export class AppController {
     if (undone) {
       this.notify(rollbackText(undone));
     }
+    if (o?.client.takeRejoinedFresh()) this.notify(REJOINED_FRESH_TEXT);
     this.emit();
   }
 
@@ -992,10 +1000,20 @@ export class AppController {
     this.state.online?.setPageHidden(hidden);
   }
 
+  /** The host's clock stands still (wakeHold.ts): countdowns stand still and the ten-second call stays silent. */
+  get clockStopped(): boolean {
+    return !!this.state.online?.client.clockStopped;
+  }
+
+  /** The browser came back online or its network changed (main.ts): a host checks its room code. */
+  networkChanged(): void {
+    this.state.online?.networkChanged();
+  }
+
   /** A request of this player has waited a second or more for the host's answer ("Sending…"). */
   get sending(): boolean {
     const o = this.state.online;
-    return !!o && o.status === 'online' && o.role === 'client' && o.client.sending;
+    return !!o && o.status === 'online' && o.client.sending;
   }
 
   /** On a page told "You joined from another tab or device": play on this page instead. */

@@ -273,7 +273,10 @@ class LocalTransport implements Transport {
           for (const c of [...conns.values()]) if (c.beat(this.beat, this.deadAfter)) c.shut();
         }, this.beat);
         offHide = onPageHide(close);
-        resolve({ close });
+        // The code stays this tab's for as long as it hosts: the Web Locks lock is held until close
+        // (a busy or hidden tab keeps it), and nothing else can take it meanwhile. Without Web Locks
+        // the channel cannot tell either; the tab is taken to hold it.
+        resolve({ close, confirm: () => Promise.resolve(state === 'closed' ? 'taken' : 'held') });
       }, this.probe);
     });
   }

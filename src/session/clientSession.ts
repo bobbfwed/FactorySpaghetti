@@ -153,6 +153,10 @@ export class ClientSession {
   rolledBack: { at: number; lost: number } | null = null;
   /** The last automatic save could not be stored on this device (its storage is full or blocked). */
   storageFailed = false;
+  /** The host's clock stands still (it could not show it still hosts: wakeHold.ts); countdowns stand still too. */
+  clockStopped = false;
+  /** The host's time in its last room message (what a stopped countdown counts from). */
+  private frozenNow = 0;
   /** With closedWhy 'version': the host's app version, or null when the host did not say it (an older build). */
   hostApp: string | null = null;
   /** The host said its page is hidden (a phone locked or switched apps), and has not said it is back. */
@@ -175,6 +179,9 @@ export class ClientSession {
   private abandoned: Conn | null = null;
   /** The next hello says the player chose "play here" (a page that was told it was replaced). */
   private playHere = false;
+  /** The host generation this page hosted, until the next welcome (supersededAfter). */
+  private hostedGen: number | null = null;
+  private rejoinedFresh = false;
   private seen: { seed: number; seq: number } | null = null;
   /** Lost moves being made again, after a new host turned out to be behind (recovery.ts). */
   private recovery: Recovery | null = null;
@@ -365,6 +372,35 @@ export class ClientSession {
     if (this.sending !== wasSending) this.emit();
   }
 
+  /**
+   * This page hosted host generation `gen` (Room.gen) and is about to join another host (a player took
+   * over while this page could not be reached). If that host's room is of a newer generation, this
+   * page's own copy is behind whatever its move counter: the moves it made alone are dropped (its
+   * journal and what it saw), never re-made, and its player is told how many were dropped.
+   */
+  supersededAfter(gen: number): void {
+    this.hostedGen = gen;
+  }
+
+  /** Back in the lobby as a newcomer after the lobby's hold ran out, once (see the welcome's `newSeat`). */
+  takeRejoinedFresh(): boolean {
+    const r = this.rejoinedFresh;
+    this.rejoinedFresh = false;
+    return r;
+  }
+
+  private discardLocalHistory(room: Room): void {
+    const lost = this.seen && room.game && this.seen.seed === room.game.seed ? this.seen.seq - room.seq : 0;
+    this.dropRecovery();
+    this.seen = null;
+    this.moveJournal = null;
+    this.unverified = false;
+    this.storedJournalTried = true; // the journal stored on this device holds the lonely moves too
+    this.journalAsk = null;
+    if (this.pending) this.finishPending({ ok: false, error: { code: 'STALE', message: 'The game moved on; that move was not applied.' } });
+    if (lost > 0) this.rolledBack = { at: room.seq, lost };
+  }
+
   /** The last undone moves, once (see rolledBack). */
   takeRollback(): { at: number; lost: number } | null {
     const r = this.rolledBack;
@@ -425,6 +461,8 @@ export class ClientSession {
   /** Milliseconds until a host-clock deadline, corrected for the clock difference. */
   msLeft(deadline: number | null): number | null {
     if (deadline === null) return null;
+    // While the host's clock stands still, so does every countdown: the time left when it stopped.
+    if (this.clockStopped) return Math.max(0, deadline - this.frozenNow);
     return Math.max(0, deadline - (this.clock() + this.offset));
   }
 
@@ -639,6 +677,14 @@ export class ClientSession {
         }
         const room = acceptHostRoom(msg.room);
         if (!room || (msg.seat !== null && (msg.seat < 0 || msg.seat >= room.seats.length))) return;
+        // This page hosted an older host generation and joins the game that replaced it: what it did
+        // alone may not enter this game, whatever its move counter (supersededAfter).
+        if (this.hostedGen !== null) {
+          if ((room.gen ?? 0) > this.hostedGen) this.discardLocalHistory(room);
+          this.hostedGen = null;
+        }
+        // Back in the lobby as a newcomer (its own seat was not kept for it): the page says so once.
+        if ((msg as { newSeat?: unknown }).newSeat === true && this.seat !== null && room.phase === 'lobby') this.rejoinedFresh = true;
         this.seat = msg.seat;
         this.status = 'joined';
         this.welcomed = true;
@@ -657,6 +703,7 @@ export class ClientSession {
         // A (new) connection: what this device holds is checked against this host's journal first.
         if (this.moveJournal) this.unverified = true;
         if (this.recovery && !this.recovery.verifying) this.endRecovery(false);
+        this.clockStopped = (msg as { clockStopped?: unknown }).clockStopped === true;
         this.setRoom(room, msg.now, null, msg.moves ?? null);
         // Send the unconfirmed move: for the first time, or again if the host never applied it.
         if (this.pending && !this.pending.recovery && this.conn.open && this.seat !== null) this.sendPending();
@@ -666,6 +713,7 @@ export class ClientSession {
       case 'room': {
         const room = acceptHostRoom(msg.room);
         if (!room) return;
+        this.clockStopped = (msg as { clockStopped?: unknown }).clockStopped === true;
         this.setRoom(room, msg.now, msg.re ?? null, msg.moves ?? null);
         break;
       }
@@ -721,6 +769,7 @@ export class ClientSession {
     if (!g || prev?.game?.seed !== g.seed || prev.seq !== room.seq) this.clearPreviews();
     if (this.peekNext && this.peekNext.seq !== room.seq) this.peekNext = null;
     this.offset = hostNow - this.clock();
+    this.frozenNow = hostNow;
     const p = this.pending;
     if (p && p.recovery !== 'wait' && (re === p.id || room.recent.some(r => r.id === p.id && r.seat === this.seat))) {
       this.answered(p.id);

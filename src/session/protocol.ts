@@ -55,6 +55,7 @@ export type SessionErrorCode =
   | 'ON_HOLD'         // a resumed game waits for the host to continue
   | 'INTRO_PENDING'   // the game waits until everyone has finished the introduction (Room.introWait)
   | 'PAUSED'          // a solo game is paused by its player (Room.paused, only ever on the host's own device)
+  | 'HOST_OFFLINE'    // the host's own move while it is isolated without a lease (wakeHold.ts)
   | 'NO_SEAT'         // the sender has no seat (a waiting visitor)
   | 'NOT_YOUR_TURN'   // a move from a seat that may not act now
   | 'BAD_SETTINGS'
@@ -135,8 +136,10 @@ export interface MovesBlock { from: number; list: Action[] }
 export type HostMsg =
   // `app`: the host's app version (protocol 8 on).
   // `hostHidden`: the host's page is hidden now (see `hostAway`).
-  | { t: 'welcome'; v: number; seat: number | null; room: Room; now: number; moves?: MovesBlock; app?: string; hostHidden?: boolean }
-  | { t: 'room'; room: Room; now: number; re?: string; moves?: MovesBlock }
+  // `newSeat`: the page was seated as a newcomer in a lobby seat that was open (its own was not kept).
+  | { t: 'welcome'; v: number; seat: number | null; room: Room; now: number; moves?: MovesBlock; app?: string; hostHidden?: boolean; newSeat?: boolean; clockStopped?: true }
+  // `clockStopped` (also on `welcome`): the host's clock stands still (wakeHold.ts): countdowns too.
+  | { t: 'room'; room: Room; now: number; re?: string; moves?: MovesBlock; clockStopped?: true }
   | { t: 'nope'; id: string | null; error: WireError }
   // `app`: with 'version', the host's app version.
   | { t: 'closed'; why: ClosedWhy; app?: string }

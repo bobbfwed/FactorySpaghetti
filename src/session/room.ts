@@ -139,6 +139,11 @@ export interface Room {
   // the same as `hold` (a resumed game waiting in its lobby for "Continue game"). Like a timer it is
   // never in a save, a link or a room another host takes over: a loaded game waits for "Continue game".
   paused?: true;
+  // The host generation (app 0.2.3): every take-over by another player adds one; absent is 0. A page
+  // that hosted an older generation and joins the newer one is behind whatever its move counter, and
+  // re-makes nothing it did alone (clientSession.ts supersededAfter). Kept in a save file (a save link
+  // leaves it out: a loaded game is a new session anyway) and handed on at the next take-over.
+  gen?: number;
 }
 
 /**

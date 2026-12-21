@@ -116,6 +116,19 @@ window.addEventListener('pagehide', () => ctrl.pageHidden());
 // Online: a host tells the players its page is hidden (they wait longer for it before anyone takes
 // over); a player's page shown again checks that its link still answers.
 document.addEventListener('visibilitychange', () => ctrl.pageVisibility(document.visibilityState === 'hidden'));
+// A network risk: back online, or the network changed (where the browser tells). A host checks that
+// it still holds its room code.
+// Chrome on Android fires the connection's 'change' whenever its speed estimates shift: only a change
+// of the kind of network counts (and the host starts at most one check from these per 30 s).
+window.addEventListener('online', () => ctrl.networkChanged());
+const connection = (navigator as Navigator & { connection?: EventTarget & { type?: string; effectiveType?: string } }).connection;
+let networkKind = connection ? `${connection.type ?? ''}/${connection.effectiveType ?? ''}` : '';
+connection?.addEventListener?.('change', () => {
+  const kind = `${connection.type ?? ''}/${connection.effectiveType ?? ''}`;
+  if (kind === networkKind) return;
+  networkKind = kind;
+  ctrl.networkChanged();
+});
 
 // ── Installing: Chrome's install button, or a "how to install" note, or nothing when installed ──
 const standalone = (): boolean => window.matchMedia?.('(display-mode: standalone)').matches

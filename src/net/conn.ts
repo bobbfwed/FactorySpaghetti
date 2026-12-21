@@ -54,7 +54,19 @@ export interface HostHandle {
    * after it lost touch (its page slept), so the code is still its own.
    */
   onRegained?: (() => void) | null;
+  /** Set by the user: a new player connection arrived through the service (it still routes our code to us). */
+  onIncoming?: (() => void) | null;
+  /** Set by the user: the connection to the service dropped and was not mended within a few seconds. */
+  onRisk?: (() => void) | null;
+  /**
+   * A real round trip to the matchmaking service: does this page still hold the room code? 'held'
+   * (yes, it was accepted again), 'taken' (another browser holds it now), 'unreachable' (no answer).
+   * One check at a time; a second call while one runs gets the same answer.
+   */
+  confirm?(): Promise<HostConfirm>;
 }
+
+export type HostConfirm = 'held' | 'taken' | 'unreachable';
 
 /** One way of connecting browsers. */
 export interface Transport {

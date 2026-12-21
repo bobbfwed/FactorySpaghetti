@@ -238,6 +238,8 @@ h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.12em; text-transform: 
 /* ---- lobby ---- */
 .lobby { max-width: 1212px; }
 .lobby-grid { display: grid; gap: 16px; max-width: 1180px; margin: 0 auto; }
+/* This page is out of the room (replaced, removed, ended): the lobby behind the banner is only a picture. */
+.lobby-grid.is-out { opacity: .5; filter: grayscale(.5); pointer-events: none; user-select: none; }
 @media (min-width: 1000px) { .lobby-grid { grid-template-columns: 400px 1fr; gap: 20px; align-items: start; } .lobby .panel { padding: 22px; } }
 .codes { display: flex; gap: 8px; margin: 6px 0 16px; }
 .codes .ch {

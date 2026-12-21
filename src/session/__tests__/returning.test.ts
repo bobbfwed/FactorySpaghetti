@@ -9,6 +9,7 @@ import type { RoomSettings } from '../room';
 import { STAND_IN_BOT } from '../room';
 import { LOBBY_HOLD_MS } from '../hostSession';
 import { memoryPair } from '../memoryConn';
+import { PROTOCOL } from '../protocol';
 import { join, newLobby, rejoin, settle } from './helpers';
 import type { Joined, Lobby } from './helpers';
 
@@ -162,6 +163,54 @@ describe('the host\'s page is hidden (point 5)', () => {
     l.host.setHidden(false);
     await settle();
     expect(dee.client.hostHidden).toBe(false);
+    l.host.dispose();
+  });
+});
+
+describe('one page, two links', () => {
+  it('a second hello from the same page takes over silently: the page that was just let in is not told it was replaced', async () => {
+    const l = await lobby();
+    expect(l.bea.client.status).toBe('joined');
+    // The same page's hello arrives a second time on another link (a slow first answer, two links).
+    const [hostEnd, clientEnd] = memoryPair();
+    l.host.accept(hostEnd);
+    const got: Array<{ t: string; why?: string }> = [];
+    clientEnd.onmessage = (m): void => { got.push(m as { t: string }); };
+    clientEnd.send({ t: 'hello', v: PROTOCOL, app: 'dev', name: 'Bea', token: tok('bea'), page: l.bea.client.page });
+    await settle();
+    await l.sched.advance(50);
+    expect(l.bea.client.closedWhy).toBeNull();
+    expect(l.bea.client.status).toBe('joined');
+    expect(got.map(m => m.t)).toEqual(['welcome']);
+    expect(l.host.room.seats[1]).toMatchObject({ kind: 'human', name: 'Bea', connected: true });
+    // And the page is not marked as replaced: its next hello is welcomed, not turned away.
+    rejoin(l.host, l.bea);
+    await settle();
+    await l.sched.advance(50);
+    expect(l.bea.client.status).toBe('joined');
+    expect(l.bea.client.seat).toBe(1);
+    l.host.dispose();
+  });
+});
+
+describe('back in the lobby after the hold ran out', () => {
+  it('the page is told once that it joined again as a newcomer', async () => {
+    const l = await lobby();
+    expect((await l.bea.client.setReady(true)).ok).toBe(true);
+    l.bea.clientEnd.close();
+    await settle();
+    await l.sched.advance(LOBBY_HOLD_MS + 10);
+    rejoin(l.host, l.bea);
+    await settle();
+    expect(l.bea.client.seat).toBe(1);
+    expect(l.bea.client.takeRejoinedFresh()).toBe(true);
+    expect(l.bea.client.takeRejoinedFresh()).toBe(false);
+    // Coming back within the hold says nothing.
+    l.bea.clientEnd.close();
+    await settle();
+    rejoin(l.host, l.bea);
+    await settle();
+    expect(l.bea.client.takeRejoinedFresh()).toBe(false);
     l.host.dispose();
   });
 });

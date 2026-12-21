@@ -145,7 +145,7 @@ export function toSave(
   // is never saved either: a loaded game waits for "Continue game" (saves keep their shape).
   const {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
-    chat, cardPlays, roundEndDeadlines: _deadlines, discardDeadlines: _discard, stepDeadline: _step, introWait: _intro, paused: _paused, ...rest
+    chat, cardPlays, roundEndDeadlines: _deadlines, discardDeadlines: _discard, stepDeadline: _step, introWait: _intro, paused: _paused, gen, ...rest
   } = room;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
   const { intro: _introSetting, ...settings } = room.settings;
@@ -153,6 +153,9 @@ export function toSave(
     ...rest,
     settings: settings as Room['settings'],
     ...(cardPlays && !opts.forLink ? { cardPlays: [...cardPlays] } : {}),
+    // The host generation (Room.gen) is kept in a save file; a save link leaves it out (its compact
+    // form has no place for it, and a game loaded from a link is a new session anyway).
+    ...(gen !== undefined && !opts.forLink ? { gen } : {}),
     seats: room.seats.map(s => ({
       ...s, connected: false, ready: false, awaySince: null, autopilot: false,
       // The stand-in bot of an away human is presence, not a seat setting.
@@ -786,6 +789,8 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   // save is dropped. Kept (when it is `true`) only in a room the host sends during play, which is
   // also when `keepGoBack` is set (acceptHostRoom).
   if (!(keepGoBack && room.phase === 'playing' && room.paused === true)) delete (current as Obj).paused;
+  // The host generation (app 0.2.3) is a small whole number or absent (0).
+  if (room.gen !== undefined && !(isInt(room.gen) && room.gen >= 0 && room.gen <= 1_000_000)) delete (current as Obj).gen;
   if (settings.intro !== undefined && typeof settings.intro !== 'boolean') {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
     const { intro: _i, ...plain } = settings;

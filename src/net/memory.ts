@@ -3,7 +3,7 @@
 // asynchronous by default, every message is copied through JSON, and tests can drop a link,
 // kill a whole browser, delay the release of a room code, and enforce a message size limit.
 
-import type { Conn, HostHandle, Transport } from './conn';
+import type { Conn, HostConfirm, HostHandle, Transport } from './conn';
 import { JoinError } from './conn';
 import { MAX_TO_HOST_BYTES, chunked, utf8Length } from './chunk';
 import type { Scheduler } from '../session/scheduler';
@@ -59,6 +59,19 @@ export interface MemoryHub {
    * join until `thaw`. Its sessions are not told anything beyond their links closing.
    */
   freeze(t: MemoryTransport): void;
+  /**
+   * The service silently forgets the codes this browser hosts and its links drop, while the browser
+   * itself is told nothing and goes on believing it hosts (a phone in the background whose broker
+   * socket died without a close). Another browser may now register the codes. Only a real check
+   * (HostHandle.confirm) finds out.
+   */
+  drop(t: MemoryTransport): void;
+  /** As `drop`, but its links stay up: only the service forgets its codes. */
+  forget(t: MemoryTransport): void;
+  /** Test hook: hosts' checks of their room code answer after this long (a slow service). */
+  confirmDelayMs: number;
+  /** How many checks of a room code were started. */
+  readonly confirmCount: number;
   /**
    * The page wakes. Each code it hosted before `freeze` is registered to it again if still free;
    * a code another browser registered meanwhile is lost, and that host's handle hears it (onLost).
@@ -175,7 +188,35 @@ class Transport_ implements MemoryTransport {
     return this.hub.settle(() => {
       if (!this.alive) throw new JoinError('broker-unreachable', 'This browser is offline.');
       if (this.hub.registry.has(code)) throw new JoinError('code-taken', `The room code ${code} is already in use.`);
-      const handle: HostHandle = { close: (): void => { this.frozenCodes.delete(code); this.hub.stopHosting(code, reg, true); }, onLost: null, onRegained: null };
+      let stopped = false;
+      const handle: HostHandle = {
+        close: (): void => { stopped = true; this.frozenCodes.delete(code); this.hub.stopHosting(code, reg, true); },
+        onLost: null,
+        onRegained: null,
+        onIncoming: null,
+        onRisk: null,
+        // As the PeerJS service: still registered to this host (held); registered to another (taken);
+        // dropped and free (registered again: held); this browser offline (unreachable). The answer
+        // comes after hub.confirmDelayMs (a slow service, for tests); one check at a time.
+        confirm: (): Promise<HostConfirm> => {
+          if (checking) return checking;
+          this.hub.confirmCount++;
+          const answer = (): Promise<HostConfirm> => this.hub.settle((): HostConfirm => {
+            if (!this.alive) throw new JoinError('broker-unreachable', 'This browser is offline.');
+            const cur = this.hub.registry.get(code);
+            if (cur === reg) return 'held';
+            if (cur || stopped) return 'taken';
+            this.frozenCodes.delete(code);
+            this.hub.registry.set(code, reg);
+            return 'held';
+          }).catch((): HostConfirm => 'unreachable');
+          const delay = this.hub.confirmDelayMs;
+          checking = (delay > 0 ? new Promise<void>(r => { this.hub.schedule(r, delay); }).then(answer) : answer())
+            .then(a => { checking = null; return a; });
+          return checking;
+        },
+      };
+      let checking: Promise<HostConfirm> | null = null;
       const reg: Registration = { owner: this, handle, onConnection, links: new Set() };
       this.hub.registry.set(code, reg);
       return handle;
@@ -192,7 +233,7 @@ class Transport_ implements MemoryTransport {
       this.hub.allLinks.add(link);
       const deliver = reg.onConnection;
       const hostSide = this.hub.wrap(link.hostEnd, MAX_TO_HOST_BYTES);
-      this.hub.later(() => { if (link.hostEnd.open) deliver(hostSide); });
+      this.hub.later(() => { if (link.hostEnd.open) { reg.handle.onIncoming?.(); deliver(hostSide); } });
       return this.hub.wrap(link.joinEnd);
     });
   }
@@ -205,6 +246,11 @@ class Hub implements MemoryHub {
   readonly maxBytes: number | undefined;
   oversizeCount = 0;
   pending = 0;
+  /** Test hook: hosts' checks of their room code (HostHandle.confirm) answer after this long. */
+  confirmDelayMs = 0;
+  /** How many checks of a room code were started (tests count them). */
+  confirmCount = 0;
+  schedule(fn: () => void, ms: number): void { this.sched.setTimeout(fn, ms); }
   private nextId = 1;
   private readonly delivery: Delivery;
   private readonly sched: Scheduler;
@@ -241,13 +287,25 @@ class Hub implements MemoryHub {
     for (const [code, reg] of [...this.registry]) if (reg.owner === tr) this.stopHosting(code, reg, false);
   }
 
+  drop(t: MemoryTransport): void {
+    const tr = t as Transport_;
+    for (const link of [...this.allLinks]) if (link.joiner === tr || link.host === tr) link.sever();
+    this.forget(t);
+  }
+
+  forget(t: MemoryTransport): void {
+    const tr = t as Transport_;
+    for (const [code, reg] of [...this.registry]) if (reg.owner === tr) this.registry.delete(code);
+  }
+
   freeze(t: MemoryTransport): void {
     const tr = t as Transport_;
     tr.alive = false;
     for (const link of [...this.allLinks]) if (link.joiner === tr || link.host === tr) link.sever();
     for (const [code, reg] of [...this.registry]) {
       if (reg.owner !== tr || !reg.onConnection) continue;
-      tr.frozenCodes.set(code, { ...reg, links: new Set() });
+      reg.links.clear(); // (the same registration: its host's handle checks for it by identity)
+      tr.frozenCodes.set(code, reg);
       this.registry.delete(code);
     }
   }
