@@ -15,6 +15,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 
 **Better**
 - Online games hold together better on phones. A host whose phone locks no longer drops everyone, and the others wait up to a minute for it to come back. A lobby seat is kept for 30 seconds when you switch to another app.
+- A host who is cut off from the other players no longer plays on alone into a second game. The game waits, with its clocks standing still, until the host is connected again, and a host whose place was taken over joins that game with its seat back.
 - Opening the game a second time gives you your own seat back instead of a second one; the other tab offers "Play here instead".
 - A press that does not reach the host says "Sending…", then the game reconnects by itself and sends it again.
 - Everyone in a game must be on the same version. If not, joining says which versions differ and offers a Refresh button.
