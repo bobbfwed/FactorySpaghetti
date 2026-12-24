@@ -342,7 +342,8 @@ function resolveOverstockSupplies(state: GameState): ActionResult {
 
   return {
     ok: true,
-    state: { ...state, stacks, unplacedMines, pendingMineIds, overstockPieces: drawn },
+    // Behind the pieces still waiting from an Overstock Supplies bought before (RULES_CHANGES.md #71).
+    state: { ...state, stacks, unplacedMines, pendingMineIds, overstockPieces: [...state.overstockPieces, ...drawn] },
   };
 }
 

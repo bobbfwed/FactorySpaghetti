@@ -114,6 +114,17 @@ describe('for the others, and with the rest of the pieces', () => {
     expect(c.view.instruction).toBe('Mine 2 comes first: place it, then your piece.');
   });
 
+  it('a second Overstock Supplies bought meanwhile: the counts cover all the pieces (#71)', () => {
+    const again = (s: GameState): GameState => ok({ ...s, cardDeck: ['overstockSupplies', ...s.cardDeck] }, { type: 'BUY_CARD' });
+    const waiting = again(BOUGHT);
+    expect(harness(waiting, activeId(waiting)).c.view.instruction).toBe('Mine 2 comes first: place it, then your 6 pieces.');
+    const s = again(bought(1)); // one piece of stack 1, Mine 2, five from under it
+    const { c } = harness(s, activeId(s));
+    expect(c.view.instruction).toBe(W.overstockPlace(1, 6, 'blank tile'));
+    c.update(ok(s, legalActions(s, activeId(s)).find(a => a.type === 'PLACE_OVERSTOCK_PIECE')!), activeId(s));
+    expect(c.view.instruction).toBe('Mine 2 comes first: place it, then your 5 pieces.');
+  });
+
   it('Done with actions says what is still to place', () => {
     expect(harness(BOUGHT, activeId(BOUGHT)).c.view.primary).toMatchObject({ enabled: false, hint: 'Place Mine 2 and the Overstock Supplies pieces first.' });
   });

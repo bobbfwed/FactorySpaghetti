@@ -160,7 +160,7 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
       return parts.join(' ');
     }
     case 'overstockSupplies': {
-      const n = after.overstockPieces.length;
+      const n = after.overstockPieces.length - before.overstockPieces.length; // others may wait already (#71)
       const drew = n === 0 ? 'No board pieces were left to draw.' : `Drew ${cnt(n, 'board piece', 'board pieces')} from the stacks to place.`;
       return `${drew}${mineDropped(before, after)}`;
     }

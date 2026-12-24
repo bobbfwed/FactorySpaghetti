@@ -13,7 +13,7 @@ import { ClientSession } from '../clientSession';
 import { mineDropText } from '../mineDrop';
 import { mayPreview } from '../preview';
 import type { Room, RoomSettings } from '../room';
-import { packLink, readSaveFile, sameRules, toSave, unpackLink, type SaveEnvelope } from '../save';
+import { packLink, packSaveFile, readSaveFile, sameRules, toSave, unpackLink, type SaveEnvelope } from '../save';
 import { journalFrom, journalMatches, replayTo } from '../journal';
 import { validateReplay, verifyReplay } from '../replay';
 import { describeAction } from '../describe';
@@ -173,6 +173,38 @@ describe('saves', () => {
       expect(replayTo(j, host.room.seq)).toEqual(host.room.game);
     });
   }
+});
+
+describe('a second Overstock Supplies bought while pieces wait (#71)', () => {
+  const again = (s: GameState): GameState => ok({ ...s, cardDeck: ['overstockSupplies', ...s.cardDeck] }, { type: 'BUY_CARD' });
+  const SIX = again(BOUGHT);
+
+  it('a save file and a save link with 6 pieces waiting, and with 12, read back exactly', async () => {
+    const richer = { ...SIX, players: SIX.players.map(p => ({ ...p, inventory: { ore: 6, plate: 6, sphere: 6, tesseract: 0 } })) };
+    for (const [game, n] of [[SIX, 6], [again(again(richer)), 12]] as const) {
+      expect(game.overstockPieces).toHaveLength(n);
+      const r = playingRoom(game, NAMES.map(name => ({ kind: 'human' as const, name })), 0);
+      const file = toSave(r, { savedAt: 1, app: 'test' });
+      expect(await readSaveFile(await packSaveFile(file))).toEqual(file);
+      const forLink = toSave(r, { savedAt: 1, app: 'test' }, { forLink: true });
+      const link = await packLink(forLink);
+      expect(link.startsWith('v2.')).toBe(true);
+      expect(JSON.stringify(await unpackLink(link))).toBe(JSON.stringify(forLink));
+    }
+  });
+
+  it('one time-out places the Mine and all six pieces, and the turn moves on', async () => {
+    const t = await table(SIX, { stepTimeoutMs: LIMIT });
+    await t.sched.advance(LIMIT);
+    expect(types(t.host).slice(0, 8)).toEqual(['PLACE_MINE', ...Array.from({ length: 6 }, () => 'PLACE_OVERSTOCK_PIECE'), 'END_ACTIONS']);
+  });
+
+  it('the log says how many pieces this card drew, not how many wait', async () => {
+    const t = await table({ ...BOUGHT, cardDeck: ['overstockSupplies', ...BOUGHT.cardDeck] });
+    expect((await t.clients[activeId(BOUGHT)]!.act({ type: 'BUY_CARD' })).ok).toBe(true);
+    expect(lines(t.host).at(-1)).toMatch(/bought Overstock Supplies, which is played at once: drew 3 board pieces from the stacks to place$/);
+    expect(t.host.room.game!.overstockPieces).toHaveLength(6);
+  });
 });
 
 describe('games recorded in the old order', () => {

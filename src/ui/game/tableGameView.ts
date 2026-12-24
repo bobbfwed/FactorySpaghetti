@@ -590,7 +590,7 @@ export function tableGameView(ctrl: AppController): View {
       } catch { /* no voice for this move */ }
       // After the move's own animation (the Tesseract flying out of its factory), at most 2.5 s.
       fanfare.play(celebrations(prev, info.room), Math.min(2500, (info.plan?.baseMs ?? 0) * info.scale));
-      announcePlayOnDraw(info.room, prev.game ? reshuffledBy(prev.game, info.room.lastEvents) : 0);
+      announcePlayOnDraw(prev, info.room, prev.game ? reshuffledBy(prev.game, info.room.lastEvents) : 0);
       // The free Leverage cards of a round end (#63): mine, and any played as soon as drawn.
       const free = freeCardNotice(info.room, ctrl.mySeat);
       if (free) setAnnounce({ seq: info.room.seq, ...free });
@@ -606,7 +606,7 @@ export function tableGameView(ctrl: AppController): View {
    * A Leverage card played as soon as it was drawn, and a discard pile shuffled into a new deck
    * (a card bought from an empty deck): say so on the table, for the buyer and everyone else.
    */
-  function announcePlayOnDraw(r: Room, reshuffled: number): void {
+  function announcePlayOnDraw(prev: Room, r: Room, reshuffled: number): void {
     const bought = r.lastEvents.find(e => e.kind === 'cardBought');
     const ev = r.lastEvents.find(e => e.kind === 'cardBought' && e.playedOnDraw);
     const shuffleText = reshuffled > 0 ? W.reshuffled(reshuffled) : '';
@@ -616,7 +616,9 @@ export function tableGameView(ctrl: AppController): View {
       return;
     }
     const you = ev.seat === ctrl.mySeat;
-    const n = ev.card === 'overstockSupplies' ? r.game.overstockPieces.length : 0;
+    // The pieces this card drew (others may be waiting from one bought before, #71).
+    const inStacks = (g: GameState | null): number => g?.stacks.reduce((sum, s) => sum + s.pieces.length, 0) ?? 0;
+    const n = ev.card === 'overstockSupplies' ? inStacks(prev.game) - inStacks(r.game) : 0;
     // A dropped Mine that was already waiting goes before the pieces from under it (#70).
     const first = ev.card === 'overstockSupplies' && mineBeforeOverstock(r.game) ? ` ${W.mineComesFirst(waitingMineLabel(r.game))}` : '';
     setAnnounce({ seq: r.seq, seat: ev.seat, text: `${shuffleText ? `${shuffleText} ` : ''}${W.playOnDraw(ev.card, seatName(r, ev.seat), n, you)}${first}` });

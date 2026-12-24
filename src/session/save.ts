@@ -1205,7 +1205,7 @@ function checkGame(g: Obj, pc: PlayerCount, old = false): void {
   for (const s of stacks) checkList(s.pieces, 200, 'stack pieces', isPiece);
   checkList(g.unplacedMines, 3, 'unplaced mines', isPiece);
   checkList(g.pendingMineIds, 3, 'dropped mines', id => isStr(id, MAX_ID));
-  checkList(g.overstockPieces, 10, 'overstock pieces', isPiece);
+  checkList(g.overstockPieces, 200, 'overstock pieces', isPiece); // several cards' worth can wait at once (#71)
   checkList(g.cardDeck, 200, 'card deck', c => CARD_TYPES.has(c as string));
   checkList(g.cardDiscard, 200, 'discard pile', c => CARD_TYPES.has(c as string));
   checkList(g.belts, MAX_BELTS, 'belts', b => isObj(b) && isStr(b.id, MAX_ID) && pid(b.ownerId) && isStr(b.pieceId, MAX_ID)

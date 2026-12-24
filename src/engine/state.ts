@@ -210,7 +210,8 @@ export interface GameState {
   // Leverage cards played this turn (max MAX_CARDS_PLAYED_PER_TURN); a play-on-draw card counts
   // when there is a play left (PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT).
   readonly cardsPlayedThisTurn: number;
-  // Pieces drawn by Overstock Supplies (play-on-draw) awaiting placement via PLACE_OVERSTOCK_PIECE.
+  // Pieces drawn by Overstock Supplies (play-on-draw) awaiting placement via PLACE_OVERSTOCK_PIECE,
+  // in order: 3 a card, more when another one is bought while some wait (RULES_CHANGES.md #71).
   readonly overstockPieces: ReadonlyArray<UnplacedPiece>;
   // Remaining Control Module upgrade-units from Production Increase this turn (0 = card not
   // active). Claims cost (module − mineCount + 1) and upgrades cost (new − old), drawn from
