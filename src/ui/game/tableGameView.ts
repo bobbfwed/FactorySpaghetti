@@ -297,6 +297,8 @@ export function tableGameView(ctrl: AppController): View {
   let lastCannotStore = false;
   // Previews (unconfirmed choices): mine, as shown and sent; others', with the move number they belong to.
   let routeKey = '';
+  /** The tutorial's suggested line on the table now, as JSON ('' for none). */
+  let tipLineKey = '';
   let ownPreviewKey = '';
   /** What was last sent of my preview (piece, meeple or belts), as JSON; '' for nothing. */
   let ownWireKey = '';
@@ -1075,11 +1077,16 @@ export function tableGameView(ctrl: AppController): View {
     const gk = JSON.stringify(ghost);
     if (gk !== ghostKey) { ghostKey = gk; table.setGhost(ghost); }
     // My planned route; or, with a belt's start chosen, the route to the end point under the mouse,
-    // lighter (only looked at, not planned yet); or else the tutorial's suggested line, as light.
-    const ownRoute = v.route ?? v.hoverRoute ?? tipLine;
-    const faint = !v.route && (!!v.hoverRoute || !!tipLine);
+    // lighter (only looked at, not planned yet).
+    const ownRoute = v.route ?? v.hoverRoute ?? null;
+    const faint = !v.route && !!v.hoverRoute;
     const rk = JSON.stringify(ownRoute) + color + (faint ? '~' : '');
     if (rk !== routeKey) { routeKey = rk; table.setRoute(ownRoute, color, faint); }
+    // The tutorial's suggested line, while no route of mine is shown: an outline in the tip's colour, not belts.
+    const tip = ownRoute ? null : tipLine;
+    const still = feelState.speed === 'off' || prefersReducedMotion();
+    const lk = tip ? `${JSON.stringify(tip)}${still ? '=' : ''}` : '';
+    if (lk !== tipLineKey) { tipLineKey = lk; table.setTipLine(tip, still); }
     syncOwnPreview(ctx);
     syncOtherPreviews(ctx);
   }

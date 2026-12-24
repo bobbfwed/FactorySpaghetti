@@ -198,7 +198,7 @@ describe('the top-right button, the card and the marks', () => {
     const line = t0.advice!.line!;
     expect(line.belts.length).toBeGreaterThanOrEqual(2);
     expect(t0.advice!.headline).toBe(`Lay a line of ${line.belts.length} belts between the marked points`);
-    // The whole line on the table before the first tap, as a route looked at (its tiers: own, to buy).
+    // The whole line on the table before the first tap, drawn as the tip's outline (its tiers: own, to buy).
     expect(tutorRoute(t0)).toEqual(line.belts.map(b => ({ pieceId: b.pieceId, from: b.from, to: b.to, tier: b.tier })));
     expect(t0.marks?.items).toEqual(['bank:placeBelt']);
     // Lay a belt, the start, the far end: the route planned is the line; then its button.

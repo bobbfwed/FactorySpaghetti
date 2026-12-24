@@ -229,8 +229,8 @@ export function tutorMarkers(t: TutorNow): HTMLElement[] {
 }
 
 /**
- * The suggested line of belts, to draw on the table the way a route looked at before it is planned
- * is drawn (lighter, see-through), so the player sees where it will run. Null without a line, or
+ * The suggested line of belts, to draw on the table as an outline in the tip's colour (Table.setTipLine),
+ * so the player sees where it will run and never takes it for laid belts. Null without a line, or
  * while the player is in the middle of another move.
  */
 export function tutorRoute(t: TutorNow | null): RouteSegment[] | null {

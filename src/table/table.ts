@@ -8,7 +8,8 @@
 // (PORTAL_FPS), without redrawing the shadow map, for a while after the last change or touch
 // (portal.ts PORTAL_AWAKE_MS), then they slow to a stop until the next one; never when the player
 // turned "Moving Teleporter portals" off (setPortalMotion) or, by default, with
-// prefers-reduced-motion, nor while the game guide covers the table (setCovered).
+// prefers-reduced-motion, nor while the game guide covers the table (setCovered). Tutorial mode's
+// suggested line of belts (tipLine.ts) moves, and comes to rest, by the same slow redraw.
 
 import * as THREE from 'three';
 import type { GameState } from '../engine/state';
@@ -205,6 +206,9 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   let lastFrameAt = 0;
   /** Something covers the whole table (the guide): the portals rest (setCovered). */
   let covered = false;
+  /** The suggested line of belts stands still (setTipLine: animation off or reduced motion), and its own clock (seconds). */
+  let tipStill = true;
+  let tipTime = 0;
   /** The swirl's own clock (seconds) and when it was last moved on (performance.now() ms): it slows and rests when nothing happens. */
   let portalTime = (performance.now() / 1000) % 3600;
   let portalClockAt = performance.now();
@@ -212,27 +216,39 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     portals: table.portalCount, visible: document.visibilityState === 'visible', swirl: portalsSwirl(), disposed, contextLost, covered,
     awake: portalAwake(performance.now() - activeAt),
   });
+  /** The same for Tutorial mode's suggested line of belts (tipLine.ts): it moves, and rests, with the portals. */
+  const tipMoves = (): boolean => portalsRun({
+    portals: previews.tipShown ? 1 : 0, visible: document.visibilityState === 'visible', swirl: !tipStill, disposed, contextLost, covered,
+    awake: portalAwake(performance.now() - activeAt),
+  });
+  const slowMoves = (): boolean => portalsMove() || tipMoves();
+  /** Move the slow clocks on to `now` (portal.ts portalAdvance: slowing, then still, when nothing happens). */
+  function advanceSlow(now: number): void {
+    const s = portalAdvance(portalClockAt, now, activeAt) / 1000;
+    if (portalsSwirl()) portalTime = (portalTime + s) % 3600;
+    if (!tipStill) tipTime = (tipTime + s) % 3600;
+    portalClockAt = now;
+  }
   /** A change on the table or a touch: the portals turn again if they had come to rest. */
   function noteActive(): void {
     const now = performance.now();
     const resting = !portalAwake(now - activeAt);
     // The swirl's clock is moved on to now with the activity before (it may have been slowing or
     // at rest), so the new activity counts only from now.
-    if (portalsSwirl()) portalTime = (portalTime + portalAdvance(portalClockAt, now, activeAt) / 1000) % 3600;
-    portalClockAt = now;
+    advanceSlow(now);
     activeAt = now;
-    if (resting && portalsMove()) requestFrame();
+    if (resting && slowMoves()) requestFrame();
   }
   /**
    * Ask for the next portal frame 1/PORTAL_FPS s after the last frame, if the portals are to move
    * at all (the frame itself then waits for the screen's next refresh, about half a refresh on average).
    */
   function schedulePortals(): void {
-    if (portalTimer !== undefined || !portalsMove()) return;
+    if (portalTimer !== undefined || !slowMoves()) return;
     const wait = Math.max(0, 1000 / PORTAL_FPS - (performance.now() - lastFrameAt) - 8);
     portalTimer = window.setTimeout(() => {
       portalTimer = undefined;
-      if (portalsMove()) requestFrame();
+      if (slowMoves()) requestFrame();
     }, wait);
   }
   function stopPortals(): void {
@@ -284,9 +300,8 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     }
     // A still swirl when portals are not to move (the setting, or reduced motion); otherwise it turns
     // with the clock, slowing to rest a while after the last change or touch (portal.ts).
-    const clockNow = performance.now();
-    if (portalsSwirl()) portalTime = (portalTime + portalAdvance(portalClockAt, clockNow, activeAt) / 1000) % 3600;
-    portalClockAt = clockNow;
+    advanceSlow(performance.now());
+    previews.setTipTime(tipTime);
     table.setPortalTime(portalsSwirl() ? portalTime : PORTAL_STILL_TIME);
     renderer.shadowMap.needsUpdate = shadowDirty;
     shadowDirty = false;
@@ -709,6 +724,11 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       previews.setRoute(segments, PLAYER_COLOR_HEX[color] ?? PLAYER_COLOR_HEX.blue, !!faint);
       invalidate();
     },
+    setTipLine(segments, still) {
+      previews.setTipLine(segments);
+      tipStill = still;
+      invalidate();
+    },
     setRoutePreview(playerId, preview) {
       previews.setRoutePreview(playerId, preview, table.colorOf(playerId));
       invalidate();
@@ -904,7 +924,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     stats() { return stats; },
     setPortalMotion(on) {
       portalMotion = on;
-      if (!portalsSwirl()) stopPortals();
+      if (!slowMoves()) stopPortals();
       invalidate();
     },
     setCovered(on) {

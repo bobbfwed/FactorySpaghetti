@@ -4,6 +4,7 @@
 // route in their colour), and one unconfirmed choice per player (a board piece or mine hovering over
 // a space, or a meeple on a building or mine slot), each in its player's colour and animated when it
 // changes. When the move is made, the real piece, meeple or belt takes the preview's place.
+// Also Tutorial mode's suggested line of belts, as an outline (tipLine.ts).
 
 import * as THREE from 'three';
 import type { BoardPiece, GameState } from '../engine/state';
@@ -12,6 +13,7 @@ import { partsOf, type ModelLib } from './models';
 import { bendBeltItems, type BeltItem, type TableScene } from './scene';
 import { softRing } from './overlay';
 import { orientRoute } from './beltArrows';
+import { tipLineGeometry, tipLineMaterial, type TipSegment } from './tipLine';
 import { plannedLifts, type LiftProfile } from './beltLift';
 import {
   HEX_RADIUS, PENDING_MINE_LIFT, TILE_TOP, axialToWorld, buildingMeepleWorld, ghostPlacement,
@@ -114,6 +116,13 @@ export class PreviewLayer {
   private faint = false;
   private cantShown = false;
 
+  // Tutorial mode's suggested line (see setTipLine): two passes of one geometry, the second for what
+  // something on the board stands in front of.
+  private tip: readonly TipSegment[] | null = null;
+  private tipKey = '';
+  private readonly tipMats = [tipLineMaterial(), tipLineMaterial(true)] as const;
+  private readonly tipMeshes = this.tipMats.map((m, i) => { const o = new THREE.Mesh(new THREE.BufferGeometry(), m); o.renderOrder = 13 - i; o.visible = false; o.frustumCulled = false; return o; });
+
   // Other players' belts being planned, by player id (see setRoutePreview).
   private readonly seatRoutes = new Map<number, SeatRoute>();
   private readonly seatMats: { planned: THREE.MeshStandardMaterial; looking: THREE.MeshStandardMaterial };
@@ -130,6 +139,33 @@ export class PreviewLayer {
     this.faintMats = { own: make(FAINT * 1), buy: make(FAINT * 0.92), cant: make(FAINT * 0.35) };
     // Another player's plan: always see-through in their colour, never mistaken for a laid belt.
     this.seatMats = { planned: make(SEAT_PLANNED_OPACITY), looking: make(SEAT_LOOKING_OPACITY) };
+    this.root.add(...this.tipMeshes);
+  }
+
+  // ── Tutorial mode's suggested line ─────────────────────────────────────────────────────────────
+
+  /** The line of belts the tip suggests (null: none): an outline in the Tip's colour, never a chain (tipLine.ts). */
+  setTipLine(segments: readonly TipSegment[] | null): void {
+    this.tip = segments && segments.length > 0 ? [...segments] : null;
+    this.tipKey = '';
+  }
+
+  /** A suggested line is on the table (its outline moves slowly while the table is awake). */
+  get tipShown(): boolean { return this.tip !== null; }
+
+  setTipTime(seconds: number): void { for (const m of this.tipMats) m.uniforms.uTime!.value = seconds; }
+
+  private tipFor: { game: GameState | null; tip: readonly TipSegment[] | null } | null = null;
+
+  private buildTip(game: GameState | null): void {
+    // Worked out once per state and line (this runs every frame), like the routes.
+    if (this.tipKey !== '' && this.tipFor?.game === game && this.tipFor.tip === this.tip) return;
+    this.tipFor = { game, tip: this.tip };
+    this.tipKey = 'built';
+    const g = this.tip ? tipLineGeometry(game, this.tip) : null;
+    const old = this.tipMeshes[0]!.geometry;
+    for (const m of this.tipMeshes) { m.visible = g !== null; if (g) m.geometry = g; }
+    if (g) old.dispose();
   }
 
   // ── Route ────────────────────────────────────────────────────────────────────────────────────
@@ -467,6 +503,7 @@ export class PreviewLayer {
   /** Lay everything out for time `now`; tells the scene what not to draw on the piles. */
   update(now: number, az: number, scene: TableScene): void {
     this.buildRoute(scene.game);
+    this.buildTip(scene.game);
     this.buildSeatRoutes(scene.game);
     if (this.cantShown) {
       const o = 0.15 + 0.3 * (0.5 - 0.5 * Math.cos((2 * Math.PI * now) / CANT_PERIOD_MS));
@@ -562,12 +599,15 @@ export class PreviewLayer {
     for (const e of [...this.entries.values()]) this.drop(e);
     for (const [id, r] of [...this.seatRoutes]) this.dropSeatRoute(id, r);
     this.setRoute(null, '#ffffff');
+    this.setTipLine(null);
   }
 
   dispose(): void {
     for (const e of [...this.entries.values()]) this.drop(e);
     for (const [id, r] of [...this.seatRoutes]) this.dropSeatRoute(id, r);
     for (const m of this.routeMeshes) m.geometry.dispose();
+    this.tipMeshes[0]!.geometry.dispose();
+    for (const m of this.tipMats) m.dispose();
     for (const m of [...Object.values(this.routeMats), ...Object.values(this.faintMats), ...Object.values(this.seatMats)]) m.dispose();
     this.hexGlowGeo.dispose();
     this.spotGlowGeo.dispose();

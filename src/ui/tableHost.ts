@@ -134,6 +134,7 @@ class Lease {
       setTapSnap: (o) => { if (live()) t.setTapSnap(o); },
       setGhost: (g) => { if (live()) t.setGhost(g); },
       setRoute: (s, color, faint) => { if (live()) t.setRoute(s, color, faint); },
+      setTipLine: (s, still) => { if (live()) t.setTipLine(s, still); },
       setRoutePreview: (id, p) => { if (live()) t.setRoutePreview(id, p); },
       setPreview: (id, p) => { if (live()) t.setPreview(id, p); },
       onPick: (fn) => sub(f => t.onPick(f), fn),

@@ -99,6 +99,13 @@ export interface Table {
   /** A planned belt route in the player's colour. 'own' = solid (belts the player has); 'buy' = translucent (belts the player could buy now); 'cant' = translucent and slowly fading in and out (cannot afford yet). null clears it. `faint`: the route is only looked at (the pointer over an end point, not tapped yet): the same belts, lighter and see-through. */
   setRoute(segments: readonly RouteSegment[] | null, color: PlayerColor, faint?: boolean): void;
   /**
+   * Tutorial mode's suggested line of belts: a dashed outline in the Tip's light blue, pointing
+   * the way the material will run, so it is never taken for belts that are laid (tipLine.ts). It moves
+   * slowly for a while after the last change or touch, then rests, as the portals do; `still`: it does
+   * not move (animation off, reduced motion). null clears it.
+   */
+  setTipLine(segments: readonly Pick<RouteSegment, 'pieceId' | 'from' | 'to'>[] | null, still: boolean): void;
+  /**
    * Another player's belt being planned, shown to everyone else in that player's colour: a marker on
    * the start point they chose and their route, see-through (lighter while they only look at it).
    * Belts laid in an animated transition leave it at once (animateTo). null removes it at once.
