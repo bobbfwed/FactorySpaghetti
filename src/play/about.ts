@@ -19,6 +19,7 @@ import { teleporterOn, teleportersOf } from '../engine/rules/teleporters';
 import { revealedStack } from '../engine/rules/pieces';
 import type { Target } from '../table/types';
 import { BUILDING_NAME, MATERIAL_NAME } from '../session/describe';
+import { mineLabel } from '../session/mineDrop';
 import { BELT_LEAD, STACK_LEAD, deckLead, minePointLead, pieceLead, teleporterLead } from './leadLines';
 
 /** A place in the game guide: a topic, and a heading in it (or null for the top). */
@@ -459,11 +460,12 @@ function stackCard(g: GameState, index: number): AboutCard | null {
   const now = [`${cnt(s.pieces.length, 'piece', 'pieces')} left.${closed}`];
   const top = s.pieces[0];
   if (top && revealedStack(g) === index) now.push(`Its top piece is face up: ${article(BUILDING_NAME[top.type])}, the next to be placed.`);
+  if (g.pendingMineIds.includes(`mine-${index + 1}`)) now.push(`${mineLabel(`mine-${index + 1}`)} has dropped and lies on it, waiting to be placed.`);
   return {
     kind: 'stack', title: `Stack ${index + 1}`, seat: null, lead: STACK_LEAD, now,
     how: [
       'Board pieces lie face down; in step 1 a player draws from an open stack and places the piece next to the board.',
-      'Stacks 2 and 3 open when their Mine comes into play; when a stack runs out, the next Mine drops.',
+      'Stacks 2 and 3 open when their Mine comes into play; when a stack runs out, the next Mine drops. It is placed in the next place-a-piece step, or before Overstock Supplies pieces from the stack under it.',
     ],
     diagram: [],
     guide: GUIDE_LINKS.stacks,

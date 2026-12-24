@@ -6,9 +6,10 @@ import type { BoardPiece, GameState, PlayerId } from '../engine/state';
 import type { Material } from '../engine/config';
 import { BELT_COST, FACTORY_POWER_COST, FACTORY_RECIPES, MINE_COSTS, cardCost, tesseractsToWin } from '../engine/config';
 import { recipesInOrder } from '../play/recipes';
-import { beltLaidThisTurn, freeCardComing, legalActions, oreChoiceFor, piecesExhausted, playersOverHandLimit, revealedStack, togetherActive } from '../engine';
+import { beltLaidThisTurn, freeCardComing, legalActions, mineBeforeOverstock, oreChoiceFor, piecesExhausted, playersOverHandLimit, revealedStack, togetherActive } from '../engine';
 import { resourcePoints, tesseractCount } from '../engine/rules/scoring';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME, STACK_ORDINAL } from '../session/describe';
+import { waitingMineLabel } from '../session/mineDrop';
 import { whereLabel, whereWords } from '../session/where';
 import { W, supplyWords } from '../play/words';
 import type { Room } from '../session/room';
@@ -105,7 +106,7 @@ function labelFor(game: GameState, a: Action, names: readonly string[], me: numb
     case 'PLACE_PIECE':
       return { group: 'place', sub: `From stack ${a.stackIndex + 1}`, label: `${whereLabel(game, a.coord)}${turned(a.rotation)}` };
     case 'PLACE_MINE':
-      return { group: 'place', sub: 'The dropped Mine', label: `${whereLabel(game, a.coord)}${turned(a.rotation)}` };
+      return { group: 'place', sub: mineBeforeOverstock(game) ? W.mineBeforeOverstock(waitingMineLabel(game), game.overstockPieces.length) : 'The dropped Mine', label: `${whereLabel(game, a.coord)}${turned(a.rotation)}` };
     case 'PLACE_OVERSTOCK_PIECE': {
       const next = game.overstockPieces[0];
       return { group: 'place', sub: `Overstock piece${next ? `: ${BUILDING_NAME[next.type]}` : ''}`, label: `${whereLabel(game, a.coord)}${turned(a.rotation)}` };

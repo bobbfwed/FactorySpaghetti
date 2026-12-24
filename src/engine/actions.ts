@@ -198,7 +198,8 @@ export interface PlaceOverstockPieceAction {
 }
 
 // Place an auto-dropped mine (from pendingMineIds) on the board.
-// Used in the placePiece phase instead of the normal PLACE_PIECE step.
+// Used in the placePiece phase instead of the normal PLACE_PIECE step, and before an Overstock
+// Supplies piece from the stack under the Mine (mineBeforeOverstock, RULES_CHANGES.md #70).
 // Mine occupies two hexes: primary coord and the neighbour in direction `rotation`.
 export interface PlaceMineAction {
   readonly type: 'PLACE_MINE';

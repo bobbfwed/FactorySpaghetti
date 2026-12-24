@@ -106,6 +106,26 @@ export function revealedStack(state: GameState): 0 | 1 | 2 | null {
   return open.length === 1 ? open[0]! : null;
 }
 
+// The stack a board piece was drawn from, read from its id (`s1-blank-3` is a piece of stack 2,
+// rules/setup.ts); null for a Mine or an id of another form (a hand-made board).
+export function stackOfPiece(id: string): 0 | 1 | 2 | null {
+  const m = /^s([012])-/.exec(id);
+  return m ? (Number(m[1]) as 0 | 1 | 2) : null;
+}
+
+// Whether a dropped Mine must be placed before the next Overstock Supplies piece
+// (RULES_CHANGES.md #70): that piece comes from the stack the waiting Mine lies on (Mine 2 on
+// stack 2, Mine 3 on stack 3). Then the player placing the pieces places the Mine first
+// (PLACE_MINE, in the actions step or between the rounds), and the interface shows nobody the
+// pieces from under it before that. False while the next piece comes from the stack that has just
+// run out: the Mine follows it. The Mine placed is always the first one waiting (pendingMineIds[0]).
+export function mineBeforeOverstock(state: Pick<GameState, 'overstockPieces' | 'pendingMineIds'>): boolean {
+  const next = state.overstockPieces[0];
+  if (next === undefined || state.pendingMineIds.length === 0) return false;
+  const stack = stackOfPiece(next.id);
+  return stack !== null && state.pendingMineIds.includes(`mine-${stack + 1}`);
+}
+
 // True when no board piece is left to draw and no Mine is waiting to be placed: the end of the
 // game is near — the current round is finished, and then the game ends on points
 // (RULES_CHANGES.md #44; scoring.ts checkBoardExhaustion).

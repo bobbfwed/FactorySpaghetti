@@ -12,6 +12,7 @@ import { beltEndpointFacesOreExit } from '../engine/rules/flow';
 import { findInputCompletion } from '../engine/rules/production';
 import { mineSlotReward, cappedAmount } from '../engine/rules/mineRewards';
 import { mayAddClaim } from '../engine/rules/ownership';
+import { mineBeforeOverstock } from '../engine/rules/pieces';
 import { factoryProduct } from '../engine/rules/recipes';
 import { teleporterOn } from '../engine/rules/teleporters';
 import { chooseAction as smartBot } from '../bots/greedyBot';
@@ -308,6 +309,10 @@ function mine(x: X, buying: boolean): Explained {
   const { s, me, after, names } = x;
   const reasons: string[] = [];
   const tags: string[] = [];
+  if (!buying && mineBeforeOverstock(s)) {
+    reasons.push('It lies on the stack your Overstock Supplies pieces come from, so it is placed before them.');
+    tags.push('mine:first');
+  }
   if (after) {
     const newMineId = after.board.find(b => b.type === 'mine' && !s.board.some(o => o.id === b.id))?.id;
     const before = fedInputKeys(s, me);

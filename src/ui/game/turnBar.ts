@@ -64,7 +64,7 @@ export function cardDealWait(ctx: Pick<Ctx, 'game' | 'room' | 'me'>): { seat: nu
   const a = f.placing;
   if (a === null) return null;
   if (a === ctx.me) return { seat: a, mine: true, text: W.freeOverstockMine };
-  return { seat: a, mine: false, text: W.waitingFreeOverstock(name(a), ctx.game.overstockPieces.length) };
+  return { seat: a, mine: false, text: W.waitingFreeOverstock(name(a), ctx.game.overstockPieces.length, f.mine) };
 }
 
 function whose(ctx: Ctx): HTMLElement | null {

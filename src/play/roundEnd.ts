@@ -5,9 +5,10 @@
 import type { Action, ClaimBuildingAction } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { tesseractsToWin } from '../engine/config';
-import { roundEndStatus, type RoundEndPlayerStatus, type RoundEndStatus } from '../engine';
+import { mineBeforeOverstock, roundEndStatus, type RoundEndPlayerStatus, type RoundEndStatus } from '../engine';
 import { tesseractCount } from '../engine/rules/scoring';
 import { playersOverHandLimit } from '../engine/rules/handLimit';
+import { waitingMineLabel } from '../session/mineDrop';
 import { actionKey, legalFor } from './info';
 import { W, andList } from './words';
 
@@ -25,13 +26,14 @@ export interface RoundEndFacts {
  * Between the rounds (phase cardDeal, #63): whom the table waits for. First every player over the
  * hand limit (choosing a card to discard, all at once), then the player placing the pieces of a free
  * Overstock Supplies (the engine's active player then); `queued`: those whose free Overstock
- * Supplies comes after. Null in every other phase.
+ * Supplies comes after; `mine`: the dropped Mine placed before the next piece (#70), in words (absent:
+ * none). Null in every other phase.
  */
-export function cardDealFacts(g: GameState): { discarding: PlayerId[]; placing: PlayerId | null; queued: PlayerId[] } | null {
+export function cardDealFacts(g: GameState): { discarding: PlayerId[]; placing: PlayerId | null; queued: PlayerId[]; mine?: string } | null {
   if (g.gameOver || g.phase !== 'cardDeal') return null;
   const discarding = playersOverHandLimit(g);
   const placing = discarding.length === 0 && g.overstockPieces.length > 0 ? g.turnOrder[g.activePlayerIndex] ?? null : null;
-  return { discarding, placing, queued: [...(g.cardDeal?.overstock ?? [])] };
+  return { discarding, placing, queued: [...(g.cardDeal?.overstock ?? [])], ...(mineBeforeOverstock(g) ? { mine: waitingMineLabel(g) } : {}) };
 }
 
 /**

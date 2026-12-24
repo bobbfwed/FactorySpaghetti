@@ -31,7 +31,7 @@ import { adjAt, getRole } from '../../engine/rules/flow';
 import { canLoadMaterial, factoryProduct } from '../../engine/rules/recipes';
 import { findInputCompletion } from '../../engine/rules/production';
 import { mineSlotReward, cappedAmount } from '../../engine/rules/mineRewards';
-import { hexNeighbours, isCoordsOccupied, mineSecondaryCoord } from '../../engine/rules/pieces';
+import { hexNeighbours, isCoordsOccupied, mineBeforeOverstock, mineSecondaryCoord } from '../../engine/rules/pieces';
 import { longestBeltChain } from '../../engine/rules/beltWeaver';
 import { resourcePoints } from '../../engine/rules/scoring';
 import { tessNearness, withBonusesInPlay } from '../winTarget';
@@ -404,15 +404,19 @@ function mineSpotScore(ctx: Ctx, mineId: string, coord: { q: number; r: number }
   return s;
 }
 
+/** Where the dropped Mine goes, among the listed moves `acts`. */
+function placeDroppedMine(ctx: Ctx, acts: Action[]): Action | null {
+  const id = ctx.state.pendingMineIds[0]!;
+  return pickBest(acts.filter(a => a.type === 'PLACE_MINE'), a =>
+    a.type === 'PLACE_MINE' ? mineSpotScore(ctx, id, a.coord, a.rotation ?? 0) : -Infinity)?.item ?? null;
+}
+
 function decidePlacePiece(ctx: Ctx): Action | null {
   const state = ctx.state;
   const acts = stepMoves(botMoves(state, ctx.me));
   if (acts.length === 0) return null;
   if (acts[0]!.type === 'DRAW_PIECE') return decideDraw(ctx, acts);
-  if (acts[0]!.type === 'PLACE_MINE') {
-    const id = state.pendingMineIds[0]!;
-    return pickBest(acts, a => a.type === 'PLACE_MINE' ? mineSpotScore(ctx, id, a.coord, a.rotation ?? 0) : -Infinity)?.item ?? null;
-  }
+  if (acts[0]!.type === 'PLACE_MINE') return placeDroppedMine(ctx, acts);
   const first = acts[0]!;
   if (first.type !== 'PLACE_PIECE') return null;
   const top = state.stacks[first.stackIndex].pieces[0]; // the drawn piece, face-up now
@@ -683,6 +687,8 @@ function roundEndRun(ctx: Ctx, acts: readonly Action[]): Action | null {
 
 function decideActions(ctx: Ctx): Action | null {
   const { state, me } = ctx;
+  // A dropped Mine lies on the Overstock Supplies pieces: it goes first (#70).
+  if (mineBeforeOverstock(state)) return placeDroppedMine(ctx, botMoves(state, me));
   if (state.overstockPieces.length > 0) {
     const piece = state.overstockPieces[0]!;
     const unfed = myUnfedPoints(ctx);

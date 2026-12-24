@@ -13,6 +13,7 @@ import type { JournalData, ReplayStart } from './journal';
 import { MAX_JOURNAL_MOVES, isActionLike, parseStart, startSeq, startState } from './journal';
 import { isRefusedAppVersion, oldSavesText, rulesFingerprint, sharedBuildingIn } from './save';
 import { describeAction } from './describe';
+import { mineDropText } from './mineDrop';
 import { roundFileTag, shownRound } from './rounds';
 import { diceRngFromSeed, rollDice } from './dice';
 
@@ -262,7 +263,10 @@ export class ReplayCursor {
     const actor = this.actors[p - 1]!;
     try {
       const name = (seat: number): string => this.replay.players[seat]?.name ?? `Seat ${seat + 1}`;
-      return describeAction(before, this.moves[p - 1]!, name(actor), null, name);
+      const line = describeAction(before, this.moves[p - 1]!, name(actor), null, name);
+      // A Mine that dropped is said here too, unless the line of the card that dropped it says it.
+      const dropped = mineDropText(before, this.stateAt(p));
+      return dropped === null || line.includes(dropped.replace(/\.$/, '')) ? line : `${line}. ${dropped}`;
     } catch {
       return `Move ${this.seqAt(p)}`;
     }

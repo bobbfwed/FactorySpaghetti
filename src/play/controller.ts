@@ -16,7 +16,7 @@ import { playersOverHandLimit } from '../engine/rules/handLimit';
 import { BELT_COST, CONTROL_MODULE_MAX, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COSTS, POWER_TOKEN_CAP, cardCost, pieceTemplate, teleporterCost, tesseractsToWin } from '../engine/config';
 import { applyAction } from '../engine/reducer';
 import { cappedAmount, mineSlotReward } from '../engine/rules/mineRewards';
-import { piecesExhausted, revealedStack as revealedStackOf } from '../engine/rules/pieces';
+import { mineBeforeOverstock, piecesExhausted, revealedStack as revealedStackOf } from '../engine/rules/pieces';
 import { cardsLeftToDraw } from '../engine/rules/cards';
 import { freeCardComing, oreChoiceFor, oreInsteadAmount } from '../engine/rules/cardDeal';
 import { sameMove } from '../engine/actions';
@@ -26,6 +26,7 @@ import { hasTeleporter, teleportersOf } from '../engine/rules/teleporters';
 import { lossIfModuleLeaves } from '../engine/rules/ownership';
 import type { RoutePoint } from '../engine/routing';
 import { refusalText } from '../app/gameText';
+import { waitingMineLabel } from '../session/mineDrop';
 import { drawnTiers, placement, planningState as planningStateOf, planRoute, reachableEnds, refusalNow, remaining, routeEnds, stillPossible, tiers, type RouteSeg, type Seg } from './route';
 import type { Ghost, Target } from '../table/types';
 import type { Item, PlayView, Prompt, Selection, SupplyView, TrayEntry } from './types';
@@ -36,7 +37,7 @@ import {
 import {
   CARD_NAME, CARD_TEXT, MATERIAL_NAME, W, amountOf, materialList, pieceName, playerName, selectionLabel, supplyWords,
 } from './words';
-import { claimWaitingFor, roundEndFacts, roundEndNotes, tesseractWaitText, waitingLine, waitingMoves } from './roundEnd';
+import { cardDealFacts, claimWaitingFor, roundEndFacts, roundEndNotes, tesseractWaitText, waitingLine, waitingMoves } from './roundEnd';
 import { skippedNote, skippedOn, skippedUpgrades } from './skipped';
 import { ABOUT_ITEM, aboutLabel } from './about';
 import { collectAfterRun, tileSymbols, type TileSymbol } from './tileSymbols';
@@ -678,6 +679,8 @@ export class PlayController {
       if (stacks.length === 1) return { k: 'place', src: { kind: 'stack', stack: stacks[0]! }, coord: null, rotation: 0, auto: true };
     }
     if (g.phase === 'actions' || g.phase === 'cardDeal') {
+      // A dropped Mine goes before the Overstock Supplies pieces from the stack under it (#70).
+      if (ofType(legal, 'PLACE_MINE').length > 0) return { k: 'place', src: { kind: 'mine' }, coord: null, rotation: 0, auto: true };
       if (ofType(legal, 'PLACE_OVERSTOCK_PIECE').length > 0) {
         return { k: 'place', src: { kind: 'overstock' }, coord: null, rotation: 0, auto: true };
       }
@@ -900,7 +903,7 @@ export class PlayController {
         break;
       }
       // Between the rounds (#63): someone places the pieces of their free Overstock Supplies.
-      case 'cardDeal': v.instruction = W.waitingFreeOverstock(name, g.overstockPieces.length); break;
+      case 'cardDeal': v.instruction = W.waitingFreeOverstock(name, g.overstockPieces.length, cardDealFacts(g)?.mine); break;
     }
     return this.mode.k === 'idle';
   }
@@ -911,6 +914,8 @@ export class PlayController {
   private buildCardDeal(b: Builder, g: GameState, legal: readonly Action[]): boolean {
     const v = b.view;
     v.step = 'place';
+    const mines = ofType(legal, 'PLACE_MINE');
+    if (mines.length > 0) return this.mineFirst(b, g, mines);
     const cands = ofType(legal, 'PLACE_OVERSTOCK_PIECE');
     const next = g.overstockPieces[0];
     if (!next || cands.length === 0) { v.instruction = W.waitingFreeOverstock('', 0); return this.mode.k === 'idle'; }
@@ -919,6 +924,14 @@ export class PlayController {
     const what = pieceName(next.type);
     v.instruction = W.freeOverstockPlace(g.overstockPieces.length, what);
     return this.placement(b, m, cands, next.type, selectionLabel.overstock(what), 'overstock', W.placeTurnConfirm(what));
+  }
+
+  /** The dropped Mine that goes before my Overstock Supplies pieces (#70), bought or free: what they are is not said before it is placed. */
+  private mineFirst(b: Builder, g: GameState, mines: readonly PlaceLike[]): boolean {
+    const m = this.mode;
+    b.view.instruction = W.mineBeforeOverstock(waitingMineLabel(g), g.overstockPieces.length);
+    if (m.k !== 'place' || m.src.kind !== 'mine') return false;
+    return this.placement(b, m, mines, 'mine', selectionLabel.mine, 'mine', W.minePlaceConfirm);
   }
 
   // ── Setup claims ────────────────────────────────────────────────────────────
@@ -1094,7 +1107,7 @@ export class PlayController {
     const end = legal.find(a => a.type === 'END_ACTIONS');
     let hint: string | undefined;
     if (!end) {
-      if (g.overstockPieces.length > 0) hint = W.overstockFirst;
+      if (g.overstockPieces.length > 0) hint = mineBeforeOverstock(g) ? W.overstockMineFirst(waitingMineLabel(g)) : W.overstockFirst;
       else if (g.pendingFactoryOps.length > 0) {
         const names = [...new Set(g.pendingFactoryOps.map(e => e.ownerId))].map(id => this.nameOf(id)).join(', ');
         hint = W.othersDeciding(names);
@@ -1127,10 +1140,11 @@ export class PlayController {
     switch (m.k) {
       case 'idle': return true;
       case 'place': {
+        if (m.src.kind === 'mine') return this.mineFirst(b, g, ofType(legal, 'PLACE_MINE'));
         if (m.src.kind === 'overstock') {
           const cands = ofType(legal, 'PLACE_OVERSTOCK_PIECE');
           const next = g.overstockPieces[0];
-          if (!next) return false;
+          if (!next || cands.length === 0) return false;
           const what = pieceName(next.type);
           const total = g.overstockPieces.length;
           v.instruction = W.overstockPlace(1, total, what);

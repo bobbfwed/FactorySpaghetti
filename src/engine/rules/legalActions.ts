@@ -27,6 +27,7 @@ import {
   mineSecondaryCoord,
   openStacks,
   drawnStack,
+  mineBeforeOverstock,
 } from './pieces';
 
 const ROTATIONS = [0, 1, 2, 3, 4, 5] as const;
@@ -85,7 +86,7 @@ export function legalActions(incoming: GameState, playerId: PlayerId): Action[] 
     case 'placeMeeple':  return [...computePlaceMeeple(state, playerId), ...ownTurnExtras(state, playerId), ...goBack(state)];
     case 'roundEnd':     return computeRoundEnd(state, playerId);
     // After the free cards (#63): the active player places the pieces of their free Overstock
-    // Supplies (discards come first, at the top). Nothing else can be done between the rounds.
+    // Supplies, and a dropped Mine that lies on them (discards come first, at the top). Nothing else can be done between the rounds.
     case 'cardDeal': {
       const out: Action[] = [];
       if (state.overstockPieces.length > 0) addOverstockPlacements(state, out);
@@ -290,7 +291,12 @@ function computeActions(state: GameState, playerId: PlayerId): Action[] {
 
 // ── actions phase helpers ─────────────────────────────────────────────────────
 
+// The next Overstock Supplies piece, or the dropped Mine it lies under, which goes first (#70).
 function addOverstockPlacements(state: GameState, out: Action[]): void {
+  if (mineBeforeOverstock(state)) {
+    out.push(...computePlaceMineActions(state));
+    return;
+  }
   for (const { coord, rotation } of tilePlacements(state)) {
     out.push({ type: 'PLACE_OVERSTOCK_PIECE', coord, rotation });
   }

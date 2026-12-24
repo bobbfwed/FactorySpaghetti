@@ -19,7 +19,7 @@ import type {
 import { MINE_COSTS, MAX_CLAIMS_PER_BUILDING } from '../config';
 import { payMaterials } from './flow';
 import { mayAddClaim } from './ownership';
-import { isCoordsOccupied, isAdjacentToBoard, mineSecondaryCoord, validRotation, OWN_TURN_STEPS } from './pieces';
+import { isCoordsOccupied, isAdjacentToBoard, mineBeforeOverstock, mineSecondaryCoord, validRotation, OWN_TURN_STEPS } from './pieces';
 
 export type ActionResult =
   | { ok: true; state: GameState }
@@ -371,7 +371,10 @@ export function applyBuyMine(state: GameState, action: BuyMineAction): ActionRes
 export function applyPlaceMine(state: GameState, action: PlaceMineAction): ActionResult {
   // Auto-dropped mines are placed at the START of the next player's turn,
   // replacing the normal PLACE_PIECE step. Transitions to 'roll' exactly like PLACE_PIECE.
-  if (state.phase !== 'placePiece') {
+  // Or before the Overstock Supplies pieces from the stack under the Mine, by the player placing
+  // them (#70), in the actions step or between the rounds: the step then stays as it is.
+  const forOverstock = (state.phase === 'actions' || state.phase === 'cardDeal') && mineBeforeOverstock(state);
+  if (state.phase !== 'placePiece' && !forOverstock) {
     return err('WRONG_PHASE', `Expected placePiece phase, got ${state.phase}`);
   }
 
@@ -396,7 +399,7 @@ export function applyPlaceMine(state: GameState, action: PlaceMineAction): Actio
       mineCount: newMineCount,
       // Stack was already unlocked at auto-drop time; unlockStack is idempotent
       stacks: unlockStack(state.stacks, newMineCount),
-      phase: 'roll',
+      phase: forOverstock ? state.phase : 'roll',
     },
   };
 }

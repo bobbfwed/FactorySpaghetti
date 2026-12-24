@@ -41,8 +41,8 @@ describe('the rules fingerprint', () => {
   });
 
   it('covers the rules of v0.71 and their revision', () => {
-    expect(RULES_REVISION).toBe(7);
-    expect(text.revision).toBe(7);
+    expect(RULES_REVISION).toBe(8);
+    expect(text.revision).toBe(8);
     expect(text.LEVERAGE_HAND).toEqual({ limit: config.LEVERAGE_HAND.limit });
     expect(text.ROUND_END_CARD).toEqual({ enabled: config.ROUND_END_CARD.enabled, oreInstead: config.ROUND_END_CARD.oreInstead });
     // Ore instead of the free card (#68) is in it: the build without the choice has other rules.

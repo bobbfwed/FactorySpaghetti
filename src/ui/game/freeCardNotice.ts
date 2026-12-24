@@ -6,9 +6,10 @@
 // table, which closes by itself (no tap needed).
 
 import { PLAY_ON_DRAW_CARDS } from '../../engine/config';
-import { playersOverHandLimit } from '../../engine';
+import { mineBeforeOverstock, playersOverHandLimit } from '../../engine';
+import { waitingMineLabel } from '../../session/mineDrop';
 import type { Room } from '../../session/room';
-import { CARD_NAME, CARD_TEXT } from '../../play/words';
+import { CARD_NAME, CARD_TEXT, W } from '../../play/words';
 
 const EFFECT: Record<string, (you: boolean) => string> = {
   solarFlare: () => 'every player gets 2 Power Tokens',
@@ -36,6 +37,8 @@ export function freeCardNotice(room: Room, me: number | null): { seat: number; t
     if (!d.card || !PLAY_ON_DRAW_CARDS.has(d.card)) continue;
     const who = d.player === me ? 'Your' : `${room.seats[d.player]?.name ?? `Player ${d.player + 1}`}'s`;
     parts.push(`${who} free card is ${CARD_NAME[d.card]}: ${EFFECT[d.card]?.(d.player === me) ?? 'it takes effect at once'}.`);
+    // A dropped Mine goes before the pieces of the player who places first (#70).
+    if (d.card === 'overstockSupplies' && mineBeforeOverstock(g) && d.player === g.turnOrder[g.activePlayerIndex]) parts.push(W.mineComesFirst(waitingMineLabel(g)));
     seat ??= d.player;
   }
   return parts.length > 0 && seat !== null ? { seat, text: parts.join(' ') } : null;

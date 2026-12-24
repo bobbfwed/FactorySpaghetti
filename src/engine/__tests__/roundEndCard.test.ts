@@ -168,7 +168,7 @@ describe('a free Overstock Supplies', () => {
     expect(g.cardDeal).toBeUndefined();
   });
 
-  it('a stack running out drops the next Mine, which waits for the next place-a-piece step', () => {
+  it('a stack running out drops the next Mine, which goes before the pieces from under it (#70)', () => {
     const base = withHands(roundEndOf(), { 0: [], 1: [], 2: [] });
     const st0 = { ...base.stacks[0], pieces: base.stacks[0].pieces.slice(0, 1) };
     expect(base.stacks[1].available).toBe(false); // the second stack is still under its Mine
@@ -178,10 +178,12 @@ describe('a free Overstock Supplies', () => {
     expect(s.overstockPieces.length).toBe(3);
     let g = s;
     const p = g.turnOrder[g.activePlayerIndex]!;
-    for (let i = 0; i < 3; i++) g = expectOk(applyAction(g, legalActions(g, p)[0]!));
+    const placed: string[] = [];
+    for (let i = 0; i < 4; i++) { const a = legalActions(g, p)[0]!; placed.push(a.type); g = expectOk(applyAction(g, a)); }
+    expect(placed).toEqual(['PLACE_OVERSTOCK_PIECE', 'PLACE_MINE', 'PLACE_OVERSTOCK_PIECE', 'PLACE_OVERSTOCK_PIECE']);
     expect(g.phase).toBe('placePiece');
-    expect(g.pendingMineIds.length).toBe(1);
-    expect(legalActions(g, g.turnOrder[0]!).every(x => x.type === 'PLACE_MINE')).toBe(true);
+    expect(g.pendingMineIds.length).toBe(0);
+    expect(legalActions(g, g.turnOrder[0]!).some(x => x.type === 'PLACE_MINE')).toBe(false);
   });
 });
 

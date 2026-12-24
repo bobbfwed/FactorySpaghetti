@@ -192,7 +192,8 @@ export interface GameState {
   // IDs of belts placed during the current actions phase (enables bulk undo).
   readonly beltsPlacedThisTurn: ReadonlyArray<string>;
   // Mines that have been auto-dropped but not yet physically placed on the board.
-  // When non-empty, the player must use PLACE_MINE (not PLACE_PIECE) in the placePiece phase.
+  // When non-empty, the player must use PLACE_MINE (not PLACE_PIECE) in the placePiece phase; it is
+  // also placed before an Overstock Supplies piece from the stack it lies on (RULES_CHANGES.md #70).
   readonly pendingMineIds: ReadonlyArray<string>;
   // The stack the active player drew from in this place-a-piece step (DRAW_PIECE), whose top
   // piece they must now place; null before the draw. Only set in the placePiece phase, and

@@ -91,7 +91,7 @@ describe('how each Leverage card was used', () => {
   it('Scouting Drone: which piece from which stack, and where it went', () => {
     const g = withCard(base, 'scoutingDrone');
     const h = howOf(g, play(g, 'scoutingDrone'));
-    expect(h).toMatch(/^Took an? (Power Plant|Plate Factory|Sphere Factory|Tesseract Factory|blank tile) from the (first|second|third) stack and placed it .+\.( A stack ran out, so the next Mine dropped, to be placed next\.)?$/);
+    expect(h).toMatch(/^Took an? (Power Plant|Plate Factory|Sphere Factory|Tesseract Factory|blank tile) from the (first|second|third) stack and placed it .+\.( Mine [23] has dropped\. It is placed .+\.)?$/);
     // Only the piece it placed: nothing about the rest of the stack.
     expect(PIECE_WORDS.filter(w => h.includes(w))).toHaveLength(1);
   });

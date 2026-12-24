@@ -17,6 +17,9 @@ import type { LockReason } from './lockedView';
 export type SheetTab = 'tray' | 'cards' | 'log' | 'rules';
 export type SideTab = 'log' | 'rules' | 'bonuses';
 
+/** A notice in the strip over the table (closes by itself). `mine`: it only says that a Mine dropped. */
+export interface Announcement { seq: number; seat: number; text: string; mine?: boolean }
+
 export interface UiState {
   menuOpen: boolean;
   /** Desktop: the right-hand panel. */
@@ -49,8 +52,8 @@ export interface UiState {
   queueOpen: boolean;
   /** Desktop on a narrow touch screen: the hand panel is open. */
   handOpen: boolean;
-  /** A Leverage card that was played as soon as it was drawn: said on the table for everyone. */
-  announce: { seq: number; seat: number; text: string } | null;
+  /** A Leverage card that was played as soon as it was drawn, or a Mine that dropped: said on the table for everyone. */
+  announce: Announcement | null;
   /** The roll outcome is shown in full (after a roll, or when its chip is tapped); otherwise the small chip. */
   rollOpen: boolean;
   /** The Bonus Tesseract details open (bonusUi.ts): the bonuses shown, or null. */

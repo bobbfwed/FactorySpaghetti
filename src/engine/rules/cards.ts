@@ -26,7 +26,7 @@ import {
   MAX_CLAIMS_PER_BUILDING,
   PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
 } from '../config';
-import { isCoordsOccupied, isAdjacentToBoard, makeBuffers, validRotation, drawnStack, OWN_TURN_STEPS } from './pieces';
+import { isCoordsOccupied, isAdjacentToBoard, makeBuffers, validRotation, drawnStack, mineBeforeOverstock, OWN_TURN_STEPS } from './pieces';
 import { mineBeltAmong, payMaterials, teleporterTarget } from './flow';
 import { mayAddClaim } from './ownership';
 import { shuffle } from '../rng';
@@ -196,6 +196,10 @@ export function applyPlaceOverstockPiece(
   if (state.overstockPieces.length === 0) {
     return err('NO_OVERSTOCK', 'No Overstock Supplies pieces to place');
   }
+  // The pieces lie under a Mine that has dropped: it goes first (#70).
+  if (mineBeforeOverstock(state)) {
+    return err('PENDING_MINE', 'Place the dropped Mine before the Overstock Supplies pieces from the stack under it');
+  }
 
   const { coord, rotation = 0 } = action;
   if (!validRotation(rotation)) return err('INVALID_ROTATION', `Rotation ${rotation} is not 0–5`);
@@ -301,7 +305,8 @@ function resolveSolarFlare(state: GameState): ActionResult {
 }
 
 // overstockSupplies (play-on-draw): draw 3 pieces from available stacks into overstockPieces.
-// Auto-drop triggers normally if drawing empties a stack.
+// Auto-drop triggers normally if drawing empties a stack. All pieces are drawn at once; a dropped
+// Mine that lies on the stack of the next piece is placed before it (mineBeforeOverstock, #70).
 function resolveOverstockSupplies(state: GameState): ActionResult {
   const drawn: UnplacedPiece[] = [];
   let stacks = state.stacks;

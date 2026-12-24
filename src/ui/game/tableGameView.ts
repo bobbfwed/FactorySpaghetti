@@ -34,7 +34,7 @@ import { borrowTable } from '../tableHost';
 import { takeBackdrop } from '../backdrop/backdropMount';
 import { gameEntry } from '../backdrop/backdrop';
 import { bankPanel } from './bank';
-import type { Ctx, FeelCtl, PlayInput } from './context';
+import type { Announcement, Ctx, FeelCtl, PlayInput } from './context';
 import { activePlayer, clock, initialUi, seatColor, seatHex, seatName } from './context';
 import type { Flash } from './feedback';
 import { errorStrip, flashMarkers, rollChip, skipButton, storageStrip } from './feedback';
@@ -61,7 +61,8 @@ import { refusalText } from '../../app/gameText';
 import { DUR } from '../../table/transition';
 import { cameraButtons, gameMenu, menuButton } from './gameMenu';
 import { queueView } from './queueView';
-import { revealedStack, togetherActive, upcomingTurnOrder } from '../../engine';
+import { mineBeforeOverstock, revealedStack, togetherActive, upcomingTurnOrder } from '../../engine';
+import { mineDropText, waitingMineLabel } from '../../session/mineDrop';
 import { liveDuringLag, togetherStarts } from './roundEndLive';
 import type { Preview as TablePreview } from '../../table/types';
 import type { Preview as WirePreview } from '../../session/preview';
@@ -596,6 +597,7 @@ export function tableGameView(ctrl: AppController): View {
       // Another player played a Leverage card: say which and how (cardPlaysPanel.ts), once.
       const played = playNotice(prev, info.room, ctrl.mySeat, lastPlayNotice);
       if (played) { lastPlayNotice = played.seq; setAnnounce(played); }
+      announceMineDrop(prev, info.room);
     }
     schedule();
   }
@@ -615,10 +617,29 @@ export function tableGameView(ctrl: AppController): View {
     }
     const you = ev.seat === ctrl.mySeat;
     const n = ev.card === 'overstockSupplies' ? r.game.overstockPieces.length : 0;
-    setAnnounce({ seq: r.seq, seat: ev.seat, text: `${shuffleText ? `${shuffleText} ` : ''}${W.playOnDraw(ev.card, seatName(r, ev.seat), n, you)}` });
+    // A dropped Mine that was already waiting goes before the pieces from under it (#70).
+    const first = ev.card === 'overstockSupplies' && mineBeforeOverstock(r.game) ? ` ${W.mineComesFirst(waitingMineLabel(r.game))}` : '';
+    setAnnounce({ seq: r.seq, seat: ev.seat, text: `${shuffleText ? `${shuffleText} ` : ''}${W.playOnDraw(ev.card, seatName(r, ev.seat), n, you)}${first}` });
   }
 
-  function setAnnounce(a: { seq: number; seat: number; text: string }): void {
+  /**
+   * A Mine dropped and waits to be placed: said on the table for everyone, after this move's own
+   * notice when it has one. The notice goes as soon as a waiting Mine is placed or taken back.
+   */
+  function announceMineDrop(prev: Room, r: Room): void {
+    const a = prev.game, b = r.game;
+    if (!a || !b) return;
+    if (ui.announce?.mine && ui.announce.seq <= prev.seq && a.pendingMineIds.some(id => !b.pendingMineIds.includes(id))) ui.announce = null;
+    const text = mineDropText(a, b);
+    if (text === null) return;
+    const now = ui.announce && ui.announce.seq > prev.seq ? ui.announce : null;
+    if (now?.text.includes(text)) return;
+    const placed = r.lastEvents.find(e => e.kind === 'piecePlaced');
+    setAnnounce(now ? { ...now, text: `${now.text} ${text}` }
+      : { seq: r.seq, seat: placed?.kind === 'piecePlaced' ? placed.seat : b.turnOrder[b.activePlayerIndex] ?? 0, text, mine: true });
+  }
+
+  function setAnnounce(a: Announcement): void {
     ui.announce = a;
     if (announceTimer) clearTimeout(announceTimer);
     announceTimer = setTimeout(() => { if (ui.announce === a) { ui.announce = null; schedule(); } }, ANNOUNCE_MS);
@@ -630,7 +651,7 @@ export function tableGameView(ctrl: AppController): View {
     // A tap anywhere on it closes it early (its ✕ too, for a keyboard); it also goes by itself (setAnnounce).
     const close = (): void => { ui.announce = null; schedule(); };
     return h('div', { class: 'tg-announce', style: `--seat:${seatHex(ctx.room, a.seat)}`, title: 'Tap to close', attrs: { role: 'status', 'data-dismiss': 'close', 'data-announce': '1' }, onclick: close },
-      icon('card'), h('span', { class: 'tx', text: a.text }),
+      icon(a.mine ? 'mine' : 'card'), h('span', { class: 'tx', text: a.text }),
       h('button', { class: 'x round small', title: 'Close', attrs: { 'aria-label': 'Close' }, onclick: close }, icon('cross')));
   }
 

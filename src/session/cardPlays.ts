@@ -18,6 +18,7 @@ import { nextCardDrawn } from '../engine/rules/cards';
 import { payMaterials } from '../engine/rules/flow';
 import { buildingOwner, lossIfModuleLeaves } from '../engine/rules/ownership';
 import { BUILDING_NAME, MATERIAL_NAME, STACK_ORDINAL, pieceName, teleporterSpot } from './describe';
+import { mineDropText, waitingMineLabel } from './mineDrop';
 import { whereWords } from './where';
 
 /** One Leverage card that went onto the discard pile. */
@@ -84,9 +85,8 @@ function newPieces(before: GameState, after: GameState): GameState['board'] {
 
 /** A sentence when a move dropped a Mine (a stack ran out), else ''. */
 function mineDropped(before: GameState, after: GameState): string {
-  const n = after.pendingMineIds.length - before.pendingMineIds.length;
-  if (n <= 0) return '';
-  return n === 1 ? ' A stack ran out, so the next Mine dropped, to be placed next.' : ` Stacks ran out, so ${n} Mines dropped, to be placed next.`;
+  const text = mineDropText(before, after);
+  return text === null ? '' : ` ${text}`;
 }
 
 /**
@@ -243,7 +243,8 @@ export function cardHow(before: GameState, action: Action, after: GameState, nam
 
 /**
  * A later move that carries out a card played before, as a sentence to add to that card's entry:
- * a claim or upgrade paid by Production Increase, or the placement of an Overstock Supplies piece.
+ * a claim or upgrade paid by Production Increase, or the placement of an Overstock Supplies piece
+ * (or of the dropped Mine that goes before it).
  * Read from the engine's own bookkeeping before and after the move. Null for any other move.
  * `brief`: the same, with buildings named by their kind alone (for an entry that would get too long).
  */
@@ -263,6 +264,10 @@ export function followUp(before: GameState, action: Action, after: GameState, br
     if (!piece) return null;
     const where = brief ? '' : ` ${whereWords(before, action.coord)}`;
     return { card: 'overstockSupplies', text: `Then placed ${article(BUILDING_NAME[piece.type])}${where}.${mineDropped(before, after)}` };
+  }
+  // The dropped Mine that goes before the pieces from under it (#70).
+  if (action.type === 'PLACE_MINE' && before.overstockPieces.length > 0) {
+    return { card: 'overstockSupplies', text: `Then placed ${waitingMineLabel(before)}${brief ? '' : ` ${whereWords(before, action.coord)}`}.` };
   }
   return null;
 }

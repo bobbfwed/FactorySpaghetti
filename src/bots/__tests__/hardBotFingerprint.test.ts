@@ -141,9 +141,12 @@ describe('the Hard Bot plays its fixed 5- and 6-player games move for move', () 
  * Seed 18 re-pinned once (was ca52989a560e9845) when the choice stopped being offered at the last
  * round end (the pieces run out): its move 807, a Done with Ore there, became the plain Done; every
  * other move is the same.
+ * Seed 15 re-pinned on 2026-12-23 (was 4b5965da586a747e) when a dropped Mine came to be placed before
+ * the Overstock Supplies pieces from under it (#70): the first different move is its move 59, the
+ * Mine where a piece from under it was placed before.
  */
 const TODAY_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
-  { seed: 15, seats: ['greedy', 'greedy'], hash: '4b5965da586a747e' },
+  { seed: 15, seats: ['greedy', 'greedy'], hash: '006af2a913a2ddc0' },
   { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: '4271882abc002b63' },
   { seed: 14, seats: ['greedy', 'medium', 'easy', 'greedy'], hash: '504dc12bdfa585b0' },
   { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: 'c712afa45f73b3a6' },

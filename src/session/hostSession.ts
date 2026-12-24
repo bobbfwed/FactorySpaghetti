@@ -24,6 +24,7 @@ import { HostClock } from './wakeHold';
 import type { Presence } from './wakeHold';
 import { dedupeName, firstOpenSeat, hasAwayHumanSeat, namesInUse, resizeSeats } from './seating';
 import { describeAction, roundLines } from './describe';
+import { mineDropText } from './mineDrop';
 import { nextCardPlays } from './cardPlays';
 import { moveEvents } from './events';
 import { diceRngFromSeed, rollDice } from './dice';
@@ -1135,6 +1136,9 @@ export class HostSession {
     const cardPlays = nextCardPlays(r.cardPlays, game, action, after, seq, seat, names);
     // The end of a round and the start of the next get lines of their own.
     for (const text of roundLines(game, after, names)) log.push({ seq, seat: null, text });
+    // A Mine that dropped waits to be placed: said once (the line of a card that dropped it may say it).
+    const dropped = mineDropText(game, after);
+    if (dropped !== null && !log.some(l => l.text.includes(dropped.replace(/\.$/, '')))) log.push({ seq, seat: null, text: dropped });
     const events = moveEvents(game, after, action, seat);
     let phase = r.phase;
     if (after.gameOver) {
@@ -1921,7 +1925,8 @@ export class HostSession {
    *    is bought or built. What must be finished first is finished first: the seat's own buildings
    *    activated by its roll are answered as the host answers an off-turn one (run from their own
    *    input when they can, never with anything from the inventory, else skipped), and the pieces of
-   *    an Overstock Supplies are placed as the seat's stand-in bot would place them.
+   *    an Overstock Supplies (and a dropped Mine that goes before them, #70) are placed as the
+   *    seat's stand-in bot would place them.
    *  - Any other step (a setup claim, drawing and placing a piece, placing a Mine, the meeple): the move the
    *    seat's stand-in bot would make, if it is one of that step's own moves (never a Leverage card or
    *    a Production Increase), else the first such move the engine lists. With the meeple down the
@@ -1966,7 +1971,7 @@ export class HostSession {
         continue;
       }
       if (g.overstockPieces.length > 0) {
-        const move = this.forcedMove(seat, g, ['PLACE_OVERSTOCK_PIECE']);
+        const move = this.forcedMove(seat, g, OVERSTOCK_MOVES);
         if (!move || !apply(move)) break;
         continue;
       }
@@ -2145,14 +2150,16 @@ export class HostSession {
     const r = this.room;
     const g = r.game;
     const active = activeSeat(g);
-    // A free Overstock Supplies between the rounds (#63): the piece goes where the stand-in bot
-    // would put it, as on autopilot; the next piece gets the time again.
+    // A free Overstock Supplies between the rounds (#63): the piece (or the dropped Mine that goes
+    // before it, #70) goes where the stand-in bot would put it, as on autopilot; the next piece gets
+    // the time again.
     if (r.phase === 'playing' && !r.hold && g && !g.gameOver && g.phase === 'cardDeal' && timedTurnOf(g)
       && active !== null && isHumanControlled(r.seats[active])) {
       let move: Action | null = null;
       try { move = botById(STAND_IN_BOT).fn(g, active); } catch { move = null; }
-      if (move?.type !== 'PLACE_OVERSTOCK_PIECE') move = legalActions(g, active).find(a => a.type === 'PLACE_OVERSTOCK_PIECE') ?? null;
-      if (move && this.applyMove(active, move, null, 'auto', `${this.seatName(active)} did not place their Overstock piece in time.`).ok) {
+      if (!move || !OVERSTOCK_MOVES.includes(move.type)) move = legalActions(g, active).find(a => OVERSTOCK_MOVES.includes(a.type)) ?? null;
+      const what = move?.type === 'PLACE_MINE' ? 'the Mine' : 'their Overstock piece';
+      if (move && this.applyMove(active, move, null, 'auto', `${this.seatName(active)} did not place ${what} in time.`).ok) {
         this.room = { ...this.room, lastEvents: this.mergeEvents([{ kind: 'timeout', seat: active, what: 'round-end' }]) };
       }
     } else if (r.phase === 'playing' && !r.hold && g && !g.gameOver && g.phase === 'roundEnd'
@@ -2266,6 +2273,9 @@ function withoutSeatDeadlines(room: Room): Room {
   const { roundEndDeadlines: _d, discardDeadlines: _x, stepDeadline: _s, ...rest } = room;
   return rest;
 }
+
+/** Placing the pieces of an Overstock Supplies, and the dropped Mine that goes before those from under it (#70). */
+const OVERSTOCK_MOVES: readonly Action['type'][] = ['PLACE_MINE', 'PLACE_OVERSTOCK_PIECE'];
 
 /** The moves of each step a time-out may make for a player (stepTimeoutMoves; the roll and the actions are handled apart). */
 const STEP_MOVE_TYPES: Partial<Record<GameState['phase'], readonly Action['type'][]>> = {

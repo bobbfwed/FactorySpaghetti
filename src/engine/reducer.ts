@@ -223,10 +223,11 @@ function applyAfterChecks(state: GameState, action: Action): ApplyResult {
 }
 
 // A move after the free cards of a round end (phase cardDeal, #63): only placing a free Overstock
-// Supplies piece, by the player whose pieces they are (discards are the hand limit's, above).
+// Supplies piece, or the dropped Mine that goes before it (#70), by the player whose pieces they are
+// (discards are the hand limit's, above).
 // Bonuses are worked out again; nobody can win here. Then whatever is open is played out.
 function applyCardDealMove(state: GameState, action: Action): ApplyResult {
-  if (action.type !== 'PLACE_OVERSTOCK_PIECE') {
+  if (action.type !== 'PLACE_OVERSTOCK_PIECE' && action.type !== 'PLACE_MINE') {
     return { ok: false, error: { code: 'WRONG_PHASE', message: 'Between the rounds only the free cards are dealt with' } };
   }
   const result = dispatch(state, action);

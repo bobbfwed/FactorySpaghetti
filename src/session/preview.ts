@@ -9,6 +9,7 @@
 // a word.
 
 import type { GameState } from '../engine/state';
+import { mineBeforeOverstock } from '../engine/rules/pieces';
 
 export type Preview =
   // The board piece (or pending Mine) about to be placed, considered at space (q, r), turned rot
@@ -96,16 +97,20 @@ export function normalizePreview(raw: unknown): Preview | null {
 
 /**
  * True when `seat` may show a preview in `game` now: the active player, placing a piece, a Mine or
- * their meeple; a belt preview (kind 'belt') in their actions step, where belts are laid. With no
- * kind (a preview taken away), any of these.
+ * their meeple; the dropped Mine that goes before their Overstock Supplies pieces; a belt preview
+ * (kind 'belt') in their actions step, where belts are laid. With no kind (a preview taken away), any of these.
  */
 export function mayPreview(game: GameState, seat: number, kind: Preview['k'] | null = null): boolean {
   if (game.gameOver || game.pendingFactoryOps.length > 0) return false;
   if (game.turnOrder[game.activePlayerIndex] !== seat) return false;
   const placing = game.phase === 'placePiece' || game.phase === 'placeMeeple';
+  // The dropped Mine placed before the Overstock Supplies pieces from under it (#70); those pieces
+  // themselves have no preview (the message does not say which piece it is).
+  const mine = (game.phase === 'actions' || game.phase === 'cardDeal') && mineBeforeOverstock(game);
   if (kind === 'belt') return game.phase === 'actions';
+  if (kind === 'piece') return placing || mine;
   if (kind !== null) return placing;
-  return placing || game.phase === 'actions';
+  return placing || mine || game.phase === 'actions';
 }
 
 /** The size of a message as JSON (for the limit above); Infinity when it cannot be written. */

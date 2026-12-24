@@ -71,7 +71,7 @@ export const stepPlace: Topic = {
     {
       k: 'details', blocks: [
         { k: 'p', t: 'Choosing a stack is final, even though you only see the piece afterwards.' },
-        { k: 'p', t: 'A dropped Mine is placed at the start of the next turn, by the player whose turn it is, in place of their piece. A Mine needs two free spaces side by side, and either half may touch the board. See [[mines|Mines]].' },
+        { k: 'p', t: 'A dropped Mine is placed at the start of the next turn, by the player whose turn it is, in place of their piece; or earlier, by a player whose Overstock Supplies pieces come from the stack under it, before those pieces. A Mine needs two free spaces side by side, and either half may touch the board. See [[mines|Mines]].' },
         { k: 'p', t: 'You may play Leverage cards in this step too, before your piece is placed. Scouting Drone only before you draw: once you have drawn from a stack, the drawn piece must be placed first.' },
         { k: 'p', t: 'Pieces can also come from Leverage cards: Overstock Supplies takes the top pieces of the lowest-numbered open stack, and Scouting Drone lets you pick a piece from any open stack. These come on top of your normal piece for the turn.' },
       ],
@@ -149,7 +149,7 @@ export const stepActions: Topic = {
     { k: 'note', t: 'You cannot claim buildings in this step except with a Leverage card (Short Sale, Production Increase or Changing Priorities). Claims normally happen at the end of the round, with Mine credits. See [[claiming|Claiming and upgrading]].' },
     {
       k: 'details', blocks: [
-        { k: 'p', t: 'If you bought Overstock Supplies, place all its pieces before **Done with actions**.' },
+        { k: 'p', t: 'If you bought Overstock Supplies, place all its pieces (and first a dropped Mine that lies on them) before **Done with actions**.' },
         { k: 'p', t: `Upgrades left over from Production Increase (it gives ${PRODUCTION_INCREASE_BUDGET}) can still be spent in step 4 (press **Spend Production Increase** under Upgrades in your area); they are lost when your turn ends.` },
         { k: 'p', t: 'Belts cannot be laid or removed at any other time: not in another step, not in your round-end steps.' },
       ],

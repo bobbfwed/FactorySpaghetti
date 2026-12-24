@@ -2,7 +2,7 @@
 
 export { createGame } from './rules/setup';
 export { applyAction, legalActions } from './reducer';
-export { revealedStack, piecesExhausted, OWN_TURN_STEPS } from './rules/pieces';
+export { revealedStack, piecesExhausted, mineBeforeOverstock, OWN_TURN_STEPS } from './rules/pieces';
 export { upcomingTurnOrder, operateSupplies, isPowerPlantDecision } from './rules/production';
 export { cardsLeftToDraw, nextCardDrawn } from './rules/cards';
 export { playersOverHandLimit, overHandLimit, discardMoves, whoseMove } from './rules/handLimit';

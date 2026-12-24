@@ -145,6 +145,11 @@ export const W = {
   // Step 3
   actionsIdle: 'Take any actions you want, then press Done with actions.',
   actionsDone: 'Done with actions',
+  /** A dropped Mine goes before the Overstock Supplies pieces from the stack under it (#70). */
+  mineBeforeOverstock: (mine: string, n: number): string => `${mine} comes first: place it, then your ${n === 1 ? 'piece' : `${n} pieces`}.`,
+  /** After "place 3 board pieces": the Mine goes first. */
+  mineComesFirst: (mine: string): string => `${mine} comes first.`,
+  overstockMineFirst: (mine: string): string => `Place ${mine} and the Overstock Supplies pieces first.`,
   overstockPlace: (i: number, n: number, what: string): string => `Overstock Supplies: place piece ${i} of ${n} (a ${what}) next to the board.`,
   pendingMine: 'Decide how to run your activated building (or whether to skip it).',
   pendingMineMany: (n: number): string => `Decide on your ${n} activated buildings.`,
@@ -171,8 +176,9 @@ export const W = {
   /** The turn bar between the rounds while I place the pieces of my free Overstock Supplies. */
   freeOverstockMine: 'Your free Overstock Supplies',
   /** Someone else's free Overstock Supplies between the rounds. */
-  waitingFreeOverstock: (name: string, left: number): string => (name
-    ? `${name} drew Overstock Supplies and is placing ${left === 1 ? '1 piece' : `${left} pieces`}.`
+  /** `mine`: the dropped Mine they place first (#70), or null. */
+  waitingFreeOverstock: (name: string, left: number, mine: string | null = null): string => (name
+    ? `${name} drew Overstock Supplies and is placing ${mine === null ? '' : `${mine}, then `}${left === 1 ? '1 piece' : `${left} pieces`}.`
     : 'The free Leverage cards are being dealt with.'),
   /** The hand limit in one sentence, for the rules reference and the guide. */
   /** `seconds`: the host's round-end time limit (0 or less: none). */

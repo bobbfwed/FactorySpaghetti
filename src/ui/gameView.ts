@@ -157,7 +157,7 @@ function render(ctrl: AppController, room: Room, ui: UiState, redraw: () => void
   const dealText = !deal ? null
     : deal.discarding.length > 0 ? (me !== null && deal.discarding.includes(me as PlayerId) ? W.discardPick : W.waitingDiscard(deal.discarding.map(nameOf)))
       : deal.placing === null ? null
-        : deal.placing === me ? W.freeOverstockMine : W.waitingFreeOverstock(nameOf(deal.placing), g.overstockPieces.length);
+        : deal.placing === me ? W.freeOverstockMine : W.waitingFreeOverstock(nameOf(deal.placing), g.overstockPieces.length, deal.mine);
   const turnText = g.gameOver ? 'Game over'
     : dealText !== null ? dealText
     : together ? (busyMe ? 'Your round-end steps' : `Round-end steps: ${namesOf(together.busy, nameOf)}`)
