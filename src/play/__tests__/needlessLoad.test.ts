@@ -1,6 +1,6 @@
 // Loading an Ore that a Mine brings by itself (needlessLoad.ts, owner's request 2026-12-23): when the
 // material flow fills that very input from a Mine before the next round begins, the load is not lit and has no symbol, a tap still opens the menu, and it asks first. Anything useful
-// (another material, an input the Mine does not feed, a load that lets the building run now) is as before.
+// (another material, a building no Mine feeds, a load that lets the building run now) is as before.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
@@ -162,10 +162,22 @@ describe('a Sphere Factory with one input fed by the Mine and one not', () => {
     expect(needlessOreLoad(fedByBelt('sphereFact', { rotation: second, slots: ['plate', null] }), BEA, load())).toBe(true);
   });
 
-  it('the Ore would go into the other input: as before', () => {
+  it('the Ore would go into the other input: needless too, it would keep the Mine\'s Ore out', () => {
     const s = fedByBelt('sphereFact', { rotation: second });
-    expect(needlessOreLoad(s, BEA, load())).toBe(false);
-    expect(symbols(s)).toEqual(['load']);
+    expect(needlessOreLoad(s, BEA, load())).toBe(true);
+    expect(symbols(s)).toEqual([]);
+    expect(isLit(harness(s, BEA).c.view, M)).toBe(false);
+    // Left alone, the Mine's Ore is there next round and hers is kept; loaded, she has one Ore less and no more in the building.
+    const left = play(s, by(END, BEA), by(END, 0)), given = play(s, load(), by(END, BEA), by(END, 0));
+    expect(slots(left)).toEqual([null, 'ore']);
+    expect(slots(given)).toEqual(['ore', null]);
+    expect(given.players[1]!.inventory.ore).toBe(left.players[1]!.inventory.ore - 1);
+  });
+
+  it('a Tesseract Factory: needless whichever input the Mine feeds', () => {
+    const fed = [0, 1, 2, 3, 4, 5].map(rotation => fedByBelt('tesseractFact', { rotation })).filter(s => mineOreArrivals(s, 'm').length > 0 && lists(s, load()));
+    expect(new Set(fed.map(s => mineOreArrivals(s, 'm').join())).size).toBeGreaterThan(1);
+    for (const s of fed) expect(needlessOreLoad(s, BEA, load())).toBe(true);
   });
 });
 

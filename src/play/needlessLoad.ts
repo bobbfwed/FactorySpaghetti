@@ -1,6 +1,8 @@
 // A needless Ore load at the end of the round (owner's request, 2026-12-23): with the meeple on a
 // building a Mine supplies, loading an Ore by hand gives away an Ore for nothing, because the
-// material flow fills that very input from the Mine before the next round begins.
+// material flow brings Ore from the Mine before the next round begins. It need not be the input the
+// load would fill: no recipe takes two Ore, so with Ore on its way to any input a second one gains
+// nothing (loaded into another input it would even keep the Mine's Ore out).
 // Such a load is not lit and carries no symbol, but stays possible after a question. One source for
 // the table (controller.ts, tileSymbols.ts), the text view (textAuto.ts) and Tutorial mode. Every
 // fact comes from the engine: where the load goes, what the flow brings, and what is listed after.
@@ -16,7 +18,7 @@ import { W } from './words';
 
 const cache = new WeakMap<GameState, Map<string, boolean>>();
 
-/** Whether `a` is a needless Ore load for `me` now: the Mine fills that input by itself, and the load lets me do nothing more in this round end. */
+/** Whether `a` is a needless Ore load for `me` now: a Mine brings the building its Ore by itself, and the load lets me do nothing more in this round end. */
 export function needlessOreLoad(g: GameState, me: PlayerId, a: Action): boolean {
   if (g.phase !== 'roundEnd' || a.type !== 'LOAD_BUILDING_INPUT' || a.material !== 'ore') return false;
   let m = cache.get(g);
@@ -29,11 +31,7 @@ export function needlessOreLoad(g: GameState, me: PlayerId, a: Action): boolean 
 
 function isNeedless(g: GameState, me: PlayerId, a: LoadBuildingInputAction): boolean {
   const r = applyAction(g, a);
-  if (!r.ok) return false;
-  const slots = (s: GameState): readonly unknown[] => s.board.find(p => p.id === a.pieceId)?.input?.slots ?? [];
-  const before = slots(g);
-  const into = slots(r.state).findIndex((x, i) => x !== before[i]);
-  if (into < 0 || !mineOreArrivals(g, a.pieceId).includes(into)) return false;
+  if (!r.ok || mineOreArrivals(g, a.pieceId).length === 0) return false;
   const there = (s: GameState): Action[] => legalFor(s, me).filter(x => 'pieceId' in x && x.pieceId === a.pieceId);
   const listed = new Set(there(g).map(actionKey));
   if (there(r.state).some(x => !listed.has(actionKey(x)))) return false;
