@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { CLICK_AFTER_UP_MS, PRESS_WINDOW_MS, STEP_PAUSE_MS, StepWatch, allowPress, observe, startedOnControl } from '../pressGuard';
+import { CLICK_AFTER_UP_MS, PRESS_WINDOW_MS, STEP_PAUSE_MS, StepWatch, allowPress, observe, startedOnControl, type Control } from '../pressGuard';
 
 const loose = { strict: false, stateChangedAt: -1e9 };
 
@@ -82,6 +82,9 @@ describe('a control that has just appeared (0.1.12: a practised player clicks a 
 
 describe('a press acts only for what it was meant for (0.2.04)', () => {
   const ENTRY = 'piece:b|about';
+  const el = (): object => ({});
+  const keyed = (name: string, e: object = el()): Control => ({ el: e, name, keyed: true });
+  const plain = (name: string, e: object = el()): Control => ({ el: e, name, keyed: false });
 
   it('one tap on a building: its click, landing on the menu entry that appeared under the finger, is dropped', () => {
     // Finger down on the table at 1000, up at 1250; the menu is drawn at 1255; the click arrives at 1260.
@@ -89,17 +92,30 @@ describe('a press acts only for what it was meant for (0.2.04)', () => {
     const at = { x: 300, y: 400 };
     // The double-tap guard alone lets it through: no earlier press is near (the fault of 0.2.03).
     expect(allowPress(entry, ENTRY, 1260, { strict: false, stateChangedAt: -1e9, at, prev: null })).toBe(true);
-    expect(startedOnControl({ control: null, upAt: 1250 }, ENTRY, 1260)).toBe(false);
+    expect(startedOnControl({ control: null, upAt: 1250 }, keyed(ENTRY), 1260)).toBe(false);
+    expect(startedOnControl({ control: null, upAt: 1250 }, plain('x|Close'), 1260)).toBe(false);
   });
 
-  it('a press that began on "Roll" and ends on "Done with actions" is dropped; one that began on the same control counts', () => {
-    expect(startedOnControl({ control: 'primary:Roll 1 die', upAt: 5000 }, 'primary:Done with actions', 5005)).toBe(false);
-    expect(startedOnControl({ control: 'primary:Done with actions', upAt: 5000 }, 'primary:Done with actions', 5005)).toBe(true);
+  it('a press that began on "Roll" and ends on "Done with actions" is dropped, also on the same element; one that began on the same control counts', () => {
+    const big = el();
+    expect(startedOnControl({ control: keyed('primary:Roll 1 die', big), upAt: 5000 }, keyed('primary:Done with actions', big), 5005)).toBe(false);
+    expect(startedOnControl({ control: keyed('primary:Done with actions'), upAt: 5000 }, keyed('primary:Done with actions'), 5005)).toBe(true);
+  });
+
+  it('a control without a key: the same element counts though its words changed under the finger (a countdown on a chip)', () => {
+    const chip = el();
+    expect(startedOnControl({ control: plain('chip|Bea 0:12', chip), upAt: 5000 }, plain('chip on|Bea 0:11', chip), 5005)).toBe(true);
+  });
+
+  it('a control without a key redrawn as another element of the same look counts; a different control does not', () => {
+    expect(startedOnControl({ control: plain('round|Close'), upAt: 5000 }, plain('round|Close'), 5005)).toBe(true);
+    expect(startedOnControl({ control: plain('round|Close'), upAt: 5000 }, plain('btn|Remove player'), 5005)).toBe(false);
+    expect(startedOnControl({ control: plain('round|Close'), upAt: 5000 }, keyed(ENTRY), 5005)).toBe(false);
   });
 
   it('a click with no finger of its own (a screen reader, long after the last press) counts', () => {
-    expect(startedOnControl(null, ENTRY, 5000)).toBe(true);
-    expect(startedOnControl({ control: null, upAt: 5000 - CLICK_AFTER_UP_MS - 1 }, ENTRY, 5000)).toBe(true);
+    expect(startedOnControl(null, keyed(ENTRY), 5000)).toBe(true);
+    expect(startedOnControl({ control: null, upAt: 5000 - CLICK_AFTER_UP_MS - 1 }, keyed(ENTRY), 5000)).toBe(true);
   });
 
   it('a second tap on "Roll" just after the dice have landed does not end the actions', () => {
@@ -130,7 +146,7 @@ describe('a press acts only for what it was meant for (0.2.04)', () => {
 
   it('the table screen asks both before a click goes through', () => {
     const view = readFileSync(new URL('../tableGameView.ts', import.meta.url), 'utf8');
-    expect(view).toContain('!startedOnControl(pressStart, c.name, now)');
+    expect(view).toContain('!startedOnControl(pressStart, c, now)');
     expect(view).toContain("el.dataset.primary === '1' && stepWatch.tooSoon(now)");
   });
 });

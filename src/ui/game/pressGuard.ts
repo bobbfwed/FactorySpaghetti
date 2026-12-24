@@ -16,8 +16,8 @@
 // the full wait.
 //
 // Two rules more (0.2.04), because a press acts only for what it was meant for:
-//  - A click counts only on the control the finger went down on, still showing the same key
-//    (startedOnControl). On a touch screen a tap on a building opens its menu before the browser
+//  - A click counts only on the control the finger went down on (startedOnControl): still showing the
+//    same key, or, for a control without a key, the same element or one that looks the same. On a touch screen a tap on a building opens its menu before the browser
 //    sends the click of that same tap, and the click lands on the menu entry now under the finger.
 //  - The big button takes no press in the first STEP_PAUSE_MS after it can first be pressed in a new
 //    step (StepWatch). It shows "Done with actions", greyed, from the moment the dice start to
@@ -34,13 +34,22 @@ export const STEP_PAUSE_MS = 700;
 /** The click of a tap follows the finger's lift within this; a later one has no finger of its own (a screen reader's press). */
 export const CLICK_AFTER_UP_MS = 700;
 
+/**
+ * A control: its element and its name. `keyed`: the name is its action key, which says what a press
+ * does. Without a key the name is only its look, which may change under the finger (a countdown on a
+ * player's chip), so the same element counts as the same control.
+ */
+export interface Control { readonly el: unknown; readonly name: string; readonly keyed: boolean }
+
 /** Where a press began: the control under the finger as it went down (null: none, the table), and when it lifted. */
-export interface PressStart { readonly control: string | null; readonly upAt: number | null }
+export interface PressStart { readonly control: Control | null; readonly upAt: number | null }
 
 /** Whether a click on `control` at `now` belongs to a press that began on that same control. */
-export function startedOnControl(start: PressStart | null, control: string, now: number): boolean {
+export function startedOnControl(start: PressStart | null, control: Control, now: number): boolean {
   if (!start || (start.upAt !== null && now - start.upAt > CLICK_AFTER_UP_MS)) return true;
-  return start.control === control;
+  if (!start.control) return false;
+  if (!control.keyed && !start.control.keyed && start.control.el === control.el) return true;
+  return start.control.name === control.name;
 }
 
 /** Notes when the big button could first be pressed in the step on screen. Told on every redraw. */

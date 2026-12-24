@@ -55,7 +55,7 @@ import { FxLayer } from './fx';
 import { pageSound } from './sound';
 import { HANDOVER_TIMES, Stage, type Shown, type StageHost } from './stage';
 import { SPEED_FACTOR } from '../../table/playback';
-import { StepWatch, allowPress, observe, startedOnControl, type Press, type PressStart, type Seen } from './pressGuard';
+import { StepWatch, allowPress, observe, startedOnControl, type Control, type Press, type PressStart, type Seen } from './pressGuard';
 import { placeAll, type AnchorItem, type Pt } from './anchors';
 import { refusalText } from '../../app/gameText';
 import { DUR } from '../../table/transition';
@@ -1012,14 +1012,16 @@ export function tableGameView(ctrl: AppController): View {
   let pressPrev: Press | null = null;
   let pressStart: PressStart | null = null;
   /** The control at an event's target and its name: its action key, else its words (null: no control there). */
-  const controlAt = (t: EventTarget | null): { el: HTMLElement; name: string } | null => {
+  const controlAt = (t: EventTarget | null): Control | null => {
     const el = t instanceof Element ? t.closest<HTMLElement>('[data-act], button, [data-dismiss]') : null;
-    return el && { el, name: el.dataset.act ?? `${el.className}|${el.getAttribute('aria-label') ?? el.textContent ?? ''}` };
+    if (!el) return null;
+    const key = el.dataset.act;
+    return { el, name: key ?? `${el.className}|${el.getAttribute('aria-label') ?? el.textContent ?? ''}`, keyed: key !== undefined };
   };
   root.addEventListener('pointerdown', (e) => {
     pressPrev = pressLast;
     pressLast = { x: e.clientX, y: e.clientY, t: performance.now() };
-    if (e.isPrimary) pressStart = { control: controlAt(e.target)?.name ?? null, upAt: null };
+    if (e.isPrimary) pressStart = { control: controlAt(e.target), upAt: null };
   }, true);
   const pressLifted = (e: PointerEvent): void => { if (e.isPrimary && pressStart) pressStart = { ...pressStart, upAt: performance.now() }; };
   window.addEventListener('pointerup', pressLifted, true);
@@ -1032,7 +1034,7 @@ export function tableGameView(ctrl: AppController): View {
     const now = performance.now();
     const drop = (): void => { blocked++; e.stopImmediatePropagation(); e.preventDefault(); };
     // A tap that began on something else (the table, the button that was here before) never presses this.
-    if (e.detail > 0 && !startedOnControl(pressStart, c.name, now)) { drop(); return; }
+    if (e.detail > 0 && !startedOnControl(pressStart, c, now)) { drop(); return; }
     const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-act]') : null;
     if (!el) return;
     // The big button of a step that has only just begun.
