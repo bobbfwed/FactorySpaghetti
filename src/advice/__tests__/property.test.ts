@@ -11,7 +11,7 @@ import { applyAction, createGame, isListedMove, sameMove } from '../../engine';
 import { chooseAction as smartBot } from '../../bots/greedyBot';
 import { diceRngFromSeed, rollDice } from '../../session/dice';
 import { PlayController } from '../../play';
-import { advise, hasDecision, hasMarks, lineMoves, marksFor } from '..';
+import { advise, hasDecision, hasMarks, lineMoves, marksFor, othersDeciding } from '..';
 import type { Advice, BeltLine } from '..';
 import { checkBonus, checkDice } from './truth';
 import { playersOverHandLimit } from '../../engine/rules/handLimit';
@@ -93,6 +93,8 @@ describe('tutorial mode over seeded Smart Bot games', () => {
           expect(() => { adv = advise(s, p, { names: ['Ann', 'Bea', 'Cy', 'Dee'] }); }).not.toThrow();
           const decides = hasDecision(s, p);
           if (!decides) { expect(adv).toBeNull(); continue; }
+          // While others still decide about their activated buildings there may be nothing to suggest yet (awaited.test.ts).
+          if (adv === null && othersDeciding(s, p).length > 0) continue;
           expect(adv).not.toBeNull();
           const a = adv!;
           decisions++;

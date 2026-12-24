@@ -3,7 +3,7 @@
 
 import './routeCancel.css';
 import type { Item, PlayView } from '../../play';
-import { CARD_NAME } from '../../play/words';
+import { CARD_NAME, W } from '../../play/words';
 import { ABOUT_ITEM } from '../../play/about';
 import { h } from '../dom';
 import { icon } from '../icons';
@@ -94,6 +94,18 @@ export function choicesPanel(ctx: Ctx): HTMLElement | null {
     it.enabled ? (it.detail ? h('span', { class: 'dt', text: it.detail }) : null) : h('span', { class: 'dt', text: it.reason ?? '' })))));
 }
 
+/**
+ * Why the opened card cannot be played now, in one short sentence; null when it can. The view says
+ * it (the limit of a turn, nothing to choose, not my turn, …); while input is held up the view has no
+ * reasons (lockedView.ts), so what holds it up is said here.
+ */
+export function cardWhyNot(it: Pick<Item, 'enabled' | 'reason'>, ctx: Pick<Ctx, 'busy' | 'lock'>): string | null {
+  if (ctx.lock === 'sending') return W.cardSending;
+  if (ctx.lock) return W.cardLocked;
+  if (ctx.busy) return W.cardMoment;
+  return it.enabled ? null : it.reason ?? W.cardNoTarget;
+}
+
 /** A hand card shown large, with its rules text and Play (or why it cannot be played now). */
 export function cardModal(ctx: Ctx): HTMLElement | null {
   const card = ctx.ui.card;
@@ -102,19 +114,21 @@ export function cardModal(ctx: Ctx): HTMLElement | null {
   const close = (): void => { ctx.ui.card = null; ctx.redraw(); };
   if (!it) { ctx.ui.card = null; return null; }
   const cnt = it.count ?? 1;
+  const why = cardWhyNot(it, ctx);
   const veil = h('div', {
     class: 'tg-veil', attrs: { 'data-veil': 'card' },
     onclick: (e) => { if (e.target === veil) close(); },
   },
   h('div', { class: 'tg-cardmodal', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': CARD_NAME[card] } },
     cardFace(card, { big: true, count: cnt }),
-    it.enabled ? null : h('p', { class: 'reason', text: it.reason ?? '' }),
+    why === null ? null : h('p', { class: 'reason', attrs: { role: 'status' }, text: why }),
     h('div', { class: 'tg-btnrow' },
       h('button', { class: 'btn btn-dark btn-lg', attrs: { 'data-close': 'card' }, onclick: close }, 'Close'),
       h('button', {
-        class: `btn btn-gold btn-lg${it.enabled ? '' : ' is-disabled'}`,
-        attrs: { 'aria-disabled': String(!it.enabled), 'data-play': card, 'data-act': `play:${card}` },
-        onclick: () => { if (it.enabled) { ctx.ui.card = null; if (ctx.phone) ctx.ui.sheetOpen = false; } ctx.play.choose(it.id); },
+        class: `btn btn-gold btn-lg${why === null ? '' : ' is-disabled'}`,
+        attrs: { 'aria-disabled': String(why !== null), 'data-play': card, 'data-act': `play:${card}` },
+        // The card stays open when the press cannot count (a move in flight): it never vanishes unplayed.
+        onclick: () => { if (why === null) { ctx.ui.card = null; if (ctx.phone) ctx.ui.sheetOpen = false; } ctx.play.choose(it.id); },
       }, icon('play'), 'Play'))));
   return veil;
 }

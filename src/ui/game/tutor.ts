@@ -6,7 +6,7 @@
 
 import './tutor.css';
 import type { PlayGesture } from '../../play';
-import { advise, deciding, hasMarks, marksFor, type Advice, type Marks } from '../../advice';
+import { advise, deciding, hasMarks, othersDeciding, marksFor, type Advice, type Marks } from '../../advice';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
 import type { RouteSegment, Target } from '../../table/types';
@@ -77,7 +77,9 @@ export function tutorNow(ctx: Ctx, gesture: Readonly<PlayGesture>, layingBelts =
   const waitingFor = advice ? null
     : deal ? (dealOthers.length === 0 ? null : namesOf(dealOthers, p => seatName(ctx.room, p)))
     : f ? (busyAtRoundEnd(ctx.game, me) || busyOthers.length === 0 ? null : namesOf(busyOthers, p => seatName(ctx.room, p)))
-      : active === null || active === me ? null : seatName(ctx.room, active);
+      // On my own turn: the players whose activated building waits for their answer (no tip until then).
+      : active === me ? namesOf(othersDeciding(ctx.game, me), p => seatName(ctx.room, p)) || null
+        : active === null ? null : seatName(ctx.room, active);
   const out: TutorNow = { on: true, advice, marks, waitingFor };
   memo = { game: ctx.game, me, names: key, view: ctx.view, gesture, out };
   return out;

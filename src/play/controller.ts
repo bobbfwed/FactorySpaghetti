@@ -1183,13 +1183,13 @@ export class PlayController {
         const cands = ofType(legal, 'PLAY_CARD').filter(a => a.cardType === 'scoutingDrone'
           && a.stackIndex === src.stack && a.pieceIndex === src.index);
         v.instruction = W.placePickCell(what);
-        return this.placement(b, m, cands, piece.type, selectionLabel.drone(what), 'drone', W.placeTurnConfirm(what));
+        return this.placement(b, m, cands, piece.type, selectionLabel.drone(what), 'drone', W.placeTurnConfirm(what)) && this.cardFirst(b, 'scoutingDrone');
       }
       case 'menu': return this.buildMenu(b, g, me, player, legal, m.pieceId);
       case 'claim': return this.buildClaim(b, g, legal, m);
       case 'upgradeOld': return this.buildUpgradeOld(b, g, legal, m);
       case 'upgrade': return this.buildUpgrade(b, g, legal, m);
-      case 'card': return this.buildCard(b, g, player, legal, m);
+      case 'card': return this.buildCard(b, g, player, legal, m) && this.cardFirst(b, m.card);
       case 'drone': {
         const plays = ofType(legal, 'PLAY_CARD').filter(a => a.cardType === 'scoutingDrone');
         if (plays.length === 0) return false;
@@ -1218,7 +1218,7 @@ export class PlayController {
         v.choices = { title: W.dronePile, items };
         v.selection = { kind: 'card', label: selectionLabel.card(CARD_NAME.scoutingDrone) };
         v.confirmBar = { confirm: false, rotate: false, cancel: true };
-        return true;
+        return this.cardFirst(b, 'scoutingDrone');
       }
       case 'pi': {
         b.clearTargets();
@@ -1238,6 +1238,17 @@ export class PlayController {
       }
       default: return false;
     }
+  }
+
+  /**
+   * While a Leverage card waits for its choice, the big button does not do the step's own thing
+   * ("Done with actions", "Roll", "End turn"): a press there would drop the card and end the step.
+   * It says what comes first; the ✕ puts the card away.
+   */
+  private cardFirst(b: Builder, card: CardType): true {
+    if (b.view.primary) b.view.primary = { label: W.cardFirst(CARD_NAME[card]), enabled: false, hint: W.cardFirstWhy };
+    b.onPrimary = null;
+    return true;
   }
 
   private piActions(g: GameState, me: PlayerId): (ClaimBuildingAction | UpgradeBuildingAction)[] {
@@ -2278,9 +2289,11 @@ export class PlayController {
       const enabled = plays.length > 0;
       let reason: string | undefined;
       if (!enabled) {
+        const over = playersOverHandLimit(g);
         if (pending) reason = W.decideFirst;
         // Between the rounds (#63) nobody plays a card, the player placing a free Overstock Supplies included.
         else if (g.phase === 'cardDeal') reason = W.cardOwnTurnOnly;
+        else if (myTurn && over.length > 0) reason = over.includes(player.id) ? W.discardPick : W.waitingDiscard(over.map(id => this.nameOf(id)));
         else if (!myTurn) reason = this.offTurn(g, player.id);
         else if (g.phase === 'roundEnd' || g.phase === 'setupClaimPF' || g.phase === 'setupClaimPP') reason = W.cardOwnTurnOnly;
         else if (g.cardsPlayedThisTurn >= MAX_CARDS_PLAYED_PER_TURN) reason = W.cardsMaxed;

@@ -14,6 +14,12 @@
 // piece is drawn; what may lag on screen (a Control Module not swapped yet, a buffer) is only
 // picture: every choice comes from the newest state. A choice the newest state makes impossible is
 // put back by the play controller with its reason.
+//
+// The same in my own actions step (0.2.04) while the picture shows only other players' answers about
+// the buildings my roll activated. On a busy roll these arrive one after another just as I start,
+// and each one took the card or tool I was using out of my hand for a second or two (nothing lit,
+// the hand grey, a press swallowed). An answer moves no piece either. The roll itself and my own
+// moves are still shown first.
 
 import { togetherActive } from '../../engine';
 import type { Room } from '../../session/room';
@@ -23,9 +29,29 @@ import type { PlayerId } from '../../engine/state';
 export function liveDuringLag(shown: Room | null, newest: Room | null, me: number | null): boolean {
   if (me === null || !newest?.game) return false;
   const b = newest.game;
+  if (onlyAnswersToMyRoll(shown, newest, me)) return true;
   if (!togetherActive(b) || !b.turnOrder.includes(me as PlayerId)) return false;
   // Another game on screen (a new game or a resumed one): catch up first.
   if (shown?.game && shown.game.seed !== b.seed) return false;
+  return true;
+}
+
+/**
+ * My actions step, and all the picture still has to show (the move into the room on screen, which may
+ * be playing, and every one after it) is other players' answers about the activated buildings.
+ */
+function onlyAnswersToMyRoll(shown: Room | null, newest: Room, me: number): boolean {
+  const a = shown?.game, b = newest.game;
+  if (!shown || !a || !b || a.seed !== b.seed || a.gameOver || b.gameOver) return false;
+  if (a.phase !== 'actions' || b.phase !== 'actions' || b.turnOrder[b.activePlayerIndex] !== me) return false;
+  if (a.round !== b.round || a.activePlayerIndex !== b.activePlayerIndex) return false;
+  // One broadcast may carry the roll together with the first answers.
+  if (shown.lastEvents.some(e => e.kind === 'roll') || newest.lastEvents.some(e => e.kind === 'roll')) return false;
+  // In a turn's actions step only the owners of activated buildings move besides the player.
+  for (let seq = shown.seq; seq <= newest.seq; seq++) {
+    const lines = newest.log.filter(e => e.seq === seq);
+    if (lines.length === 0 || lines.some(e => e.seat === null || e.seat === me)) return false;
+  }
   return true;
 }
 

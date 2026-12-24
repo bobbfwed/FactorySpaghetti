@@ -29,6 +29,12 @@ export function hasDecision(state: GameState, me: PlayerId): boolean {
     && !state.pendingFactoryOps.some(e => e.ownerId === me);
 }
 
+/** On the turn of `me`, with no such decision of their own: the players who still decide whether to run an activated building. */
+export function othersDeciding(state: GameState, me: PlayerId): PlayerId[] {
+  if (state.gameOver || state.turnOrder[state.activePlayerIndex] !== me || state.pendingFactoryOps.some(e => e.ownerId === me)) return [];
+  return [...new Set(state.pendingFactoryOps.map(e => e.ownerId))];
+}
+
 /** Of the players in `state`, the one with a decision to make among `seats` (the active one first), or null. */
 export function deciding(state: GameState, seats: readonly PlayerId[]): PlayerId | null {
   if (state.gameOver) return null;
@@ -95,7 +101,14 @@ export function asTheBotReadsIt(s: GameState, me: PlayerId): GameState {
 function compute(real: GameState, me: PlayerId, opts: AdviseOptions): Advice | null {
   if (!real.players[me] || !hasDecision(real, me)) return null;
   const state = asTheBotReadsIt(real, me);
-  const raw = smartBot(state, me);
+  // While another player still decides about a building activated by my roll, my actions cannot be
+  // ended, and a bot is never asked then (the host waits for the answer): one that has nothing more
+  // to do falls back on the first move listed. That was shown as a tip, and it went as soon as the
+  // others had answered (0.2.03: "Play Sink Hole", then "End your actions"). So the bot is asked as
+  // if nobody were awaited, and when it would end the actions there is no tip yet.
+  const awaited = othersDeciding(real, me).length > 0;
+  const raw = smartBot(awaited ? { ...state, pendingFactoryOps: [] } : state, me);
+  if (awaited && raw.type === 'END_ACTIONS') return null;
   // Going back a step (to the actions, or to place the piece again) is a digital-game allowance, never advice.
   if (raw.type === 'UNDO_END_ACTIONS' || raw.type === 'UNDO_PLACE_PIECE') return null;
   // Nor is loading an Ore that a Mine brings by itself (the bot does not make this move today).

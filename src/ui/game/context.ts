@@ -12,6 +12,7 @@ import type { Target } from '../../table/types';
 import { COLORS } from '../icons';
 import type { Feel } from './feel';
 import type { BonusKey } from './bonusInfo';
+import type { LockReason } from './lockedView';
 
 export type SheetTab = 'tray' | 'cards' | 'log' | 'rules';
 export type SideTab = 'log' | 'rules' | 'bonuses';
@@ -93,6 +94,8 @@ export interface Ctx {
   feel: FeelCtl;
   /** The picture is still catching up with the newest state (animations playing or waiting). */
   busy: boolean;
+  /** Why input is locked now (lockedView.ts); null or absent: unlocked. */
+  lock?: LockReason;
   /** Jump straight to the newest state. */
   skip(): void;
   /** The next round's turn order from the engine, when known (for "Round N+1: X starts"). */

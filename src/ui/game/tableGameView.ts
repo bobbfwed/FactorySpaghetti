@@ -739,7 +739,8 @@ export function tableGameView(ctrl: AppController): View {
 
   /**
    * Moves can be made now: the picture shows the newest state, or (a round end taken together) it
-   * is still playing other players' moves only (roundEndLive.ts), which never hold up my own steps.
+   * is still playing other players' moves only (roundEndLive.ts), which never hold up my own steps;
+   * so too in my actions step while others answer about the buildings my roll activated.
    */
   function inputOpen(): boolean {
     return stage.drained || liveDuringLag(stage.room, stage.newest, ctrl.mySeat);
@@ -818,7 +819,7 @@ export function tableGameView(ctrl: AppController): View {
     const game = ahead ? newest.game! : shown.game;
     return {
       ctrl, room: r, game, me, view, play: lock ? lockedInput : busy ? busyInput : liveInput, ui, phone, landscape: phone && isLandscapePhone(),
-      feel, busy, skip: () => stage.skip(),
+      feel, busy, lock, skip: () => stage.skip(),
       upcomingOrder: safeUpcoming(game),
       redraw: schedule,
       notice: showToast,

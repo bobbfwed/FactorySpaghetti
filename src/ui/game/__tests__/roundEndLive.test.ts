@@ -61,6 +61,43 @@ describe('input during the animation of others\' round-end moves', () => {
   });
 });
 
+describe('input during the animation of others\' answers about the buildings my roll activated', () => {
+  const g0 = (): GameState => ({ ...caseNotFirst(), phase: 'actions' });
+  const me = (g: GameState): number => g.turnOrder[g.activePlayerIndex]!;
+  const setup = (): { g: GameState; mine: number; a: number; b: number; line: (seq: number, seat: number | null) => LogEntry; rolled: Room } => {
+    const g = g0(), mine = me(g), [a, b] = g.turnOrder.filter(p => p !== mine) as number[];
+    const line = (seq: number, seat: number | null): LogEntry => ({ seq, seat, text: 'x' });
+    const rolled: Room = { ...room(g, 10, [line(10, mine)]), lastEvents: [{ kind: 'roll', seat: mine, dice: [5, 1, 1] } as unknown as Room['lastEvents'][number]] };
+    return { g, mine, a: a!, b: b!, line, rolled };
+  };
+
+  it('stays live while an answer plays and another waits', () => {
+    const { g, mine, a, b, line } = setup();
+    const first = room(g, 11, [line(10, mine), line(11, a)]);
+    expect(liveDuringLag(first, first, mine)).toBe(true);
+    expect(liveDuringLag(first, room(g, 12, [line(10, mine), line(11, a), line(12, b)]), mine)).toBe(true);
+    // Not for the others: it is my turn.
+    expect(liveDuringLag(first, first, a)).toBe(false);
+  });
+
+  it('not while the roll itself is still shown, alone or with the first answer in the same broadcast', () => {
+    const { g, mine, a, line, rolled } = setup();
+    expect(liveDuringLag(rolled, rolled, mine)).toBe(false);
+    expect(liveDuringLag(rolled, room(g, 11, [line(10, mine), line(11, a)]), mine)).toBe(false);
+    const both: Room = { ...room(g, 11, [line(10, mine), line(11, a)]), lastEvents: rolled.lastEvents };
+    expect(liveDuringLag(both, both, mine)).toBe(false);
+  });
+
+  it('not with a move of my own among them, in another step or turn, or with a gap in the log', () => {
+    const { g, mine, a, line } = setup();
+    const first = room(g, 11, [line(11, a)]);
+    expect(liveDuringLag(first, room(g, 12, [line(11, a), line(12, mine)]), mine)).toBe(false);
+    expect(liveDuringLag(first, room({ ...g, phase: 'placeMeeple' }, 12, [line(11, a), line(12, a)]), mine)).toBe(false);
+    expect(liveDuringLag(room({ ...g, round: g.round - 1 }, 11), room(g, 12, [line(11, a), line(12, a)]), mine)).toBe(false);
+    expect(liveDuringLag(first, room(g, 13, [line(11, a), line(13, a)]), mine)).toBe(false);
+  });
+});
+
 describe('the cue when a round end taken together starts', () => {
   let s: GameState;
   beforeEach(() => { s = caseNotFirst(); });

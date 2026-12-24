@@ -570,6 +570,13 @@ export const W = {
   droneBeforeDraw: 'In step 1, Scouting Drone can be played only before you draw a piece.',
   cardNoModule: (floor: number): string => `You have no Control Module of ${floor} or more left.`,
   cardNoTarget: 'There is nothing this card can be used on right now.',
+  /** The big button while a Leverage card waits for its choice, and what it says when pressed. */
+  cardFirst: (name: string): string => `Finish ${name} first`,
+  cardFirstWhy: 'Make its choice, or put the card away with ✕.',
+  /** Why an opened Leverage card cannot be played for a moment, or while someone else decides. */
+  cardMoment: 'One moment: the last move is still being shown.',
+  cardSending: 'One moment: your last move is being sent.',
+  cardLocked: 'You cannot make moves right now.',
   cardNoTeleporters: 'You have no teleporters left.',
   shortSalePick: (module: number): string => `Short Sale: tap a building to claim it with your Control Module ${module}.`,
   shortSaleConfirm: (building: string, module: number): string => `Claim this ${building} with Control Module ${module}?`,
