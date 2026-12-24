@@ -1,5 +1,5 @@
 {
-  "version": "3c5259521eef",
+  "version": "49daed997506",
   "voice": "am_fenrir",
   "speed": 1.15,
   "clips": {
@@ -22,6 +22,16 @@
       "file": "intro.01-237bb081.mp3",
       "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts (3 with 5 or 6 players) on their own turn wins.",
       "ms": 9340
+    },
+    "intro.01.few": {
+      "file": "intro.01.few-54fbbe16.mp3",
+      "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts on their own turn wins.",
+      "ms": 7510
+    },
+    "intro.01.many": {
+      "file": "intro.01.many-70ae4707.mp3",
+      "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 3 Tesseracts on their own turn wins.",
+      "ms": 7590
     },
     "intro.02": {
       "file": "intro.02-6b225252.mp3",
@@ -194,7 +204,52 @@
       "ms": 10970
     },
     "intro.36": {
-      "file": "intro.36-50257f0c.mp3",
+      "file": "intro.36-90b3416d.mp3",
+      "text": "Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+      "ms": 8840
+    },
+    "intro.36.few": {
+      "file": "intro.36.few-7833eaa3.mp3",
+      "text": "Three Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+      "ms": 9260
+    },
+    "intro.36.many": {
+      "file": "intro.36.many-6a4a4503.mp3",
+      "text": "Two Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+      "ms": 9270
+    },
+    "intro.37": {
+      "file": "intro.37-24253cf6.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10; Belt Weaver the longest belt chain, at least 8, with 2 to 4 players; Factory Empire the most buildings claimed, at least 6.",
+      "ms": 10410
+    },
+    "intro.37.few": {
+      "file": "intro.37.few-08871724.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10; Belt Weaver the longest belt chain, at least 8; Factory Empire the most buildings claimed, at least 6.",
+      "ms": 9160
+    },
+    "intro.37.many": {
+      "file": "intro.37.many-e439d9fd.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10; Factory Empire the most buildings claimed, at least 6.",
+      "ms": 6440
+    },
+    "intro.38": {
+      "file": "intro.38-e7adc88e.mp3",
+      "text": "The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or 6 players. Bonus Tesseracts count together with the Tesseracts you make.",
+      "ms": 8750
+    },
+    "intro.38.few": {
+      "file": "intro.38.few-6610c2ad.mp3",
+      "text": "The first player to show 4 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
+      "ms": 6630
+    },
+    "intro.38.many": {
+      "file": "intro.38.many-8034078a.mp3",
+      "text": "The first player to show 3 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
+      "ms": 6720
+    },
+    "intro.39": {
+      "file": "intro.39-50257f0c.mp3",
       "text": "That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions.",
       "ms": 7640
     },

@@ -38,6 +38,11 @@ export interface IntroOptions {
 /** The number of players of the game on screen now, or null (set by gameStart.ts from the app). */
 let playersNow: () => number | null = () => null;
 
+/** The number of players of the game on screen now, or null (for the tests and checks). */
+export function introPlayersNow(): number | null {
+  try { return playersNow(); } catch { return null; }
+}
+
 /** Tell the introduction where to read the number of players of the game on screen. */
 export function setIntroPlayers(fn: () => number | null): void {
   playersNow = fn;

@@ -95,6 +95,25 @@ describe('the introduction for the number of players', () => {
     }
   });
 
+  it('reads the number of players of the game on screen; on the menu or in a lobby, none (so the menu gets every number)', async () => {
+    const { syncIntroAtStart } = await import('../gameStart');
+    const { introPlayersNow } = await import('../open');
+    const { asCtrl, fakeCtrl } = await import('./fakeCtrl');
+    const c = fakeCtrl();
+    c.room = { ...c.room, introWait: undefined, game: { seed: 7, playerCount: 5 } } as unknown as typeof c.room;
+    syncIntroAtStart(asCtrl(c));
+    expect(introPlayersNow()).toBe(5);
+    expect(introGroup(introPlayersNow())).toBe('many');
+    c.room = { ...c.room, game: { seed: 7, playerCount: 3 } } as unknown as typeof c.room;
+    expect(introGroup(introPlayersNow())).toBe('few');
+    for (const screen of ['menu', 'lobby', 'replay']) {
+      c.screen = screen;
+      syncIntroAtStart(asCtrl(c));
+      expect(introPlayersNow()).toBeNull();
+      expect(introGroup(introPlayersNow())).toBe('any');
+    }
+  });
+
   it('the new pages come after "Leverage cards" and before "Ready to play"', () => {
     const ids = INTRO.map(s => s.id);
     expect(ids.slice(ids.indexOf('cards'))).toEqual(['cards', 'bonuses', 'win', 'close']);

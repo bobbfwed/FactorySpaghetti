@@ -22,10 +22,12 @@ html.intro-open, html.intro-open body { overflow: hidden; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .in-close { flex: none; min-height: 44px; min-width: 44px; padding: 0 14px; font-weight: 750; font-size: 15px; }
+/* "Skip introduction" reads "Skip" on a narrow phone, so the step's title keeps its room beside it. */
+@media (max-width: 520px), (orientation: landscape) and (max-height: 520px) { .in-closemore { display: none; } }
 /* Small screens: the title wraps onto two lines (smaller, tighter) and shows in full; the buttons are symbols. */
 @media (max-width: 520px), (orientation: landscape) and (max-height: 520px) {
   .in-head { gap: 6px; }
-  .in-title { font-size: 12px; letter-spacing: 0.05em; line-height: 1.15; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .in-title { font-size: 12px; letter-spacing: 0.05em; line-height: 1.15; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; min-width: 6.5em; }
   .in-head .in-againtext { display: none; }
   .in-head .in-again { padding: 0; }
   .in-close { padding: 0 10px; font-size: 14px; }

@@ -382,7 +382,11 @@ export class IntroView {
     this.nextBtn.textContent = l.next;
     this.nextBtn.setAttribute('aria-label', l.nextAria);
     this.backBtn.disabled = l.backDisabled;
-    this.closeBtn.textContent = l.close;
+    // "Skip introduction" at a game start: on a narrow phone only "Skip", so the title keeps its room
+    // (intro.css .in-closemore; the button's name stays "Skip the introduction").
+    const more = ' introduction';
+    if (l.close.endsWith(more)) this.closeBtn.replaceChildren(l.close.slice(0, -more.length), h('span', { class: 'in-closemore', text: more }));
+    else this.closeBtn.textContent = l.close;
     this.closeBtn.setAttribute('aria-label', this.waitingStart() ? 'Skip the introduction' : 'Close the introduction');
     this.posEl.textContent = l.position;
     this.barEl.style.width = `${(l.progress * 100).toFixed(1)}%`;
