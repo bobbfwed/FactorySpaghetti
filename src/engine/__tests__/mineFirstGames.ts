@@ -69,4 +69,18 @@ export function bought(left: number, mine: 2 | 3 = 2): GameState {
   }, { type: 'BUY_CARD' });
 }
 
+/**
+ * The active player holds a Scouting Drone in `phase`: Mine 2 waits on stack 2 and nothing else is open
+ * (`mine` 2), or Mine 3 waits on stack 3 while stack 1 still holds pieces (`mine` 3).
+ */
+export function droneWaiting(phase: 'placePiece' | 'roll' | 'actions' | 'placeMeeple', mine: 2 | 3 = 2): GameState {
+  const s = withStack(reportedAfter(ACTIONS), 0, mine);
+  const me = s.turnOrder[s.activePlayerIndex]!;
+  const stacks = mine === 2 ? s.stacks : [{ ...s.stacks[0], pieces: blanks(0, 4) }, s.stacks[1], s.stacks[2]] as const;
+  return {
+    ...s, phase, stacks, pendingFactoryOps: [], cardsPlayedThisTurn: 0, drawnStackIndex: null,
+    players: s.players.map(p => (p.id === me ? { ...p, hand: ['scoutingDrone' as const], meepleOnPieceId: null, meepleSlotIndex: null } : p)),
+  };
+}
+
 export const activeId = (s: GameState): PlayerId => s.turnOrder[s.activePlayerIndex]!;

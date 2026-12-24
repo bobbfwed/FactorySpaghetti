@@ -26,7 +26,7 @@ import {
   MAX_CLAIMS_PER_BUILDING,
   PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
 } from '../config';
-import { isCoordsOccupied, isAdjacentToBoard, makeBuffers, validRotation, drawnStack, mineBeforeOverstock, OWN_TURN_STEPS } from './pieces';
+import { isCoordsOccupied, isAdjacentToBoard, makeBuffers, validRotation, drawnStack, coveredByWaitingMine, mineBeforeOverstock, OWN_TURN_STEPS } from './pieces';
 import { mineBeltAmong, payMaterials, teleporterTarget } from './flow';
 import { mayAddClaim } from './ownership';
 import { shuffle } from '../rng';
@@ -358,7 +358,8 @@ export function scoutingDronePieceIndex(state: GameState, stackIndex: number, pi
   return stack.pieces.findIndex(p => p.type === named.type);
 }
 
-// scoutingDrone: look through any available stack, choose any piece (by type), place it now.
+// scoutingDrone: look through any available stack, choose any piece (by type), place it now. Not a
+// stack a dropped Mine still lies on: the Mine is placed first (#70).
 function resolveScoutingDrone(
   state: GameState,
   action: PlayCardAction,
@@ -378,6 +379,9 @@ function resolveScoutingDrone(
   const stack = state.stacks[stackIndex] as PieceStack | undefined;
   if (!stack) return err('INVALID_STACK', `There is no stack ${String(stackIndex)}`);
   if (!stack.available) return err('STACK_LOCKED', `Stack ${stackIndex} is not available`);
+  if (coveredByWaitingMine(state, stackIndex)) {
+    return err('PENDING_MINE', 'Place the dropped Mine before taking a piece from the stack under it');
+  }
   if (!Number.isInteger(action.pieceIndex) || action.pieceIndex < 0 || action.pieceIndex >= stack.pieces.length) {
     return err('INVALID_PIECE_INDEX', `Piece index ${action.pieceIndex} out of range`);
   }

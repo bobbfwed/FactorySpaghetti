@@ -33,6 +33,7 @@ export const CARD_GUIDE: Record<CardType, CardGuide> = {
     details: [
       p('This piece comes on top of your normal piece for the turn.'),
       p('If taking the piece empties a stack, the next Mine drops into play. See [[mines|Mines]].'),
+      p('While a dropped Mine waits to be placed, you cannot take a piece from the stack under it, only from another open stack. With no other piece to take, keep the card until the Mine is placed.'),
     ],
   },
   shortSale: {

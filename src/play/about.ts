@@ -16,7 +16,7 @@ import {
 import { moduleBelowFloor } from '../engine/rules/modules';
 import { mineSlotReward } from '../engine/rules/mineRewards';
 import { teleporterOn, teleportersOf } from '../engine/rules/teleporters';
-import { revealedStack } from '../engine/rules/pieces';
+import { coveredByWaitingMine, revealedStack } from '../engine/rules/pieces';
 import type { Target } from '../table/types';
 import { BUILDING_NAME, MATERIAL_NAME } from '../session/describe';
 import { mineLabel } from '../session/mineDrop';
@@ -460,7 +460,7 @@ function stackCard(g: GameState, index: number): AboutCard | null {
   const now = [`${cnt(s.pieces.length, 'piece', 'pieces')} left.${closed}`];
   const top = s.pieces[0];
   if (top && revealedStack(g) === index) now.push(`Its top piece is face up: ${article(BUILDING_NAME[top.type])}, the next to be placed.`);
-  if (g.pendingMineIds.includes(`mine-${index + 1}`)) now.push(`${mineLabel(`mine-${index + 1}`)} has dropped and lies on it, waiting to be placed.`);
+  if (coveredByWaitingMine(g, index)) now.push(`${mineLabel(`mine-${index + 1}`)} has dropped and lies on it: no piece comes off this stack until the Mine is placed.`);
   return {
     kind: 'stack', title: `Stack ${index + 1}`, seat: null, lead: STACK_LEAD, now,
     how: [

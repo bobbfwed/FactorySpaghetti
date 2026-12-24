@@ -113,9 +113,16 @@ export function stackOfPiece(id: string): 0 | 1 | 2 | null {
   return m ? (Number(m[1]) as 0 | 1 | 2) : null;
 }
 
+// Whether a dropped Mine that is still waiting to be placed lies on this stack (Mine 2 on stack 2,
+// Mine 3 on stack 3). Nothing comes off such a stack until its Mine is on the board (RULES_CHANGES.md
+// #70), although dropping the Mine has already opened it: no draw, no Overstock Supplies piece, no
+// Scouting Drone; and the interface shows nobody what is in it.
+export function coveredByWaitingMine(state: Pick<GameState, 'pendingMineIds'>, stackIndex: number): boolean {
+  return state.pendingMineIds.includes(`mine-${stackIndex + 1}`);
+}
+
 // Whether a dropped Mine must be placed before the next Overstock Supplies piece
-// (RULES_CHANGES.md #70): that piece comes from the stack the waiting Mine lies on (Mine 2 on
-// stack 2, Mine 3 on stack 3). Then the player placing the pieces places the Mine first
+// (RULES_CHANGES.md #70): that piece comes from the stack the waiting Mine lies on. Then the player placing the pieces places the Mine first
 // (PLACE_MINE, in the actions step or between the rounds), and the interface shows nobody the
 // pieces from under it before that. False while the next piece comes from the stack that has just
 // run out: the Mine follows it. The Mine placed is always the first one waiting (pendingMineIds[0]).
@@ -123,7 +130,7 @@ export function mineBeforeOverstock(state: Pick<GameState, 'overstockPieces' | '
   const next = state.overstockPieces[0];
   if (next === undefined || state.pendingMineIds.length === 0) return false;
   const stack = stackOfPiece(next.id);
-  return stack !== null && state.pendingMineIds.includes(`mine-${stack + 1}`);
+  return stack !== null && coveredByWaitingMine(state, stack);
 }
 
 // True when no board piece is left to draw and no Mine is waiting to be placed: the end of the

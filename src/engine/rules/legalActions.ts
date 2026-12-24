@@ -27,6 +27,7 @@ import {
   mineSecondaryCoord,
   openStacks,
   drawnStack,
+  coveredByWaitingMine,
   mineBeforeOverstock,
 } from './pieces';
 
@@ -387,7 +388,8 @@ function addCardPlay(state: GameState, playerId: PlayerId, card: CardType, out: 
     case 'scoutingDrone': {
       // In the place-a-piece step only before drawing (cards.ts resolveScoutingDrone).
       if (state.phase === 'placePiece' && drawnStack(state) !== null) break;
-      // Any piece of any open stack may be chosen. Pieces of one type are interchangeable, so
+      // Any piece of any open stack may be chosen, but none from under a Mine still waiting to be
+      // placed (#70). Pieces of one type are interchangeable, so
       // each type present in a stack is listed once, at its first (topmost) index: the copy the
       // engine takes whichever index of that type is named (scoutingDronePieceIndex, cards.ts).
       // The chosen piece goes down exactly like a normally placed tile: any free cell
@@ -395,7 +397,7 @@ function addCardPlay(state: GameState, playerId: PlayerId, card: CardType, out: 
       const placements = tilePlacements(state);
       for (let si = 0; si <= 2; si++) {
         const stack = state.stacks[si as 0 | 1 | 2];
-        if (!stack.available) continue;
+        if (!stack.available || coveredByWaitingMine(state, si)) continue;
         const firstOfType = new Map<string, number>();
         stack.pieces.forEach((p, i) => { if (!firstOfType.has(p.type)) firstOfType.set(p.type, i); });
         for (const pi of [...firstOfType.values()].sort((x, y) => x - y)) {

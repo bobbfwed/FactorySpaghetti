@@ -574,6 +574,8 @@ export const W = {
   cardsMaxed: `You have already played ${MAX_CARDS_PLAYED_PER_TURN} Leverage cards this turn.`,
   cardOwnTurnOnly: 'Leverage cards are played in the four steps of your own turn, not in the setup, the round-end steps or between the rounds.',
   droneBeforeDraw: 'In step 1, Scouting Drone can be played only before you draw a piece.',
+  /** The only pieces left lie under a dropped Mine (#70). */
+  droneMineFirst: (mine: string): string => `${mine} must be placed first.`,
   cardNoModule: (floor: number): string => `You have no Control Module of ${floor} or more left.`,
   cardNoTarget: 'There is nothing this card can be used on right now.',
   /** The big button while a Leverage card waits for its choice, and what it says when pressed. */

@@ -241,7 +241,8 @@ function stable(x: unknown): unknown {
  *      Saves, links and replays of the first 0.2.0 deploy open with the "different rules" note and
  *      play on under the new rule.
  *   8: a dropped Mine is placed before the Overstock Supplies pieces from the stack under it, by the
- *      player placing them (#70; app 0.2.4, still rules v0.71: a correction). Saves of 0.2.0 to 0.2.3
+ *      player placing them, and Scouting Drone takes nothing from under it either (#70; app 0.2.4,
+ *      still rules v0.71: a correction). Saves of 0.2.0 to 0.2.3
  *      open with the "different rules" note and play on, also in the middle of such a placement (the
  *      Mine is then next); a replay in which those pieces went first stops at the first of them.
  */

@@ -69,13 +69,16 @@ const GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
  * 'greedy-table' is the Hard Bot as it was before its card valuation from the position: the same
  * games as the Hard Bot played then, without the free card (the old pins above) and with it (hashes
  * taken from the Hard Bot at commit bc6dc81).
+ * Seed 16 with the free card re-pinned on 2026-12-23 (was 95461759f0eb21d1) when Scouting Drone stopped
+ * taking pieces from under a Mine waiting to be placed (#70): the first different move is its move
+ * 134, such a Drone play.
  */
 const TABLE_GAMES: ReadonlyArray<{ seed: number; seats: string[]; freeCard: boolean; hash: string }> = [
   { seed: 14, seats: ['greedy-table', 'greedy-table', 'greedy-table', 'greedy-table'], freeCard: false, hash: '5af2a0b69f79f7fb' },
   { seed: 15, seats: ['greedy-table', 'greedy-table'], freeCard: false, hash: '28e77d6fe9ecaa81' },
   { seed: 16, seats: ['greedy-table', 'greedy-table', 'greedy-table'], freeCard: false, hash: 'a1db2dacf015119d' },
   { seed: 15, seats: ['greedy-table', 'greedy-table'], freeCard: true, hash: '85d13dd6b362e7f5' },
-  { seed: 16, seats: ['greedy-table', 'greedy-table', 'greedy-table'], freeCard: true, hash: '95461759f0eb21d1' },
+  { seed: 16, seats: ['greedy-table', 'greedy-table', 'greedy-table'], freeCard: true, hash: 'ab0e81be6afc1f74' },
 ];
 
 describe('the Hard Bot plays its fixed games move for move', () => {
@@ -144,10 +147,12 @@ describe('the Hard Bot plays its fixed 5- and 6-player games move for move', () 
  * Seed 15 re-pinned on 2026-12-23 (was 4b5965da586a747e) when a dropped Mine came to be placed before
  * the Overstock Supplies pieces from under it (#70): the first different move is its move 59, the
  * Mine where a piece from under it was placed before.
+ * Seed 16 re-pinned on 2026-12-23 (was 4271882abc002b63) when Scouting Drone stopped taking pieces from
+ * under a waiting Mine (#70): the first different move is its move 132, such a Drone play.
  */
 const TODAY_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
   { seed: 15, seats: ['greedy', 'greedy'], hash: '006af2a913a2ddc0' },
-  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: '4271882abc002b63' },
+  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: 'b33e1e413b80da33' },
   { seed: 14, seats: ['greedy', 'medium', 'easy', 'greedy'], hash: '504dc12bdfa585b0' },
   { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: 'c712afa45f73b3a6' },
   { seed: 18, seats: ['greedy', 'medium', 'easy', 'greedy', 'medium', 'easy'], hash: 'e77f4394bb0c3a9c' },

@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { HAND_OUT, activeId, bought, handOut, ok, reportedAfter } from '../../engine/__tests__/mineFirstGames';
+import { HAND_OUT, activeId, bought, droneWaiting, handOut, ok, reportedAfter } from '../../engine/__tests__/mineFirstGames';
 import { legalActions } from '../../engine';
 import type { GameState } from '../../engine/state';
 import { BUILDING_NAME } from '../../session/describe';
@@ -19,6 +19,7 @@ import { freeCardNotice } from '../../ui/game/freeCardNotice';
 import { Animator } from '../../table/animator';
 import { PENDING_MINE_LIFT, boardBounds, minePileAt, sideLayout } from '../../table/layout';
 import { planTransition } from '../../table/transition';
+import { aboutFor } from '../about';
 import { cardDealFacts } from '../roundEnd';
 import { W } from '../words';
 import { harness } from './helpers';
@@ -123,6 +124,33 @@ describe('for the others, and with the rest of the pieces', () => {
     expect(c.view.instruction).toBe(W.overstockPlace(1, 6, 'blank tile'));
     c.update(ok(s, legalActions(s, activeId(s)).find(a => a.type === 'PLACE_OVERSTOCK_PIECE')!), activeId(s));
     expect(c.view.instruction).toBe('Mine 2 comes first: place it, then your 5 pieces.');
+  });
+
+  it('Scouting Drone: the card says that the Mine is first, and nothing shows what lies under it', () => {
+    for (const phase of ['placePiece', 'roll', 'actions', 'placeMeeple'] as const) {
+      const s = droneWaiting(phase);
+      const me = activeId(s);
+      const { c } = harness(s, me);
+      expect(c.view.hand[0]).toMatchObject({ card: 'scoutingDrone', enabled: false, reason: 'Mine 2 must be placed first.' });
+      c.choose('card:scoutingDrone');
+      expect(c.view.choices).toBeNull();
+      expect(optionGroups(room(s), me).some(g => g.id === 'cards')).toBe(false);
+      expect(advise(s, me)?.action).not.toMatchObject({ type: 'PLAY_CARD' });
+      const about = JSON.stringify(aboutFor(s, { kind: 'stack', index: 1 }, { names: id => NAMES[id]!, me }));
+      expect(about).toContain('Mine 2 has dropped and lies on it: no piece comes off this stack until the Mine is placed.');
+      expect(about).not.toContain('Its top piece is face up');
+    }
+    const { c } = harness(droneWaiting('actions'), activeId(droneWaiting('actions')));
+    c.tap({ kind: 'stack', index: 1 });
+    expect(c.view.hint).toBe(W.stackLocked);
+  });
+
+  it('Scouting Drone with another open stack: only that stack is in the list', () => {
+    const s = droneWaiting('actions', 3);
+    const { c } = harness(s, activeId(s));
+    expect(c.view.hand[0]).toMatchObject({ enabled: true });
+    c.choose('card:scoutingDrone');
+    expect(c.view.choices!.items.map(i => i.id)).toEqual(['drone:0:0']);
   });
 
   it('Done with actions says what is still to place', () => {

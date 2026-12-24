@@ -35,7 +35,7 @@ import { adjAt, getRole } from '../../engine/rules/flow';
 import { canLoadMaterial, factoryProduct } from '../../engine/rules/recipes';
 import { findInputCompletion } from '../../engine/rules/production';
 import { mineSlotReward, cappedAmount } from '../../engine/rules/mineRewards';
-import { hexNeighbours, isCoordsOccupied, mineBeforeOverstock, mineSecondaryCoord } from '../../engine/rules/pieces';
+import { hexNeighbours, coveredByWaitingMine, isCoordsOccupied, mineBeforeOverstock, mineSecondaryCoord } from '../../engine/rules/pieces';
 import { longestBeltChain } from '../../engine/rules/beltWeaver';
 import { tesseractCount, resourcePoints } from '../../engine/rules/scoring';
 import {
@@ -1401,13 +1401,19 @@ function computeCardView(ctx: Ctx, card: CardType): CardView {
     case 'scoutingDrone': {
       // Cheap estimate from the kinds left in the open stacks; a play is judged exactly (droneWorth).
       const want = typeWants(ctx);
-      let best = 0;
-      for (const st of state.stacks) {
+      // Nothing comes from under a Mine still waiting to be placed (#70), but that Mine is on the
+      // board by the bot's next turn: such a stack counts for keeping the card, not for playing it now.
+      let now = 0, later = 0;
+      for (const [i, st] of state.stacks.entries()) {
         if (!st.available) continue;
-        for (const pc of st.pieces) best = Math.max(best, want[pc.type]);
+        const covered = coveredByWaitingMine(state, i);
+        for (const pc of st.pieces) {
+          later = Math.max(later, want[pc.type]);
+          if (!covered) now = Math.max(now, want[pc.type]);
+        }
       }
-      const v = best * 2 + (wantsEnd(ctx) ? 1.5 : 0);
-      return { now: v, hold: 0.8 * v };
+      const v = (best: number): number => best * 2 + (wantsEnd(ctx) ? 1.5 : 0);
+      return { now: v(now), hold: 0.8 * v(later) };
     }
     case 'rdTaxWriteOff': {
       if (p.teleportersRemaining <= 0) return same(0);

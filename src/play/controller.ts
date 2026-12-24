@@ -16,7 +16,7 @@ import { playersOverHandLimit } from '../engine/rules/handLimit';
 import { BELT_COST, CONTROL_MODULE_MAX, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COSTS, POWER_TOKEN_CAP, cardCost, pieceTemplate, teleporterCost, tesseractsToWin } from '../engine/config';
 import { applyAction } from '../engine/reducer';
 import { cappedAmount, mineSlotReward } from '../engine/rules/mineRewards';
-import { mineBeforeOverstock, piecesExhausted, revealedStack as revealedStackOf } from '../engine/rules/pieces';
+import { coveredByWaitingMine, mineBeforeOverstock, piecesExhausted, revealedStack as revealedStackOf } from '../engine/rules/pieces';
 import { cardsLeftToDraw } from '../engine/rules/cards';
 import { freeCardComing, oreChoiceFor, oreInsteadAmount } from '../engine/rules/cardDeal';
 import { sameMove } from '../engine/actions';
@@ -2312,6 +2312,8 @@ export class PlayController {
         else if (g.phase === 'roundEnd' || g.phase === 'setupClaimPF' || g.phase === 'setupClaimPP') reason = W.cardOwnTurnOnly;
         else if (g.cardsPlayedThisTurn >= MAX_CARDS_PLAYED_PER_TURN) reason = W.cardsMaxed;
         else if (card === 'scoutingDrone' && g.phase === 'placePiece' && (g.drawnStackIndex ?? null) !== null) reason = W.droneBeforeDraw;
+        // The pieces left lie under a dropped Mine that waits to be placed (#70).
+        else if (card === 'scoutingDrone' && g.stacks.some((s, i) => s.pieces.length > 0 && coveredByWaitingMine(g, i))) reason = W.droneMineFirst(waitingMineLabel(g));
         else if (card === 'shortSale' && !player.controlModules.some(x => x >= g.mineCount)) reason = W.cardNoModule(g.mineCount);
         else if (card === 'rdTaxWriteOff' && player.teleportersRemaining <= 0) reason = W.cardNoTeleporters;
         else reason = W.cardNoTarget;
@@ -2376,7 +2378,7 @@ export class PlayController {
       case 'stack': {
         const s = g.stacks[t.index as 0 | 1 | 2];
         if (!s) return W.nothingHere;
-        if (!s.available) return W.stackLocked;
+        if (!s.available || (s.pieces.length > 0 && coveredByWaitingMine(g, t.index))) return W.stackLocked;
         if (s.pieces.length === 0) return W.stackEmpty;
         const drawn = g.drawnStackIndex ?? null;
         if (g.phase === 'placePiece' && drawn !== null && drawn !== t.index) return W.notDrawnPile(drawn + 1);

@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
 import { createGame, legalActions } from '../../engine';
-import { HAND_OUT, REPORTED, activeId, bought, handOut, ok, reportedAfter } from '../../engine/__tests__/mineFirstGames';
+import { HAND_OUT, REPORTED, activeId, bought, droneWaiting, handOut, ok, reportedAfter } from '../../engine/__tests__/mineFirstGames';
+import { freeAdjacentCoord } from '../../engine/__tests__/helpers';
 import { HostSession } from '../hostSession';
 import { ClientSession } from '../clientSession';
 import { mineDropText } from '../mineDrop';
@@ -173,6 +174,30 @@ describe('saves', () => {
       expect(replayTo(j, host.room.seq)).toEqual(host.room.game);
     });
   }
+});
+
+describe('Scouting Drone while a Mine waits', () => {
+  it('a save file and a link in that position read back exactly, and the Drone still waits for the Mine', async () => {
+    for (const phase of ['placePiece', 'roll', 'actions', 'placeMeeple'] as const) {
+      const game = droneWaiting(phase);
+      const r = playingRoom(game, NAMES.map(name => ({ kind: 'human' as const, name })), 0);
+      const file = toSave(r, { savedAt: 1, app: 'test' });
+      expect(await readSaveFile(await packSaveFile(file))).toEqual(file);
+      const forLink = toSave(r, { savedAt: 1, app: 'test' }, { forLink: true });
+      const link = await packLink(forLink);
+      expect(link.startsWith('v2.')).toBe(true);
+      const back = await unpackLink(link);
+      expect(JSON.stringify(back)).toBe(JSON.stringify(forLink));
+      expect(legalActions(back.room.game!, activeId(game)).some(a => a.type === 'PLAY_CARD')).toBe(false);
+    }
+  });
+
+  it('the host refuses it', async () => {
+    const game = droneWaiting('actions');
+    const t = await table(game);
+    const sent: Action = { type: 'PLAY_CARD', cardType: 'scoutingDrone', stackIndex: 1, pieceIndex: 0, coord: freeAdjacentCoord(game), rotation: 0 };
+    expect(await t.clients[activeId(game)]!.act(sent)).toMatchObject({ ok: false, error: { code: 'PENDING_MINE' } });
+  });
 });
 
 describe('a second Overstock Supplies bought while pieces wait (#71)', () => {

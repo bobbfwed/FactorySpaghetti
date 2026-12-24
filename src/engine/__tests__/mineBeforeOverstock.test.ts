@@ -4,11 +4,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Action } from '../actions';
 import type { GameState } from '../state';
-import { applyAction, createGame, legalActions, mineBeforeOverstock, whoseMove } from '../index';
+import { applyAction, coveredByWaitingMine, createGame, legalActions, mineBeforeOverstock, whoseMove } from '../index';
 import { nextIntBelow } from '../rng';
 import { chooseAction as randomBot } from '../../bots/randomBot';
 import { diceStream } from '../../sim/tournament';
-import { ACTIONS, HAND_OUT, REPORTED, activeId, bought, handOut, ok, reportedAfter, withStack } from './mineFirstGames';
+import { HAND_OUT, REPORTED, activeId, bought, droneWaiting, handOut, ok, reportedAfter } from './mineFirstGames';
+import { freeAdjacentCoord } from './helpers';
 
 const PLACEMENTS = new Set<Action['type']>(['PLACE_PIECE', 'PLACE_MINE', 'PLACE_OVERSTOCK_PIECE']);
 const placements = (s: GameState): Action[] => legalActions(s, activeId(s)).filter(a => PLACEMENTS.has(a.type));
@@ -150,16 +151,58 @@ describe('in the actions step', () => {
     expect(after.mineCount).toBe(2);
     expect(kind(after)).toBe('PLACE_OVERSTOCK_PIECE');
   });
+});
 
-  it('Scouting Drone is not changed: it may take a piece from under a waiting Mine', () => {
-    const base = reportedAfter(ACTIONS);
-    const s0 = withStack({ ...base, pendingFactoryOps: [] }, 0);
-    const me = activeId(s0);
-    const s = { ...s0, players: s0.players.map(p => (p.id === me ? { ...p, hand: ['scoutingDrone' as const] } : p)) };
-    const drone = legalActions(s, me).find(a => a.type === 'PLAY_CARD' && a.cardType === 'scoutingDrone' && a.stackIndex === 1)!;
-    const after = ok(s, drone);
-    expect(after.pendingMineIds).toEqual(['mine-2']);
-    expect(after.board.at(-1)!.id.startsWith('s1-')).toBe(true);
+describe('Scouting Drone while a dropped Mine waits', () => {
+  type Drone = Extract<Action, { type: 'PLAY_CARD' }>;
+  const drones = (s: GameState): Drone[] => legalActions(s, activeId(s)).filter((a): a is Drone => a.type === 'PLAY_CARD' && a.cardType === 'scoutingDrone');
+
+  for (const phase of ['placePiece', 'roll', 'actions', 'placeMeeple'] as const) {
+    it(`${phase}: nothing from under the Mine, another open stack stays available, and all of it once the Mine is placed`, () => {
+      const covered = droneWaiting(phase);
+      expect(coveredByWaitingMine(covered, 1)).toBe(true);
+      expect(drones(covered)).toEqual([]);
+      const onto = freeAdjacentCoord(covered);
+      const fromUnder: Action = { type: 'PLAY_CARD', cardType: 'scoutingDrone', stackIndex: 1, pieceIndex: 0, coord: onto, rotation: 0 };
+      expect(code(covered, fromUnder)).toBe('PENDING_MINE');
+      expect(covered.players[activeId(covered)]!.hand).toEqual(['scoutingDrone']);
+
+      // Mine 3 waits on stack 3; stack 1 still holds pieces.
+      const other = droneWaiting(phase, 3);
+      expect(new Set(drones(other).map(a => a.stackIndex))).toEqual(new Set([0]));
+      expect(code(other, { ...fromUnder, stackIndex: 2 })).toBe('PENDING_MINE');
+      const taken = ok(other, drones(other)[0]!);
+      expect(taken.board.at(-1)!.id.startsWith('s0-')).toBe(true);
+      expect(taken.pendingMineIds).toEqual(['mine-3']);
+      expect(taken.players[activeId(taken)]!.hand).toEqual([]);
+
+      const placed: GameState = { ...covered, pendingMineIds: [], mineCount: 2, board: [...covered.board, { id: 'mine-2', type: 'mine', coord: { q: 20, r: 0 }, rotation: 0, claims: [], input: null, output: { slots: [null], teleporters: [] } }] };
+      expect(new Set(drones(placed).map(a => a.stackIndex))).toEqual(new Set([1]));
+      expect(code(placed, fromUnder)).toBe('ok');
+    });
+  }
+
+  it('in play: the last piece of stack 1 placed, the Drone waits; the Mine placed in the next step, it can be played again', () => {
+    let at = 1;
+    while (reportedAfter(at + 1).pendingMineIds.length === 0) at++;
+    const holding = (s: GameState): GameState => ({ ...s, cardsPlayedThisTurn: 0, players: s.players.map(p => ({ ...p, hand: ['scoutingDrone' as const] })) });
+    const before = holding(reportedAfter(at));
+    const dropped = ok(before, REPORTED.moves[at]!);
+    expect(dropped.phase).toBe('roll');
+    // Going back is still offered: the pieces under the Mine were never shown.
+    expect(legalActions(dropped, activeId(dropped)).map(a => a.type)).toEqual(['UNDO_PLACE_PIECE']);
+    const next: GameState = { ...dropped, phase: 'placePiece', drawnStackIndex: null };
+    expect(drones(next)).toEqual([]);
+    const mined = ok(next, placements(next)[0]!);
+    expect(mined.phase).toBe('roll');
+    expect(new Set(drones(mined).map(a => a.stackIndex))).toEqual(new Set([1]));
+  });
+
+  it('with Overstock Supplies pieces waiting: the Mine, then the Drone or the pieces', () => {
+    const s0 = bought(0);
+    const s: GameState = { ...s0, cardsPlayedThisTurn: 0, players: s0.players.map(p => ({ ...p, hand: ['scoutingDrone' as const] })) };
+    expect(drones(s)).toEqual([]);
+    expect(drones(place(s)).length).toBeGreaterThan(0);
   });
 });
 
@@ -177,6 +220,7 @@ it('whole games of random moves: never a piece before the Mine it lies under, an
         a = { type: 'ROLL_DICE', rolls };
       }
       if (a.type === 'PLACE_OVERSTOCK_PIECE') expect(s.pendingMineIds).not.toContain(`mine-${Number(s.overstockPieces[0]!.id[1]) + 1}`);
+      if (a.type === 'PLAY_CARD' && a.cardType === 'scoutingDrone') expect(coveredByWaitingMine(s, a.stackIndex!)).toBe(false);
       if (a.type === 'PLACE_MINE' && s.phase !== 'placePiece') before++;
       s = ok(s, a);
     }
