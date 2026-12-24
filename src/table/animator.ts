@@ -23,11 +23,17 @@ export interface PiecePose { x: number; y: number; z: number; yaw: number; roll?
 export interface ExtraMaterial { material: Material; x: number; y: number; z: number; yaw: number; s: number }
 export interface DiePose { x: number; y: number; z: number; rx: number; ry: number; rz: number; s: number }
 
+/**
+ * A Control Module lifted by `y` mm and scaled by `s`. `from`: it is sliding on its building (a belt
+ * laid there or taken away, modulePlace.ts), `t` of the way (0-1) from claim `index` as `piece` had it in `game`.
+ */
+export interface ClaimPose { y: number; s: number; from?: { game: GameState; piece: BoardPiece; index: number; t: number } }
+
 /** What the scene asks while drawing (see TableScene). null = draw as the state says. */
 export interface SceneFx {
   readonly active: boolean;
   piece(id: string): PiecePose | 'hide' | null;
-  claim(pieceId: string, index: number): { y: number; s: number } | 'hide' | null;
+  claim(pieceId: string, index: number): ClaimPose | 'hide' | null;
   /** Scale of the material in a buffer slot (0 = not there yet). */
   slot(pieceId: string, buffer: Buf, index: number): number | null;
   teleporter(pieceId: string, buffer: Buf, slot: number): number | null;
@@ -54,11 +60,11 @@ export interface Leaving {
   readonly belts: readonly { game: GameState; beltId: string; y: number; s: number }[];
   readonly teleporters: readonly { piece: BoardPiece; buffer: Buf; slot: number; owner: number; y: number; s: number }[];
   /**
-   * `index` of `of` claims on `piece` (as it was laid out). With `to`, it is travelling to claim
+   * `index` of `of` claims on `piece` (as it was laid out in `game`). With `to`, it is travelling to claim
    * `to.index` of `to.of` on `to.piece`, `t` of the way (0-1).
    */
   readonly modules: readonly {
-    piece: BoardPiece; index: number; of: number; owner: number; module: number; y: number; s: number;
+    game: GameState; piece: BoardPiece; index: number; of: number; owner: number; module: number; y: number; s: number;
     to?: { piece: BoardPiece; index: number; of: number; t: number };
   }[];
 }
@@ -450,10 +456,19 @@ export class Animator implements SceneFx {
     return this.steps.some(s => s.kind === 'place' && s.pieceId === pieceId && this.progress(s) < 1);
   }
 
-  claim(pieceId: string, index: number): { y: number; s: number } | 'hide' | null {
+  claim(pieceId: string, index: number): ClaimPose | 'hide' | null {
     if (this.placing(pieceId)) return 'hide';
-    let out: { y: number; s: number } | null = null;
+    let out: ClaimPose | null = null;
     for (const s of this.steps) {
+      // Out of a belt's way (or back), before the belt drops in: a short slide with a low hop.
+      if (s.kind === 'regroup' && s.pieceId === pieceId) {
+        const p = this.progress(s), was = s.claims.find(c => c.to === index);
+        const piece = this.prev?.board.find(b => b.id === pieceId);
+        if (p < 1 && was && piece && this.prev) {
+          const t = easeInOut(p);
+          out = { y: 3 * Math.sin(Math.PI * t), s: 1, from: { game: this.prev, piece, index: was.from, t } };
+        }
+      }
       // A module on its way here from another building is drawn by leaving() until it lands.
       if (s.kind === 'unmodule' && s.toPieceId === pieceId && s.toIndex === index && this.progress(s) < 1) return 'hide';
       if (s.kind === 'module' && s.pieceId === pieceId && s.index === index) {
@@ -467,7 +482,7 @@ export class Animator implements SceneFx {
       // Activated: the modules on the building hop.
       if (s.kind === 'pulse' && s.pieceId === pieceId) {
         const p = this.progress(s);
-        if (p > 0 && p < 1) out = { y: 7 * Math.sin(Math.PI * p), s: 1 + 0.18 * Math.sin(Math.PI * p) };
+        if (p > 0 && p < 1) out = { ...(out as ClaimPose | null), y: 7 * Math.sin(Math.PI * p), s: 1 + 0.18 * Math.sin(Math.PI * p) };
       }
     }
     return out;
@@ -611,7 +626,7 @@ export class Animator implements SceneFx {
       } else if (s.kind === 'unmodule') {
         const piece = prev.board.find(b => b.id === s.pieceId);
         if (!piece) continue;
-        const base = { piece, index: s.index, of: piece.claims.length, owner: s.owner, module: s.module };
+        const base = { game: prev, piece, index: s.index, of: piece.claims.length, owner: s.owner, module: s.module };
         const dest = s.toPieceId ? this.next?.board.find(b => b.id === s.toPieceId) : undefined;
         if (dest) {
           // Lifted off, carried over in an arc, set down on the other building.

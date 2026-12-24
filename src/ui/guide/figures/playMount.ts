@@ -16,7 +16,8 @@ import type { TrayEntry } from '../../../play';
 import type { TableEvent } from '../../../session/room';
 import { DUR, type AnimStep, type Carried } from '../../../table/transition';
 import { PLAYER_COLOR_HEX, type Ghost, type Target } from '../../../table/types';
-import { BUFFER_MATERIAL_SCALE, MODULE_SIZE } from '../../../table/layout';
+import { BUFFER_MATERIAL_SCALE, MODULE_SIZE, TILE_TOP, piecePlacement } from '../../../table/layout';
+import { modulePlace } from '../../../table/modulePlace';
 import { h } from '../../dom';
 import { COLORS } from '../../icons';
 import { cardFace, count, die, moduleTray, pips } from '../../game/pieces';
@@ -347,23 +348,34 @@ export class DomStage implements PlayStage {
    */
   private materialPx(v: PlayView, pieceId: string, game: GameState): number {
     const m = this.modulePoint(v, pieceId, game);
-    return m ? (m.w / MODULE_SIZE) * MATERIAL_MM * BUFFER_MATERIAL_SCALE : 0;
+    return m ? m.perMm * MATERIAL_MM * BUFFER_MATERIAL_SCALE : 0;
   }
 
-  /** Where a building's (single) Control Module sits on the picture and how wide it is drawn, in flight-layer pixels. */
-  private modulePoint(v: PlayView, pieceId: string, game: GameState): { at: Point; w: number; h: number } | null {
+  /** Where a building's (single) Control Module sits on the picture and how wide it is drawn, in flight-layer pixels (`perMm`: pixels per millimetre there). */
+  private modulePoint(v: PlayView, pieceId: string, game: GameState): { at: Point; w: number; h: number; perMm: number } | null {
     const p = (at: CalloutAt): Point | null => {
       const f = v.where(at, game);
       if (!f) return null;
       const a = this.pic.getBoundingClientRect(), b = this.fxEl.getBoundingClientRect();
       return { x: a.left - b.left + f.x * a.width, y: a.top - b.top + f.y * a.height };
     };
-    const c = p({ piece: pieceId, centre: true }), x0 = p({ piece: pieceId, centre: true, dx: -MODULE_SIZE / 2 }), x1 = p({ piece: pieceId, centre: true, dx: MODULE_SIZE / 2 });
+    const c = p(this.moduleAt(game, pieceId)), x0 = p({ piece: pieceId, centre: true, dx: -MODULE_SIZE / 2 }), x1 = p({ piece: pieceId, centre: true, dx: MODULE_SIZE / 2 });
     const z0 = p({ piece: pieceId, centre: true, dz: -MODULE_SIZE / 2 }), z1 = p({ piece: pieceId, centre: true, dz: MODULE_SIZE / 2 });
     if (!c || !x0 || !x1 || !z0 || !z1) return null;
+    const on = game.board.find(b => b.id === pieceId);
+    const s = on ? modulePlace(game, on, 1).s : 1;
     // The module is turned to face the viewer: its width on screen is the length of a module's edge.
     // Its depth is seen at a slant: as tall on screen as an edge running into the picture.
-    return { at: c, w: Math.hypot(x1.x - x0.x, z1.x - z0.x), h: Math.hypot(x1.y - x0.y, z1.y - z0.y) };
+    const w = Math.hypot(x1.x - x0.x, z1.x - z0.x);
+    return { at: c, w: w * s, h: Math.hypot(x1.y - x0.y, z1.y - z0.y) * s, perMm: w / MODULE_SIZE };
+  }
+
+  /** Where the table puts a building's (single) Control Module: the middle of the piece unless a belt is in the way (modulePlace.ts). */
+  private moduleAt(game: GameState, pieceId: string): Extract<CalloutAt, { centre: true }> {
+    const piece = game.board.find(b => b.id === pieceId);
+    const mid = piece && piecePlacement(piece), at = piece && modulePlace(game, piece, 1);
+    if (!mid || !at || (at.x === mid.x && at.z === mid.z && at.y === TILE_TOP)) return { piece: pieceId, centre: true };
+    return { piece: pieceId, centre: true, dx: at.x - mid.x, dz: at.z - mid.z, dy: at.y - TILE_TOP };
   }
 
   /** The game's flights of a move: Power Tokens and materials, and an upgraded module going home. */

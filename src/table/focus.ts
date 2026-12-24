@@ -9,7 +9,7 @@ import type { AnimStep } from './transition';
 /** The board pieces a step happens on (none for steps off the board). */
 function piecesOf(s: AnimStep, prev: GameState, next: GameState): string[] {
   switch (s.kind) {
-    case 'pulse': case 'place': case 'module': case 'teleporter': case 'slide': case 'consume':
+    case 'pulse': case 'place': case 'module': case 'teleporter': case 'slide': case 'regroup': case 'consume':
     case 'portalIn': case 'portalOut': case 'leave': case 'remove': case 'unplace': case 'unteleport': case 'appear':
       return [s.pieceId];
     case 'unmodule':

@@ -15,6 +15,7 @@ import { supplySlots, teleporterOn, teleportersOf } from '../engine/rules/telepo
 import type { TableEvent } from '../session/room';
 import { traceFlow, pathLength, sourceWorld, type FlowSource } from './flowPath';
 import { bufferSlotWorld, type XZ } from './layout';
+import { modulesMoved } from './modulePlace';
 import type { Target } from './types';
 
 export type Buf = 'input' | 'output';
@@ -56,6 +57,11 @@ export type StepBody =
    * the number of the module an upgrade replaced (matched by owner and number, not by position).
    */
   | { kind: 'module'; pieceId: string; index: number; owner: number; upgrade: boolean; replaced?: number }
+  /**
+   * The Control Modules of a building slide together to another place on their tile, out of the way
+   * of a belt laid there, or back (modulePlace.ts). `claims`: each one's index before and now.
+   */
+  | { kind: 'regroup'; pieceId: string; claims: readonly { readonly from: number; readonly to: number }[] }
   /** A teleporter appears on one input (`slot`, #55) or on the output (slot 0) of a building. */
   | { kind: 'teleporter'; pieceId: string; buffer: Buf; slot: number; owner: number }
   /**
@@ -131,6 +137,8 @@ export const DUR = {
   module: 420,
   teleporter: 380,
   slide: 380,
+  /** Control Modules moving out of a belt's way (or back). */
+  regroup: 300,
   meeple: 450,
   consume: 300,
   appear: 320,
@@ -236,6 +244,10 @@ export function planTransition(prev: GameState, next: GameState, events: readonl
     const now = after.get(p.id);
     if (!now) continue;
     const change = claimsChange(p, now);
+    if (modulesMoved(prev, p, next, now) && (change.gone.length === 0 || p.claims.length === now.claims.length)) {
+      const claims = change.kept.filter(k => change.gone.length === 0 || k.from === k.to).map(({ from, to }) => ({ from, to }));
+      if (claims.length > 0) phases[P_PLACE]!.push({ kind: 'regroup', pieceId: p.id, claims });
+    }
     for (const g of change.gone) {
       const to = arrivals.find(a => a.owner === g.owner && a.module === g.module && a.pieceId !== p.id && !moved.has(`${a.pieceId}:${a.index}`));
       if (to) moved.add(`${to.pieceId}:${to.index}`);
@@ -632,6 +644,7 @@ function durationOf(s: StepBody): number {
     case 'module': return DUR.module;
     case 'teleporter': return DUR.teleporter;
     case 'slide': return DUR.slide;
+    case 'regroup': return DUR.regroup;
     case 'meeple': return DUR.meeple;
     case 'consume': return DUR.consume;
     case 'appear': return DUR.appear;
@@ -649,7 +662,7 @@ function durationOf(s: StepBody): number {
 function gapOf(s: StepBody): number {
   switch (s.kind) {
     case 'belt': return DUR.beltGap;
-    case 'dice': return 0;
+    case 'dice': case 'regroup': return 0;
     case 'pulse': return 70;
     case 'flow': return 110;
     default: return 90;

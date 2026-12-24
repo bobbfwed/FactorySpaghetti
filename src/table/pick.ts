@@ -9,6 +9,7 @@ import {
   pointWorld, portalWorld, teleporterPlacement, worldToAxial, axialToWorld, type SideLayout,
 } from './layout';
 import { teleporterOn } from '../engine/rules/teleporters';
+import { onModule } from './modulePlace';
 import { LIFT_LEVEL, beltLift, beltLifts, closestOnBelt, liftAt, liftAtFraction } from './beltLift';
 
 export interface V3 { readonly x: number; readonly y: number; readonly z: number }
@@ -69,11 +70,13 @@ const R_SLOT_MAX = 40;
  * so in a tilted view that is a few millimetres from (x, z)); defaults to (x, z). `teleporterAt`
  * is where it crosses TELEPORTER_PICK_Y, half-way up a teleporter; defaults to (x, z).
  * `screenDist`: how far a table point (at tile height) is from the tap on screen, in CSS pixels,
- * when the camera is known (a Mine's meeple points are measured on screen then).
+ * when the camera is known (a Mine's meeple points are measured on screen then). `az`: the
+ * camera's azimuth, when known (the Control Modules face the viewer): a tap on a module that lies
+ * away from the middle of its tile, out of the belts' way or on top of them, means its building.
  */
 export function boardCandidates(
   game: Pick<GameState, 'board' | 'belts'>, x: number, z: number, beltAt: { x: number; z: number } = { x, z },
-  teleporterAt: { x: number; z: number } = { x, z }, screenDist?: (x: number, z: number) => number,
+  teleporterAt: { x: number; z: number } = { x, z }, screenDist?: (x: number, z: number) => number, az?: number,
 ): Candidate[] {
   const cell = worldToAxial(x, z);
   const piece = pieceAt(game.board, cell.q, cell.r);
@@ -155,7 +158,10 @@ export function boardCandidates(
       out.push({ target: { kind: 'mineSlot', pieceId: piece.id, slot }, score: ds < R_SLOT_ICON ? ds / R_SLOT_ICON + 0.1 : 1 + ds / R_SLOT_MAX });
     }
   }
-  out.push({ target: { kind: 'piece', pieceId: piece.id }, score: 1 });
+  // Before the belt under the module or the buffer beside it (a lit target still wins, see choose).
+  const at = (h: number): { x: number; z: number } => ({ x: x + ((beltAt.x - x) * h) / BELT_THICKNESS, z: z + ((beltAt.z - z) * h) / BELT_THICKNESS });
+  const module = az !== undefined && onModule(game, piece, az, at);
+  out.push({ target: { kind: 'piece', pieceId: piece.id }, score: module ? -1 : 1 });
   return out.sort((a, b) => a.score - b.score);
 }
 

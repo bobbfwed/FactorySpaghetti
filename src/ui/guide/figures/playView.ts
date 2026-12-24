@@ -50,7 +50,7 @@ export function markAt(game: GameState, at: CalloutAt): { x: number; y: number; 
     return { x: f.p.x, y: y + 1.5, z: f.p.z };
   }
   const c = piecePlacement(piece);
-  return { x: c.x + (at.dx ?? 0), y: y + 2, z: c.z + (at.dz ?? 0) };
+  return { x: c.x + (at.dx ?? 0), y: y + 2 + (at.dy ?? 0), z: c.z + (at.dz ?? 0) };
 }
 
 export interface PlayViewHost {

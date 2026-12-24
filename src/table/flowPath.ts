@@ -13,6 +13,7 @@ import {
   beltCurve, bufferSlotWorld, pointWorld, positionsWithRole, sampleCurve, type XZ,
 } from './layout';
 import { beltLift, liftAtFraction } from './beltLift';
+import { liftOverModules } from './modulePlace';
 
 /** Two connection points closer than this (mm, on the tile edges) are the same hole pair. */
 const SAME_POINT_MM = 3;
@@ -20,7 +21,10 @@ const SAME_POINT_MM = 3;
 const FLAT_SEGMENTS = 12;
 const ARCHED_SEGMENTS = 32;
 
-/** A point of a drawn way; `lift`: how far a belt arching over another raises it there (mm, beltLift.ts). */
+/**
+ * A point of a drawn way; `lift`: how far a belt arching over another (beltLift.ts), or Control Modules
+ * lying on top of the belt (modulePlace.ts), raise it there (mm).
+ */
 export interface FlowPoint extends XZ { readonly lift?: number }
 
 export interface FlowSource { readonly pieceId: string; readonly kind: 'mine' | 'output'; readonly slot: number }
@@ -122,10 +126,12 @@ export function traceFlow(game: Game, toPieceId: string, slot: number, sources: 
     // arrows the table draws (beltDirections) on a chain that links a source to an input.
     // Over an arch (beltLift.ts) each point carries the belt's lift there, more finely sampled.
     const lift = beltLift(game, x.b.id);
-    const sample = sampleCurve(beltCurve(x.piece, x.b.fromPoint, x.b.toPoint), lift.max > 0 ? ARCHED_SEGMENTS : FLAT_SEGMENTS);
+    const over = liftOverModules(game, x.piece);
+    const raised = lift.max > 0 || over !== null;
+    const sample = sampleCurve(beltCurve(x.piece, x.b.fromPoint, x.b.toPoint), raised ? ARCHED_SEGMENTS : FLAT_SEGMENTS);
     const total = sample.len[sample.len.length - 1]! || 1;
-    const curve: FlowPoint[] = lift.max > 0
-      ? sample.pts.map((p, i) => ({ x: p.x, z: p.z, lift: liftAtFraction(lift, sample.len[i]! / total) }))
+    const curve: FlowPoint[] = raised
+      ? sample.pts.map((p, i) => ({ x: p.x, z: p.z, lift: Math.max(liftAtFraction(lift, sample.len[i]! / total), over ? over(p) : 0) }))
       : sample.pts;
     // The material enters this belt at the end away from the input (`enter` is the input side).
     const ordered = n.enter === 1 ? curve : [...curve].reverse();

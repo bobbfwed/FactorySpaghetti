@@ -12,14 +12,15 @@ import { beltLifts, liftAt, orientLift, slopeAt, type LiftProfile } from './belt
 import {
   BELT_SPILL, BELT_TUCK, BUFFER_MATERIAL_SCALE, CARD, DIE_SIZE, HEX_RADIUS, PENDING_MINE_LIFT,
   POINT_INSET, REVEAL_LIFT, TELEPORTER_SCALE, TILE_MODEL, TILE_TOP,
-  beltCurve, boardBounds, bufferSlotWorld, buildingMeepleWorld, claimLayout,
-  curveFrameAt, mineModel, minePileAt, mineSlotWorld, modelToWorld, pieceCells, piecePlacement, pileTopY, pointNormal,
+  beltCurve, boardBounds, bufferSlotWorld, buildingMeepleWorld,
+  curveFrameAt, mineModel, minePileAt, mineSlotWorld, pieceCells, piecePlacement, pileTopY, pointNormal,
   pointWorld, revealedStack, sampleCurve, sideLayout, stackHeight, teleporterPlacement, axialToWorld, type ModelName,
   type Bounds, type SideLayout,
 } from './layout';
 import { freshView, shownGame, sideAnchor } from './framing';
 import { pileLiftScale } from './pileFade';
 import { moduleColors } from './moduleLook';
+import { modulePose, type ModulePose } from './modulePlace';
 import { PORTAL_STILL_TIME, portalGeometry, portalMaterial } from './portal';
 import {
   cardBackTexture, cardFaceTexture, diceAtlas, diceCell, numeralAtlas, numeralCell,
@@ -47,6 +48,12 @@ function rolled(x: number, y: number, z: number, yaw: number, roll: number): THR
   _q.setFromAxisAngle(Y_AXIS, yaw).multiply(_qr.setFromAxisAngle(X_AXIS, roll));
   _m.compose(_p.set(x, y + TILE_TOP / 2, z), _q, _s.set(1, 1, 1));
   return _m.multiply(_pivot.makeTranslation(0, -TILE_TOP / 2, 0));
+}
+
+/** A Control Module `t` (0-1) of the way from one place to another. */
+function between(a: ModulePose, b: ModulePose, t: number): ModulePose {
+  const mix = (p: number, q: number): number => p + (q - p) * t;
+  return { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), s: mix(a.s, b.s) };
 }
 
 /** One InstancedMesh that grows as needed; fill it with begin() / push() / end(). */
@@ -440,21 +447,19 @@ export class TableScene {
       const m = mat4(pl.x, y, pl.z, pl.yaw);
       for (const part of this.tileParts.get(TILE_MODEL[piece.type])!) part.push(m);
     }
-    // Control Modules, turned to face the viewer, inside the square outline.
-    if (piece.claims.length > 0) {
-      const lay = claimLayout(piece.claims.length);
-      piece.claims.forEach((claim, i) => {
-        const off = lay.offsets[i] ?? { x: 0, z: 0 };
-        const w = modelToWorld({ x: pl.x, z: pl.z, yaw: az }, off.x, off.z);
-        const a = fx ? fx.claim(piece.id, i) : null;
-        if (a === 'hide') return;
-        const dy = a ? a.y : 0, sc = lay.scale * (a ? a.s : 1);
-        // A module below the number of Mines in play can never be rolled: greyed out.
-        const look = moduleColors(this.colorOf(claim.ownerId), claim.controlModule, this.game?.mineCount ?? 1);
-        this.modules.push(mat4(w.x, TILE_TOP + y + dy, w.z, az, sc), look.face);
-        this.numerals.push(mat4(w.x, TILE_TOP + y + dy + 2 * sc + 0.04, w.z, az, sc), claim.controlModule, look.numeral);
-      });
-    }
+    // Control Modules, turned to face the viewer, where no belt covers them (modulePlace.ts).
+    piece.claims.forEach((claim, i) => {
+      const a = fx ? fx.claim(piece.id, i) : null;
+      if (a === 'hide') return;
+      let at = modulePose(this.game, piece, i, az);
+      // Sliding from where it lay before (a belt laid or taken away).
+      if (a?.from) at = between(modulePose(a.from.game, a.from.piece, a.from.index, az), at, a.from.t);
+      const h = at.y + y + (a ? a.y : 0), sc = at.s * (a ? a.s : 1);
+      // A module below the number of Mines in play can never be rolled: greyed out.
+      const look = moduleColors(this.colorOf(claim.ownerId), claim.controlModule, this.game?.mineCount ?? 1);
+      this.modules.push(mat4(at.x, h, at.z, az, sc), look.face);
+      this.numerals.push(mat4(at.x, h + 2 * sc + 0.04, at.z, az, sc), claim.controlModule, look.numeral);
+    });
     // Material in buffers, turned with the tile.
     for (const which of ['input', 'output'] as const) {
       const buf = which === 'input' ? piece.input : piece.output;
@@ -500,23 +505,13 @@ export class TableScene {
       for (const part of this.teleporters) part.push(m, color);
       this.portals.push(m);
     }
-    const spot = (piece: BoardPiece, index: number, of: number): { x: number; z: number; s: number } => {
-      const lay = claimLayout(Math.max(1, of));
-      const pl = piecePlacement(piece);
-      const off = lay.offsets[index] ?? { x: 0, z: 0 };
-      const w = modelToWorld({ x: pl.x, z: pl.z, yaw: az }, off.x, off.z);
-      return { x: w.x, z: w.z, s: lay.scale };
-    };
     for (const md of gone.modules) {
-      let at = spot(md.piece, md.index, md.of);
-      if (md.to) {
-        const b = spot(md.to.piece, md.to.index, md.to.of), t = md.to.t;
-        at = { x: at.x + (b.x - at.x) * t, z: at.z + (b.z - at.z) * t, s: at.s + (b.s - at.s) * t };
-      }
+      let at = modulePose(md.game, md.piece, md.index, az, md.of);
+      if (md.to) at = between(at, modulePose(this.game, md.to.piece, md.to.index, az, md.to.of), md.to.t);
       const sc = at.s * md.s;
       const look = moduleColors(this.colorOf(md.owner), md.module, this.game?.mineCount ?? 1);
-      this.modules.push(mat4(at.x, TILE_TOP + md.y, at.z, az, sc), look.face);
-      this.numerals.push(mat4(at.x, TILE_TOP + md.y + 2 * sc + 0.04, at.z, az, sc), md.module, look.numeral);
+      this.modules.push(mat4(at.x, at.y + md.y, at.z, az, sc), look.face);
+      this.numerals.push(mat4(at.x, at.y + md.y + 2 * sc + 0.04, at.z, az, sc), md.module, look.numeral);
     }
   }
 
