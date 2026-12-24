@@ -10,7 +10,7 @@ import { deviceStorage, loadFeel, onFeelChange, prefersReducedMotion, setDeviceF
 import { pageSound } from '../game/sound';
 import { VOICE_INDEX } from './clips';
 import { FIXED_LINES } from './fixedLines';
-import { introLineId, kindOf, type VoiceKind } from './kinds';
+import { kindOf, type VoiceKind } from './kinds';
 import { VoicePlayer, type SayOptions, type VoiceClock, type VoiceSettings } from './player';
 import { WebVoiceBackend } from './webAudio';
 
@@ -96,10 +96,12 @@ export class PageVoice {
     this.warm(FIXED_LINES.map(l => l.id));
   }
 
-  /** The introduction's captions, the step shown and the next first (the introduction opened). */
-  warmIntro(step: number, count: number): void {
-    const ids = Array.from({ length: count }, (_, i) => introLineId(i));
-    const first = [step, step + 1].filter(i => i >= 0 && i < count).map(introLineId);
+  /**
+   * The introduction's captions of the version in use (`ids`, one per step, in order), the step
+   * shown and the next first (the introduction opened).
+   */
+  warmIntro(ids: readonly string[], step: number): void {
+    const first = [step, step + 1].filter(i => i >= 0 && i < ids.length).map(i => ids[i]!);
     this.warm(first, 0);
     this.warm(ids);
   }

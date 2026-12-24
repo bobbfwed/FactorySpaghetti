@@ -21,7 +21,9 @@ import { picJob } from '../guide/figures/render';
 import type { FigModel } from '../guide/figures/types';
 import { BUILDING_NAME } from '../guide/content/facts';
 import { chainRows, powerRows, standInRows, type ChainFactory } from './chain';
-import type { FlatPicture } from './types';
+import { BONUS_TITLE, bonusKindsOf, bonusRows, toWinOf, winRows } from './winning';
+import type { BonusKind } from '../../engine/config';
+import type { FlatPicture, IntroGroup } from './types';
 
 const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
 
@@ -104,13 +106,16 @@ function group(pics: Child[], label: string, cls = '', delay: number | null = nu
 
 // ── The goal ──
 
-function goal(mp: MaterialPictures): HTMLElement {
+function goal(mp: MaterialPictures, group: IntroGroup): HTMLElement {
   const row = h('div', { class: 'in-goalrow' });
   MATS.forEach((m, i) => {
     if (i > 0) row.append(sign('→', i * 420 - 200));
     row.append(fresh(h('div', { class: 'in-goalitem' }, mp.pic(m, 'big'), h('span', { class: 'in-name', text: MATERIAL_NAME[m] })), i * 420));
   });
-  const win = fresh(h('div', { class: 'in-win' }, pips(USUAL_TESSERACTS_TO_WIN, USUAL_TESSERACTS_TO_WIN), h('span', { text: `${toWinWords()} win` })), MATS.length * 420 + 200);
+  // In a known game only its own number (winning.ts); with no game, both.
+  const n = group === 'any' ? USUAL_TESSERACTS_TO_WIN : toWinOf(group);
+  const words = group === 'any' ? toWinWords() : `${n} Tesseracts`;
+  const win = fresh(h('div', { class: 'in-win' }, pips(n, n), h('span', { text: `${words} win` })), MATS.length * 420 + 200);
   return h('div', { class: 'in-flat in-goal' }, row, win);
 }
 
@@ -264,9 +269,46 @@ function close(): HTMLElement {
     fresh(h('div', { class: 'in-tile' }, h('span', { class: 'in-round' }, tutorBulb()), h('span', { text: 'Tutorial mode' })), 300));
 }
 
+// ── Bonus Tesseracts and winning (winning.ts: for the game's number of players) ──
+
+/** A Bonus Tesseract's card, as the game's bonus details show it. */
+function bonusCard(k: BonusKind): HTMLElement {
+  return h('div', { class: 'tg-bpcard in-bcard', attrs: { 'data-bonus': k } },
+    h('span', { class: 'top', text: 'BONUS TESSERACT' }),
+    h('span', { class: 'band' }, icon('pipOn', undefined, 'tg-pip on'), h('b', { text: BONUS_TITLE[k] })));
+}
+
+/** Each Bonus Tesseract of the game's kind is worth one Tesseract mark (with its letter, as in the game). */
+function bonuses(group: IntroGroup): HTMLElement {
+  return h('div', { class: 'in-flat in-bonuses' }, bonusKindsOf(group).map((k, i) => fresh(h('div', { class: 'in-brow' },
+    bonusCard(k), sign('='), h('span', { class: 'in-bmark' }, pips(0, 1, 'Tesseracts', [k]))), i * 450)));
+}
+
+/** What each Bonus Tesseract goes to, with the least it needs (and, with no game known, Belt Weaver's player counts). */
+function bonusRules(group: IntroGroup): HTMLElement {
+  return h('div', { class: 'in-flat in-bonuses in-brules' }, bonusRows(group).map((r, i) => fresh(h('div', { class: 'in-brule' },
+    bonusCard(r.kind),
+    h('div', { class: 'in-bwhat' },
+      h('span', { class: 'in-bmeasure', text: r.measure }),
+      h('span', { class: 'in-bneed' }, 'at least ', h('b', { text: String(r.threshold) })),
+      r.players ? h('span', { class: 'in-bplayers', text: `${r.players} players` }) : null)), i * 450)));
+}
+
+/** The Tesseracts to win, one of them a Bonus Tesseract; with no game known, one row per kind of game. */
+function win(group: IntroGroup): HTMLElement {
+  const rows = winRows(group);
+  return h('div', { class: 'in-flat in-winpage' }, rows.map((r, i) => fresh(h('div', { class: 'in-winrow', attrs: { 'data-to-win': String(r.toWin) } },
+    rows.length > 1 ? h('span', { class: 'in-winwho', text: `${r.players} players` }) : null,
+    h('span', { class: 'in-winpips' }, pips(r.toWin - 1, r.toWin, 'Tesseracts', r.bonuses.slice(0, 1))),
+    h('span', { class: 'in-winn' }, h('b', { text: String(r.toWin) }), ' Tesseracts win')), i * 600)));
+}
+
 /** The flat picture of a step. `still`: no motion (the finished picture). `k`: time scale (the introduction's, speed.ts). */
-export function flatPicture(f: FlatPicture, mp: MaterialPictures, still: boolean, k: number): HTMLElement {
-  const el = f.k === 'goal' ? goal(mp)
+export function flatPicture(f: FlatPicture, mp: MaterialPictures, still: boolean, k: number, group: IntroGroup = 'any'): HTMLElement {
+  const el = f.k === 'goal' ? goal(mp, group)
+    : f.k === 'bonuses' ? bonuses(group)
+    : f.k === 'bonusRules' ? bonusRules(group)
+    : f.k === 'win' ? win(group)
     : f.k === 'values' ? values(mp, f.stage)
       : f.k === 'chain' ? chain(mp)
       : f.k === 'standIn' ? standIn(mp)

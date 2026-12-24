@@ -15,7 +15,7 @@ import type { AppController } from '../../app/controller';
 import { h } from '../dom';
 import { askConfirm } from '../confirmDialog';
 import { pageVoice } from '../voice/voice';
-import { closeIntro, isIntroLoading, isIntroOpen, onIntroOpen, openIntro, refreshIntro, type IntroGameStatus } from './open';
+import { closeIntro, isIntroLoading, isIntroOpen, onIntroOpen, openIntro, refreshIntro, setIntroPlayers, type IntroGameStatus } from './open';
 
 /** "Bea", "Bea and Cal", "Bea, Cal and Dan". */
 export function nameList(names: readonly string[]): string {
@@ -78,6 +78,15 @@ export const INTRO_FAILED_TEXT = 'The introduction could not be opened. You can 
 export const INTRO_YOURS_TEXT = 'The game is waiting for you to finish the introduction.';
 /** The notice above is on screen (it is spoken once each time it appears). */
 let yoursShown = false;
+
+/** The app, as of the last redraw: the introduction reads the number of players of its game from it. */
+let lastCtrl: AppController | null = null;
+// Inside a game the introduction (opened at its start, from the game's menu or from the guide)
+// follows that game's number of players; on the menu and in a lobby, whose count may still change, none.
+setIntroPlayers(() => {
+  const c = lastCtrl;
+  return c && c.screen === 'game' && c.room?.game ? c.room.game.playerCount : null;
+});
 
 /** The game start the overlay was last opened for (room code and the game's seed). */
 let openedFor: string | null = null;
@@ -164,6 +173,7 @@ export function introWaitNotice(ctrl: AppController, cls = ''): HTMLElement | nu
  * an open still loading) when the player leaves the game.
  */
 export function syncIntroAtStart(ctrl: AppController): void {
+  lastCtrl = ctrl;
   const room = ctrl.room;
   const inGame = ctrl.screen === 'game' && !!room?.game;
   if (openHere && !inGame) { openHere = false; closeIntro(); return; }

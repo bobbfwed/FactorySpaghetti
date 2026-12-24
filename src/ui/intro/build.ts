@@ -5,7 +5,8 @@
 
 import { buildTimeline, type Timeline } from '../guide/figures/play';
 import type { PlayExample, PlayStep } from '../guide/figures/types';
-import type { BoardPart, FlatPicture, IntroBoard, IntroScene } from './types';
+import type { BoardPart, FlatPicture, IntroBoard, IntroGroup, IntroScene, IntroStep } from './types';
+import { introLineId } from '../voice/kinds';
 
 /** One board: the example the guide's stage plays, and its replay. */
 export interface BuiltBoard {
@@ -30,11 +31,34 @@ export interface BuiltStep {
   readonly caption: string;
   readonly alt: string;
   readonly picture: StepPicture;
+  /** The voice line that reads this step's caption in this version ("intro.37", "intro.37.few"). */
+  readonly lineId: string;
 }
 
 export interface BuiltIntro {
   readonly boards: readonly BuiltBoard[];
   readonly steps: readonly BuiltStep[];
+  /** The version (the number of players of the game it was opened in: winning.ts introGroup). */
+  readonly group: IntroGroup;
+}
+
+/** A step's words in a version: its own for 'few' and 'many' when it has them, else the 'any' ones. */
+export function stepWords(step: IntroStep, group: IntroGroup): { caption: string; alt: string } {
+  return group !== 'any' && step.variants ? step.variants[group] : { caption: step.caption, alt: step.alt };
+}
+
+/**
+ * The voice line of step `index` in a version. A caption equal to another version's shares its clip:
+ * the 'any' line ("intro.37") when equal to the 'any' caption; 'many' uses the 'few' line when the two
+ * are equal; else the version's own ("intro.37.few", "intro.37.many").
+ */
+export function stepLineId(step: IntroStep, index: number, group: IntroGroup): string {
+  const base = introLineId(index);
+  if (group === 'any' || !step.variants) return base;
+  const c = step.variants[group].caption;
+  if (c === step.caption) return base;
+  if (group === 'many' && c === step.variants.few.caption) return `${base}.few`;
+  return `${base}.${group}`;
 }
 
 const MODULE_MOVES: ReadonlySet<string> = new Set(['SETUP_CLAIM', 'CLAIM_BUILDING', 'UPGRADE_BUILDING']);
@@ -91,7 +115,7 @@ export function introExamples(scenes: readonly IntroScene[]): { examples: PlayEx
 }
 
 /** The whole introduction, every board replayed through the engine. Throws PlayError on a refused move. */
-export function buildIntro(scenes: readonly IntroScene[]): BuiltIntro {
+export function buildIntro(scenes: readonly IntroScene[], group: IntroGroup = 'any'): BuiltIntro {
   const { examples, holds, pictures, turns } = introExamples(scenes);
   const boards: BuiltBoard[] = examples.map((example, i) => ({
     example, timeline: buildTimeline(example), holds: holds[i]!, ...(turns[i] !== undefined ? { portraitTurn: turns[i] } : {}),
@@ -100,9 +124,10 @@ export function buildIntro(scenes: readonly IntroScene[]): BuiltIntro {
   let k = 0;
   for (const scene of scenes) {
     for (const step of scene.steps) {
-      steps.push({ index: k, sceneId: scene.id, sceneTitle: scene.title, caption: step.caption, alt: step.alt, picture: pictures[k]! });
+      const words = stepWords(step, group);
+      steps.push({ index: k, sceneId: scene.id, sceneTitle: scene.title, caption: words.caption, alt: words.alt, picture: pictures[k]!, lineId: stepLineId(step, k, group) });
       k++;
     }
   }
-  return { boards, steps };
+  return { boards, steps, group };
 }

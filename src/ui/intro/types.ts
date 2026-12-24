@@ -40,7 +40,25 @@ export type FlatPicture =
   /** Leverage card faces, with the card price for one Mine. */
   | { readonly k: 'cards'; readonly cards: readonly CardType[] }
   /** The end: the game guide button and the tutorial mode bulb. */
-  | { readonly k: 'close' };
+  | { readonly k: 'close' }
+  /** The Bonus Tesseracts of the game's kind (winning.ts): each card, worth one Tesseract toward winning. */
+  | { readonly k: 'bonuses' }
+  /** What each Bonus Tesseract goes to, with its threshold (winning.ts bonusRows). */
+  | { readonly k: 'bonusRules' }
+  /** The Tesseracts to win, Bonus Tesseracts among them (winning.ts winRows). */
+  | { readonly k: 'win' };
+
+/**
+ * The introduction's version for the number of players of the game it is opened in (winning.ts):
+ * 2 to 4 players ('few'), 5 or 6 ('many'), or no game known ('any', which says both).
+ */
+export type IntroGroup = 'any' | 'few' | 'many';
+
+/** A step's words for one version of the introduction. */
+export interface StepWords {
+  readonly caption: string;
+  readonly alt: string;
+}
 
 /**
  * One part of a board step: an example step without its caption (the intro step has the caption).
@@ -59,8 +77,13 @@ export interface IntroStep {
    * previous step left it). Each move goes through the engine (applyAction).
    */
   readonly parts?: readonly BoardPart[];
-  /** On a flat scene: its picture. */
+  /** On a flat scene: its picture (drawn for the introduction's version: flat.ts). */
   readonly flat?: FlatPicture;
+  /**
+   * A step that depends on the number of players: its words for a game of 2 to 4 players and of 5
+   * or 6 (caption and alt above are the 'any' version). Each version has its own voice clip.
+   */
+  readonly variants?: Readonly<Record<Exclude<IntroGroup, 'any'>, StepWords>>;
 }
 
 /** How the 3D board of a scene looks for its whole length (an animated example without its steps). */

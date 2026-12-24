@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INTRO } from '../../intro/content';
+import { buildIntro } from '../../intro/build';
 import { INTRO_YOURS_TEXT } from '../../intro/gameStart';
 import { CARD_COUNTS, type CardType } from '../../../engine/config';
 import { CARD_NAME } from '../../../session/describe';
@@ -45,7 +46,16 @@ describe('the catalogue of spoken lines', () => {
       const line = lines.find(l => l.id === introLineId(i));
       expect(line?.text, introLineId(i)).toBe(caption);
     });
-    expect(lines.filter(l => l.kind === 'intro')).toHaveLength(captions.length);
+    // Every version of the introduction (the number of players: intro/winning.ts) reads each of
+    // its captions word for word, and no other introduction line exists.
+    const used = new Set<string>();
+    for (const g of ['any', 'few', 'many'] as const) {
+      for (const st of buildIntro(INTRO, g).steps) {
+        used.add(st.lineId);
+        expect(lines.find(l => l.id === st.lineId)?.text, `${g} ${st.lineId}`).toBe(st.caption);
+      }
+    }
+    expect(lines.filter(l => l.kind === 'intro').map(l => l.id).sort()).toEqual([...used].sort());
   });
 
   it('has a line for every Leverage card that can be played on another player, with the card\'s own name', () => {

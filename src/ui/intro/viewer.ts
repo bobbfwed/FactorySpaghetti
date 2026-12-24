@@ -21,6 +21,8 @@ import type { Clock, Motion } from '../guide/figures/player';
 import type { FigureCache } from '../guide/figures/jobs';
 import type { PlayExample } from '../guide/figures/types';
 import { buildIntro, type BuiltIntro, type BuiltStep } from './build';
+import { introGroup } from './winning';
+import type { IntroGroup } from './types';
 import { INTRO } from './content';
 import { MaterialPictures, flatDuration, flatPicture } from './flat';
 import { clampStep, navKey, navLabels } from './nav';
@@ -32,7 +34,6 @@ import { confirmOpen } from '../confirmDialog';
 import { claimIntroPop, owePop, setIntroOpen, type IntroCloseHow, type IntroOptions } from './open';
 import { onFeelChange } from '../game/feel';
 import { pageVoice } from '../voice/voice';
-import { introLineId } from '../voice/kinds';
 
 const HISTORY_KEY = 'fsIntro';
 
@@ -67,13 +68,21 @@ export interface IntroDeps {
 /** The stage's picture source where 3D is not drawn at all (the side panel still works). */
 const NO_3D = { view: (): Promise<null> => Promise.resolve(null), hold: (): void => undefined, unhold: (): void => undefined } as unknown as FigureCache;
 
-let built: BuiltIntro | null = null;
+/** The built introduction of each version (the number of players: winning.ts introGroup), made once. */
+const built = new Map<IntroGroup, BuiltIntro>();
+function builtFor(group: IntroGroup): BuiltIntro {
+  let b = built.get(group);
+  if (!b) { b = buildIntro(INTRO, group); built.set(group, b); }
+  return b;
+}
 let current: IntroView | null = null;
 
 /** Open the overlay in `host`, or bring the open one to these options. */
 export function showIntro(host: HTMLElement, opts: IntroOptions = {}, deps: IntroDeps = {}): IntroView {
   // A view still giving back its history entry (closed a moment ago) finishes first; a new one opens.
   if (current?.closingNow) current.finishNow();
+  // Opened for another number of players (another game): a new overlay for that version.
+  if (current && current.group !== introGroup(opts.players) && !deps.intro) { current.close(null); current.finishNow(); }
   if (current) { current.reopen(opts); return current; }
   current = new IntroView(host, opts, deps);
   return current;
@@ -136,7 +145,7 @@ export class IntroView {
 
   constructor(private readonly host: HTMLElement, opts: IntroOptions, deps: IntroDeps) {
     this.opts = opts;
-    this.intro = deps.intro ?? (built ??= buildIntro(INTRO));
+    this.intro = deps.intro ?? builtFor(introGroup(opts.players));
     this.clock = deps.clock ?? realClock;
     this.motion = deps.motion ?? playMotion();
     this.cache = deps.cache === undefined ? figureCache() : deps.cache;
@@ -174,7 +183,7 @@ export class IntroView {
     host.append(this.root);
     this.offFeel = onFeelChange(() => this.syncVoice());
     this.syncVoice();
-    pageVoice().warmIntro(clampStep(opts.step, this.intro.steps.length), this.intro.steps.length);
+    pageVoice().warmIntro(this.intro.steps.map(st => st.lineId), clampStep(opts.step, this.intro.steps.length));
     if (typeof document !== 'undefined') document.documentElement?.classList?.add('intro-open');
     setIntroOpen(true);
     suspendPlays(true);
@@ -195,6 +204,8 @@ export class IntroView {
   // ── What the controls do ──
 
   get step(): number { return this.index; }
+  /** The version shown (the number of players of its game). */
+  get group(): IntroGroup { return this.intro.group; }
   get count(): number { return this.intro.steps.length; }
   /** The step shown is still animating. */
   get animating(): boolean { return this.moving; }
@@ -397,7 +408,7 @@ export class IntroView {
   private readCaption(): void {
     const v = pageVoice();
     v.stopIntro();
-    v.say(introLineId(this.index));
+    v.say(this.intro.steps[this.index]!.lineId);
   }
 
   /** Read aloud on or off (the speaker in the header): the "The introduction" switch of Voice. */
@@ -438,7 +449,7 @@ export class IntroView {
     const still = !play || this.motion === 'stills';
     // The flat pictures' CSS delays and durations are scaled by --k: the introduction's time scale.
     const k = this.motion === 'stills' ? INTRO_SLOWDOWN : introTimeScale(this.motion);
-    const el = flatPicture(step.picture.flat, this.mats, still, k);
+    const el = flatPicture(step.picture.flat, this.mats, still, k, this.intro.group);
     this.picHost.replaceChildren(el);
     if (!still) {
       this.moving = true;

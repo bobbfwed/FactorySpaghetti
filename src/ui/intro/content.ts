@@ -16,7 +16,8 @@ import { applyAction } from '../../engine/reducer';
 import type { Callout, GlowAt, PlayStart, ScenePiece } from '../guide/figures/types';
 import { CARD_NAME, ORDINAL, USUAL_TESSERACTS_TO_WIN, amount, likeliest, listWords, toWinWords } from '../guide/content/facts';
 import { pointWorld, hexCentreOf } from '../../table/layout';
-import type { BoardPart, IntroScene } from './types';
+import type { BoardPart, IntroGroup, IntroScene } from './types';
+import { BONUS_TITLE, bonusCaption, bonusKindsOf, bonusRulesCaption, goalCaption, toWinOf, winCaption, winRows } from './winning';
 import { chainRows, standInRows } from './chain';
 import { BUILDING_NAME, MATERIAL_NAME } from '../../session/describe';
 import { supplyWords } from '../../play/words';
@@ -163,6 +164,11 @@ export const POWER_PLANT_CAPTION = 'A Power Plant makes the Power Tokens that pa
 /** What a Power Plant gives (config POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD), the start and the limit. */
 export const POWER_YIELD_CAPTION = `With nothing in its input it gives ${POWER_PLANT_BASE_YIELD === 1 ? '1 Power Token' : `${POWER_PLANT_BASE_YIELD} Power Tokens`}; with Ore ${POWER_PLANT_MATERIAL_YIELD.ore}, a Plate ${POWER_PLANT_MATERIAL_YIELD.plate} and a Sphere ${POWER_PLANT_MATERIAL_YIELD.sphere}. Every player starts with a Power Plant and ${STARTING_POWER_TOKENS} Power Tokens, and may hold up to ${POWER_TOKEN_CAP}.`;
 
+/** What a screen reader says for the Bonus Tesseract cards of a version. */
+const bonusAlt = (g: IntroGroup): string => `The Bonus Tesseract cards ${listWords(bonusKindsOf(g).map(k => BONUS_TITLE[k]))}, each equal to one Tesseract mark.`;
+/** What a screen reader says for the win page of a version. */
+const winAlt = (g: IntroGroup): string => winRows(g).map(r => `${r.players} players: ${r.toWin} Tesseract marks, one of them a Bonus Tesseract, win`).join('. ') + '.';
+
 /** Leverage cards shown: extra pieces, a free claim, material, Power Tokens. */
 export const CARD_EXAMPLES: readonly CardType[] = ['overstockSupplies', 'shortSale', 'solarFlare'];
 
@@ -185,6 +191,11 @@ export const INTRO: readonly IntroScene[] = [
       caption: `You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show ${toWinWords()} on their own turn wins.`,
       alt: `Ore, a Plate, a Sphere and a Tesseract in a row, and ${USUAL_TESSERACTS_TO_WIN} Tesseract marks.`,
       flat: { k: 'goal' },
+      // In a game of known size, only its own number of Tesseracts (winning.ts).
+      variants: {
+        few: { caption: goalCaption('few'), alt: `Ore, a Plate, a Sphere and a Tesseract in a row, and ${toWinOf('few')} Tesseract marks.` },
+        many: { caption: goalCaption('many'), alt: `Ore, a Plate, a Sphere and a Tesseract in a row, and ${toWinOf('many')} Tesseract marks.` },
+      },
     }],
   },
   {
@@ -583,6 +594,36 @@ export const INTRO: readonly IntroScene[] = [
       caption: `Leverage cards bend the rules in your favour: extra pieces, free claims, material, Power Tokens. You buy them in your actions step for the number of Mines + 1, and may play up to ${MAX_CARDS_PLAYED_PER_TURN} a turn.`,
       alt: `Leverage cards: ${listWords(CARD_EXAMPLES.map(c => CARD_NAME[c]))}. With one Mine a card costs ${cardCost(1)}.`,
       flat: { k: 'cards', cards: CARD_EXAMPLES },
+    }],
+  },
+  {
+    // The Bonus Tesseracts and how to win, again at the end (the owner, 2026-12-23), for the
+    // game's number of players (winning.ts): each step has words for 2 to 4 and for 5 or 6 players.
+    id: 'bonuses',
+    title: 'Bonus Tesseracts',
+    steps: [
+      {
+        caption: bonusCaption('any'),
+        alt: bonusAlt('any'),
+        flat: { k: 'bonuses' },
+        variants: { few: { caption: bonusCaption('few'), alt: bonusAlt('few') }, many: { caption: bonusCaption('many'), alt: bonusAlt('many') } },
+      },
+      {
+        caption: bonusRulesCaption('any'),
+        alt: bonusRulesCaption('any'),
+        flat: { k: 'bonusRules' },
+        variants: { few: { caption: bonusRulesCaption('few'), alt: bonusRulesCaption('few') }, many: { caption: bonusRulesCaption('many'), alt: bonusRulesCaption('many') } },
+      },
+    ],
+  },
+  {
+    id: 'win',
+    title: 'How you win',
+    steps: [{
+      caption: winCaption('any'),
+      alt: winAlt('any'),
+      flat: { k: 'win' },
+      variants: { few: { caption: winCaption('few'), alt: winAlt('few') }, many: { caption: winCaption('many'), alt: winAlt('many') } },
     }],
   },
   {

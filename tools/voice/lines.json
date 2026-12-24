@@ -4,6 +4,14 @@
     "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts (3 with 5 or 6 players) on their own turn wins."
   },
   {
+    "id": "intro.01.few",
+    "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts on their own turn wins."
+  },
+  {
+    "id": "intro.01.many",
+    "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 3 Tesseracts on their own turn wins."
+  },
+  {
     "id": "intro.02",
     "text": "This is the first Mine. Ore comes out of it without end, at any of its 13 exits."
   },
@@ -141,6 +149,42 @@
   },
   {
     "id": "intro.36",
+    "text": "Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better."
+  },
+  {
+    "id": "intro.36.few",
+    "text": "Three Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better."
+  },
+  {
+    "id": "intro.36.many",
+    "text": "Two Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better."
+  },
+  {
+    "id": "intro.37",
+    "text": "The Investor needs the highest Control Module, at least 10; Belt Weaver the longest belt chain, at least 8, with 2 to 4 players; Factory Empire the most buildings claimed, at least 6."
+  },
+  {
+    "id": "intro.37.few",
+    "text": "The Investor needs the highest Control Module, at least 10; Belt Weaver the longest belt chain, at least 8; Factory Empire the most buildings claimed, at least 6."
+  },
+  {
+    "id": "intro.37.many",
+    "text": "The Investor needs the highest Control Module, at least 10; Factory Empire the most buildings claimed, at least 6."
+  },
+  {
+    "id": "intro.38",
+    "text": "The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or 6 players. Bonus Tesseracts count together with the Tesseracts you make."
+  },
+  {
+    "id": "intro.38.few",
+    "text": "The first player to show 4 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make."
+  },
+  {
+    "id": "intro.38.many",
+    "text": "The first player to show 3 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make."
+  },
+  {
+    "id": "intro.39",
     "text": "That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions."
   },
   {

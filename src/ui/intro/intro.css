@@ -258,6 +258,52 @@ html.intro-open, html.intro-open body { overflow: hidden; }
   .in-ins .in-mineic .ic { width: 38px; }
 }
 
+/* Bonus Tesseracts and how you win (flat.ts bonuses, bonusRules, win): the game's own bonus card and
+   Tesseract marks (the letter tag under a bonus mark, as on the players' tallies), drawn large. */
+.in-bonuses { gap: 16px; }
+.in-brow { display: flex; align-items: center; gap: 12px; }
+.in-bcard { min-width: 168px; }
+.in-bcard .band { font-size: 16px; }
+.in-bmark .tg-pip, .in-winpips .tg-pip { width: 40px; height: 40px; }
+.in-bmark .tg-ptag, .in-winpips .tg-ptag { min-width: 16px; height: 18px; font-size: 12px; line-height: 16px; }
+.in-bmark { padding-bottom: 18px; }
+.in-brule { display: flex; align-items: center; gap: 12px; width: min(100%, 460px); }
+.in-bwhat { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; color: var(--text-2); font-weight: 650; line-height: 1.25; }
+.in-bmeasure { color: var(--text); font-weight: 750; }
+.in-bneed b { color: var(--gold); font-size: 18px; }
+.in-bplayers { display: inline-block; align-self: flex-start; margin-top: 2px; padding: 1px 8px; border-radius: 8px; background: rgba(232, 183, 48, 0.14); color: var(--gold); font-size: 12.5px; font-weight: 800; }
+.in-winpage { gap: 26px; }
+.in-winrow { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.in-winwho { font-size: 14px; font-weight: 800; letter-spacing: 0.04em; color: var(--text-2); }
+.in-winpips { padding-bottom: 20px; }
+.in-winpips .tg-pips { display: inline-flex; gap: 8px; }
+.in-winn { font-size: 18px; font-weight: 800; color: var(--text); }
+.in-winn b { color: var(--gold); font-size: 26px; margin-right: 4px; }
+@media (min-width: 700px) {
+  .in-bcard { min-width: 210px; }
+  .in-bcard .band { font-size: 19px; }
+  .in-bcard .top { font-size: 11px; }
+  .in-bmark .tg-pip, .in-winpips .tg-pip { width: 56px; height: 56px; }
+  .in-bwhat { font-size: 16px; }
+  .in-brule { width: min(100%, 560px); }
+  .in-winn { font-size: 22px; }
+  .in-winn b { font-size: 34px; }
+}
+@media (max-height: 520px) {
+  .in-bonuses { gap: 6px; }
+  .in-brow, .in-brule { gap: 8px; }
+  .in-bcard { min-width: 140px; }
+  .in-bcard .band { font-size: 14px; padding-top: 3px; padding-bottom: 4px; }
+  .in-bcard .top { padding-top: 3px; padding-bottom: 2px; }
+  .in-bmark .tg-pip, .in-winpips .tg-pip { width: 30px; height: 30px; }
+  .in-bmark { padding-bottom: 14px; }
+  .in-bwhat { font-size: 12.5px; }
+  .in-bneed b { font-size: 15px; }
+  .in-winpage { gap: 10px; }
+  .in-winrow { flex-direction: row; gap: 12px; }
+  .in-winpips { padding-bottom: 16px; }
+}
+
 .in-dicerow { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .in-mines, .in-faces { display: flex; gap: 8px; align-items: center; }
 /* The Mine icon is two hexagons side by side: wider than tall (the icon's own proportions), as

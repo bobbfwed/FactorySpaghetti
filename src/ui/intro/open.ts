@@ -28,6 +28,19 @@ export interface IntroOptions {
   readonly onStartNow?: () => void;
   /** It could not be opened (the chunk did not load, or building it failed). */
   readonly onFailed?: (err: unknown) => void;
+  /**
+   * The number of players of the game it is opened in, for the pages that depend on it (winning.ts);
+   * null: no game (the start menu, a lobby). Missing: the game on screen now, if any (setIntroPlayers).
+   */
+  readonly players?: number | null;
+}
+
+/** The number of players of the game on screen now, or null (set by gameStart.ts from the app). */
+let playersNow: () => number | null = () => null;
+
+/** Tell the introduction where to read the number of players of the game on screen. */
+export function setIntroPlayers(fn: () => number | null): void {
+  playersNow = fn;
 }
 
 let host: HTMLElement | null = null;
@@ -87,7 +100,10 @@ export function openIntro(opts: IntroOptions = {}): void {
   void import('./viewer')
     .then(m => {
       if (cancelled) { loading = false; return; }
-      try { m.showIntro(host ?? document.body, opts); } catch (err) { fail(err); return; }
+      // The version for the game on screen now (read when it opens, so another game gets its own).
+      let players: number | null = null;
+      try { players = opts.players !== undefined ? opts.players : playersNow(); } catch { players = null; }
+      try { m.showIntro(host ?? document.body, { ...opts, players }); } catch (err) { fail(err); return; }
       loading = false;
     })
     .catch(fail);
