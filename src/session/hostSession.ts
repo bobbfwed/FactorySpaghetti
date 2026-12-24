@@ -188,6 +188,8 @@ export class HostSession {
   private stepKey: string | null = null;
   private stepSeat: number | null = null;
   private stepFollowUp: { seat: number; turn: string; key: string } | null = null;
+  /** The move counter at which the dice's time was last added to the actions' limit (once a roll: not again after a pause). */
+  private diceShownAt: number | null = null;
   /** The wait and move counter at which no move could be made when the time ran out (none is armed again there). */
   private stepStuck: string | null = null;
   private botTimer: unknown = null;
@@ -1887,7 +1889,8 @@ export class HostSession {
     if (this.stepStuck === `${wait.key}@${r.seq}`) return undefined;
     const follow = this.stepFollowUp;
     const followUp = !!follow && follow.seat === wait.seat && follow.turn === wait.turn && (g!.phase !== 'actions' || follow.key === wait.key);
-    const len = (followUp ? stepFollowUpMs(ms) : ms) + (g!.phase === 'actions' ? rollShowMs(r.lastEvents) : 0);
+    const len = (followUp ? stepFollowUpMs(ms) : ms) + (g!.phase === 'actions' && this.diceShownAt !== r.seq ? rollShowMs(r.lastEvents) : 0);
+    if (g!.phase === 'actions') this.diceShownAt = r.seq;
     const armed = { seat: wait.seat, key: wait.key, seq: r.seq };
     this.stepKey = wait.key;
     this.stepSeat = wait.seat;

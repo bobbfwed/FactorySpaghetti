@@ -135,6 +135,17 @@ describe('pausing a solo game', () => {
     expect(host.room.stepDeadline).toEqual({ seat: 0, at: sched.now() + STEP_TIMEOUT_MS });
   });
 
+  it('paused right after her roll: the full time again, without the time of the dice a second time', async () => {
+    const { host, sched, ann } = await solo(annsRoll(), 0);
+    expect(await ann.act({ type: 'ROLL_DICE', rolls: [] })).toEqual({ ok: true });
+    expect(host.room.game!.phase).toBe('actions');
+    expect(host.room.stepDeadline!.at - sched.now()).toBeGreaterThan(STEP_TIMEOUT_MS);
+    host.setPaused(true);
+    await sched.advance(HOUR);
+    host.setPaused(false);
+    expect(host.room.stepDeadline).toEqual({ seat: 0, at: sched.now() + STEP_TIMEOUT_MS });
+  });
+
   it('the operate-or-skip limit stops, and starts again with its full time', async () => {
     const { host, sched } = await solo(annOwesOp(), 0);
     expect(host.room.opDeadline).toBe(sched.now() + FACTORY_OP_TIMEOUT_MS);

@@ -109,8 +109,8 @@ export interface PlayView {
    * Absent outside them.
    */
   tileSymbols?: TileSymbolRow[];
-  /** The big button. */
-  primary: { label: string; enabled: boolean; hint?: string } | null;
+  /** The big button. `ends`: pressing it ends the step (Done with actions, End turn, the round-end Finish). */
+  primary: { label: string; enabled: boolean; hint?: string; ends?: true } | null;
   /**
    * My roll step or my end of turn with nothing picked up: the big button is the only thing left to
    * press, so the device may press it after a countdown (autoContinue.ts). `key` names this step of

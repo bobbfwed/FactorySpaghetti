@@ -808,7 +808,7 @@ export class PlayController {
     const v = b.view;
     v.step = myTurn ? 'actions' : 'waiting';
     v.instruction = n > 1 ? W.pendingMineMany(n) : W.pendingMine;
-    if (myTurn) v.primary = { label: W.actionsDone, enabled: false, hint: W.decideFirst };
+    if (myTurn) v.primary = { label: W.actionsDone, enabled: false, hint: W.decideFirst, ends: true };
     for (const p of v.prompts) {
       if (!p.options.some(o => o.enabled)) continue;
       const pieceId = (p.anchor as { pieceId: string }).pieceId;
@@ -1115,7 +1115,7 @@ export class PlayController {
     } else if (g.productionIncreaseBudget > 0) {
       hint = W.unspentPI(g.productionIncreaseBudget);
     }
-    v.primary = { label: W.actionsDone, enabled: !!end, ...(hint ? { hint } : {}) };
+    v.primary = { label: W.actionsDone, enabled: !!end, ...(hint ? { hint } : {}), ends: true };
     if (end) b.onPrimary = (): void => this.send(end);
 
     this.actionsIdleTargets(b, g, player, legal);
@@ -2001,7 +2001,7 @@ export class PlayController {
       // Nothing to choose: one explicit button ends the turn.
       const placed = !!player.meepleOnPieceId;
       v.instruction = placed ? (cardsLeft ? W.meepleDoneCards : W.meepleDone) : W.noMeepleSpot;
-      v.primary = { label: placed ? W.endTurn : W.noMeepleSpotEnd, enabled: !!end };
+      v.primary = { label: placed ? W.endTurn : W.noMeepleSpotEnd, enabled: !!end, ends: true };
       if (end) b.onPrimary = (): void => this.send(end);
       if (isExtraMode(this.mode)) return this.buildExtra(b, g, me, player, legal);
       // Nothing picked up: ending the turn is what is left, so the device may end it by itself.
@@ -2072,7 +2072,7 @@ export class PlayController {
     // The big button names the card only when finishing leads to one (a hand-out is coming and a
     // card can be drawn); at the last round end, or with no card left, it is the plain Finish.
     const card = oreEnd !== undefined && freeCardComing(g);
-    v.primary = { label: card ? W.roundEndDoneCard : together ? W.roundEndDoneTogether : W.roundEndDone, enabled: !!end };
+    v.primary = { label: card ? W.roundEndDoneCard : together ? W.roundEndDoneTogether : W.roundEndDone, enabled: !!end, ends: true };
     if (card && ore > 0) v.notes = [...v.notes, W.roundEndChoiceNote(ore, oreInsteadAmount(g))];
     // Finishing while the free claim still waits for an earlier player, or with free upgrades left
     // that the engine lets me use now, gives them up: ask first (finishQuestion.ts).

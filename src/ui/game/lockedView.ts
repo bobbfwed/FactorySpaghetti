@@ -44,7 +44,7 @@ export function lockReasonOf(f: LockFacts): LockReason {
 export function busyView(v: PlayView): PlayView {
   return {
     ...v,
-    primary: v.primary ? { label: v.primary.label, enabled: false } : null,
+    primary: v.primary ? { label: v.primary.label, enabled: false, ...(v.primary.ends ? { ends: true as const } : {}) } : null,
     targets: [], ghost: null, confirmBar: null, selection: null, menu: null, choices: null, prompts: [], discard: null, hint: null, route: null, beltStart: null, hoverRoute: null, meeplePick: null,
     tray: v.tray.map(t => (t.state === 'lit' ? { module: t.module, state: 'inTray' as const } : t)),
     bank: v.bank.map(({ reason: _r, ...b }) => ({ ...b, enabled: false })),

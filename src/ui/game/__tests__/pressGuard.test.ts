@@ -1,8 +1,7 @@
 // The double-tap guard: a control that just changed under the finger does not take the press.
 
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { CLICK_AFTER_UP_MS, PRESS_WINDOW_MS, STEP_PAUSE_MS, StepWatch, allowPress, observe, startedOnControl, type Control } from '../pressGuard';
+import { CLICK_AFTER_UP_MS, PRESS_WINDOW_MS, allowPress, clickCounts, observe, startedOnControl, type ClickFacts, type Control } from '../pressGuard';
 
 const loose = { strict: false, stateChangedAt: -1e9 };
 
@@ -118,35 +117,26 @@ describe('a press acts only for what it was meant for (0.2.04)', () => {
     expect(startedOnControl({ control: null, upAt: 5000 - CLICK_AFTER_UP_MS - 1 }, keyed(ENTRY), 5000)).toBe(true);
   });
 
-  it('a second tap on "Roll" just after the dice have landed does not end the actions', () => {
-    // As measured in the browser: Roll at 0; "Done with actions" shows greyed at 15; live at 860; second tap at 900.
-    const w = new StepWatch();
-    w.see('1|roll|true', true, -5000);
-    w.see('1|actions|true', false, 15);
-    w.see('1|actions|true', true, 860);
-    const done = observe(observe(undefined, 'primary:Roll 1 die', -5000), 'primary:Done with actions', 15);
-    // The older waits are over by then (the fault of 0.2.03).
-    expect(allowPress(done, 'primary:Done with actions', 900, { strict: true, stateChangedAt: 15 })).toBe(true);
-    expect(w.tooSoon(900)).toBe(true);
-    expect(w.tooSoon(860 + STEP_PAUSE_MS - 1)).toBe(true);
-    expect(w.tooSoon(860 + STEP_PAUSE_MS)).toBe(false);
-  });
-
-  it('the pause is only at the start of a step: not after each belt, and again after "Back to actions"', () => {
-    const w = new StepWatch();
-    w.see('1|actions|true', true, 0);
-    w.see('1|actions|true', false, 3000); // a belt is being laid
-    w.see('1|actions|true', true, 3400);
-    expect(w.tooSoon(3410)).toBe(false);
-    w.see('1|meeple|true', false, 4000);
-    expect(w.tooSoon(4010)).toBe(false); // its big button is greyed: nothing to hold back
-    w.see('1|actions|true', true, 6000);
-    expect(w.tooSoon(6300)).toBe(true);
-  });
-
-  it('the table screen asks both before a click goes through', () => {
-    const view = readFileSync(new URL('../tableGameView.ts', import.meta.url), 'utf8');
-    expect(view).toContain('!startedOnControl(pressStart, c, now)');
-    expect(view).toContain("el.dataset.primary === '1' && stepWatch.tooSoon(now)");
+  it('the decision of the click listener: both rules, a paused button, and a control without a key', () => {
+    const at = { x: 10, y: 10 };
+    const facts = (c: Control, over: Partial<ClickFacts> = {}): ClickFacts => ({
+      now: 5005, control: c, act: c.keyed ? c.name : null, start: { control: c, upAt: 5000 }, keyboard: false, big: false, pauseLeft: 0,
+      seen: { key: c.name, since: 0 }, strict: true, stateChangedAt: 0, at, prev: null, ...over,
+    });
+    const done = keyed('primary:Done with actions');
+    expect(clickCounts(facts(done))).toBe(true);
+    expect(clickCounts(facts(done, { start: { control: keyed('primary:Roll 1 die'), upAt: 5000 } }))).toBe(false);
+    expect(clickCounts(facts(done, { start: { control: null, upAt: 5000 } }))).toBe(false);
+    // Waiting: neither a finger nor the keyboard presses it; another control beside it is not held.
+    expect(clickCounts(facts(done, { big: true, pauseLeft: 300 }))).toBe(false);
+    expect(clickCounts(facts(done, { big: true, pauseLeft: 300, keyboard: true }))).toBe(false);
+    expect(clickCounts(facts(keyed('bank:buyBelt'), { pauseLeft: 300 }))).toBe(true);
+    // The keyboard has no finger: where the last tap began does not matter.
+    expect(clickCounts(facts(done, { keyboard: true, start: { control: null, upAt: 5000 } }))).toBe(true);
+    // The older double-tap guard still applies after these.
+    expect(clickCounts(facts(done, { stateChangedAt: 4900 }))).toBe(false);
+    // Without an action key only where the press began counts.
+    expect(clickCounts(facts(plain('x|Close'), { seen: undefined }))).toBe(true);
+    expect(clickCounts(facts(plain('x|Close'), { start: { control: null, upAt: 5000 }, seen: undefined }))).toBe(false);
   });
 });

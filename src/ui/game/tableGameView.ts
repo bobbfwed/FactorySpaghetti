@@ -55,7 +55,7 @@ import { FxLayer } from './fx';
 import { pageSound } from './sound';
 import { HANDOVER_TIMES, Stage, type Shown, type StageHost } from './stage';
 import { SPEED_FACTOR } from '../../table/playback';
-import { StepWatch, allowPress, observe, startedOnControl, type Control, type Press, type PressStart, type Seen } from './pressGuard';
+import { StepWatch, clickCounts, observe, type Control, type Press, type PressStart, type Seen } from './pressGuard';
 import { placeAll, type AnchorItem, type Pt } from './anchors';
 import { refusalText } from '../../app/gameText';
 import { DUR } from '../../table/transition';
@@ -73,7 +73,7 @@ import { askCard, placeAskCard, promptCards } from './prompts';
 import { BAR_HIDDEN, attachSheetDrag, barNeeds, comesBack, contentHeight, insetsReframe, naturalSheetHeight, settledInset, type BarNeeds } from './sheetDrag';
 import { keepTurnChipInView, seatChips, seatDetails, seatPlates } from './seats';
 import { edgeTabs, sidePanel } from './sidePanel';
-import { confirmBar, turnBar } from './turnBar';
+import { bigButtonOf, confirmBar, turnBar } from './turnBar';
 import { handPopover, phoneSheet, yourPanel } from './yourArea';
 import { bonusClosed, bonusPopover, bonusStrip } from './bonusUi';
 import { celebrations, createFanfare } from './tesseractFanfare';
@@ -273,8 +273,9 @@ export function tableGameView(ctrl: AppController): View {
   // Double-tap guard (pressGuard.ts): what each move control showed, and when the picture last changed.
   let seenByEl = new WeakMap<Element, Seen>();
   let stateChangedAt = -1e9;
-  /** When the big button could first be pressed in the step on screen (pressGuard.ts). */
+  /** When the big button waits because it has just taken another meaning (pressGuard.ts), and the redraw at the end of that. */
   const stepWatch = new StepWatch();
+  let pauseTimer: ReturnType<typeof setTimeout> | null = null;
   // A move in flight: which control was pressed and when, to show "Sending…" after a moment.
   let pressedEl: Element | null = null;
   let sendStartedAt = 0;
@@ -893,6 +894,7 @@ export function tableGameView(ctrl: AppController): View {
     if (!ctx) return;
     auto.sync();
     ctx.auto = auto;
+    ctx.bigPaused = syncBigPause(ctx);
     if (phone) syncBarHidden(ctx);
     // The connection was closed by the host (this player was removed, the room ended, ...): the
     // table stays as a still picture behind a panel that says why, with the ways on. No turn
@@ -952,7 +954,7 @@ export function tableGameView(ctrl: AppController): View {
     if (phone && ctx.landscape) for (const el of hud.querySelectorAll<HTMLElement>('.tg-sheet > .tg-instr2')) snapToWholeLines(el);
     if (phone) syncScrollFades(hud);
     if (!phone) fitHand(hud.querySelector<HTMLElement>('.tg-yours'));
-    observeControls(ctx);
+    observeControls();
     syncRollTimer();
     // The Tip card first (clear of every panel), then the board's free area, then the piece/dice
     // panel (clear of the card too).
@@ -989,11 +991,19 @@ export function tableGameView(ctrl: AppController): View {
     edge.set(feed, freeArea, canvasAt);
   }
 
-  /** Record what each move control shows now (double-tap guard) and mark the one sending. */
-  function observeControls(ctx: Ctx): void {
+  /** Whether the big button waits now; one redraw is asked for when it stops waiting. */
+  function syncBigPause(ctx: Ctx): boolean {
     const now = performance.now();
-    const big = hud.querySelector<HTMLElement>('[data-primary="1"]');
-    stepWatch.see(`${ctx.game.round}|${ctx.view.step}|${ctx.view.myTurn}`, !!big && big.getAttribute('aria-disabled') !== 'true', now);
+    stepWatch.see(`${ctx.game.round}|${ctx.view.step}|${ctx.view.myTurn}`, bigButtonOf(ctx.view), now);
+    const left = stepWatch.left(now);
+    if (pauseTimer) { clearTimeout(pauseTimer); pauseTimer = null; }
+    if (left > 0) pauseTimer = setTimeout(() => { pauseTimer = null; schedule(); }, left);
+    return left > 0;
+  }
+
+  /** Record what each move control shows now (double-tap guard) and mark the one sending. */
+  function observeControls(): void {
+    const now = performance.now();
     for (const el of hud.querySelectorAll<HTMLElement>('[data-act]')) seenByEl.set(el, observe(seenByEl.get(el), el.dataset.act ?? '', now));
     const pending = !!ctrl.state.online?.client.pending;
     const showSending = pending && now - sendStartedAt >= SENDING_AFTER_MS;
@@ -1033,20 +1043,15 @@ export function tableGameView(ctrl: AppController): View {
   hud.addEventListener('click', (e) => {
     const c = controlAt(e.target);
     if (!c) return;
+    const el = (c.el as HTMLElement).closest<HTMLElement>('[data-act]');
     const now = performance.now();
-    const drop = (): void => { blocked++; e.stopImmediatePropagation(); e.preventDefault(); };
-    // A tap that began on something else (the table, the button that was here before) never presses this.
-    if (e.detail > 0 && !startedOnControl(pressStart, c, now)) { drop(); return; }
-    const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-act]') : null;
-    if (!el) return;
-    // The big button of a step that has only just begun.
-    if (el.dataset.primary === '1' && stepWatch.tooSoon(now)) { drop(); return; }
-    // A click from the keyboard (detail 0) has no position: the guard then waits out the window as before.
-    const at = e.detail > 0 ? { x: e.clientX, y: e.clientY } : undefined;
-    const ok = allowPress(seenByEl.get(el), el.dataset.act ?? '', now, {
-      strict: el.dataset.strict === '1', stateChangedAt, ...(at ? { at, prev: pressPrev } : {}),
+    const ok = clickCounts({
+      now, control: c, act: el?.dataset.act ?? null, start: pressStart, keyboard: e.detail === 0,
+      big: el?.dataset.primary === '1' || el?.dataset.ends === '1', pauseLeft: stepWatch.left(now),
+      seen: el ? seenByEl.get(el) : undefined, strict: el?.dataset.strict === '1', stateChangedAt, at: { x: e.clientX, y: e.clientY }, prev: pressPrev,
     });
-    if (!ok) { drop(); return; }
+    if (!ok) { blocked++; e.stopImmediatePropagation(); e.preventDefault(); return; }
+    if (!el) return;
     pressedEl = el;
   }, true);
 
@@ -1826,6 +1831,7 @@ export function tableGameView(ctrl: AppController): View {
       fanfare.dispose();
       if (flashTimer) clearTimeout(flashTimer);
       if (sendingTimer) clearTimeout(sendingTimer);
+      if (pauseTimer) clearTimeout(pauseTimer);
       seenByEl = new WeakMap();
       if (ticker) clearInterval(ticker);
       if (toastTimer) clearTimeout(toastTimer);

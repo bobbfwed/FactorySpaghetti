@@ -115,6 +115,8 @@ export interface Ctx {
   notice?: (text: string) => void;
   /** The countdown that presses the big button by itself (autoContinueUi.ts); absent where none runs. */
   auto?: { view: AutoView | null; wait(): void } | null;
+  /** The big button (and Finish with Ore beside it) has just taken another meaning: shown greyed, takes no press yet (pressGuard.ts StepWatch). */
+  bigPaused?: boolean;
 }
 
 export function seatColor(room: Room, seat: number | null | undefined): SeatColor {

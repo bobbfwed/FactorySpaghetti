@@ -19,17 +19,19 @@
 //  - A click counts only on the control the finger went down on (startedOnControl): still showing the
 //    same key, or, for a control without a key, the same element or one that looks the same. On a touch screen a tap on a building opens its menu before the browser
 //    sends the click of that same tap, and the click lands on the menu entry now under the finger.
-//  - The big button takes no press in the first STEP_PAUSE_MS after it can first be pressed in a new
-//    step (StepWatch). It shows "Done with actions", greyed, from the moment the dice start to
-//    tumble, so the other waits are long over when it goes live, and an impatient second tap on
-//    "Roll" ended the actions.
+//  - The big button waits STEP_PAUSE_MS (StepWatch), greyed, when it can first be pressed in a new
+//    step, and each time a button that ends the step (Done with actions, End turn, the round-end
+//    Finish) comes live where another button was. It showed "Done with actions", greyed, from the
+//    moment the dice started to tumble or the last belt to drop, so the other waits were over soon
+//    after it went live, and an impatient second tap on "Roll" or "Place 1 belt" ended the actions.
+// clickCounts puts all of them together: the one decision of the table screen's click listener.
 // Pure: time and positions are passed in.
 
 export const PRESS_WINDOW_MS = 350;
 /** A press this close to the previous one (CSS px), within the window, may be a double tap's second tap. */
 export const DOUBLE_TAP_PX = 24;
 
-/** The big button takes no press this long after it can first be pressed in a new step. */
+/** The big button (and what ends the step beside it) takes no press this long after it changed its meaning. */
 export const STEP_PAUSE_MS = 700;
 /** The click of a tap follows the finger's lift within this; a later one has no finger of its own (a screen reader's press). */
 export const CLICK_AFTER_UP_MS = 700;
@@ -52,20 +54,42 @@ export function startedOnControl(start: PressStart | null, control: Control, now
   return start.control.name === control.name;
 }
 
-/** Notes when the big button could first be pressed in the step on screen. Told on every redraw. */
+/** The big button as the screen offers it (turnBar.ts bigButtonOf). */
+export interface BigButton {
+  /** Its action key. */
+  readonly key: string;
+  /** It can be pressed. */
+  readonly live: boolean;
+  /** Pressing it ends the step: Done with actions, End turn, the round-end Finish. */
+  readonly ends: boolean;
+  /** It confirms a choice (a placement, a card's target): never held back. */
+  readonly confirms: boolean;
+}
+
+/** When the big button waits because it has just taken another meaning. Told of the button on every redraw. */
 export class StepWatch {
   private step: string | null = null;
-  private liveAt: number | null = null;
+  /** The step's own button (not a confirmation) has been live in this step. */
+  private begun = false;
+  /** The key of the button that was last live, whatever it was. */
+  private last: string | null = null;
+  private pausedFrom: number | null = null;
 
-  /** `step` names the step of the turn on screen; `live`: its big button can be pressed now. */
-  see(step: string, live: boolean, now: number): void {
-    if (step !== this.step) { this.step = step; this.liveAt = null; }
-    if (live && this.liveAt === null) this.liveAt = now;
+  /** `step` names the step of the turn on screen; `b`: its big button now, or null for none. */
+  see(step: string, b: BigButton | null, now: number): void {
+    if (step !== this.step) { this.step = step; this.begun = false; this.pausedFrom = null; }
+    if (!b?.live) return;
+    const first = !b.confirms && !this.begun;
+    if (!b.confirms) this.begun = true;
+    // The same button that was live before (greyed meanwhile, or not): a pause running goes on, none starts.
+    if (b.key === this.last && !first) return;
+    this.last = b.key;
+    this.pausedFrom = first || b.ends ? now : null;
   }
 
-  /** The step's big button has only just become pressable: a press now was meant for what was there before. */
-  tooSoon(now: number): boolean {
-    return this.liveAt !== null && now - this.liveAt < STEP_PAUSE_MS;
+  /** How long the button still waits (ms); 0 when it takes a press. */
+  left(now: number): number {
+    return this.pausedFrom === null ? 0 : Math.max(0, this.pausedFrom + STEP_PAUSE_MS - now);
   }
 }
 
@@ -115,4 +139,35 @@ export function allowPress(seen: Seen | undefined, key: string, now: number, ctx
   }
   if (ctx.strict && now - ctx.stateChangedAt < w) return false;
   return true;
+}
+
+/** A click on a control of the game screen, as the listener finds it. */
+export interface ClickFacts {
+  readonly now: number;
+  /** The control under the click, and where the press began (null: no finger, or none any more). */
+  readonly control: Control;
+  readonly start: PressStart | null;
+  /** The action key it stands for (its own, or that of the control it is part of); null for none. */
+  readonly act: string | null;
+  /** From the keyboard or a screen reader's activation: it has no finger and no place. */
+  readonly keyboard: boolean;
+  /** The big button or one that ends the step beside it, and how long it still waits (StepWatch.left). */
+  readonly big: boolean;
+  readonly pauseLeft: number;
+  /** What the control last showed (observe), whether it is a strict one, and when the picture last changed. */
+  readonly seen: Seen | undefined;
+  readonly strict: boolean;
+  readonly stateChangedAt: number;
+  readonly at: { readonly x: number; readonly y: number };
+  readonly prev: Press | null;
+}
+
+/** Whether the click goes through. A control without an action key is held only to where its press began. */
+export function clickCounts(f: ClickFacts): boolean {
+  // A tap that began on something else (the table, the button that was here before) never presses this.
+  if (!f.keyboard && !startedOnControl(f.start, f.control, f.now)) return false;
+  if (f.act === null) return true;
+  if (f.big && f.pauseLeft > 0) return false;
+  // Without a place the guard waits out the window as for a control that changed.
+  return allowPress(f.seen, f.act, f.now, { strict: f.strict, stateChangedAt: f.stateChangedAt, ...(f.keyboard ? {} : { at: f.at, prev: f.prev }) });
 }

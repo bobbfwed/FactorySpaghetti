@@ -18,6 +18,7 @@ import { introPending } from '../../session/room';
 import { INTRO_WAIT_LABEL } from './lockedView';
 import { introWaitNotice } from '../intro/gameStart';
 import { autoCount, autoName, autoWaitButton, runningAuto } from './autoContinueUi';
+import type { BigButton } from './pressGuard';
 import type { GameState } from '../../engine/state';
 
 /**
@@ -200,6 +201,16 @@ export function confirmLabel(v: PlayView): string {
 }
 
 /**
+ * What the big button is in `v`: its action key, whether it can be pressed, whether pressing it ends
+ * the step, and whether it is a choice's confirmation. Null where there is none (off turn). One
+ * source for the button itself (primaryButton) and for the pause that keeps a second tap off it.
+ */
+export function bigButtonOf(v: PlayView): BigButton | null {
+  if (v.confirmBar?.confirm && !v.menu && !v.choices) return { key: `confirm:${confirmLabel(v)}:${v.selection?.label ?? ''}`, live: true, ends: false, confirms: true };
+  return v.primary && { key: `primary:${v.primary.label}`, live: v.primary.enabled, ends: !!v.primary.ends, confirms: false };
+}
+
+/**
  * The big button. One rule for the whole game: while a choice waits for confirmation (a
  * placement, the meeple, a belt, a card's targets) the big button is that confirmation, named
  * for what it confirms; the floating âœ“ is a second way. Otherwise it is the step's next action;
@@ -208,21 +219,24 @@ export function confirmLabel(v: PlayView): string {
 export function primaryButton(ctx: Ctx, cls = ''): HTMLElement | null {
   const v = ctx.view;
   const p = v.primary;
-  if (v.confirmBar?.confirm && !v.menu && !v.choices) {
+  const big = bigButtonOf(v);
+  if (big?.confirms) {
     const label = confirmLabel(v);
-    return h('button', { class: `btn btn-gold btn-lg tg-primary ${cls}`, attrs: { 'data-primary': 'confirm', 'data-act': `confirm:${label}:${v.selection?.label ?? ''}`, 'data-strict': '1' }, onclick: () => ctx.play.confirm() },
+    return h('button', { class: `btn btn-gold btn-lg tg-primary ${cls}`, attrs: { 'data-primary': 'confirm', 'data-act': big.key, 'data-strict': '1' }, onclick: () => ctx.play.confirm() },
       icon('check'), label);
   }
-  if (p) {
+  if (p && big) {
+    // Just changed under the finger: greyed until a second tap meant for the button before it is past.
+    const off = !p.enabled || !!ctx.bigPaused;
     const why = !p.enabled && p.hint ? p.hint : null;
     // The countdown that presses it by itself (autoContinueUi.ts): the seconds after the label, and
     // "Wait" beside it. The move control's name (data-act) stays the same as the number changes.
     const auto = p.enabled ? runningAuto(ctx.auto, v) : null;
     const btn = h('button', {
-      class: `btn btn-gold btn-lg tg-primary${p.enabled ? '' : ' is-disabled'}${why ? ' has-why' : ''}${auto ? ' has-auto' : ''} ${cls}`,
+      class: `btn btn-gold btn-lg tg-primary${off ? ' is-disabled' : ''}${why ? ' has-why' : ''}${auto ? ' has-auto' : ''} ${cls}`,
       title: p.enabled ? p.label : p.hint ?? p.label,
       attrs: {
-        'aria-disabled': String(!p.enabled), 'data-primary': '1', 'data-act': `primary:${p.label}`, 'data-strict': '1',
+        'aria-disabled': String(off), 'data-primary': '1', 'data-act': big.key, 'data-strict': '1',
         ...(auto ? { 'aria-label': autoName(p.label, auto) } : {}),
       },
       onclick: () => ctx.play.primary(),
@@ -286,8 +300,9 @@ export function oreInsteadButton(ctx: Ctx): HTMLElement | null {
   if (!it || !it.enabled || (ctx.view.confirmBar?.confirm && !ctx.view.menu && !ctx.view.choices)) return null;
   const words = W.roundEndDoneOre(it.ore);
   return h('button', {
-    class: 'btn btn-dark tg-undo tg-ore', title: it.label,
-    attrs: { 'data-act': it.id, 'aria-label': it.label }, onclick: () => ctx.play.choose(it.id),
+    class: `btn btn-dark tg-undo tg-ore${ctx.bigPaused ? ' is-disabled' : ''}`, title: it.label,
+    // (`data-ends`: it ends the round-end steps as the big button does, and waits with it.)
+    attrs: { 'data-act': it.id, 'aria-label': it.label, 'data-ends': '1', 'aria-disabled': String(!!ctx.bigPaused) }, onclick: () => ctx.play.choose(it.id),
   }, h('span', { class: 'lbl' }, `${words.before} `, icon('ore', undefined, 'ic small'), ` ${words.after}`));
 }
 
