@@ -197,6 +197,13 @@ export interface PlayStep {
   readonly caption: string;
   /** Not a move: the board jumps to a new staged position ("later in the game"). Applied first. */
   readonly jump?: PlayStart;
+  /**
+   * Not moves: the board grows to this staged position, and what is new on it arrives as the table
+   * shows it (pieces drop in, Control Modules land on them, belts are laid). For pictures that build
+   * a board up in front of the reader (the introduction). Applied before `turnTo` and the moves; a
+   * step that grows has no moves of its own.
+   */
+  readonly grow?: PlayStart;
   /** Not a move: the turn passes to `seat`, in `phase` (what happens in between is not shown). */
   readonly turnTo?: { readonly seat: number; readonly phase: TurnPhase };
   /** Engine moves, in order. Each is animated as the game animates it. */
@@ -238,6 +245,8 @@ export interface PlaySide {
   readonly steps?: boolean;
   /** These players' Tesseracts toward winning (Tesseracts held and bonus cards). */
   readonly tesseracts?: readonly number[];
+  /** The Bonus Tesseracts of the game, those `player` holds lit (the introduction). */
+  readonly bonuses?: boolean;
   /** Belts and Teleporters in the supply, in the holdings rows. */
   readonly supply?: boolean;
   /**

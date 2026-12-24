@@ -10,7 +10,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 
 **New**
 - Until you roll, you can take back the board piece (or Mine) you just placed and place it again: "Move the piece", beside the Roll button. This changed the rules of the digital game: see `RULES_CHANGES.md`.
-- New pages at the end of the introduction: the Bonus Tesseracts, a simple factory line that makes a Tesseract, The Investor, and how you win. They show the numbers of the game you are in: 4 Tesseracts with 2 to 4 players, 3 with 5 or 6.
+- New pages at the end of the introduction: the Bonus Tesseracts and how to take each one, a simple factory line that makes a Tesseract, built up while the voice explains it, and how you win. They show the numbers of the game you are in: 4 Tesseracts with 2 to 4 players, 3 with 5 or 6.
 
 **Better**
 - Belts no longer hide the numbers on Control Modules. A Control Module in the way of a belt moves to a free spot on its building, or lies on top of the belts when there is none.
@@ -20,6 +20,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 - In Tutorial mode, suggested belts are a light blue outline, so they no longer look as if they were already laid.
 
 **Fixed**
+- A Plate or Sphere waiting in a building's output no longer disappears while the dice are thrown. It stays there until it moves on.
 - A quick second tap on "Roll", "Place belts" or "Back to actions" no longer ends your actions. "Done with actions" waits a moment before it can be pressed.
 - On a phone, one tap on a building could also press an entry of the menu it opened.
 - A dropped Mine is now placed before Overstock Supplies pieces from the stack under it, and Scouting Drone cannot take a piece from under it. A message says when a Mine has dropped. This corrects the rules of the digital game: see `RULES_CHANGES.md`.

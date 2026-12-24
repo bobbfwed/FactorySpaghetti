@@ -36,6 +36,8 @@ import { onFeelChange } from '../game/feel';
 import { pageVoice } from '../voice/voice';
 
 const HISTORY_KEY = 'fsIntro';
+/** A caption asked for that is not heard this long after (its clip is late or missing) is not waited for by the picture. */
+const READING_LATE_MS = 2200;
 
 const realClock: Clock = {
   now: () => performance.now(),
@@ -114,6 +116,11 @@ export class IntroView {
   private index = 0;
   private board: BoardMount | null = null;
   private flatTimer: unknown = null;
+  /** The reading of the caption shown: when it was asked for, whether the voice took it, and when it was first heard. */
+  private read: { asked: number; taken: boolean; heard: number | null } = { asked: 0, taken: false, heard: null };
+  /** When the board step shown began to play. */
+  private playedAt = 0;
+  private readonly offLine: () => void;
   /** The step shown is still animating (Next skips it). */
   private moving = false;
   private readonly picHost: HTMLElement;
@@ -182,6 +189,7 @@ export class IntroView {
         this.nextBtn));
     host.append(this.root);
     this.offFeel = onFeelChange(() => this.syncVoice());
+    this.offLine = pageVoice().onLine(e => { if (e.state === 'start' && e.id === this.intro.steps[this.index]!.lineId) this.read.heard = this.clock.now(); });
     this.syncVoice();
     pageVoice().warmIntro(this.intro.steps.map(st => st.lineId), clampStep(opts.step, this.intro.steps.length));
     if (typeof document !== 'undefined') document.documentElement?.classList?.add('intro-open');
@@ -299,6 +307,7 @@ export class IntroView {
     const how = this.closing ?? null;
     // The caption being read stops with the overlay.
     this.offFeel();
+    this.offLine();
     pageVoice().stopIntro();
     this.stopPicture();
     this.disposeBoard();
@@ -412,7 +421,21 @@ export class IntroView {
   private readCaption(): void {
     const v = pageVoice();
     v.stopIntro();
-    v.say(this.intro.steps[this.index]!.lineId);
+    // Set first: a clip that is ready starts (and is heard) inside say().
+    this.read = { asked: this.clock.now(), taken: false, heard: null };
+    this.read.taken = v.say(this.intro.steps[this.index]!.lineId);
+  }
+
+  /**
+   * How long the caption shown has been read (ms), for the parts of a picture that wait for their
+   * words; null while its reading is about to start. Without the voice (off, or its clip late) the
+   * time since the picture began: the same pace.
+   */
+  private readingMs(): number | null {
+    const now = this.clock.now();
+    if (this.read.heard !== null) return now - this.read.heard;
+    if (this.read.taken && now - this.read.asked < READING_LATE_MS) return null;
+    return now - Math.max(this.read.asked, this.playedAt);
   }
 
   /** Read aloud on or off (the speaker in the header): the "The introduction" switch of Voice. */
@@ -477,6 +500,7 @@ export class IntroView {
       this.fit(b);
       if (play && b.ok && this.motion !== 'stills') {
         this.moving = true;
+        this.playedAt = this.clock.now();
         b.runner.play(pic.first, pic.last, () => {
           this.moving = false;
           this.syncAgain();
@@ -511,7 +535,7 @@ export class IntroView {
     if (portrait && turn !== undefined) ex.turn = turn;
     const stage = new DomStage(ex, timeline, pic, ex.side ? side : null, this.cache ?? NO_3D);
     // The stage draws every move, flight and lit part at the runner's scale: the introduction's (speed.ts).
-    const runner = new PartRunner({ stage, clock: this.clock, motion: this.motion, slowdown: INTRO_SLOWDOWN, ...boardParts(this.intro.boards[n]!) });
+    const runner = new PartRunner({ stage, clock: this.clock, motion: this.motion, slowdown: INTRO_SLOWDOWN, reading: (): number | null => this.readingMs(), ...boardParts(this.intro.boards[n]!) });
     const mount: BoardMount = { board: n, wrap, pic, ex, stage, runner, ok: this.cache ? null : false };
     this.board = mount;
     this.resizeObs?.observe(pic);

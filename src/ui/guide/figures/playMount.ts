@@ -8,7 +8,7 @@
 // are Web Animations held at a time the player sets, and everything stops when the page changes
 // or the guide closes. A picture that cannot be drawn leaves the step list; nothing is thrown or logged.
 
-import { BELT_COST, CONTROL_MODULE_MAX, MATERIAL_VALUES, MINE_COSTS, cardCost, teleporterCost, tesseractsToWin } from '../../../engine/config';
+import { BELT_COST, BONUS_KINDS, CONTROL_MODULE_MAX, MATERIAL_VALUES, MINE_COSTS, bonusInPlay, cardCost, teleporterCost, tesseractsToWin } from '../../../engine/config';
 import type { GameState, Material, PlayerId } from '../../../engine/state';
 import { tesseractCount } from '../../../engine/rules/scoring';
 import { nextMinePrice } from '../../../play/info';
@@ -19,7 +19,8 @@ import { PLAYER_COLOR_HEX, type Ghost, type Target } from '../../../table/types'
 import { BUFFER_MATERIAL_SCALE, MODULE_SIZE, TILE_TOP, piecePlacement } from '../../../table/layout';
 import { modulePlace } from '../../../table/modulePlace';
 import { h } from '../../dom';
-import { COLORS } from '../../icons';
+import { COLORS, icon } from '../../icons';
+import { BONUS_TESSERACT_NAME } from '../content/facts';
 import { cardFace, count, die, moduleTray, pips } from '../../game/pieces';
 import { FLIGHT_EASING, flightFrames, flightToken, type Point } from '../../game/fx';
 import { outcomeOf, outcomeText } from '../../game/rollOutcome';
@@ -216,7 +217,9 @@ export class DomStage implements PlayStage {
       if (cur.key !== 'still') {
         cur.key = 'still';
         v.show(step.from, {}, 0);
-        v.show(step.after, {}, 0, !step.jumped);
+        // The board grows (PlayStep.grow): what is new arrives as in the game.
+        if (step.grow) v.animate(step.after, step.grow.steps, cur.k, 0);
+        else v.show(step.after, {}, 0, !step.jumped);
       }
       v.draw(t, this.ctx);
       return;
@@ -590,6 +593,7 @@ class SidePanel {
   private readonly stepsEl: HTMLElement | null = null;
   private readonly bankEl: HTMLElement | null = null;
   private readonly handEl: HTMLElement | null = null;
+  private readonly bonusEl: HTMLElement | null = null;
   private readonly tessEls = new Map<number, HTMLElement>();
   private restIndex = -1;
   /** Modules lit (being chosen), travelling (pocket empty before the state says so), or coming home. */
@@ -633,6 +637,7 @@ class SidePanel {
       this.tessEls.set(p, row);
       el.append(row);
     }
+    if (s.bonuses) { this.bonusEl = h('div', { class: 'g-pbonuses' }); el.append(this.bonusEl); }
     if (s.hand) { this.handEl = h('div', { class: 'g-phand' }); el.append(this.handEl); }
     if (s.bank) { this.bankEl = h('div', { class: 'g-pbank' }); el.append(this.bankEl); }
     if (s.roll) { this.rollEl = h('div', { class: 'g-proll' }); el.append(this.rollEl); }
@@ -687,6 +692,12 @@ class SidePanel {
     }
     for (const [p, row] of this.tessEls) {
       row.replaceChildren(h('span', { class: 'g-pname' }, h('span', { class: 'sw' }), row.dataset.name ?? ''), pips(tesseractCount(game, p as PlayerId), tesseractsToWin(game.playerCount)));
+    }
+    if (this.bonusEl && me) {
+      this.bonusEl.replaceChildren(...BONUS_KINDS.filter(k => bonusInPlay(game.playerCount, k)).map(k => {
+        const has = me.bonusTesseracts[k];
+        return h('span', { class: `g-pbonus${has ? ' on' : ''}`, attrs: { 'data-bonus': k } }, icon(has ? 'pipOn' : 'pipOff', undefined, `tg-pip ${has ? 'on' : 'off'}`), BONUS_TESSERACT_NAME[k]);
+      }));
     }
     if (this.stepsEl) this.drawSteps(this.turnOf);
     if (this.handEl && me) {

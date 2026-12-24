@@ -37,6 +37,8 @@ export interface StepRun {
   readonly from: GameState;
   /** The board changed without a move (a jump): shown at once. */
   readonly jumped: boolean;
+  /** How what is new arrives when the board grows without a move (PlayStep.grow); null: it does not. */
+  readonly grow: TransitionPlan | null;
   readonly moves: readonly MoveRun[];
   /** The state the step rests on. */
   readonly after: GameState;
@@ -218,6 +220,12 @@ export function buildTimeline(ex: PlayExample): Timeline {
     if (step.jump) { from = startState(step.jump); kept = []; }
     if (step.turnTo) from = passTurn(from, step.turnTo.seat, step.turnTo.phase);
     let cur = from;
+    let grow: TransitionPlan | null = null;
+    if (step.grow) {
+      if (step.moves?.length || step.jump) throw new PlayError(`${ex.id} step ${i + 1}: a step that grows has no moves and no jump`);
+      cur = startState(step.grow);
+      grow = planTransition(from, cur, []);
+    }
     const moves: MoveRun[] = [];
     for (const [j, m] of (step.moves ?? []).entries()) {
       const seat = m.seat ?? activeSeat(cur);
@@ -233,7 +241,7 @@ export function buildTimeline(ex: PlayExample): Timeline {
     const marks = [...(ex.keepMarks ? kept : []), ...(step.callouts ?? [])];
     if (ex.keepMarks) kept = marks;
     steps.push({
-      caption: step.caption, from, jumped, moves, after: cur,
+      caption: step.caption, from, jumped, grow, moves, after: cur,
       events: moves.flatMap(m => m.events),
       glow: glowOf(step.glow, cur),
       marks,
@@ -396,6 +404,7 @@ export function stepTiming(step: StepRun, k: number, tray: boolean, travel = fal
     segments.push({ move: i, at: t, lead, anim });
     t += lead + anim;
   });
+  if (step.grow) t = step.grow.baseMs * k;
   // A step whose moves show nothing (material that does not move) still rests on screen a moment.
   t = Math.max(t, STILL_STEP_MS * k);
   return { segments, total: Math.max(t, 1) };

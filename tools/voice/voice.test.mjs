@@ -5,6 +5,16 @@ import { lineToPhonemes, splitOverrides, toKokoro } from './phonemes.mjs';
 import { buildIndex, differences, validateLines } from './generate.mjs';
 import { checkSpeed, limitPeak, splitPhonemes, trimSilence } from './voice.mjs';
 import { take } from './samples.mjs';
+import { pauses, snap } from './cues.mjs';
+
+test('words begin at the end of the pause before them, when there is one near', () => {
+  const rate = 1000, clip = new Float32Array(2000).fill(.5);
+  clip.fill(0, 600, 800); // a comma
+  clip.fill(0, 1500, 1550); // the stop inside a word
+  assert.deepEqual(pauses(clip, rate), [[600, 800]]);
+  assert.equal(snap(500, [[600, 800]]), 800);
+  assert.equal(snap(1500, [[600, 800]]), 1500);
+});
 
 test('ch and j become the single symbols Kokoro was trained on', () => {
   assert.equal(toKokoro('tʃˈɪp'), 'ʧˈɪp');

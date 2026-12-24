@@ -6,7 +6,7 @@
 
 import {
   FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD,
-  BONUS_THRESHOLDS, POWER_TOKEN_CAP, STARTING_POWER_TOKENS, cardCost, pieceTemplate,
+  POWER_TOKEN_CAP, STARTING_POWER_TOKENS, cardCost, pieceTemplate,
   type CardType, type Material,
 } from '../../engine/config';
 import { MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS } from '../../engine/rules/mineRewards';
@@ -18,9 +18,9 @@ import { CARD_NAME, ORDINAL, USUAL_TESSERACTS_TO_WIN, amount, likeliest, listWor
 import { pointWorld, hexCentreOf } from '../../table/layout';
 import type { BoardPart, IntroGroup, IntroScene } from './types';
 import {
-  STRATEGY_LINE_CAPTION, STRATEGY_MODULES, STRATEGY_PIECES, STRATEGY_RUN_CAPTION, STRATEGY_START, STRATEGY_TESSERACT_CAPTION,
-  investorAlt, investorCaption, investorStart,
+  STRATEGY_BUILD, STRATEGY_EMPTY, STRATEGY_LINE_CAPTION, STRATEGY_MODULES, STRATEGY_PIECES, STRATEGY_RUN_CAPTION, STRATEGY_TESSERACT_CAPTION,
 } from './strategy';
+import { BONUS_FRAME, bonusHowAlt, bonusHowCaption, bonusParts, investorBoard } from './bonusBoards';
 import { BONUS_TITLE, bonusCaption, bonusKindsOf, bonusRulesCaption, goalCaption, toWinOf, winCaption, winRows } from './winning';
 import { chainRows, standInRows } from './chain';
 import { BUILDING_NAME, MATERIAL_NAME } from '../../session/describe';
@@ -622,11 +622,11 @@ export const INTRO: readonly IntroScene[] = [
   },
   {
     // A simple strategy (the owner, 2026-12-23; strategy.ts): a factory line from the Mine to a
-    // Tesseract, each run one roll of the die, then The Investor on top of it.
+    // Tesseract, built up as it is named, then each run one roll of the die.
     id: 'strategy',
     title: 'A simple strategy',
     board: {
-      start: STRATEGY_START,
+      start: STRATEGY_EMPTY,
       frame: { pieces: STRATEGY_PIECES.map(p => p.id), pad: 3 },
       portraitTurn: 1.5,
       side: { player: 0, holdings: [0], roll: true },
@@ -635,8 +635,8 @@ export const INTRO: readonly IntroScene[] = [
     steps: [
       {
         caption: STRATEGY_LINE_CAPTION,
-        alt: 'Blue\'s two Plate Factories, Sphere Factory and Tesseract Factory around the Mine, and five belts; Ore flows into every input that needs it.',
-        parts: [{ moves: [{ act: { type: 'END_ACTIONS' } }] }],
+        alt: 'Beside the Mine two Plate Factories, a Sphere Factory and a Tesseract Factory of Blue\'s are placed one after another, then five belts; Ore flows into every input that needs it.',
+        parts: STRATEGY_BUILD,
       },
       {
         caption: STRATEGY_RUN_CAPTION,
@@ -659,20 +659,21 @@ export const INTRO: readonly IntroScene[] = [
     ],
   },
   {
-    id: 'investor',
-    title: 'The Investor',
+    // Each Bonus Tesseract won once, quickly, on a board of its own (the owner, 2026-12-24; bonusBoards.ts).
+    id: 'bonus-how',
+    title: 'Bonus Tesseracts',
     board: {
-      start: investorStart('any'),
-      startFor: investorStart,
-      frame: { pieces: STRATEGY_PIECES.map(p => p.id), pad: 3 },
+      start: investorBoard('any'),
+      startFor: investorBoard,
+      frame: { pieces: BONUS_FRAME, pad: 3 },
       portraitTurn: 1.5,
-      side: { player: 0, tray: true, upgrades: true, tesseracts: [0] },
+      side: { player: 0, bonuses: true, travel: false },
     },
     steps: [{
-      caption: investorCaption('any'),
-      alt: investorAlt('any'),
-      parts: [{ moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'tf', oldModule: STRATEGY_MODULES.tf, newModule: BONUS_THRESHOLDS.investor, fromMineCredit: true } }] }],
-      variants: { few: { caption: investorCaption('few'), alt: investorAlt('few') }, many: { caption: investorCaption('many'), alt: investorAlt('many') } },
+      caption: bonusHowCaption('any'),
+      alt: bonusHowAlt('any'),
+      partsFor: bonusParts,
+      variants: { few: { caption: bonusHowCaption('few'), alt: bonusHowAlt('few') }, many: { caption: bonusHowCaption('many'), alt: bonusHowAlt('many') } },
     }],
   },
   {

@@ -1,9 +1,8 @@
-// "A simple strategy" and "The Investor": real engine moves on a staged board, every input of every
-// factory supplied, a Tesseract really made, The Investor going to the player whose Control Module
-// reaches 10, and the count that wins in each version (the number of players).
+// "A simple strategy": the line built up piece by piece as the voice names it, every piece and belt
+// placed where the rules allow it, every input of every factory supplied, a Tesseract really made.
 
 import { describe, expect, it } from 'vitest';
-import { BONUS_THRESHOLDS, FACTORY_POWER_COST, PLAYER_COUNTS, tesseractsToWin } from '../../../engine/config';
+import { FACTORY_POWER_COST } from '../../../engine/config';
 import { applyAction } from '../../../engine/reducer';
 import { resolveDirectAdjacency } from '../../../engine/rules/flow';
 import type { GameState, Material } from '../../../engine/state';
@@ -11,11 +10,9 @@ import { startState } from '../../guide/figures/play';
 import { buildIntro, type BuiltIntro } from '../build';
 import { INTRO } from '../content';
 import {
-  DIE_FACES, INVESTOR_MINES, LATER_MINES, STRATEGY_BELTS, STRATEGY_LINE_CAPTION, STRATEGY_MODULES, STRATEGY_PIECES, STRATEGY_RUN_CAPTION, STRATEGY_START,
-  STRATEGY_TESSERACT_CAPTION, investorCaption,
+  STRATEGY_BUILD, STRATEGY_LINE_CAPTION, STRATEGY_MODULES, STRATEGY_RUN_CAPTION, STRATEGY_START, STRATEGY_TESSERACT_CAPTION,
 } from '../strategy';
-import { minePlacementError } from '../../../engine/rules/buildings';
-import { introGroup } from '../winning';
+import { isAdjacentToBoard, isCoordsOccupied } from '../../../engine/rules/pieces';
 
 const piece = (s: GameState, id: string): GameState['board'][number] => s.board.find(p => p.id === id)!;
 const steps = (b: BuiltIntro, scene: string): BuiltIntro['steps'][number][] => b.steps.filter(s => s.sceneId === scene);
@@ -33,13 +30,38 @@ describe('a simple strategy: the factory line', () => {
   const b = buildIntro(INTRO, 'any');
 
   it('every move is accepted by the engine', () => {
-    for (const scene of ['strategy', 'investor']) {
+    for (const scene of ['strategy']) {
       for (const st of steps(b, scene)) {
         if (st.picture.kind !== 'board') continue;
         const tl = b.boards[st.picture.board]!.timeline;
         for (let i = st.picture.first; i <= st.picture.last; i++) for (const m of tl.steps[i]!.moves) expect(applyAction(m.before, m.action).ok).toBe(true);
       }
     }
+  });
+
+  it('starts with the Mine alone; each building goes down with its words, then the belts, all where the rules allow', () => {
+    const { from, all } = span(b, 'strategy', 0);
+    expect(from.board.map(p => p.id)).toEqual(['mine-1']);
+    expect(from.belts).toEqual([]);
+    const fresh = all.map((s, i) => s.board.filter(p => !(all[i - 1] ?? from).board.some(x => x.id === p.id)).map(p => p.type));
+    expect(fresh).toEqual([['plateFact', 'plateFact'], ['sphereFact'], ['tesseractFact'], ['blank', 'blank', 'blank', 'blank'], [], []]);
+    expect(all.map(s => s.belts.length)).toEqual([0, 0, 0, 0, 5, 5]);
+    expect(STRATEGY_BUILD.map(p => p.cue)).toEqual(['two Plate Factories', 'a Sphere Factory', 'a Tesseract Factory', 'Belts bring Ore', undefined, undefined]);
+    // One piece after another, each beside the board as it is then, on a free space.
+    let board = from.board;
+    for (const p of all[all.length - 1]!.board.slice(1)) {
+      expect(isCoordsOccupied(p.coord, board), p.id).toBe(false);
+      expect(isAdjacentToBoard(p.coord, board), p.id).toBe(true);
+      board = [...board, p];
+    }
+    // Each belt by the engine's own move (more than one turn's worth: only one may start at the Mine a turn).
+    let s: GameState = { ...all[3]!, phase: 'actions' };
+    for (const x of all[4]!.belts) {
+      const r = applyAction({ ...s, mineBeltPlacedThisTurn: false }, { type: 'PLACE_BELT', pieceId: x.pieceId, fromPoint: x.fromPoint, toPoint: x.toPoint });
+      if (!r.ok) throw new Error(`${x.id}: ${r.error.code}`);
+      s = r.state;
+    }
+    expect(s.belts).toHaveLength(5);
   });
 
   it('every input of every factory is supplied by the board itself: Ore from the Mine, the Plates and the Sphere from the factories', () => {
@@ -73,73 +95,16 @@ describe('a simple strategy: the factory line', () => {
   });
 });
 
-describe('The Investor', () => {
-  it('goes to the player whose Control Module reaches 10, adding one Tesseract to the count that wins, in each version', () => {
-    for (const n of PLAYER_COUNTS) {
-      const g = introGroup(n);
-      const b = buildIntro(INTRO, g);
-      const { from, after } = span(b, 'investor');
-      expect(from.players[0]!.bonusTesseracts.investor).toBe(false);
-      expect(after.players[0]!.bonusTesseracts.investor).toBe(true);
-      expect(piece(after, 'tf').claims[0]!.controlModule).toBe(BONUS_THRESHOLDS.investor);
-      expect(after.playerCount).toBe(n <= 4 ? 2 : 5);
-      const real = after.players[0]!.inventory.tesseract;
-      expect(real + 1).toBe(tesseractsToWin(n));
-      expect(steps(b, 'investor')[0]!.caption).toBe(investorCaption(g));
-    }
-  });
-
-  it('is on a later board with enough Mines that every Control Module on the line can be rolled, the 10 too', () => {
-    for (const g of ['any', 'few', 'many'] as const) {
-      const b = buildIntro(INTRO, g);
-      const { from, after } = span(b, 'investor');
-      expect(from.mineCount).toBe(INVESTOR_MINES);
-      expect(from.board.filter(p => p.type === 'mine')).toHaveLength(from.mineCount);
-      // One die per Mine: the totals that can come up (from the dice, not typed in).
-      const lo = from.mineCount, hi = from.mineCount * DIE_FACES;
-      for (const p of after.board) for (const c of p.claims) {
-        expect(c.controlModule, `${p.id} ${c.controlModule}`).toBeGreaterThanOrEqual(lo);
-        expect(c.controlModule, `${p.id} ${c.controlModule}`).toBeLessThanOrEqual(hi);
-      }
-      // The stack under the second Mine is open now that its Mine is placed; the claim floor is the Mines.
-      expect(from.stacks[1].available).toBe(true);
-      expect(from.unplacedMines.some(m => m.id === 'mine-2')).toBe(false);
-    }
-    expect(INVESTOR_MINES * DIE_FACES).toBeGreaterThanOrEqual(BONUS_THRESHOLDS.investor);
-    expect((INVESTOR_MINES - 1) * DIE_FACES).toBeLessThan(BONUS_THRESHOLDS.investor);
-  });
-
-  it('the second Mine could have been placed there by the rules, and it changes nothing on the line', () => {
-    const s0 = startState(STRATEGY_START);
-    const placing = { ...s0, pendingMineIds: [s0.unplacedMines[0]!.id], unplacedMines: s0.unplacedMines.slice(1), phase: 'placePiece' } as GameState;
-    for (const m of LATER_MINES.slice(0, INVESTOR_MINES - 1)) {
-      expect(minePlacementError(placing, { q: m.q, r: m.r }, m.rot ?? 0)).toBeNull();
-      const placed = applyAction(placing, { type: 'PLACE_MINE', coord: { q: m.q, r: m.r }, rotation: m.rot ?? 0 });
-      expect(placed.ok).toBe(true);
-    }
-    const flow = (s: GameState): unknown => resolveDirectAdjacency(s).board.filter(p => !p.id.startsWith('mine')).map(p => [p.id, p.input?.slots]);
-    const later = startState({ scene: { pieces: [...STRATEGY_PIECES, ...LATER_MINES.slice(0, INVESTOR_MINES - 1)], belts: STRATEGY_BELTS }, turn: { seat: 0, phase: 'actions' } });
-    expect(flow(later)).toEqual(flow(s0));
-  });
-
-  it('captions: the right number that wins in each version', () => {
-    expect(investorCaption('few')).toContain('three Tesseracts of your own, that makes the 4 that win');
-    for (const g of ['any', 'few', 'many'] as const) expect(investorCaption(g)).toMatch(/^Later, with two Mines, raise a Control Module to 10/);
-    expect(investorCaption('many')).toContain('two Tesseracts of your own, that makes the 3 that win');
-    expect(investorCaption('any')).toContain('toward the 4 that win, or 3 with 5 or 6 players');
-  });
-});
-
 describe('the captions are read aloud', () => {
   it('plain sentences, no symbols or parentheses, short enough', () => {
-    for (const c of [STRATEGY_LINE_CAPTION, STRATEGY_RUN_CAPTION, STRATEGY_TESSERACT_CAPTION, investorCaption('any'), investorCaption('few'), investorCaption('many')]) {
-      expect(c.length, c).toBeLessThanOrEqual(175);
+    for (const c of [STRATEGY_LINE_CAPTION, STRATEGY_RUN_CAPTION, STRATEGY_TESSERACT_CAPTION]) {
+      expect(c.length, c).toBeLessThanOrEqual(185);
       expect(c).not.toMatch(/[()→+=]/);
     }
   });
 
   it('the strategy comes after the Bonus Tesseracts and before How you win', () => {
     const ids = INTRO.map(s => s.id);
-    expect(ids.slice(ids.indexOf('bonuses'), ids.indexOf('bonuses') + 4)).toEqual(['bonuses', 'strategy', 'investor', 'win']);
+    expect(ids.slice(ids.indexOf('bonuses'), ids.indexOf('bonuses') + 4)).toEqual(['bonuses', 'strategy', 'bonus-how', 'win']);
   });
 });

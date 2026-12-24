@@ -62,9 +62,9 @@ describe('the introduction builds', () => {
     }
   });
 
-  it('a step that changes nothing on the board still changes the picture (moves, a glow, markers or a jump)', () => {
+  it('a step that changes nothing on the board still changes the picture (moves, a glow, markers, a jump or a board that grows)', () => {
     const { examples } = introExamples(INTRO);
-    for (const ex of examples) for (const st of ex.steps) expect(!!(st.moves?.length || st.glow || st.callouts?.length || st.jump), `${ex.id}: ${st.caption}`).toBe(true);
+    for (const ex of examples) for (const st of ex.steps) expect(!!(st.moves?.length || st.glow || st.callouts?.length || st.jump || st.grow), `${ex.id}: ${st.caption}`).toBe(true);
   });
 
   it('the learner is always Blue, player 0', () => {

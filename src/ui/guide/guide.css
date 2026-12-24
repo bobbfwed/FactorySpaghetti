@@ -290,6 +290,12 @@ html.guide-open, html.guide-open body { overflow: hidden; }
 .g-pturn .tg-step.now .n { background: var(--seat); color: #fff; }
 .g-ptess { flex: 1 1 150px; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 10px; background: #1a1a1d; min-height: 36px; }
 .g-ptess .tg-pip { width: 18px; height: 18px; }
+/* The Bonus Tesseracts of the game (PlaySide.bonuses): the one just won lights up. */
+.g-pbonuses { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; }
+.g-pbonus { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 10px; background: #1a1a1d; font-size: 13.5px; font-weight: 750; color: var(--text-3); white-space: nowrap; }
+.g-pbonus .tg-pip { width: 18px; height: 18px; }
+@media (max-width: 480px) { .g-pbonuses { gap: 5px; } .g-pbonus { gap: 4px; padding: 7px; font-size: 12.5px; } .g-pbonus .tg-pip { width: 15px; height: 15px; } }
+.g-pbonus.on { color: var(--text); background: rgba(232, 183, 48, 0.16); box-shadow: inset 0 0 0 1.5px var(--gold); }
 .g-phand { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; }
 .g-pcards { display: flex; gap: 8px; flex-wrap: wrap; }
 .g-pcards .tg-card { width: 96px; height: 134px; }

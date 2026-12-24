@@ -1,5 +1,5 @@
 {
-  "version": "50e9d8755835",
+  "version": "194283c8646e",
   "voice": "am_fenrir",
   "speed": 1.15,
   "clips": {
@@ -234,9 +234,9 @@
       "ms": 6440
     },
     "intro.38": {
-      "file": "intro.38-6ec9352a.mp3",
-      "text": "A simple way to start: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.",
-      "ms": 8870
+      "file": "intro.38-61238da0.mp3",
+      "text": "The simplest way to manufacture Tesseracts: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.",
+      "ms": 10340
     },
     "intro.39": {
       "file": "intro.39-30c69809.mp3",
@@ -249,19 +249,19 @@
       "ms": 6490
     },
     "intro.41": {
-      "file": "intro.41-327994fc.mp3",
-      "text": "Later, with two Mines, raise a Control Module to 10 and The Investor is yours. It adds one Tesseract toward the 4 that win, or 3 with 5 or 6 players.",
-      "ms": 9650
+      "file": "intro.41-ce74c12e.mp3",
+      "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, with 2 to 4 players, and claim 6 buildings for Factory Empire.",
+      "ms": 9020
     },
     "intro.41.few": {
-      "file": "intro.41.few-f7e54e18.mp3",
-      "text": "Later, with two Mines, raise a Control Module to 10 and The Investor is yours. With three Tesseracts of your own, that makes the 4 that win.",
-      "ms": 7730
+      "file": "intro.41.few-07f5b87d.mp3",
+      "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, and claim 6 buildings for Factory Empire.",
+      "ms": 7740
     },
     "intro.41.many": {
-      "file": "intro.41.many-a68c379b.mp3",
-      "text": "Later, with two Mines, raise a Control Module to 10 and The Investor is yours. With two Tesseracts of your own, that makes the 3 that win.",
-      "ms": 7750
+      "file": "intro.41.many-7a817e0b.mp3",
+      "text": "Raise a Control Module to 10 for The Investor, and claim 6 buildings for Factory Empire.",
+      "ms": 5140
     },
     "intro.42": {
       "file": "intro.42-e7adc88e.mp3",

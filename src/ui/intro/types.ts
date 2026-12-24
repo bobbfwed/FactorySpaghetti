@@ -64,8 +64,11 @@ export interface StepWords {
  * One part of a board step: an example step without its caption (the intro step has the caption).
  * `holdMs`: a step without moves (a picture that only lights something) rests this long when the
  * intro step plays, instead of the usual still-step time.
+ * `cue`: words of the caption; the part waits until the voice reaches them (cues.ts has the times
+ * measured in the clips; without the voice the picture keeps the same times).
+ * `pace`: this part's animation takes this share of the introduction's usual time (0.5: twice as fast).
  */
-export type BoardPart = Omit<PlayStep, 'caption'> & { readonly holdMs?: number };
+export type BoardPart = Omit<PlayStep, 'caption'> & { readonly holdMs?: number; readonly cue?: string; readonly pace?: number };
 
 export interface IntroStep {
   /** At most two short sentences, in the rulebook's words. */
@@ -77,6 +80,8 @@ export interface IntroStep {
    * previous step left it). Each move goes through the engine (applyAction).
    */
   readonly parts?: readonly BoardPart[];
+  /** Parts that depend on the introduction's version (the number of players). Used instead of `parts`. */
+  readonly partsFor?: (group: IntroGroup) => readonly BoardPart[];
   /** On a flat scene: its picture (drawn for the introduction's version: flat.ts). */
   readonly flat?: FlatPicture;
   /**

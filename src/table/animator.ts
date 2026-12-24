@@ -285,11 +285,14 @@ export class Animator implements SceneFx {
           material: s.material, x: s.from.x + (s.to.x - s.from.x) * e, y: TILE_TOP + 0.05 + 3 * Math.sin(Math.PI * e),
           z: s.from.z + (s.to.z - s.from.z) * e, yaw: piece ? piecePlacement(piece).yaw : 0, s: BUFFER_MATERIAL_SCALE,
         });
-      } else if (s.kind === 'flow' && p <= 0 && s.toBuffer !== undefined) {
-        // Going back (#59): until it sets off, it still lies in the input it leaves.
+      } else if (s.kind === 'flow' && p <= 0) {
+        // Until it sets off it still lies where it was: in the input it leaves (going back, #59), or
+        // in the output of the building that made it (a roll moves it on only after the dice).
+        // Ore out of a Mine lies nowhere before.
         const piece = s.fromPieceId ? this.prev?.board.find(b => b.id === s.fromPieceId) : undefined;
+        const lay = s.toBuffer !== undefined || !!piece?.output?.slots.includes(s.material);
         const at = s.path[0];
-        if (piece && at) this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + 0.05, z: at.z, yaw: piecePlacement(piece).yaw, s: BUFFER_MATERIAL_SCALE });
+        if (piece && at && lay) this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + 0.05, z: at.z, yaw: piecePlacement(piece).yaw, s: BUFFER_MATERIAL_SCALE });
       } else if (s.kind === 'flow' && p > 0 && p < 1) {
         const e = easeInOut(p);
         const at = pointAlong(s.path, e);

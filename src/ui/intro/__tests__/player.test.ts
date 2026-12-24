@@ -97,6 +97,29 @@ describe('the part runner', () => {
     expect(st.held).toBe(false);
   });
 
+  it('a part with a cue waits until the caption has been read that far, then starts; what came before is shown meanwhile', () => {
+    const clock = new Clk(); const st = stage(); let heard: number | null = null;
+    const r = new PartRunner({
+      ...opts(st, clock, 'normal'), moves: (): boolean => true, cue: (i): number | null => [1000, null, 3000][i] ?? null,
+      reading: (): number | null => (heard === null ? null : clock.t - heard), pace: (i): number => (i === 2 ? 0.5 : 1),
+    });
+    r.play(0, 2);
+    expect(st.log).toEqual(['hold', 'rest -1']);
+    clock.advance(5000); // the voice has not started: it keeps waiting
+    expect(st.log).toHaveLength(2);
+    heard = clock.t;
+    clock.advance(950);
+    expect(st.log).toHaveLength(2);
+    clock.advance(200);
+    expect(st.log.slice(2)).toEqual(['begin 0 1']);
+    clock.advance(1750); // part 1 follows by itself; part 2 waits for its words
+    expect(st.log.slice(3)).toEqual(['rest 0', 'begin 1 1', 'rest 1']);
+    clock.advance(200);
+    expect(st.log.slice(-1)).toEqual(['begin 2 0.5']);
+    r.stop();
+    expect(clock.timers.length + clock.frames.length).toBe(0);
+  });
+
   it('without motion it shows the last part at once', () => {
     const clock = new Clk(); const st = stage(); let done = 0;
     new PartRunner(opts(st, clock, 'stills')).play(0, 2, () => { done++; });

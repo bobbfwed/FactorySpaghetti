@@ -185,6 +185,10 @@ Rules that follow from this:
   lights its edge) and new screenshots in the README, so the second push carried product code
   without a bump. The tag `v0.2.01` stays on the first of the two commits. From then on the steps
   above apply with no exception: the next release is 0.2.2.
+- A fifth exception, decided by the owner on 2026-12-24: after 0.2.4 was pushed (commit 24f46a7) the
+  owner had three changes to the introduction (its pages 38, 39 and 41) included "in 0.2.04", so the
+  next push carries product code without a bump. The tag `v0.2.04` stays on the first commit. From
+  then on the steps above apply with no exception: the next release is 0.2.5.
 
 ## Release tags
 

@@ -28,17 +28,25 @@ export interface RunnerOptions {
   readonly moves: (i: number) => boolean;
   /** How long a part without moves rests (ms at Normal speed; null: STILL_PART_MS). */
   readonly hold: (i: number) => number | null;
+  /** When part i may start, in ms from the start of the caption's reading (null: as soon as its turn comes). */
+  readonly cue?: (i: number) => number | null;
+  /** How long the caption has been read (ms); null: its reading is about to start. Without it, the time since play(). */
+  readonly reading?: () => number | null;
+  /** Part i's share of the usual animation time (default 1). */
+  readonly pace?: (i: number) => number;
   /** How many times slower than the guide's examples it plays (the introduction: INTRO_SLOWDOWN; default 1). */
   readonly slowdown?: number;
 }
 
 /** The part timings of a built board, as the guide's stage plays them (`tray`: the example shows a Control Module tray). */
-export function boardParts(b: BuiltBoard): Pick<RunnerOptions, 'duration' | 'moves' | 'hold'> {
+export function boardParts(b: BuiltBoard): Pick<RunnerOptions, 'duration' | 'moves' | 'hold' | 'cue' | 'pace'> {
   const tray = !!b.example.side?.tray;
   return {
     duration: (i, k): number => stepTiming(b.timeline.steps[i]!, k, tray, !!b.example.side?.travel).total,
-    moves: (i): boolean => (b.timeline.steps[i]?.moves.length ?? 0) > 0,
+    moves: (i): boolean => (b.timeline.steps[i]?.moves.length ?? 0) > 0 || !!b.timeline.steps[i]?.grow,
     hold: (i): number | null => b.holds[i] ?? null,
+    cue: (i): number | null => b.cues[i] ?? null,
+    pace: (i): number => b.paces[i] ?? 1,
   };
 }
 
@@ -46,6 +54,8 @@ export function boardParts(b: BuiltBoard): Pick<RunnerOptions, 'duration' | 'mov
 export const STILL_PART_MS = 700;
 /** Between two parts with moves. */
 export const PART_GAP_MS = 220;
+/** While a part waits for its words, the reading is looked at again at least this often (it may start late, or again). */
+const CUE_LOOK_MS = 100;
 
 export class PartRunner {
   private frameH: unknown = null;
@@ -78,16 +88,29 @@ export class PartRunner {
     if (this.o.motion === 'stills') { this.o.stage.rest(last); done?.(); return; }
     this.active = true;
     this.o.stage.running(true);
+    const begun = this.o.clock.now();
     const next = (j: number): void => {
       if (!this.active) return;
       if (j > last) { this.finish(last, done); return; }
+      const cue = this.o.cue?.(j) ?? null;
+      if (cue === null) { part(j); return; }
+      // Its words come later: until then the picture shows what the parts before it left.
+      if (j === first) this.o.stage.rest(j - 1);
+      const look = (): void => {
+        const read = this.o.reading ? this.o.reading() : this.o.clock.now() - begun;
+        const left = read === null ? CUE_LOOK_MS : cue - read;
+        if (left <= 0) part(j); else this.wait(Math.min(left, CUE_LOOK_MS), look);
+      };
+      look();
+    };
+    const part = (j: number): void => {
       if (!this.o.moves(j)) {
         this.o.stage.rest(j);
         this.wait((this.o.hold(j) ?? STILL_PART_MS) * this.k, () => next(j + 1));
         return;
       }
       this.animate(j, () => {
-        if (j < last && this.o.moves(j + 1)) this.wait(PART_GAP_MS * this.k, () => next(j + 1));
+        if (j < last && this.o.moves(j + 1) && (this.o.cue?.(j + 1) ?? null) === null) this.wait(PART_GAP_MS * this.k, () => next(j + 1));
         else next(j + 1);
       });
     };
@@ -113,8 +136,9 @@ export class PartRunner {
   }
 
   private animate(j: number, then: () => void): void {
-    const dur = this.o.duration(j, this.k);
-    this.o.stage.begin(j, this.k);
+    const k = this.k * (this.o.pace?.(j) ?? 1);
+    const dur = this.o.duration(j, k);
+    this.o.stage.begin(j, k);
     this.o.stage.tick(j, 0);
     let elapsed = 0;
     let last = this.o.clock.now();

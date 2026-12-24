@@ -173,7 +173,7 @@
   },
   {
     "id": "intro.38",
-    "text": "A simple way to start: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches."
+    "text": "The simplest way to manufacture Tesseracts: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches."
   },
   {
     "id": "intro.39",
@@ -185,15 +185,15 @@
   },
   {
     "id": "intro.41",
-    "text": "Later, with two Mines, raise a Control Module to 10 and The Investor is yours. It adds one Tesseract toward the 4 that win, or 3 with 5 or 6 players."
+    "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, with 2 to 4 players, and claim 6 buildings for Factory Empire."
   },
   {
     "id": "intro.41.few",
-    "text": "Later, with two Mines, raise a Control Module to 10 and The Investor is yours. With three Tesseracts of your own, that makes the 4 that win."
+    "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, and claim 6 buildings for Factory Empire."
   },
   {
     "id": "intro.41.many",
-    "text": "Later, with two Mines, raise a Control Module to 10 and The Investor is yours. With two Tesseracts of your own, that makes the 3 that win."
+    "text": "Raise a Control Module to 10 for The Investor, and claim 6 buildings for Factory Empire."
   },
   {
     "id": "intro.42",

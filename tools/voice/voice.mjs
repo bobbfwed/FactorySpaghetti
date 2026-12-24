@@ -167,12 +167,8 @@ export function splitPhonemes(phonemes, max = MAX_SYMBOLS) {
 }
 
 let model;
-/**
- * Renders a line of text in a voice; returns the MP3 bytes and facts about the
- * clip. `speed` goes to Kokoro's own speed input (the model speaks faster; the
- * audio is not stretched afterwards).
- */
-export async function render(text, voice, overrides = loadOverrides(), speed = 1) {
+/** A line's sound in a voice, trimmed and joined, before it is packed as an MP3. */
+export async function samplesOf(text, voice, overrides = loadOverrides(), speed = 1) {
   checkVoice(voice);
   checkSpeed(speed);
   const phonemes = await phonemesFor(text, voice, overrides);
@@ -189,7 +185,16 @@ export async function render(text, voice, overrides = loadOverrides(), speed = 1
   }
   const joined = new Float32Array(pieces.reduce((n, piece) => n + piece.length, 0));
   let at = 0; for (const piece of pieces) { joined.set(piece, at); at += piece.length; }
-  const samples = limitPeak(joined);
+  return { samples: limitPeak(joined), rate, phonemes, parts: Math.ceil(pieces.length / 2) };
+}
+
+/**
+ * Renders a line of text in a voice; returns the MP3 bytes and facts about the
+ * clip. `speed` goes to Kokoro's own speed input (the model speaks faster; the
+ * audio is not stretched afterwards).
+ */
+export async function render(text, voice, overrides = loadOverrides(), speed = 1) {
+  const { samples, rate, phonemes, parts } = await samplesOf(text, voice, overrides, speed);
   const mp3 = encodeMp3(samples, rate);
-  return { mp3, phonemes, parts: Math.ceil(pieces.length / 2), sha256: sha256(mp3), ms: Math.round(samples.length / rate * 1000), ...levels(samples) };
+  return { mp3, phonemes, parts, sha256: sha256(mp3), ms: Math.round(samples.length / rate * 1000), ...levels(samples) };
 }

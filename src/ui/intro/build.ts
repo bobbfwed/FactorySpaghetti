@@ -7,6 +7,7 @@ import { buildTimeline, type Timeline } from '../guide/figures/play';
 import type { PlayExample, PlayStep } from '../guide/figures/types';
 import type { BoardPart, FlatPicture, IntroBoard, IntroGroup, IntroScene, IntroStep } from './types';
 import { introLineId } from '../voice/kinds';
+import { cueMs } from './cues';
 
 /** One board: the example the guide's stage plays, and its replay. */
 export interface BuiltBoard {
@@ -14,6 +15,10 @@ export interface BuiltBoard {
   readonly timeline: Timeline;
   /** How long each example step rests when it is a still part (null: the usual time). */
   readonly holds: readonly (number | null)[];
+  /** When each example step may start: ms from the start of the caption's reading (null: at once). */
+  readonly cues: readonly (number | null)[];
+  /** Each example step's share of the usual animation time (BoardPart.pace). */
+  readonly paces: readonly number[];
   /** The view's turn on a picture taller than wide (IntroBoard.portraitTurn). */
   readonly portraitTurn?: number;
 }
@@ -64,12 +69,15 @@ export function stepLineId(step: IntroStep, index: number, group: IntroGroup): s
 const MODULE_MOVES: ReadonlySet<string> = new Set(['SETUP_CLAIM', 'CLAIM_BUILDING', 'UPGRADE_BUILDING']);
 
 /** The examples of the scenes (without replaying them), with which intro step each example step belongs to. */
-export function introExamples(scenes: readonly IntroScene[], group: IntroGroup = 'any'): { examples: PlayExample[]; holds: (number | null)[][]; pictures: StepPicture[]; turns: (number | undefined)[] } {
+export function introExamples(scenes: readonly IntroScene[], group: IntroGroup = 'any'): { examples: PlayExample[]; holds: (number | null)[][]; cues: (number | null)[][]; paces: number[][]; pictures: StepPicture[]; turns: (number | undefined)[] } {
   const examples: PlayExample[] = [];
   const holds: (number | null)[][] = [];
+  const cues: (number | null)[][] = [];
+  const paces: number[][] = [];
   const pictures: StepPicture[] = [];
   const turns: (number | undefined)[] = [];
-  let board: { look: IntroBoard; steps: PlayStep[]; holds: (number | null)[]; index: number; id: string } | null = null;
+  let board: { look: IntroBoard; steps: PlayStep[]; holds: (number | null)[]; cues: (number | null)[]; paces: number[]; index: number; id: string } | null = null;
+  let at = 0;
   const finish = (): void => {
     if (!board) return;
     const { portraitTurn, startFor, ...look0 } = board.look;
@@ -77,10 +85,12 @@ export function introExamples(scenes: readonly IntroScene[], group: IntroGroup =
     const look = startFor ? { ...look0, start: startFor(group) } : look0;
     // The introduction's way with the side panel: holdings as piles, Control Modules travelling as
     // one piece, the tray only in the steps that move one.
-    const side = look.side ? { ...look.side, piles: !!look.side.holdings?.length, travel: true, trayUsedOnly: true } : undefined;
+    const side = look.side ? { ...look.side, piles: !!look.side.holdings?.length, travel: look.side.travel ?? true, trayUsedOnly: true } : undefined;
     examples[board.index] = { ...look, ...(side ? { side } : {}), id: `intro-${board.id}`, steps: board.steps };
     turns[board.index] = portraitTurn;
     holds[board.index] = board.holds;
+    cues[board.index] = board.cues;
+    paces[board.index] = board.paces;
     board = null;
   };
   for (const scene of scenes) {
@@ -89,21 +99,27 @@ export function introExamples(scenes: readonly IntroScene[], group: IntroGroup =
     } else {
       finish();
       if (scene.board) {
-        board = { look: scene.board, steps: [], holds: [], index: examples.length, id: scene.id };
+        board = { look: scene.board, steps: [], holds: [], cues: [], paces: [], index: examples.length, id: scene.id };
         examples.push(undefined as unknown as PlayExample);
         holds.push([]);
+        cues.push([]);
+        paces.push([]);
       }
     }
     for (const step of scene.steps) {
+      const line = stepLineId(step, at++, group);
       if (board) {
         if (step.flat) throw new Error(`intro scene ${scene.id}: a flat picture on a board scene`);
-        const parts: readonly BoardPart[] = step.parts?.length ? step.parts : [{}];
+        const own = step.partsFor?.(group) ?? step.parts;
+        const parts: readonly BoardPart[] = own?.length ? own : [{}];
         const first = board.steps.length;
         // A step that puts a Control Module on a building (or swaps one) shows the tray in all its parts.
         const tray = parts.some(x => x.moves?.some(m => MODULE_MOVES.has(m.act.type)));
-        for (const { holdMs, ...part } of parts) {
+        for (const { holdMs, cue, pace, ...part } of parts) {
           board.steps.push({ ...part, caption: step.caption, ...(tray ? { tray: true } : {}) });
           board.holds.push(holdMs ?? null);
+          board.cues.push(cue === undefined ? null : cueMs(line, cue));
+          board.paces.push(pace ?? 1);
         }
         pictures.push({ kind: 'board', board: board.index, first, last: board.steps.length - 1 });
       } else {
@@ -113,14 +129,14 @@ export function introExamples(scenes: readonly IntroScene[], group: IntroGroup =
     }
   }
   finish();
-  return { examples, holds, pictures, turns };
+  return { examples, holds, cues, paces, pictures, turns };
 }
 
 /** The whole introduction, every board replayed through the engine. Throws PlayError on a refused move. */
 export function buildIntro(scenes: readonly IntroScene[], group: IntroGroup = 'any'): BuiltIntro {
-  const { examples, holds, pictures, turns } = introExamples(scenes, group);
+  const { examples, holds, cues, paces, pictures, turns } = introExamples(scenes, group);
   const boards: BuiltBoard[] = examples.map((example, i) => ({
-    example, timeline: buildTimeline(example), holds: holds[i]!, ...(turns[i] !== undefined ? { portraitTurn: turns[i] } : {}),
+    example, timeline: buildTimeline(example), holds: holds[i]!, cues: cues[i]!, paces: paces[i]!, ...(turns[i] !== undefined ? { portraitTurn: turns[i] } : {}),
   }));
   const steps: BuiltStep[] = [];
   let k = 0;

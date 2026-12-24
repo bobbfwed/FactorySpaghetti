@@ -251,6 +251,8 @@ describe('a Control Module travels as one piece', () => {
   it('the module leaving the tray is the one the engine places, from its own place, landing on the building; the table shows it there from the next moment', async () => {
     let n = 0;
     for (const { board, first, last } of boardSteps) {
+      // A board without the tray (the quick Bonus Tesseract boards) shows modules arriving as the game does.
+      if (!board.example.side?.travel) continue;
       for (let i = first; i <= last; i++) {
         const st = board.timeline.steps[i]!;
         st.moves.forEach((m, j) => {
@@ -300,7 +302,7 @@ describe('a Control Module travels as one piece', () => {
         stage.dispose();
       }
     }
-    expect(n).toBe(4);
+    expect(n).toBe(3);
   });
 });
 

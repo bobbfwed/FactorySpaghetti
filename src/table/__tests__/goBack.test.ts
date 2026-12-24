@@ -119,4 +119,16 @@ describe('going back: material travels back the way it came', () => {
     const plan = planTransition(start, after, []);
     expect(flows(plan).map(f => [f.toPieceId, f.toBuffer])).toEqual([['G', undefined]]);
   });
+
+  it('material that sets off only after the dice stays in the output until then: drawn exactly once at every moment', () => {
+    // The engine moves what waits in an output on with the next roll; the table shows it after the dice.
+    const start = { ...staged([piece('F', 'plateFact', 3, 0, true, 'plate'), piece('C', 'blank', 4, 0, false), piece('G', 'sphereFact', 5, 0, true)], [beltC]), phase: 'roll' as const };
+    const roll: Action = { type: 'ROLL_DICE', rolls: Array.from({ length: start.mineCount }, () => 6) };
+    const after = ok(start, roll);
+    const plan = planTransition(start, after, moveEvents(start, after, roll, 0));
+    const plate = flows(plan).find(f => f.material === 'plate')!;
+    expect(plate).toMatchObject({ fromPieceId: 'F', toPieceId: 'G' });
+    expect(plate.at).toBeGreaterThan(500);
+    expect(new Set(countsOver(start, after, plan, 'plate'))).toEqual(new Set([1]));
+  });
 });

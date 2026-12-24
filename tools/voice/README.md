@@ -38,6 +38,13 @@ nothing and fails when the clips do not match `lines.json`.
 
 To hear every clip with its text: `node review-server.mjs`, then open http://127.0.0.1:4401.
 
+## Pictures that follow the voice
+
+Some pictures of the introduction wait for words of their caption (`src/ui/intro/cues.ts`). After
+such a line was rendered again, measure the words again and put the times and the new clip's name
+there: `node cues.mjs --text "<the line>" "two Plate Factories" "a Sphere Factory"`. A test of the
+game fails until that is done.
+
 ## Fix a word that sounds wrong
 
 1. See what the model is given: `node generate.mjs --phonemes "Tesseract"`
