@@ -18,8 +18,9 @@ export function waitingMineLabel(game: Pick<GameState, 'pendingMineIds'>): strin
 
 /**
  * What to say when the move from `before` to `after` dropped a Mine: "Mine 2 has dropped. It is
- * placed in the next place-a-piece step." (or before the Overstock Supplies pieces from the stack
- * under it, RULES_CHANGES.md #70). Null when no Mine dropped.
+ * placed in the next place-a-piece step, or before Overstock Supplies pieces from its stack."
+ * (whichever comes first, RULES_CHANGES.md #70), or more exactly when that is known. Null when no
+ * Mine dropped.
  */
 export function mineDropText(before: GameState, after: GameState): string | null {
   // Only a Mine that lay on its stack before: one taken back to place it again (#69) has not dropped now.
@@ -34,6 +35,6 @@ export function mineDropText(before: GameState, after: GameState): string | null
     : after.phase === 'cardDeal' && (after.cardDeal?.overstock.length ?? 0) > 0 && openStacks(after)[0] === under
       ? 'before the next Overstock Supplies pieces'
       // A Scouting Drone played before the turn's piece: the Mine takes that piece's place now.
-      : after.phase === 'placePiece' ? 'now, instead of a board piece' : 'in the next place-a-piece step';
+      : after.phase === 'placePiece' ? 'now, instead of a board piece' : 'in the next place-a-piece step, or before Overstock Supplies pieces from its stack';
   return `${mineLabel(id)} has dropped. It is placed ${when}.`;
 }

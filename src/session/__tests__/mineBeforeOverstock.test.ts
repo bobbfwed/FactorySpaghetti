@@ -100,7 +100,7 @@ describe('what the others see', () => {
     const t = await table(reportedAfter(at));
     const who = activeId(t.host.room.game!);
     expect((await t.clients[who]!.act(REPORTED.moves[at]!)).ok).toBe(true);
-    const said = 'Mine 2 has dropped. It is placed in the next place-a-piece step.';
+    const said = 'Mine 2 has dropped. It is placed in the next place-a-piece step, or before Overstock Supplies pieces from its stack.';
     expect(lines(t.host).at(-1)).toBe(said);
     // Taken back, and placed again: the Mine does not "drop" by being taken back.
     if ((await t.clients[who]!.act({ type: 'UNDO_PLACE_PIECE' })).ok) expect(lines(t.host).filter(l => l === said)).toHaveLength(1);
@@ -111,7 +111,7 @@ describe('what the others see', () => {
     const s0: GameState = { ...before, pendingMineIds: [], unplacedMines: [{ id: 'mine-2', type: 'mine' }, { id: 'mine-3', type: 'mine' }] };
     expect(mineDropText(s0, handOut(1, ['overstockSupplies', 'sinkHole', 'sinkHole']))).toBe('Mine 2 has dropped. It is placed before the Overstock Supplies pieces from the stack under it.');
     expect(mineDropText(s0, handOut(3, ['overstockSupplies', 'overstockSupplies', 'sinkHole']))).toBe('Mine 2 has dropped. It is placed before the next Overstock Supplies pieces.');
-    expect(mineDropText(s0, handOut(3, ['overstockSupplies', 'sinkHole', 'sinkHole']))).toBe('Mine 2 has dropped. It is placed in the next place-a-piece step.');
+    expect(mineDropText(s0, handOut(3, ['overstockSupplies', 'sinkHole', 'sinkHole']))).toBe('Mine 2 has dropped. It is placed in the next place-a-piece step, or before Overstock Supplies pieces from its stack.');
     expect(mineDropText(s0, handOut(4, ['overstockSupplies', 'sinkHole', 'sinkHole']))).toBeNull();
   });
 
