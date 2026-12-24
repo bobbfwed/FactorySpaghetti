@@ -13,11 +13,52 @@
 // through at once when it cannot be the second tap of a double tap, that is when it is farther
 // than DOUBLE_TAP_PX from the player's previous press or that press was longer ago than the window
 // (release 0.1.12: a practised player clicks a menu entry in under 350 ms). Strict controls keep
-// the full wait. Pure: time and positions are passed in.
+// the full wait.
+//
+// Two rules more (0.2.04), because a press acts only for what it was meant for:
+//  - A click counts only on the control the finger went down on, still showing the same key
+//    (startedOnControl). On a touch screen a tap on a building opens its menu before the browser
+//    sends the click of that same tap, and the click lands on the menu entry now under the finger.
+//  - The big button takes no press in the first STEP_PAUSE_MS after it can first be pressed in a new
+//    step (StepWatch). It shows "Done with actions", greyed, from the moment the dice start to
+//    tumble, so the other waits are long over when it goes live, and an impatient second tap on
+//    "Roll" ended the actions.
+// Pure: time and positions are passed in.
 
 export const PRESS_WINDOW_MS = 350;
 /** A press this close to the previous one (CSS px), within the window, may be a double tap's second tap. */
 export const DOUBLE_TAP_PX = 24;
+
+/** The big button takes no press this long after it can first be pressed in a new step. */
+export const STEP_PAUSE_MS = 700;
+/** The click of a tap follows the finger's lift within this; a later one has no finger of its own (a screen reader's press). */
+export const CLICK_AFTER_UP_MS = 700;
+
+/** Where a press began: the control under the finger as it went down (null: none, the table), and when it lifted. */
+export interface PressStart { readonly control: string | null; readonly upAt: number | null }
+
+/** Whether a click on `control` at `now` belongs to a press that began on that same control. */
+export function startedOnControl(start: PressStart | null, control: string, now: number): boolean {
+  if (!start || (start.upAt !== null && now - start.upAt > CLICK_AFTER_UP_MS)) return true;
+  return start.control === control;
+}
+
+/** Notes when the big button could first be pressed in the step on screen. Told on every redraw. */
+export class StepWatch {
+  private step: string | null = null;
+  private liveAt: number | null = null;
+
+  /** `step` names the step of the turn on screen; `live`: its big button can be pressed now. */
+  see(step: string, live: boolean, now: number): void {
+    if (step !== this.step) { this.step = step; this.liveAt = null; }
+    if (live && this.liveAt === null) this.liveAt = now;
+  }
+
+  /** The step's big button has only just become pressable: a press now was meant for what was there before. */
+  tooSoon(now: number): boolean {
+    return this.liveAt !== null && now - this.liveAt < STEP_PAUSE_MS;
+  }
+}
 
 /**
  * What a position last showed, and since when. `appeared`: the control was new there (nothing was

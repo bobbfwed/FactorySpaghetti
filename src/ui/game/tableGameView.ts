@@ -55,7 +55,7 @@ import { FxLayer } from './fx';
 import { pageSound } from './sound';
 import { HANDOVER_TIMES, Stage, type Shown, type StageHost } from './stage';
 import { SPEED_FACTOR } from '../../table/playback';
-import { allowPress, observe, type Press, type Seen } from './pressGuard';
+import { StepWatch, allowPress, observe, startedOnControl, type Press, type PressStart, type Seen } from './pressGuard';
 import { placeAll, type AnchorItem, type Pt } from './anchors';
 import { refusalText } from '../../app/gameText';
 import { DUR } from '../../table/transition';
@@ -273,6 +273,8 @@ export function tableGameView(ctrl: AppController): View {
   // Double-tap guard (pressGuard.ts): what each move control showed, and when the picture last changed.
   let seenByEl = new WeakMap<Element, Seen>();
   let stateChangedAt = -1e9;
+  /** When the big button could first be pressed in the step on screen (pressGuard.ts). */
+  const stepWatch = new StepWatch();
   // A move in flight: which control was pressed and when, to show "Sending…" after a moment.
   let pressedEl: Element | null = null;
   let sendStartedAt = 0;
@@ -948,7 +950,7 @@ export function tableGameView(ctrl: AppController): View {
     if (phone && ctx.landscape) for (const el of hud.querySelectorAll<HTMLElement>('.tg-sheet > .tg-instr2')) snapToWholeLines(el);
     if (phone) syncScrollFades(hud);
     if (!phone) fitHand(hud.querySelector<HTMLElement>('.tg-yours'));
-    observeControls();
+    observeControls(ctx);
     syncRollTimer();
     // The Tip card first (clear of every panel), then the board's free area, then the piece/dice
     // panel (clear of the card too).
@@ -986,8 +988,10 @@ export function tableGameView(ctrl: AppController): View {
   }
 
   /** Record what each move control shows now (double-tap guard) and mark the one sending. */
-  function observeControls(): void {
+  function observeControls(ctx: Ctx): void {
     const now = performance.now();
+    const big = hud.querySelector<HTMLElement>('[data-primary="1"]');
+    stepWatch.see(`${ctx.game.round}|${ctx.view.step}|${ctx.view.myTurn}`, !!big && big.getAttribute('aria-disabled') !== 'true', now);
     for (const el of hud.querySelectorAll<HTMLElement>('[data-act]')) seenByEl.set(el, observe(seenByEl.get(el), el.dataset.act ?? '', now));
     const pending = !!ctrl.state.online?.client.pending;
     const showSending = pending && now - sendStartedAt >= SENDING_AFTER_MS;
@@ -1006,20 +1010,39 @@ export function tableGameView(ctrl: AppController): View {
   // press on a control that just appeared from a double tap's second tap by them.
   let pressLast: Press | null = null;
   let pressPrev: Press | null = null;
+  let pressStart: PressStart | null = null;
+  /** The control at an event's target and its name: its action key, else its words (null: no control there). */
+  const controlAt = (t: EventTarget | null): { el: HTMLElement; name: string } | null => {
+    const el = t instanceof Element ? t.closest<HTMLElement>('[data-act], button, [data-dismiss]') : null;
+    return el && { el, name: el.dataset.act ?? `${el.className}|${el.getAttribute('aria-label') ?? el.textContent ?? ''}` };
+  };
   root.addEventListener('pointerdown', (e) => {
     pressPrev = pressLast;
     pressLast = { x: e.clientX, y: e.clientY, t: performance.now() };
+    if (e.isPrimary) pressStart = { control: controlAt(e.target)?.name ?? null, upAt: null };
   }, true);
+  const pressLifted = (e: PointerEvent): void => { if (e.isPrimary && pressStart) pressStart = { ...pressStart, upAt: performance.now() }; };
+  window.addEventListener('pointerup', pressLifted, true);
+  window.addEventListener('pointercancel', pressLifted, true);
+  offs.push(() => { window.removeEventListener('pointerup', pressLifted, true); window.removeEventListener('pointercancel', pressLifted, true); });
 
   hud.addEventListener('click', (e) => {
+    const c = controlAt(e.target);
+    if (!c) return;
+    const now = performance.now();
+    const drop = (): void => { blocked++; e.stopImmediatePropagation(); e.preventDefault(); };
+    // A tap that began on something else (the table, the button that was here before) never presses this.
+    if (e.detail > 0 && !startedOnControl(pressStart, c.name, now)) { drop(); return; }
     const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-act]') : null;
     if (!el) return;
+    // The big button of a step that has only just begun.
+    if (el.dataset.primary === '1' && stepWatch.tooSoon(now)) { drop(); return; }
     // A click from the keyboard (detail 0) has no position: the guard then waits out the window as before.
     const at = e.detail > 0 ? { x: e.clientX, y: e.clientY } : undefined;
-    const ok = allowPress(seenByEl.get(el), el.dataset.act ?? '', performance.now(), {
+    const ok = allowPress(seenByEl.get(el), el.dataset.act ?? '', now, {
       strict: el.dataset.strict === '1', stateChangedAt, ...(at ? { at, prev: pressPrev } : {}),
     });
-    if (!ok) { blocked++; e.stopImmediatePropagation(); e.preventDefault(); return; }
+    if (!ok) { drop(); return; }
     pressedEl = el;
   }, true);
 

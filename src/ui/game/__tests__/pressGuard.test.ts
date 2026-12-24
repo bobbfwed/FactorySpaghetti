@@ -1,7 +1,8 @@
 // The double-tap guard: a control that just changed under the finger does not take the press.
 
 import { describe, it, expect } from 'vitest';
-import { PRESS_WINDOW_MS, allowPress, observe } from '../pressGuard';
+import { readFileSync } from 'node:fs';
+import { CLICK_AFTER_UP_MS, PRESS_WINDOW_MS, STEP_PAUSE_MS, StepWatch, allowPress, observe, startedOnControl } from '../pressGuard';
 
 const loose = { strict: false, stateChangedAt: -1e9 };
 
@@ -76,5 +77,60 @@ describe('a control that has just appeared (0.1.12: a practised player clicks a 
 
   it('without a position (a click from the keyboard) a new control waits out the window as before', () => {
     expect(allowPress(entry, 'piece:m|menu:runCollect', 1150, loose)).toBe(false);
+  });
+});
+
+describe('a press acts only for what it was meant for (0.2.04)', () => {
+  const ENTRY = 'piece:b|about';
+
+  it('one tap on a building: its click, landing on the menu entry that appeared under the finger, is dropped', () => {
+    // Finger down on the table at 1000, up at 1250; the menu is drawn at 1255; the click arrives at 1260.
+    const entry = observe(undefined, ENTRY, 1255);
+    const at = { x: 300, y: 400 };
+    // The double-tap guard alone lets it through: no earlier press is near (the fault of 0.2.03).
+    expect(allowPress(entry, ENTRY, 1260, { strict: false, stateChangedAt: -1e9, at, prev: null })).toBe(true);
+    expect(startedOnControl({ control: null, upAt: 1250 }, ENTRY, 1260)).toBe(false);
+  });
+
+  it('a press that began on "Roll" and ends on "Done with actions" is dropped; one that began on the same control counts', () => {
+    expect(startedOnControl({ control: 'primary:Roll 1 die', upAt: 5000 }, 'primary:Done with actions', 5005)).toBe(false);
+    expect(startedOnControl({ control: 'primary:Done with actions', upAt: 5000 }, 'primary:Done with actions', 5005)).toBe(true);
+  });
+
+  it('a click with no finger of its own (a screen reader, long after the last press) counts', () => {
+    expect(startedOnControl(null, ENTRY, 5000)).toBe(true);
+    expect(startedOnControl({ control: null, upAt: 5000 - CLICK_AFTER_UP_MS - 1 }, ENTRY, 5000)).toBe(true);
+  });
+
+  it('a second tap on "Roll" just after the dice have landed does not end the actions', () => {
+    // As measured in the browser: Roll at 0; "Done with actions" shows greyed at 15; live at 860; second tap at 900.
+    const w = new StepWatch();
+    w.see('1|roll|true', true, -5000);
+    w.see('1|actions|true', false, 15);
+    w.see('1|actions|true', true, 860);
+    const done = observe(observe(undefined, 'primary:Roll 1 die', -5000), 'primary:Done with actions', 15);
+    // The older waits are over by then (the fault of 0.2.03).
+    expect(allowPress(done, 'primary:Done with actions', 900, { strict: true, stateChangedAt: 15 })).toBe(true);
+    expect(w.tooSoon(900)).toBe(true);
+    expect(w.tooSoon(860 + STEP_PAUSE_MS - 1)).toBe(true);
+    expect(w.tooSoon(860 + STEP_PAUSE_MS)).toBe(false);
+  });
+
+  it('the pause is only at the start of a step: not after each belt, and again after "Back to actions"', () => {
+    const w = new StepWatch();
+    w.see('1|actions|true', true, 0);
+    w.see('1|actions|true', false, 3000); // a belt is being laid
+    w.see('1|actions|true', true, 3400);
+    expect(w.tooSoon(3410)).toBe(false);
+    w.see('1|meeple|true', false, 4000);
+    expect(w.tooSoon(4010)).toBe(false); // its big button is greyed: nothing to hold back
+    w.see('1|actions|true', true, 6000);
+    expect(w.tooSoon(6300)).toBe(true);
+  });
+
+  it('the table screen asks both before a click goes through', () => {
+    const view = readFileSync(new URL('../tableGameView.ts', import.meta.url), 'utf8');
+    expect(view).toContain('!startedOnControl(pressStart, c.name, now)');
+    expect(view).toContain("el.dataset.primary === '1' && stepWatch.tooSoon(now)");
   });
 });
