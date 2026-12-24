@@ -15,7 +15,7 @@ import type { Room, Seat } from '../session/room';
 import { activeSeat, introPending, stepDeadlineOf } from '../session/room';
 import { shownRound } from '../session/rounds';
 import { CARD_NAME, CARD_TEXT, W } from '../play/words';
-import { piecesExhausted, playersOverHandLimit } from '../engine';
+import { piecesExhausted, playersOverHandLimit, sameMove } from '../engine';
 import type { Child } from './dom';
 import { actionButton, append, h, morph } from './dom';
 import type { IconName } from './icons';
@@ -38,7 +38,7 @@ import { PAUSED_TITLE } from './game/lockedView';
 import { busyAtRoundEnd, cardDealFacts, claimWaitingFor, namesOf, roundEndFacts, roundEndNotes, seatDeadline, waitingLine } from '../play/roundEnd';
 import type { Action } from '../engine/actions';
 import { AutoContinue, type AutoFacts } from '../play/autoContinue';
-import { autoOption, autoOptionButton, autoStepOfOption, finishAskBlock, finishAskFor, finishKind, textAutoFacts } from './textAuto';
+import { autoOption, autoOptionButton, autoStepOfOption, askFor, finishAskBlock, finishKind, textAutoFacts } from './textAuto';
 import { onTutorModeChange, tutorMode } from './tutorPref';
 import { isIntroOpen, onIntroOpen } from './intro/open';
 import { confirmOpen } from './confirmDialog';
@@ -88,7 +88,7 @@ export function gameView(ctrl: AppController): View {
     const groups = optionGroups(room, ctrl.mySeat);
     // The finish question closes by itself once it no longer applies (the Finish is no longer
     // offered, the free upgrade was used, the round moved on).
-    if (ui.finishAsk && !finishAskFor(room, ctrl.mySeat, groups, ui.finishAsk)) ui.finishAsk = null;
+    if (ui.finishAsk && !askFor(room, ctrl.mySeat, groups, ui.finishAsk)) ui.finishAsk = null;
     auto.sync();
     const fresh = h('main', { class: 'screen game' });
     append(fresh, render(ctrl, room, ui, update, { groups, auto }));
@@ -97,7 +97,7 @@ export function gameView(ctrl: AppController): View {
     const focus = ui.focus;
     ui.focus = null;
     if (focus) {
-      const target = focus === 'ask' ? el.querySelector('[data-finish-ask="no"]') : el.querySelector(`[data-finish="${focus}"]`) ?? el.querySelector('[data-finish]');
+      const target = focus === 'ask' ? el.querySelector('[data-finish-ask="no"]') : focus === 'load' ? el.querySelector('[data-asks="load"]') : el.querySelector(`[data-finish="${focus}"]`) ?? el.querySelector('[data-finish]');
       (target as HTMLElement | null)?.focus();
     }
   };
@@ -127,10 +127,10 @@ export function gameView(ctrl: AppController): View {
 interface UiState {
   menuOpen: boolean;
   expanded: Set<string>;
-  /** The Finish pressed while the round end asks first (textAuto.ts finishAskFor), or null. */
+  /** The option pressed that asks first (textAuto.ts askFor: a Finish, or loading an Ore), or null. */
   finishAsk: Action | null;
-  /** Where focus goes after the next redraw: the question, or back to a Finish button. */
-  focus: 'ask' | 'card' | 'ore' | null;
+  /** Where focus goes after the next redraw: the question, or back to the button that asked. */
+  focus: 'ask' | 'card' | 'ore' | 'load' | null;
 }
 
 /** What the options panel draws from besides the room: the options offered and the countdown. */
@@ -348,8 +348,9 @@ function optionButton(ctrl: AppController, room: Room, o: GameOption, cls: strin
   }
   // A Finish of the round end asks first when it would give up a free upgrade or the free claim.
   const kind = big ? finishKind(o, room) : null;
+  const load = o.action.type === 'LOAD_BUILDING_INPUT';
   const btn = actionButton(o.label, cls, () => {
-    if (kind && finishAskFor(room, ctrl.mySeat, x.groups, o.action)) {
+    if ((kind || load) && askFor(room, ctrl.mySeat, x.groups, o.action)) {
       ui.finishAsk = o.action;
       ui.focus = 'ask';
       redraw();
@@ -358,17 +359,19 @@ function optionButton(ctrl: AppController, room: Room, o: GameOption, cls: strin
     return ctrl.act(o.action);
   }, { disabled: busy });
   if (kind) btn.setAttribute('data-finish', kind);
+  if (load && askFor(room, ctrl.mySeat, x.groups, o.action)) btn.setAttribute('data-asks', 'load');
   return btn;
 }
 
 function groupBody(ctrl: AppController, room: Room, grp: OptionGroup, busy: boolean, ui: UiState, x: OptionsCtx, redraw: () => void): Child[] {
   const big = grp.id === 'roll' || grp.id === 'end';
   const cls = big ? 'btn btn-gold btn-lg opt-big' : 'opt';
-  // The question before finishing the round end, in place of the Finish buttons.
-  const ask = grp.id === 'end' && ui.finishAsk ? finishAskFor(room, ctrl.mySeat, x.groups, ui.finishAsk) : null;
+  // The question before finishing the round end, or before loading an Ore, in place of the buttons of
+  // its group.
+  const ask = ui.finishAsk && grp.options.some(o => sameMove(o.action, ui.finishAsk!)) ? askFor(room, ctrl.mySeat, x.groups, ui.finishAsk) : null;
   if (ask && ui.finishAsk) {
     const take = ui.finishAsk;
-    const back = take.type === 'END_ACTIONS' && take.take === 'ore' ? 'ore' : 'card';
+    const back = take.type === 'LOAD_BUILDING_INPUT' ? 'load' : take.type === 'END_ACTIONS' && take.take === 'ore' ? 'ore' : 'card';
     return [finishAskBlock(ask, busy,
       () => { void ctrl.act(take); ui.finishAsk = null; redraw(); },
       () => { ui.finishAsk = null; ui.focus = back; redraw(); })];

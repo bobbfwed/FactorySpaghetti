@@ -7,6 +7,7 @@ import type { Action, CollectOutputAction, OperateBuildingAction } from '../engi
 import type { GameState, PlayerId } from '../engine/state';
 import { applyAction } from '../engine/reducer';
 import { actionKey, legalFor } from './info';
+import { needlessOreLoad } from './needlessLoad';
 import { waitingMoves } from './roundEnd';
 
 /** One kind of thing that can be done at a tile at the end of the round. */
@@ -87,7 +88,8 @@ export function tileSymbols(g: GameState, me: PlayerId | null, legal: readonly A
     switch (a.type) {
       case 'CLAIM_BUILDING': add(a.pieceId, 'claim'); break;
       case 'UPGRADE_BUILDING': add(a.pieceId, 'upgrade'); break;
-      case 'LOAD_BUILDING_INPUT': add(a.pieceId, 'load'); break;
+      // An Ore a Mine brings by itself is not worth pointing at (needlessLoad.ts).
+      case 'LOAD_BUILDING_INPUT': if (!needlessOreLoad(g, me, a)) add(a.pieceId, 'load'); break;
       case 'COLLECT_OUTPUT': add(a.pieceId, 'collect'); break;
       case 'OPERATE_BUILDING': if (a.ownerId === undefined) add(a.pieceId, 'run'); break;
       default: break;

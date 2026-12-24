@@ -727,6 +727,19 @@ export function fillInputsFromAdjacentMines(state: GameState, owner?: PlayerId):
   return changed ? { ...state, board } : state;
 }
 
+// The empty inputs of building `pieceId` that the next material flow fills with Ore from a Mine, by
+// itself (touching an ore exit, or over its owner's belts): the flow's own answer, by running it.
+// Only Mines make Ore, so Ore that arrives came from one. At the end of a round the flow runs once
+// the owner has finished their round-end steps (taken together, #61: and the players before them
+// too), so the Ore lies there when the next round begins.
+export function mineOreArrivals(state: GameState, pieceId: string): number[] {
+  const piece = state.board.find(p => p.id === pieceId);
+  const owner = piece?.claims[0]?.ownerId;
+  if (!piece?.input || owner === undefined) return [];
+  const after = resolveDirectAdjacency(state, owner).board.find(p => p.id === pieceId)?.input?.slots ?? [];
+  return piece.input.slots.flatMap((s, i) => (s === null && after[i] === 'ore' ? [i] : []));
+}
+
 // ── Output teleporters ────────────────────────────────────────────────────────
 
 // An output teleporter sends its building's produced material to the placer's inventory

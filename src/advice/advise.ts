@@ -9,6 +9,7 @@ import { applyAction, legalActions } from '../engine/reducer';
 import { listedForm } from '../engine/rules/legalActions';
 import { adjAt, getRole } from '../engine/rules/flow';
 import { chooseAction as smartBot } from '../bots/greedyBot';
+import { needlessOreLoad } from '../play/needlessLoad';
 import type { Advice, AdviseOptions } from './types';
 import { explain } from './explain';
 import { planLines } from './plan';
@@ -97,6 +98,8 @@ function compute(real: GameState, me: PlayerId, opts: AdviseOptions): Advice | n
   const raw = smartBot(state, me);
   // Going back a step (to the actions, or to place the piece again) is a digital-game allowance, never advice.
   if (raw.type === 'UNDO_END_ACTIONS' || raw.type === 'UNDO_PLACE_PIECE') return null;
+  // Nor is loading an Ore that a Mine brings by itself (the bot does not make this move today).
+  if (needlessOreLoad(state, me, raw)) return null;
   // The roll's dice are the host's: the suggestion is "roll", not a particular roll. A belt keeps
   // the direction the bot lays it in (the engine stores it as given, and the bot continues a chain
   // from its far end), so the interface marks its first point first (and a line of belts its start

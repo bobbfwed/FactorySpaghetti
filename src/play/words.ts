@@ -272,6 +272,13 @@ export const W = {
     `You still have ${plural(n, 'free upgrade', 'free upgrades')}, and your claim is still waiting. Finish without using ${n === 1 ? 'it' : 'them'} or claiming? Your Mine credits are lost at the end of the round.`,
   finishBothYes: 'Finish without upgrading or claiming',
   finishBothNo: 'Go back',
+  /** Loading an Ore into an input a Mine fills by itself (needlessLoad.ts). `last`: no round follows this one. */
+  loadAskTitle: (last: boolean): string => `Load this Ore? ${last
+    ? 'This building is supplied with Ore from the Mine by itself.'
+    : 'Next round this building will be supplied with Ore from the Mine.'}`,
+  loadAskYes: 'Load it anyway',
+  loadAskYesDetail: '1 Ore from your materials goes into the input',
+  loadAskNoDetail: 'Your Ore stays in your materials',
   /** What the "finish" answer ends: all players together (#61), or this player's round-end turn. */
   finishEnds: (together: boolean): string => (together ? 'Your round-end steps end now' : 'Your round-end turn ends now'),
   /** What finishing takes, when the player chose between the free Leverage card and the Ore (#68). */

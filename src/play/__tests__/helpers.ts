@@ -273,7 +273,14 @@ export function gesturesFor(c: PlayController, a: Action): void {
       pick(c, `module:${a.newModule}`);
       return;
     }
-    case 'LOAD_BUILDING_INPUT': tapLit(c, { kind: 'piece', pieceId: a.pieceId }); pick(c, `menu:load:${a.material}`); return;
+    // An Ore that a Mine brings by itself (needlessLoad.ts): the building may be unlit, and it asks first.
+    case 'LOAD_BUILDING_INPUT': {
+      const t: Target = { kind: 'piece', pieceId: a.pieceId };
+      if (c.view.quietTargets?.some(x => targetKey(x) === targetKey(t))) c.tap(t); else tapLit(c, t);
+      pick(c, `menu:load:${a.material}`);
+      if (hasItem(c, 'load:yes')) pick(c, 'load:yes');
+      return;
+    }
     case 'COLLECT_OUTPUT': tapLit(c, { kind: 'piece', pieceId: a.pieceId }); pick(c, 'menu:collect'); return;
     case 'OPERATE_BUILDING': {
       // The plain run, or the button that provides exactly this supply (the supply chooser).

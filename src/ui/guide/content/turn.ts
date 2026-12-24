@@ -211,7 +211,7 @@ export const roundEnd: Topic = {
         'Exchange materials with the bank.',
       ],
     },
-    { k: 'p', t: 'While you take your round-end steps, every building you can do something with glows and shows a small row of symbols above it. Tap the building to open its menu: each entry starts with the same symbol.' },
+    { k: 'p', t: 'While you take your round-end steps, every building you can do something with glows and shows a small row of symbols above it. Tap the building to open its menu: each entry starts with the same symbol. A building that only waits for Ore from a Mine does not glow: the Ore comes by itself before the next round, so you need not load one.' },
     {
       k: 'icons', items: [
         { icon: 'symRunCollect', label: 'Run and collect: run your meeple\'s building, then collect what it made, in one tap' },

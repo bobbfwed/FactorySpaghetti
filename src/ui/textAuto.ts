@@ -13,6 +13,7 @@ import { operatePrompts } from '../app/gameText';
 import { autoContinueHeld, type AutoFacts, type AutoView } from '../play/autoContinue';
 import { autoStepOf } from '../play/autoStep';
 import { finishQuestion, type FinishQuestion } from '../play/finishQuestion';
+import { loadQuestion } from '../play/needlessLoad';
 import type { AutoStep } from '../play/types';
 import { introPending, type Room } from '../session/room';
 import { actionButton, h } from './dom';
@@ -99,6 +100,16 @@ export function finishAskFor(room: Room, me: number | null, groups: readonly Opt
   if (!g || me === null) return null;
   if (!groups.some(gr => gr.id === 'end' && gr.options.some(o => sameMove(o.action, take)))) return null;
   return finishQuestion(g, me as PlayerId, legalActions(g, me as PlayerId), take);
+}
+
+/**
+ * The question to ask before `a` (an option pressed) is sent, or null: a Finish that gives something
+ * up (finishAskFor), or loading an Ore that a Mine brings by itself (needlessLoad.ts).
+ */
+export function askFor(room: Room, me: number | null, groups: readonly OptionGroup[], a: Action): FinishQuestion | null {
+  if (a.type !== 'LOAD_BUILDING_INPUT') return finishAskFor(room, me, groups, a);
+  if (!room.game || me === null || !groups.some(gr => gr.options.some(o => sameMove(o.action, a)))) return null;
+  return loadQuestion(room.game, me as PlayerId, a);
 }
 
 /** A Finish option of the round end: which of the two (the free Leverage card, or Ore instead), else null. */

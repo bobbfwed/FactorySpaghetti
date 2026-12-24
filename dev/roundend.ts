@@ -26,7 +26,7 @@ import { packLink, serializeSaveFile, toSave } from '../src/session/save';
 import { defaultSettings, SEAT_COLORS, type Room, type Seat } from '../src/session/room';
 import type { GameDebug } from '../src/ui/game/tableGameView';
 import {
-  NAMES, caseClaimNow, caseClaimWaits, caseFinished, caseLoadFirst, caseNotFirst, caseSymbols, caseTeleporterOut, caseSkippedCanUpgrade, caseSkippedOutOfReach, caseSkippedTied,
+  NAMES, caseClaimNow, caseClaimWaits, caseFinished, caseLoadFirst, caseMineFed, caseMineFedPlant, caseNotFirst, caseSymbols, caseTeleporterOut, caseSkippedCanUpgrade, caseSkippedOutOfReach, caseSkippedTied,
   caseSkippedUsed, caseWinWaits,
 } from '../src/play/__tests__/roundEndFixtures';
 
@@ -43,6 +43,9 @@ const CASES: Record<string, Case> = {
   claimWaitsSymbols: { make: caseClaimWaits, me: 1, text: 'Symbols: Bea\'s claim waits for Ann: the unclaimed buildings show a dimmed claim symbol with an hourglass (not lit); her own building shows "upgrade" and the dimmed claim.' },
   teleporterOut: { make: caseTeleporterOut, me: 1, text: 'Symbols: Bea\'s teleporter is on the output of her meeple\'s building, so the Plate comes to her: it shows "run" (no "run and collect"), and the menu has plain "Run it".' },
   loadFirst: { make: caseLoadFirst, me: 1, text: 'Symbols: the input of Bea\'s meeple\'s building is empty: it shows "load" (and "upgrade"); load the Ore, then "run and collect" appears.' },
+  // An Ore a Mine brings by itself (src/play/needlessLoad.ts).
+  mineFed: { make: caseMineFed, me: 1, text: 'Bea has run her meeple\'s Plate Factory; her belt from the Mine fills it again before the next round. It is not lit and has no symbol; a tap still opens its menu, and "Load 1 Ore" asks first.' },
+  mineFedPlant: { make: caseMineFedPlant, me: 1, text: 'The same with a Power Plant, and Bea also holds a Plate: lit with "load" for the Plate; the Ore asks first, the Plate does not.' },
   skippedCanUpgrade: { make: caseSkippedCanUpgrade, me: 0, text: 'Ann\'s 2 on the Power Plant cannot be rolled with 3 Mines but can be upgraded now: pointed out under the instruction; its menu says "Upgrade it now: tap Upgrade with end-of-round upgrades". Use one free upgrade on another building to see "2 free upgrades left (all on the …)".' },
   skippedOutOfReach: { make: () => caseSkippedOutOfReach(0), me: 0, text: '(a) Ann\'s 3 free upgrades reach a 5 at most and her 3, 4 and 5 are on other buildings: tap the Power Plant.' },
   skippedOutOfReachCredit: { make: () => caseSkippedOutOfReach(1), me: 0, text: '(a) as above with 1 Mine credit: the hint adds that upgrading the 5 with Mine credits first puts it back in the tray.' },

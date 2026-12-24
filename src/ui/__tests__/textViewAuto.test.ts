@@ -17,7 +17,7 @@ import type { GameState, Player, PlayerId, TurnPhase } from '../../engine/state'
 import { W } from '../../play/words';
 import { autoName } from '../game/autoContinueUi';
 import { active, findState } from '../../play/__tests__/helpers';
-import { BASE_PIECES, END, by, caseNotFirst, inv, play, roundEndState } from '../../play/__tests__/roundEndFixtures';
+import { BASE_PIECES, END, by, caseMineFedPlant, caseNotFirst, inv, play, roundEndState } from '../../play/__tests__/roundEndFixtures';
 import { diceRngFromSeed } from '../../session/dice';
 import { defaultSettings, isPaused, SEAT_COLORS, type Room, type Seat } from '../../session/room';
 import type { View } from '../menuView';
@@ -387,6 +387,32 @@ describe('finishing the round end with a free upgrade left', () => {
     await flush();
     click(question(el)!.querySelector('[data-finish-ask="yes"]'));
     expect(ctrl.acts).toEqual([by(END, BEA)]);
+    view.unmounted?.();
+  });
+
+  it('loading an Ore a Mine brings by itself asks first; another material does not (needlessLoad.ts)', async () => {
+    const { ctrl, view, el } = await open(roomOf(caseMineFedPlant()), BEA);
+    const button = (label: string): FakeEl => el.querySelectorAll('button').find(b => b.textContent.startsWith(label))!;
+    click(button('Load 1 Ore'));
+    await flush();
+    expect(ctrl.acts).toEqual([]);
+    expect(question(el)!.querySelector('.finish-ask-title')!.textContent).toBe(W.loadAskTitle(false));
+    expect(question(el)!.querySelectorAll('button').map(b => b.textContent)).toEqual(['Load it anyway', 'Go back']);
+    expect(el.querySelector('[data-finish="card"]')).not.toBeNull(); // the Finish buttons stay
+    click(question(el)!.querySelector('[data-finish-ask="no"]'));
+    await flush();
+    expect(question(el)).toBeNull();
+    expect(ctrl.acts).toEqual([]);
+    expect(w.focused).toBe(el.querySelector('[data-asks="load"]'));
+    click(button('Load 1 Ore'));
+    await flush();
+    click(question(el)!.querySelector('[data-finish-ask="yes"]'));
+    await flush();
+    expect(ctrl.acts).toEqual([by({ type: 'LOAD_BUILDING_INPUT', pieceId: 'm', material: 'ore' }, BEA)]);
+    click(button('Load 1 Plate'));
+    await flush();
+    expect(question(el)).toBeNull();
+    expect(ctrl.acts[1]).toEqual(by({ type: 'LOAD_BUILDING_INPUT', pieceId: 'm', material: 'plate' }, BEA));
     view.unmounted?.();
   });
 

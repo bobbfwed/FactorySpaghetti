@@ -6,6 +6,7 @@ import type { Action } from '../../engine/actions';
 import type { BoardPiece, GameState, Material, PlayerCount, PlayerId } from '../../engine/state';
 import { applyAction, createGame } from '../../engine';
 import { recomputeBonuses } from '../../engine/rules/scoring';
+import { withRoundEndRecord } from '../../engine/rules/roundEndTogether';
 
 export type Inv = Record<Material, number>;
 export const inv = (ore = 0, plate = 0, sphere = 0, tesseract = 0): Inv => ({ ore, plate, sphere, tesseract });
@@ -146,6 +147,31 @@ export function caseTeleporterOut(): GameState {
 export function caseLoadFirst(): GameState {
   return roundEndState([...BASE_PIECES(), bMeeple(false, [null])], [{}, BEA_SYMBOLS, {}]);
 }
+
+// An Ore a Mine brings by itself (needlessLoad.ts). Bea's belt on the blank piece beside Mine 1 leads
+// from an ore exit to the first input of her meeple's building 'm'; she has run it already in this
+// round end, so its inputs are empty until the Ore comes at the end of the round.
+
+/** Bea's meeple's building of `type` with `slots` in its input, fed by her belt (or with no belt), after its run. */
+export function fedByBelt(type: BoardPiece['type'], opts: { slots?: (Material | null)[]; inventory?: Inv; ran?: boolean; belt?: boolean; rotation?: number; freeUpgrades?: number } = {}): GameState {
+  const m = { ...building('m', type, 1, 5, 3, 0), rotation: opts.rotation ?? 0 };
+  const s = roundEndState([building('A', 'blank', null, 0, 2, 0), building('a', 'plateFact', 0, 3, 0, 2), opts.slots ? loaded(m, opts.slots) : m, building('c', 'plateFact', 2, 3, -2, 2)]
+    .map(p => (p.type === 'blank' ? { ...p, input: null, output: null } : p)),
+  [{}, { hand: [1, 2, 4, 6, 7, 8], freeUpgrades: opts.freeUpgrades ?? 0, meeple: 'm', power: 5, inventory: opts.inventory ?? inv(2) }, {}]);
+  const belt = opts.belt !== false;
+  const ready: GameState = {
+    ...s,
+    belts: belt ? [{ id: 'belt-m', ownerId: 1, pieceId: 'A', fromPoint: 0, toPoint: 7 }] : [],
+    players: s.players.map((p, i) => (i === 1
+      ? { ...p, meepleOperatedThisRound: opts.ran !== false, beltsRemaining: p.beltsRemaining - (belt ? 1 : 0) } : p)),
+  };
+  // The record a round end taken together starts with settles the board (the Ore arrives); the run
+  // since then emptied the inputs again.
+  const started = withRoundEndRecord(ready);
+  return { ...started, board: started.board.map(p => ready.board.find(x => x.id === p.id && x.id === 'm') ?? p) };
+}
+export const caseMineFed = (): GameState => fedByBelt('plateFact');
+export const caseMineFedPlant = (): GameState => fedByBelt('powerPlant', { inventory: inv(2, 1) });
 
 /** Bea holds Mine credits and nobody before her may claim: the unclaimed buildings can be claimed now. */
 export function caseClaimNow(): GameState {

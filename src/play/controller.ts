@@ -6,6 +6,7 @@
 import type {
   Action,
   ClaimBuildingAction,
+  LoadBuildingInputAction,
   PlaceMeepleAction,
   PlayCardAction,
   UpgradeBuildingAction,
@@ -41,6 +42,7 @@ import { ABOUT_ITEM, aboutLabel } from './about';
 import { collectAfterRun, tileSymbols, type TileSymbol } from './tileSymbols';
 import { autoStepOf } from './autoStep';
 import { finishQuestion } from './finishQuestion';
+import { loadQuestion, needlessOreLoad } from './needlessLoad';
 
 // ── Modes (what is "picked up") ───────────────────────────────────────────────
 
@@ -82,6 +84,8 @@ type Mode =
    * upgrades left that could be used now: asked once. `take`: the Done pressed (the card or the Ore, #68).
    */
   | { k: 'finishAsk'; take?: Action }
+  /** "Load 1 Ore" chosen for an input a Mine fills by itself (needlessLoad.ts): asked once. */
+  | { k: 'loadAsk'; load: LoadBuildingInputAction }
   /** "Run and collect" on the meeple's building with several ways to run it: which supply first. */
   | { k: 'runCollect'; pieceId: string }
   /** My hand is over the limit (#62): the card chosen to discard, awaiting its Discard button. */
@@ -504,7 +508,7 @@ export class PlayController {
   /** Selections that disappear quietly when the state moves on (nothing the player chose is lost). */
   private isSoft(m: Mode): boolean {
     return (m.k === 'place' && m.auto) || (m.k === 'belt' && m.start === null) || m.k === 'pi' || m.k === 'idle'
-      || m.k === 'route' || (m.k === 'removeBelt' && m.beltId === null) || m.k === 'finishAsk';
+      || m.k === 'route' || (m.k === 'removeBelt' && m.beltId === null) || m.k === 'finishAsk' || m.k === 'loadAsk';
   }
 
   /**
@@ -1320,8 +1324,11 @@ export class PlayController {
     // Round end: the meeple building first.
     if (g.phase === 'roundEnd' && player.meepleOnPieceId === id && player.meepleSlotIndex === null && isBuilding(piece)) {
       for (const mat of MATERIALS) {
-        const load = legal.find(a => a.type === 'LOAD_BUILDING_INPUT' && a.pieceId === id && a.material === mat);
-        if (load) items.push(b.item({ id: `menu:load:${mat}`, label: W.menuLoad(mat), enabled: true }, () => this.send(load)));
+        const load = ofType(legal, 'LOAD_BUILDING_INPUT').find(a => a.pieceId === id && a.material === mat);
+        if (load) {
+          items.push(b.item({ id: `menu:load:${mat}`, label: W.menuLoad(mat), enabled: true },
+            () => { if (needlessOreLoad(g, player.id, load)) this.setMode({ k: 'loadAsk', load }); else this.send(load); }));
+        }
       }
       const runs = ofType(legal, 'OPERATE_BUILDING').filter(a => a.pieceId === id && a.ownerId === undefined);
       const run = runs[0];
@@ -1409,7 +1416,10 @@ export class PlayController {
       }, () => (several ? this.setMode({ k: 'teleporter', pick: spot, whichOn: null }) : this.send(tp))));
     }
     // At the end of the round each entry carries the symbol its tile shows (owner's item 13).
-    if (g.phase === 'roundEnd') for (const it of items) { const s = it.symbol ?? menuSymbol(it.id); if (s) it.symbol = s; }
+    if (g.phase === 'roundEnd') {
+      const needless = ofType(legal, 'LOAD_BUILDING_INPUT').some(a => a.pieceId === id && needlessOreLoad(g, me, a));
+      for (const it of items) { const s = it.symbol ?? menuSymbol(it.id); if (s && !(needless && it.id === 'menu:load:ore')) it.symbol = s; }
+    }
     return items;
   }
 
@@ -2047,7 +2057,11 @@ export class PlayController {
       v.oreInstead = { ...b.item({ id: 'roundEnd:ore', label: W.roundEndDoneOreLabel(ore), enabled: true }, () => finish(oreEnd)), ore };
     }
     const pieces = new Set<string>();
+    // Where only an Ore could be loaded that a Mine brings by itself (needlessLoad.ts): not lit, but a
+    // tap still opens the menu.
+    const unlit = new Set<string>();
     for (const a of legal) {
+      if (a.type === 'LOAD_BUILDING_INPUT' && needlessOreLoad(g, me, a)) { unlit.add(a.pieceId); continue; }
       if (a.type === 'LOAD_BUILDING_INPUT' || a.type === 'OPERATE_BUILDING' || a.type === 'COLLECT_OUTPUT'
         || a.type === 'CLAIM_BUILDING' || a.type === 'UPGRADE_BUILDING') pieces.add(a.pieceId);
     }
@@ -2059,6 +2073,9 @@ export class PlayController {
     // The meeple's building is lit only when something can be done there; a tap on it otherwise
     // says why it cannot run (whyNot).
     this.lightMenus(b, g, player, legal, pieces);
+    for (const id of unlit) {
+      if (!pieces.has(id) && !chaining?.has(id)) b.quiet({ kind: 'piece', pieceId: id }, () => this.setMode({ k: 'menu', pieceId: id }));
+    }
     // What can be done at each lit tile, as symbols (owner's item 13); none on a building in a chain.
     v.tileSymbols = tileSymbols(g, me, legal).filter(r => !chaining?.has(r.pieceId));
     const m = this.mode;
@@ -2111,6 +2128,20 @@ export class PlayController {
           items: [
             b.item({ id: 'finish:yes', label: q.yes, detail: q.yesDetail, enabled: true, danger: true }, () => this.send(take)),
             b.item({ id: 'finish:no', label: q.no, detail: q.noDetail, enabled: true }, () => { this.mode = IDLE; }),
+          ],
+        };
+        v.confirmBar = { confirm: false, rotate: false, cancel: true };
+        return true;
+      }
+      case 'loadAsk': {
+        const load = ofType(legal, 'LOAD_BUILDING_INPUT').find(a => sameMove(a, cur.load));
+        const q = load ? loadQuestion(g, me, load) : null;
+        if (!load || !q) return false;
+        v.choices = {
+          title: q.title,
+          items: [
+            b.item({ id: 'load:yes', label: q.yes, detail: q.yesDetail, enabled: true }, () => this.send(load)),
+            b.item({ id: 'load:no', label: q.no, detail: q.noDetail, enabled: true }, () => this.setMode({ k: 'menu', pieceId: load.pieceId })),
           ],
         };
         v.confirmBar = { confirm: false, rotate: false, cancel: true };
