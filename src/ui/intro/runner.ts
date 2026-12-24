@@ -26,7 +26,9 @@ export interface RunnerOptions {
   readonly duration: (i: number, k: number) => number;
   /** Whether part i has moves to animate (false: it only rests). */
   readonly moves: (i: number) => boolean;
-  /** How long a part without moves rests (ms at Normal speed; null: STILL_PART_MS). */
+  /** Part i follows the one before without a gap (a board that grows piece by piece). */
+  readonly joined?: (i: number) => boolean;
+  /** How long a part without moves rests, or one with moves stays once it has played (ms at Normal speed; null: STILL_PART_MS). */
   readonly hold: (i: number) => number | null;
   /** When part i may start, in ms from the start of the caption's reading (null: as soon as its turn comes). */
   readonly cue?: (i: number) => number | null;
@@ -39,7 +41,7 @@ export interface RunnerOptions {
 }
 
 /** The part timings of a built board, as the guide's stage plays them (`tray`: the example shows a Control Module tray). */
-export function boardParts(b: BuiltBoard): Pick<RunnerOptions, 'duration' | 'moves' | 'hold' | 'cue' | 'pace'> {
+export function boardParts(b: BuiltBoard): Pick<RunnerOptions, 'duration' | 'moves' | 'hold' | 'cue' | 'pace' | 'joined'> {
   const tray = !!b.example.side?.tray;
   return {
     duration: (i, k): number => stepTiming(b.timeline.steps[i]!, k, tray, !!b.example.side?.travel).total,
@@ -47,6 +49,7 @@ export function boardParts(b: BuiltBoard): Pick<RunnerOptions, 'duration' | 'mov
     hold: (i): number | null => b.holds[i] ?? null,
     cue: (i): number | null => b.cues[i] ?? null,
     pace: (i): number => b.paces[i] ?? 1,
+    joined: (i): boolean => !!b.timeline.steps[i - 1]?.grow && (b.paces[i] ?? 1) < 1,
   };
 }
 
@@ -110,7 +113,10 @@ export class PartRunner {
         return;
       }
       this.animate(j, () => {
-        if (j < last && this.o.moves(j + 1) && (this.o.cue?.(j + 1) ?? null) === null) this.wait(PART_GAP_MS * this.k, () => next(j + 1));
+        // A part that says so stays on screen a moment once it has played.
+        const stay = j < last ? this.o.hold(j) : null;
+        if (stay !== null) { this.wait(stay * this.k, () => next(j + 1)); return; }
+        if (j < last && this.o.moves(j + 1) && (this.o.cue?.(j + 1) ?? null) === null && !this.o.joined?.(j + 1)) this.wait(PART_GAP_MS * this.k, () => next(j + 1));
         else next(j + 1);
       });
     };

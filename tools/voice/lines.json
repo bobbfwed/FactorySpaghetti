@@ -161,7 +161,7 @@
   },
   {
     "id": "intro.37",
-    "text": "The Investor needs the highest Control Module, at least 10; Belt Weaver the longest belt chain, at least 8, with 2 to 4 players; Factory Empire the most buildings claimed, at least 6."
+    "text": "The Investor needs the highest Control Module, at least 10; Belt Weaver the longest belt chain, at least 8, not available with 5 or more players; Factory Empire the most buildings claimed, at least 6."
   },
   {
     "id": "intro.37.few",
@@ -185,7 +185,7 @@
   },
   {
     "id": "intro.41",
-    "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, with 2 to 4 players, and claim 6 buildings for Factory Empire."
+    "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, not available with 5 or more players, and claim 6 buildings for Factory Empire."
   },
   {
     "id": "intro.41.few",
@@ -197,7 +197,7 @@
   },
   {
     "id": "intro.42",
-    "text": "The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or 6 players. Bonus Tesseracts count together with the Tesseracts you make."
+    "text": "The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or more players. Bonus Tesseracts count together with the Tesseracts you make."
   },
   {
     "id": "intro.42.few",

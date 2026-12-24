@@ -186,8 +186,9 @@ Rules that follow from this:
   without a bump. The tag `v0.2.01` stays on the first of the two commits. From then on the steps
   above apply with no exception: the next release is 0.2.2.
 - A fifth exception, decided by the owner on 2026-12-24: after 0.2.4 was pushed (commit 24f46a7) the
-  owner had three changes to the introduction (its pages 38, 39 and 41) included "in 0.2.04", so the
-  next push carries product code without a bump. The tag `v0.2.04` stays on the first commit. From
+  owner had three changes to the introduction (its pages 38, 39 and 41) included "in 0.2.04", pushed as
+  b1ea8c3 without a bump. Later that day a third push followed "as part of 0.2.04": the numbered belts
+  of the Belt Weaver example and clearer words about 5 or more players in the introduction. The tag `v0.2.04` stays on the first commit. From
   then on the steps above apply with no exception: the next release is 0.2.5.
 
 ## Release tags

@@ -21,7 +21,7 @@ import { picJob } from '../guide/figures/render';
 import type { FigModel } from '../guide/figures/types';
 import { BUILDING_NAME } from '../guide/content/facts';
 import { chainRows, powerRows, standInRows, type ChainFactory } from './chain';
-import { BONUS_TITLE, bonusKindsOf, bonusRows, toWinOf, winRows } from './winning';
+import { BONUS_TITLE, bonusKindsOf, bonusRows, notAvailable, toWinOf, winRows } from './winning';
 import type { BonusKind } from '../../engine/config';
 import type { FlatPicture, IntroGroup } from './types';
 
@@ -284,14 +284,14 @@ function bonuses(group: IntroGroup): HTMLElement {
     bonusCard(k), sign('='), h('span', { class: 'in-bmark' }, pips(0, 1, 'Tesseracts', [k]))), i * 450)));
 }
 
-/** What each Bonus Tesseract goes to, with the least it needs (and, with no game known, Belt Weaver's player counts). */
+/** What each Bonus Tesseract goes to, with the least it needs (and, with no game known, that Belt Weaver is not available in larger games). */
 function bonusRules(group: IntroGroup): HTMLElement {
   return h('div', { class: 'in-flat in-bonuses in-brules' }, bonusRows(group).map((r, i) => fresh(h('div', { class: 'in-brule' },
     bonusCard(r.kind),
     h('div', { class: 'in-bwhat' },
       h('span', { class: 'in-bmeasure', text: r.measure }),
       h('span', { class: 'in-bneed' }, 'at least ', h('b', { text: String(r.threshold) })),
-      r.players ? h('span', { class: 'in-bplayers', text: `${r.players} players` }) : null)), i * 450)));
+      r.notWith ? h('span', { class: 'in-bplayers', text: notAvailable(r.notWith) }) : null)), i * 450)));
 }
 
 /** The Tesseracts to win, one of them a Bonus Tesseract; with no game known, one row per kind of game. */

@@ -70,14 +70,23 @@ export function bonusKindsOf(group: IntroGroup): BonusKind[] {
   return group === 'any' ? [...BONUS_KINDS] : BONUS_KINDS.filter(k => bonusInPlay(sample(group), k));
 }
 
+/** "not available with 5 or more players" (the owner's words, 2026-12-24). */
+export const notAvailable = (counts: string): string => `not available with ${counts} players`;
+
+/** Player counts in words, "5 or more" when they run up to the largest game (but are not all of them); else countsWords. */
+function upWords(counts: readonly number[]): string {
+  const least = Math.min(...counts);
+  return counts.length > 1 && PLAYER_COUNTS.filter(n => n >= least).length === counts.length ? `${least} or more` : countsWords(counts);
+}
+
 export interface BonusRow {
   readonly kind: BonusKind;
   readonly name: string;
   /** What it goes to, in a few words. */
   readonly measure: string;
   readonly threshold: number;
-  /** In `any`: the player counts it is used with, when not all ("2 to 4"); else null. */
-  readonly players: string | null;
+  /** In `any`: the player counts it is not used with ("5 or more"); else null. */
+  readonly notWith: string | null;
 }
 
 const MEASURE: Readonly<Record<BonusKind, string>> = {
@@ -88,16 +97,16 @@ const MEASURE: Readonly<Record<BonusKind, string>> = {
 
 export function bonusRows(group: IntroGroup): BonusRow[] {
   return bonusKindsOf(group).map(kind => {
-    const used = PLAYER_COUNTS.filter(n => bonusInPlay(n, kind));
+    const without = PLAYER_COUNTS.filter(n => !bonusInPlay(n, kind));
     return {
       kind, name: BONUS_TITLE[kind], measure: MEASURE[kind], threshold: BONUS_THRESHOLDS[kind],
-      players: group !== 'any' || used.length === PLAYER_COUNTS.length ? null : countsWords(used),
+      notWith: group !== 'any' || without.length === 0 ? null : upWords(without),
     };
   });
 }
 
 export interface WinRow {
-  /** The player counts, in words: "2 to 4". */
+  /** The player counts, in words: "2 to 4", "5 or more". */
   readonly players: string;
   readonly toWin: number;
   /** The Bonus Tesseracts that can be held in such a game. */
@@ -106,7 +115,7 @@ export interface WinRow {
 
 /** The rows of the win page: one for the group, both for `any`. */
 export function winRows(group: IntroGroup): WinRow[] {
-  const row = (g: Exclude<IntroGroup, 'any'>): WinRow => ({ players: countsWords(groupCounts(g)), toWin: toWinOf(g), bonuses: bonusKindsOf(g) });
+  const row = (g: Exclude<IntroGroup, 'any'>): WinRow => ({ players: upWords(groupCounts(g)), toWin: toWinOf(g), bonuses: bonusKindsOf(g) });
   return group === 'any' ? [row('few'), row('many')] : [row(group)];
 }
 
@@ -127,7 +136,7 @@ export function bonusRulesCaption(group: IntroGroup): string {
   // One sentence: "The Investor needs …, at least 10; Belt Weaver …; Factory Empire …."
   const part = (r: BonusRow, i: number): string => {
     const what = r.kind === 'investor' ? 'the highest Control Module' : r.kind === 'beltWeaver' ? 'the longest belt chain' : 'the most buildings claimed';
-    return `${r.name}${i === 0 ? ' needs' : ''} ${what}, at least ${r.threshold}${r.players ? `, with ${r.players} players` : ''}`;
+    return `${r.name}${i === 0 ? ' needs' : ''} ${what}, at least ${r.threshold}${r.notWith ? `, ${notAvailable(r.notWith)}` : ''}`;
   };
   return `${bonusRows(group).map(part).join('; ')}.`;
 }

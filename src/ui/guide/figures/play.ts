@@ -404,8 +404,8 @@ export function stepTiming(step: StepRun, k: number, tray: boolean, travel = fal
     segments.push({ move: i, at: t, lead, anim });
     t += lead + anim;
   });
-  if (step.grow) t = step.grow.baseMs * k;
-  // A step whose moves show nothing (material that does not move) still rests on screen a moment.
-  t = Math.max(t, STILL_STEP_MS * k);
+  // A step whose moves show nothing (material that does not move) still rests on screen a moment;
+  // one that grows takes just as long as what arrives.
+  t = step.grow ? step.grow.baseMs * k : Math.max(t, STILL_STEP_MS * k);
   return { segments, total: Math.max(t, 1) };
 }

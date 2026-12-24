@@ -10,7 +10,7 @@ import { isAdjacentToBoard, isCoordsOccupied } from '../../../engine/rules/piece
 import type { GameState } from '../../../engine/state';
 import { startState, type StepRun } from '../../guide/figures/play';
 import {
-  DIE_FACES, INVESTOR_MINES, LATER_MINES, WEAVE_BELTS, bonusHowCaption, empireBoard, investorBoard, weaverBoard,
+  DIE_FACES, INVESTOR_MINES, LATER_MINES, WEAVE_BEFORE, WEAVE_BELTS, bonusHowCaption, empireBoard, investorBoard, weaverBoard,
 } from '../bonusBoards';
 import { buildIntro } from '../build';
 import { INTRO } from '../content';
@@ -54,6 +54,27 @@ describe('taking each Bonus Tesseract', () => {
     expect(new Set(used).size).toBe(used.length);
   });
 
+  it('the count of belts goes on through the building: 4 into the Plate Factory, 8 at the Sphere Factory, each numbered as it is laid', () => {
+    const steps = page(2).steps;
+    const last = steps.findIndex(s => held(s.after)[0] === 'beltWeaver');
+    const laying = steps.slice(last - WEAVE_BELTS.length + 1, last + 1);
+    laying.forEach((s, i) => {
+      expect(s.after.belts).toHaveLength(i + 1);
+      // Every number so far is on the picture, each on its own belt.
+      expect(s.marks.map(m => m.mark)).toEqual(Array.from({ length: i + 1 }, (_, k) => String(k + 1)));
+      expect(s.marks.map(m => (m.at as { piece: string }).piece)).toEqual(WEAVE_BELTS.slice(0, i + 1).map(b => b.piece));
+      expect(s.after.belts.some(b => b.pieceId === WEAVE_BELTS[i]!.piece)).toBe(true);
+    });
+    // By the rules' own count: the first run ends in the Plate Factory, the second goes on from its output.
+    expect(longestBeltChain(laying[WEAVE_BEFORE - 1]!.after, 0)).toBe(WEAVE_BEFORE);
+    expect(longestBeltChain(laying[WEAVE_BELTS.length - 2]!.after, 0)).toBe(WEAVE_BEFORE);
+    expect(longestBeltChain(laying[WEAVE_BELTS.length - 1]!.after, 0)).toBe(BONUS_THRESHOLDS.beltWeaver);
+    const without: GameState = { ...steps[last]!.after, board: steps[last]!.after.board.map(p => (p.id === 'wpf' ? { ...p, claims: [] } : p)) };
+    expect(longestBeltChain(without, 0)).toBeLessThan(BONUS_THRESHOLDS.beltWeaver);
+    // The next board starts without the numbers.
+    expect(steps[last + 1]!.marks).toEqual([]);
+  });
+
   it('the 10 can be rolled with the Mines shown, and the second Mine could have been placed there', () => {
     expect(INVESTOR_MINES * DIE_FACES).toBeGreaterThanOrEqual(BONUS_THRESHOLDS.investor);
     expect((INVESTOR_MINES - 1) * DIE_FACES).toBeLessThan(BONUS_THRESHOLDS.investor);
@@ -91,7 +112,7 @@ describe('taking each Bonus Tesseract', () => {
   it('the captions name the ones in play, and are plain and short', () => {
     expect(bonusHowCaption('few')).toBe('Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, and claim 6 buildings for Factory Empire.');
     expect(bonusHowCaption('many')).not.toContain('Belt Weaver');
-    expect(bonusHowCaption('any')).toContain('for Belt Weaver, with 2 to 4 players');
+    expect(bonusHowCaption('any')).toContain('for Belt Weaver, not available with 5 or more players, and claim');
     for (const g of ['any', 'few', 'many'] as const) {
       expect(bonusHowCaption(g).length).toBeLessThanOrEqual(185);
       expect(bonusHowCaption(g)).not.toMatch(/[()→+=]/);

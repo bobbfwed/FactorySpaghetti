@@ -67,29 +67,29 @@ describe('the introduction for the number of players', () => {
     }
     const few = buildIntro(INTRO, 'few').steps.filter(s => DEPENDS.includes(s.sceneId));
     for (const s of few) {
-      expect(s.caption).not.toMatch(/5 or 6|3 Tesseracts|two Bonus/i);
-      expect(s.alt).not.toMatch(/5 or 6|3 Tesseract/);
+      expect(s.caption).not.toMatch(/5 or (6|more)|3 Tesseracts|two Bonus/i);
+      expect(s.alt).not.toMatch(/5 or (6|more)|3 Tesseract/);
     }
   });
 
-  it('with no game known it says both: 4 Tesseracts, or 3 with 5 or 6 players, and Belt Weaver only with 2 to 4', () => {
-    expect(winCaption('any')).toBe('The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or 6 players. Bonus Tesseracts count together with the Tesseracts you make.');
-    expect(bonusRulesCaption('any')).toContain('Belt Weaver the longest belt chain, at least 8, with 2 to 4 players');
-    expect(winRows('any').map(r => [r.players, r.toWin])).toEqual([['2 to 4', 4], ['5 or 6', 3]]);
+  it('with no game known it says both: 4 Tesseracts, or 3 with 5 or more players, and Belt Weaver not available with 5 or more', () => {
+    expect(winCaption('any')).toBe('The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or more players. Bonus Tesseracts count together with the Tesseracts you make.');
+    expect(bonusRulesCaption('any')).toContain('Belt Weaver the longest belt chain, at least 8, not available with 5 or more players;');
+    expect(winRows('any').map(r => [r.players, r.toWin])).toEqual([['2 to 4', 4], ['5 or more', 3]]);
   });
 
   it('the pictures\' numbers come from the config: thresholds, Tesseracts to win, the Bonus Tesseracts of each kind of game', () => {
-    expect(bonusRows('few').map(r => [r.kind, r.threshold, r.players])).toEqual(BONUS_KINDS.map(k => [k, BONUS_THRESHOLDS[k], null]));
+    expect(bonusRows('few').map(r => [r.kind, r.threshold, r.notWith])).toEqual(BONUS_KINDS.map(k => [k, BONUS_THRESHOLDS[k], null]));
     expect(bonusRows('many').map(r => r.kind)).toEqual(['investor', 'factoryEmpire']);
-    expect(bonusRows('any').find(r => r.kind === 'beltWeaver')!.players).toBe('2 to 4');
+    expect(bonusRows('any').find(r => r.kind === 'beltWeaver')!.notWith).toBe('5 or more');
     expect(winRows('few')).toEqual([{ players: '2 to 4', toWin: 4, bonuses: ['investor', 'beltWeaver', 'factoryEmpire'] }]);
-    expect(winRows('many')).toEqual([{ players: '5 or 6', toWin: 3, bonuses: ['investor', 'factoryEmpire'] }]);
+    expect(winRows('many')).toEqual([{ players: '5 or more', toWin: 3, bonuses: ['investor', 'factoryEmpire'] }]);
   });
 
   it('captions are plain sentences, short enough to read aloud', () => {
     for (const g of ['any', 'few', 'many'] as const) {
       for (const c of [bonusCaption(g), bonusRulesCaption(g), winCaption(g)]) {
-        expect(c.length, c).toBeLessThanOrEqual(185);
+        expect(c.length, c).toBeLessThanOrEqual(g === 'any' ? 205 : 185);
         expect(c).not.toMatch(/[()→+=]/);
       }
     }

@@ -667,6 +667,8 @@ export const INTRO: readonly IntroScene[] = [
       startFor: investorBoard,
       frame: { pieces: BONUS_FRAME, pad: 3 },
       portraitTurn: 1.5,
+      // The numbers of the belts already laid stay while the next is laid.
+      keepMarks: true,
       side: { player: 0, bonuses: true, travel: false },
     },
     steps: [{

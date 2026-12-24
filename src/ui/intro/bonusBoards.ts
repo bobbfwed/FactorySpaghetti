@@ -5,13 +5,15 @@
 // Bonus Tesseract (__tests__/bonusBoards.test.ts). Each starts when the voice names it.
 
 import { BONUS_THRESHOLDS, type BonusKind } from '../../engine/config';
-import type { PlayStart, SceneBelt, ScenePiece } from '../guide/figures/types';
+import type { Callout, PlayStart, SceneBelt, ScenePiece } from '../guide/figures/types';
 import type { BoardPart, IntroGroup } from './types';
-import { bonusKindsOf, bonusRows, groupCounts } from './winning';
+import { bonusKindsOf, bonusRows, groupCounts, notAvailable } from './winning';
 
 const MINE: ScenePiece = { id: 'mine-1', type: 'mine', q: 0, r: 0 };
 /** Animations at the game's own speed (the introduction's usual time is twice that: speed.ts). */
 const QUICK = 0.5;
+/** The belts of the chain, one after another, each with its number. */
+const COUNTING = 0.45;
 
 /** A game with the version's number of players: its Bonus Tesseracts are the ones in play. */
 const seats = (group: IntroGroup, me: NonNullable<PlayStart['players']>[number]): NonNullable<PlayStart['players']> =>
@@ -33,17 +35,26 @@ export function investorBoard(group: IntroGroup): PlayStart {
   };
 }
 
-// ── Belt Weaver: a chain round the Mine, from an ore exit to a Plate Factory's input ──
+// ── Belt Weaver: a chain round the Mine, through a building of Blue's ──
+// From an ore exit into a Plate Factory's input, and on from its output to a Sphere Factory: the
+// count goes on through the building (RULES_CHANGES.md #60), so each belt gets its number as it is laid.
 
-/** The pieces the chain crosses, in order, and the belt on each (found by a search with the engine's own rules). */
+/** The blank pieces the chain crosses, in order, and the belt on each (found by a search with the engine's own rules). */
 const WEAVE: readonly (readonly [q: number, r: number, a: number, b: number])[] = [
-  [0, -1, 9, 6], [1, -1, 1, 6], [2, -1, 1, 6], [3, -1, 1, 8], [3, 0, 3, 10], [2, 1, 5, 0], [1, 1, 7, 0], [0, 1, 7, 1],
+  [1, -1, 8, 1], [0, -1, 6, 11], [-1, 0, 4, 9], [-1, 1, 2, 7],
+  // The Plate Factory at (0, 1) lies here.
+  [1, 1, 0, 7], [2, 1, 0, 5], [3, 0, 10, 3], [3, -1, 8, 1],
 ];
+/** The belts before the building the chain passes through. */
+export const WEAVE_BEFORE = 4;
 const WEAVE_PIECES: readonly ScenePiece[] = [
   MINE, ...WEAVE.map(([q, r], i): ScenePiece => ({ id: `w${i + 1}`, type: 'blank', q, r })),
-  { id: 'wpf', type: 'plateFact', q: -1, r: 1, rot: 3, claims: [[0, 4]] },
+  { id: 'wpf', type: 'plateFact', q: 0, r: 1, rot: 0, claims: [[0, 4]] },
+  { id: 'wsf', type: 'sphereFact', q: 2, r: -1, rot: 2, claims: [[0, 5]] },
 ];
 export const WEAVE_BELTS: readonly SceneBelt[] = WEAVE.map(([, , a, b], i) => ({ piece: `w${i + 1}`, a, b }));
+/** The number on belt `n` (from 1) of the chain. */
+const numberOn = (n: number): Callout => ({ mark: String(n), at: { piece: `w${n}`, belt: 0 }, text: `Belt ${n} of the chain.` });
 
 export function weaverBoard(group: IntroGroup, belts: number): PlayStart {
   return {
@@ -85,8 +96,8 @@ function partsOf(kind: BonusKind, group: IntroGroup): BoardPart[] {
       const last = WEAVE_BELTS[WEAVE_BELTS.length - 1]!;
       return [
         { jump: weaverBoard(group, 0), cue: WEAVER_CUE, holdMs: 100 },
-        { grow: weaverBoard(group, WEAVE_BELTS.length - 1), pace: QUICK },
-        { moves: [{ act: { type: 'PLACE_BELT', pieceId: last.piece, fromPoint: last.a, toPoint: last.b } }], pace: QUICK },
+        ...WEAVE_BELTS.slice(0, -1).map((_, i): BoardPart => ({ grow: weaverBoard(group, i + 1), callouts: [numberOn(i + 1)], pace: COUNTING })),
+        { moves: [{ act: { type: 'PLACE_BELT', pieceId: last.piece, fromPoint: last.a, toPoint: last.b } }], callouts: [numberOn(WEAVE_BELTS.length)], pace: COUNTING, holdMs: 450 },
       ];
     }
     case 'factoryEmpire': return [
@@ -111,7 +122,7 @@ export const BONUS_FRAME: readonly string[] = [
 
 export function bonusHowCaption(group: IntroGroup): string {
   const parts = bonusRows(group).map(r => {
-    const who = r.players ? `, with ${r.players} players` : '';
+    const who = r.notWith ? `, ${notAvailable(r.notWith)}` : '';
     return r.kind === 'investor' ? `raise a Control Module to ${r.threshold} for ${r.name}`
       : r.kind === 'beltWeaver' ? `${WEAVER_CUE} in one chain for ${r.name}${who}`
         : `${EMPIRE_CUE} for ${r.name}`;
@@ -123,7 +134,7 @@ export function bonusHowCaption(group: IntroGroup): string {
 export function bonusHowAlt(group: IntroGroup): string {
   const what: Readonly<Record<BonusKind, string>> = {
     investor: `Blue raises the Control Module on a Plate Factory from ${BONUS_THRESHOLDS.investor - 1} to ${BONUS_THRESHOLDS.investor} and takes The Investor`,
-    beltWeaver: `Blue lays ${BONUS_THRESHOLDS.beltWeaver} belts in one chain from the Mine to a Plate Factory and takes Belt Weaver`,
+    beltWeaver: `Blue lays ${BONUS_THRESHOLDS.beltWeaver} belts in one chain, ${WEAVE_BEFORE} from the Mine into a Plate Factory and ${WEAVE_BELTS.length - WEAVE_BEFORE} from its output to a Sphere Factory, numbered 1 to ${BONUS_THRESHOLDS.beltWeaver}, and takes Belt Weaver`,
     factoryEmpire: `Blue claims a sixth building and takes Factory Empire`,
   };
   return `${bonusKindsOf(group).map((k, i) => `${i === 0 ? 'On a board of its own, ' : 'On another board, '}${what[k]}`).join('. ')}.`;

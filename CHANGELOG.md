@@ -10,7 +10,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 
 **New**
 - Until you roll, you can take back the board piece (or Mine) you just placed and place it again: "Move the piece", beside the Roll button. This changed the rules of the digital game: see `RULES_CHANGES.md`.
-- New pages at the end of the introduction: the Bonus Tesseracts and how to take each one, a simple factory line that makes a Tesseract, built up while the voice explains it, and how you win. They show the numbers of the game you are in: 4 Tesseracts with 2 to 4 players, 3 with 5 or 6.
+- New pages at the end of the introduction: the Bonus Tesseracts and how to take each one (a belt chain counts on through your buildings), a simple factory line that makes a Tesseract, built up while the voice explains it, and how you win. They show the numbers of the game you are in: 4 Tesseracts with 2 to 4 players, 3 with 5 or 6.
 
 **Better**
 - Belts no longer hide the numbers on Control Modules. A Control Module in the way of a belt moves to a free spot on its building, or lies on top of the belts when there is none.

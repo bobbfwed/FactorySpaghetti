@@ -10,7 +10,7 @@
 import { checkSpeed, checkVoice, here, loadOverrides, readJson, samplesOf } from './voice.mjs';
 
 /** Stretches quieter than 2 % of the peak that last at least `minMs`, as [from, to] in ms (shorter ones are only the stop inside a word, such as the "ct" in "Factory"). */
-export function pauses(samples, rate, minMs = 120) {
+export function pauses(samples, rate, minMs = 100) {
   const w = Math.round(rate * .01), out = [];
   let peak = 0;
   for (const v of samples) peak = Math.max(peak, Math.abs(v));

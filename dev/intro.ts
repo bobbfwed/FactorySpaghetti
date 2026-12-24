@@ -1,6 +1,7 @@
 // Development page for checking the introduction for new players in a browser (not part of the
 // production build). Opens the introduction directly at a step:
 //   /dev/intro.html?step=N        (0-based; default 0)
+//   &players=3                    the version for a game of this many players (default: no game known)
 //   &start=1                      as at the start of a game ("Skip introduction", "Start playing")
 //   &motion=stills|fast|normal    override the device's animation setting
 // Sets window.__intro to the open overlay (intro/viewer.ts IntroView) and window.__ready once the
@@ -13,6 +14,7 @@ import '../src/ui/game/game.css';
 import type { Motion } from '../src/ui/guide/figures/player';
 import { buildIntro } from '../src/ui/intro/build';
 import { INTRO } from '../src/ui/intro/content';
+import { introGroup } from '../src/ui/intro/winning';
 import { showIntro, type IntroView } from '../src/ui/intro/viewer';
 
 declare global {
@@ -21,7 +23,8 @@ declare global {
 
 const params = new URLSearchParams(location.search);
 const root = document.getElementById('app')!;
-const built = buildIntro(INTRO);
+const players = params.get('players');
+const built = buildIntro(INTRO, introGroup(players ? Number(players) : null));
 document.body.style.cssText = 'background:#141416;color:#f3f1ec;font:15px/1.5 system-ui,sans-serif;padding:16px';
 root.innerHTML = `<h1 style="font-size:20px">Introduction: ${built.steps.length} steps</h1><ol start="0">${built.steps.map(s =>
   `<li><a style="color:#e8b730" href="?step=${s.index}">${s.sceneTitle}</a>: ${s.caption}</li>`).join('')}</ol>`;

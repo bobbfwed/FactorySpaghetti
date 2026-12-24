@@ -63,7 +63,7 @@ export interface StepWords {
 /**
  * One part of a board step: an example step without its caption (the intro step has the caption).
  * `holdMs`: a step without moves (a picture that only lights something) rests this long when the
- * intro step plays, instead of the usual still-step time.
+ * intro step plays, instead of the usual still-step time; one with moves stays this long once played.
  * `cue`: words of the caption; the part waits until the voice reaches them (cues.ts has the times
  * measured in the clips; without the voice the picture keeps the same times).
  * `pace`: this part's animation takes this share of the introduction's usual time (0.5: twice as fast).
@@ -92,7 +92,7 @@ export interface IntroStep {
 }
 
 /** How the 3D board of a scene looks for its whole length (an animated example without its steps). */
-export type IntroBoard = Omit<PlayExample, 'id' | 'steps' | 'aspect' | 'keepMarks'> & {
+export type IntroBoard = Omit<PlayExample, 'id' | 'steps' | 'aspect'> & {
   /** On a picture taller than wide (a phone held upright), turn the view this many 60-degree steps (1.5: a quarter turn). */
   readonly portraitTurn?: number;
   /**

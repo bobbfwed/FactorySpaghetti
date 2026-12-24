@@ -97,6 +97,17 @@ describe('the part runner', () => {
     expect(st.held).toBe(false);
   });
 
+  it('a part with moves and a hold time stays that long before the next begins', () => {
+    const clock = new Clk(); const st = stage();
+    const r = new PartRunner({ ...opts(st, clock, 'normal'), moves: (): boolean => true, hold: (i): number | null => (i === 0 ? 1000 : null) });
+    r.play(0, 1);
+    clock.advance(1400);
+    expect(st.log.slice(-1)).toEqual(['rest 0']);
+    clock.advance(200);
+    expect(st.log.slice(-1)).toEqual(['begin 1 1']);
+    r.stop();
+  });
+
   it('a part with a cue waits until the caption has been read that far, then starts; what came before is shown meanwhile', () => {
     const clock = new Clk(); const st = stage(); let heard: number | null = null;
     const r = new PartRunner({
