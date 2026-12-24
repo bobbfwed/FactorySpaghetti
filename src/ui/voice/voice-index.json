@@ -1,5 +1,5 @@
 {
-  "version": "49daed997506",
+  "version": "b5e86514af2b",
   "voice": "am_fenrir",
   "speed": 1.15,
   "clips": {
@@ -234,22 +234,52 @@
       "ms": 6440
     },
     "intro.38": {
-      "file": "intro.38-e7adc88e.mp3",
+      "file": "intro.38-6ec9352a.mp3",
+      "text": "A simple way to start: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.",
+      "ms": 8870
+    },
+    "intro.39": {
+      "file": "intro.39-30c69809.mp3",
+      "text": "Each factory runs when its number is rolled and pays its Power Tokens. The Plates move on to the Sphere and Tesseract Factories, the Sphere to the Tesseract Factory.",
+      "ms": 9300
+    },
+    "intro.40": {
+      "file": "intro.40-58dd8e49.mp3",
+      "text": "With Ore, a Plate and a Sphere in its inputs, the Tesseract Factory runs for 3 Power Tokens and makes a Tesseract.",
+      "ms": 6490
+    },
+    "intro.41": {
+      "file": "intro.41-ad201573.mp3",
+      "text": "Raise a Control Module to 10 with your upgrades and The Investor is yours. It adds one Tesseract toward the 4 that win, or 3 with 5 or 6 players.",
+      "ms": 9190
+    },
+    "intro.41.few": {
+      "file": "intro.41.few-4e468ea2.mp3",
+      "text": "Raise a Control Module to 10 with your upgrades and The Investor is yours. With three Tesseracts of your own, that makes the 4 that win.",
+      "ms": 7330
+    },
+    "intro.41.many": {
+      "file": "intro.41.many-02d5b5ce.mp3",
+      "text": "Raise a Control Module to 10 with your upgrades and The Investor is yours. With two Tesseracts of your own, that makes the 3 that win.",
+      "ms": 7410
+    },
+    "intro.42": {
+      "file": "intro.42-e7adc88e.mp3",
       "text": "The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or 6 players. Bonus Tesseracts count together with the Tesseracts you make.",
       "ms": 8750
     },
-    "intro.38.few": {
-      "file": "intro.38.few-6610c2ad.mp3",
+    "intro.42.few": {
+      "file": "intro.42.few-6610c2ad.mp3",
       "text": "The first player to show 4 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
       "ms": 6630
     },
-    "intro.38.many": {
-      "file": "intro.38.many-8034078a.mp3",
+    "intro.42.many": {
+      "file": "intro.42.many-8034078a.mp3",
       "text": "The first player to show 3 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
       "ms": 6720
     },
-    "intro.39": {
-      "file": "intro.39-50257f0c.mp3",
+    "intro.43": {
+      "file": "intro.43-50257f0c.mp3",
       "text": "That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions.",
       "ms": 7640
     },
