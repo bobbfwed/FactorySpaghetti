@@ -1,7 +1,8 @@
 // The time limit for each step (settings.stepTimeoutMs): it runs for every step a person owes that
 // no other limit covers (the setup claims, the roll, placing a piece, the actions, the meeple),
 // restarts with each move of the player's own, and when it runs out the host makes the simplest legal
-// move for them; after that their next steps in the same turn get the shorter follow-up length.
+// move for them; after that their next steps in the same turn get the shorter follow-up length, except
+// the actions, which always start with the full time.
 
 import { describe, it, expect } from 'vitest';
 import type { GameState, PlayerId } from '../../engine/state';
@@ -10,7 +11,8 @@ import { ROUND_END_FOLLOW_UP_MS, STEP_TIMEOUT_MS } from '../../engine/config';
 import { HostSession } from '../hostSession';
 import { ClientSession } from '../clientSession';
 import type { Room, RoomSettings } from '../room';
-import { activeSeat, defaultSettings, stepDeadlineOf, stepFollowUpMs } from '../room';
+import { activeSeat, defaultSettings, stepDeadlineOf } from '../room';
+import { rollShowMs } from '../pacing';
 import { ManualScheduler, findState, join, playingRoom, rejoin, settle, type Joined } from './helpers';
 
 const STEP = STEP_TIMEOUT_MS;
@@ -83,7 +85,7 @@ describe('the time limit for each step: where it runs and what it does when it r
     expect(host.room.log.some(e => e.text === `${NAMES[active]} did not claim a Power Plant in time.`)).toBe(true);
   });
 
-  it('the roll: the dice are rolled; the player keeps the actions step, at the follow-up length', async () => {
+  it('the roll: the dice are rolled; the player keeps the actions step, with the full time (and the dice animation on top)', async () => {
     const game = findState(2, s => s.phase === 'roll' && s.pendingFactoryOps.length === 0 && s.round >= 2);
     const active = activeSeat(game)!;
     const { host, sched } = await table(game);
@@ -92,12 +94,69 @@ describe('the time limit for each step: where it runs and what it does when it r
     expect(g.phase === 'roll').toBe(false);
     expect(host.room.lastEvents.some(e => e.kind === 'roll' && e.seat === active)).toBe(true);
     expect(host.room.log.some(e => e.text === `${NAMES[active]} did not roll in time.`)).toBe(true);
-    // Still the same player's turn: their next step has the follow-up length (or waits for another
+    // Still the same player's turn: their actions have the full time (or wait for another
     // player's answer to the roll, with no limit of its own then).
     if (g.phase === 'actions' && g.pendingFactoryOps.every(e => e.ownerId === active)) {
-      expect(host.room.stepDeadline).toEqual({ seat: active, at: sched.now() + stepFollowUpMs(STEP) });
-      expect(stepFollowUpMs(STEP)).toBe(FOLLOW);
+      expect(host.room.stepDeadline).toEqual({ seat: active, at: sched.now() + STEP + rollShowMs(host.room.lastEvents) });
+      expect(rollShowMs(host.room.lastEvents)).toBeGreaterThan(0);
     }
+  });
+
+  // Round 1 of a new game, as in the owner's report (0.2.03): the piece not placed in time, then the
+  // roll, left the actions only 20 seconds, the dice animation included.
+  for (const [ms, name] of [[STEP, 'the normal limit'], [40_000, 'a limit of 40 s']] as const) {
+    it(`round 1, the piece and the roll out of time: the actions have the full time, the meeple the short one (${name})`, async () => {
+      const game = findState(3, s => s.phase === 'placePiece' && s.round === 1);
+      const active = activeSeat(game)!;
+      const sched = new ManualScheduler();
+      const names = ['Ann', 'Bea', 'Cid'];
+      const room = playingRoom(game, names.map(name => ({ kind: 'human' as const, name })), 0, { ...QUIET, awayPolicy: 'bot', awayGraceMs: 3_600_000, factoryOpTimeoutMs: 1, stepTimeoutMs: ms });
+      const host = new HostSession({ code: 'ROOMA', hostName: 'Ann', hostToken: 'tok-ann-0123456789', room, mode: 'takeover', hostSeat: 0, scheduler: sched });
+      const left = (): number => host.room.stepDeadline!.at - sched.now();
+      expect(left()).toBe(ms);
+      await sched.advance(ms);
+      expect(host.room.game!.phase).toBe('roll');
+      expect(left()).toBe(FOLLOW); // the roll keeps the short time
+      await sched.advance(FOLLOW);
+      await sched.advance(1); // another player's building answered
+      expect(host.room.game!.phase).toBe('actions');
+      expect(left()).toBeGreaterThanOrEqual(ms - 1);
+      expect(left()).toBeLessThanOrEqual(ms + 2000);
+      const until = host.room.stepDeadline!.at;
+      await sched.advance(until - sched.now() - 1);
+      expect(host.room.game!.phase).toBe('actions');
+      await sched.advance(1);
+      expect(host.room.game!.phase).toBe('placeMeeple');
+      expect(activeSeat(host.room.game)).toBe(active);
+      expect(left()).toBe(FOLLOW);
+      host.dispose();
+    });
+  }
+
+  it('the player\'s own roll: the time the dice take to show does not come off the actions; a move after it starts the plain full time', async () => {
+    const game = findState(2, s => s.phase === 'roll' && s.pendingFactoryOps.length === 0 && s.round >= 2);
+    const active = activeSeat(game)!;
+    const { host, sched, clients } = await table(game);
+    expect(await clients[active]!.act({ type: 'ROLL_DICE', rolls: [] })).toEqual({ ok: true });
+    const g = host.room.game!;
+    if (g.phase !== 'actions' || g.pendingFactoryOps.length > 0) throw new Error('fixture: another roll is needed');
+    const show = rollShowMs(host.room.lastEvents);
+    expect(show).toBeGreaterThanOrEqual(1000);
+    expect(host.room.stepDeadline).toEqual({ seat: active, at: sched.now() + STEP + show });
+    const belt = legalActions(g, active as PlayerId).find(a => a.type === 'PLACE_BELT')!;
+    expect(await clients[active]!.act(belt)).toEqual({ ok: true });
+    expect(host.room.stepDeadline).toEqual({ seat: active, at: sched.now() + STEP });
+  });
+
+  it('with the limit off (0) nothing runs after a roll either', async () => {
+    const game = findState(2, s => s.phase === 'roll' && s.pendingFactoryOps.length === 0 && s.round >= 2);
+    const active = activeSeat(game)!;
+    const { host, sched, clients } = await table(game, { stepTimeoutMs: 0 });
+    expect(await clients[active]!.act({ type: 'ROLL_DICE', rolls: [] })).toEqual({ ok: true });
+    expect(host.room.stepDeadline).toBeUndefined();
+    const seq = host.room.seq;
+    await sched.advance(3_600_000);
+    expect(host.room.seq).toBe(seq);
   });
 
   it('placing a piece: drawn and placed for the player in one time-out, with one log line', async () => {

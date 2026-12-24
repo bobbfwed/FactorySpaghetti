@@ -37,7 +37,7 @@ export interface RoomSettings {
   // "Time limit for each step" (app 0.2.1): every wait for a person that no limit above covers (the
   // setup claims, the roll, placing a piece, the actions, the meeple). On expiry the host makes the
   // simplest legal move; the seat's next steps in the same turn get the follow-up length (stepFollowUpMs)
-  // until it moves itself. <= 0 disables. Missing (a save of app 0.2.0 or older): 0, so such a game
+  // until it moves itself, except the actions step, which always starts with the full time. <= 0 disables. Missing (a save of app 0.2.0 or older): 0, so such a game
   // goes on as it was (pacing.ts normalizeSettings).
   stepTimeoutMs: number;
   awayPolicy: 'bot' | 'wait';   // what happens to a seat whose player dropped
@@ -307,7 +307,8 @@ export function roundEndFollowUpMs(firstMs: number): number {
 /**
  * The time limit for a step after a step of the same seat ran out in this turn, for a setting of
  * `stepMs`: the same follow-up length as the round end (ROUND_END_FOLLOW_UP_MS), never longer than
- * the setting. 0 while the limit is off.
+ * the setting. Not for the actions step, which always starts with the full time (hostSession.ts
+ * updateStepTimer). 0 while the limit is off.
  */
 export function stepFollowUpMs(stepMs: number): number {
   return roundEndFollowUpMs(stepMs);

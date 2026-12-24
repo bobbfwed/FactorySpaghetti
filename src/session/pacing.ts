@@ -43,6 +43,15 @@ export function lastMoveOf(events: readonly TableEvent[]): LastMove {
   return events.some(e => e.kind === 'activated') ? 'roll-active' : 'roll-quiet';
 }
 
+/**
+ * How long the roll in `events` (the room's lastEvents) takes to show on a player's table at Normal
+ * animation speed; 0 without a roll. The host adds it to the time limit of the actions step.
+ */
+export function rollShowMs(events: readonly TableEvent[]): number {
+  const last = lastMoveOf(events);
+  return last === 'roll-active' ? NORMAL_PAUSE.rollActive : last === 'roll-quiet' ? NORMAL_PAUSE.rollQuiet : 0;
+}
+
 /** The pause before a bot's next move. 0 means instant (the host may play several at once). */
 export function botPauseMs(settings: Pick<RoomSettings, 'botDelayMs'> & { botSpeed?: unknown }, last: LastMove, offTurnAnswer: boolean): number {
   switch (botSpeedOf(settings)) {

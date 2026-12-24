@@ -115,9 +115,12 @@ describe('pausing a solo game', () => {
     const { host, sched } = await solo(annsRoll(), 0);
     const t0 = sched.now();
     expect(host.room.stepDeadline).toEqual({ seat: 0, at: t0 + STEP_TIMEOUT_MS });
-    // Her roll runs out: the dice are rolled for her; her next step gets the shorter follow-up length.
+    // Her roll runs out, then her actions (which had the full time): the meeple step gets the shorter follow-up length.
     await sched.advance(STEP_TIMEOUT_MS);
     expect(host.room.seq).toBe(1);
+    await sched.advance(host.room.stepDeadline!.at - sched.now());
+    expect(host.room.game!.phase).toBe('placeMeeple');
+    const seq = host.room.seq;
     const follow = host.room.stepDeadline;
     expect(follow?.seat).toBe(0);
     expect(follow!.at - sched.now()).toBeLessThanOrEqual(ROUND_END_FOLLOW_UP_MS);
@@ -126,7 +129,7 @@ describe('pausing a solo game', () => {
     host.setPaused(true);
     expect(deadlinesOf(host.room)).toEqual(NO_DEADLINES);
     await sched.advance(HOUR);
-    expect(host.room.seq).toBe(1);
+    expect(host.room.seq).toBe(seq);
 
     host.setPaused(false);
     expect(host.room.stepDeadline).toEqual({ seat: 0, at: sched.now() + STEP_TIMEOUT_MS });

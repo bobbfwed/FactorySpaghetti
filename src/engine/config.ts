@@ -147,8 +147,8 @@ export const ROUND_END_FOLLOW_UP_MS = 20000;
 // Every other step a person owes (the setup claims, the roll, placing a piece, the actions, the
 // meeple) has a time limit too, the "Time limit for each step" (host-adjustable; default 90 s; 0 is off).
 // When it runs out the host makes the simplest legal move for the player; after that, the player's
-// next steps in the same turn get ROUND_END_FOLLOW_UP_MS until they move again. A feature of the
-// online game, not a rule (session/hostSession.ts).
+// next steps in the same turn get ROUND_END_FOLLOW_UP_MS until they move again, except the actions,
+// which always start with the full time. A feature of the online game, not a rule (session/hostSession.ts).
 export const STEP_TIMEOUT_MS = 90000;
 
 // ── Starting per-player components ───────────────────────────────────────────

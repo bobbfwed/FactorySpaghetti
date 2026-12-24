@@ -35,7 +35,7 @@ import { writeSave } from './store';
 import { memoryPair } from './memoryConn';
 import { ChatRateLimit, appendChat, cleanChatName, cleanChatText, nextChatId, normalizeChat } from './chat';
 import { normalizeAction } from './normalize';
-import { BOT_SPEEDS, botPauseMs, botSpeedOf, lastMoveOf, normalizeSettings } from './pacing';
+import { BOT_SPEEDS, botPauseMs, botSpeedOf, lastMoveOf, normalizeSettings, rollShowMs } from './pacing';
 import type { Preview } from './preview';
 import { PREVIEW_INTERVAL_MS, mayPreview } from './preview';
 import type { JournalData } from './journal';
@@ -181,12 +181,13 @@ export class HostSession {
   private roundEndPaused: { key: string; left: number } | null = null;
   private readonly seatPausedLeft = new Map<number, number>();
   // The time limit for each step (settings.stepTimeoutMs): its timer, the wait it was armed for
-  // (stepWaitOf: seat, step and turn) and the seat; and the turn in which a step of a seat ran out
-  // (its next steps in that turn get the follow-up length, until it makes a move of its own).
+  // (stepWaitOf: seat, step and turn) and the seat; and the turn in which a step of a seat ran out,
+  // with that step's wait (its next steps in that turn get the follow-up length, the actions step the
+  // full time, until it makes a move of its own).
   private stepTimer: unknown = null;
   private stepKey: string | null = null;
   private stepSeat: number | null = null;
-  private stepFollowUp: { seat: number; turn: string } | null = null;
+  private stepFollowUp: { seat: number; turn: string; key: string } | null = null;
   /** The wait and move counter at which no move could be made when the time ran out (none is armed again there). */
   private stepStuck: string | null = null;
   private botTimer: unknown = null;
@@ -1869,7 +1870,11 @@ export class HostSession {
    * none may run); returns its deadline, or undefined when none runs. It runs for the seat the game
    * waits for (stepWaitOf) from the moment the wait began; a move of the seat's own, or a change of
    * what the game waits for, starts it again. After a step of the seat ran out, its next steps in the
-   * same turn get the follow-up length (stepFollowUpMs) until it makes a move itself.
+   * same turn get the follow-up length (stepFollowUpMs) until it makes a move itself; the actions step
+   * always starts with the full time (the owner's decision, 0.2.04: a player slow to place their piece
+   * still has their actions), and only once it has run out itself has it the follow-up length too.
+   * Right after a roll the actions step also gets the time the dice take to show (rollShowMs): that
+   * is not the player's time.
    */
   private updateStepTimer(g: GameState | null, now: number): StepDeadline | undefined {
     const r = this.room;
@@ -1881,7 +1886,8 @@ export class HostSession {
     // No move could be made when the time last ran out here: none is tried again until the game moves.
     if (this.stepStuck === `${wait.key}@${r.seq}`) return undefined;
     const follow = this.stepFollowUp;
-    const len = follow && follow.seat === wait.seat && follow.turn === wait.turn ? stepFollowUpMs(ms) : ms;
+    const followUp = !!follow && follow.seat === wait.seat && follow.turn === wait.turn && (g!.phase !== 'actions' || follow.key === wait.key);
+    const len = (followUp ? stepFollowUpMs(ms) : ms) + (g!.phase === 'actions' ? rollShowMs(r.lastEvents) : 0);
     const armed = { seat: wait.seat, key: wait.key, seq: r.seq };
     this.stepKey = wait.key;
     this.stepSeat = wait.seat;
@@ -1891,7 +1897,8 @@ export class HostSession {
 
   /**
    * A seat's time limit for this step ran out: the host makes the simplest legal move for it (see
-   * stepTimeoutMoves) and the seat's next steps in this turn get the follow-up length. Nothing is
+   * stepTimeoutMoves) and the seat's next steps in this turn get the follow-up length (updateStepTimer:
+   * the actions step the full time). Nothing is
    * done when the game no longer waits for what the limit was armed for (`armed`: the seat, the wait
    * and the move counter then). When no move can be made, one log line says the game waits for the
    * player, and no limit runs again until the game moves.
@@ -1907,7 +1914,7 @@ export class HostSession {
     const live = r.phase === 'playing' && !r.hold && !introPending(r) && !isPaused(r) && !!g && !g.gameOver;
     const wait = live && r.settings.stepTimeoutMs > 0 ? stepWaitOf(r, g) : null;
     if (wait && wait.seat === seat && wait.key === armed.key && r.seq === armed.seq) {
-      this.stepFollowUp = { seat, turn: wait.turn };
+      this.stepFollowUp = { seat, turn: wait.turn, key: wait.key };
       if (this.stepTimeoutMoves(seat, g!)) {
         this.room = { ...this.room, lastEvents: this.mergeEvents([{ kind: 'timeout', seat, what: 'step' }]) };
       } else {
