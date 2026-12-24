@@ -20,7 +20,7 @@ import { BELT_WIDTH, liftAtFraction, liftProfiles, type LiftProfile } from './be
 import {
   APOTHEM, BELT_THICKNESS, BUFFER_MATERIAL_SCALE, MODULE_SIZE, MODULE_SQUARE, STUB_END_INSET, TELEPORTER_HALF_LENGTH,
   TELEPORTER_HALF_WIDTH, TELEPORTER_HEIGHT, TELEPORTER_SCALE, TILE_TOP,
-  beltCurve, bufferSlotWorld, buildingMeepleWorld, claimLayout, edgeNormal, modelToWorld, piecePlacement, pointNormal,
+  beltCurve, bufferSlotWorld, buildingMeepleWorld, claimLayout, edgeNormal, modelToWorld, piecePlacement,
   pointRole, pointWorld, positionsWithRole, sampleCurve, stubLine, teleporterPlacement, type XZ,
 } from './layout';
 
@@ -81,26 +81,25 @@ export function moduleReach(n: number): number {
 }
 
 type Local = Pick<BoardPiece, 'type' | 'id' | 'coord' | 'rotation'>;
-/** One belt's drawn centre line: points with the height of the belt's top above the tile there. */
-interface Strip { readonly pts: readonly { readonly x: number; readonly z: number; readonly top: number }[] }
+/** A piece of a belt's drawn centre line: from (x, z), along (dx, dz), `l2` its length squared; `top`: the height of the belt's top above the tile there; `keep`: how far from the line modules beside it stay. */
+interface Part { readonly x: number; readonly z: number; readonly dx: number; readonly dz: number; readonly l2: number; readonly top: number; readonly keep: number }
+/** Pieces of the curve of one belt. */
+const CURVE_PARTS = 24;
 
 /** A belt as drawn: straight ends out to the tile's edge and the curve between them. */
-function stripOf(piece: Local, from: number, to: number, lift: LiftProfile | null): Strip {
+function partsOf(piece: Local, from: number, to: number, lift: LiftProfile | null): Part[] {
   const h0 = pointWorld(piece, from), h1 = pointWorld(piece, to);
   const h = Math.min(BELT_RIGID, Math.hypot(h1.x - h0.x, h1.z - h0.z) * 0.3);
-  const s = sampleCurve(beltCurve(piece, from, to, h), 40);
+  const s = sampleCurve(beltCurve(piece, from, to, h), CURVE_PARTS);
   const len = s.len[s.len.length - 1]!;
-  const end = (p: XZ, pos: number): { x: number; z: number; top: number } => {
-    const n = pointNormal(piece, pos);
-    return { x: p.x + n.x * 4.65, z: p.z + n.z * 4.65, top: BELT_THICKNESS };
-  };
-  return {
-    pts: [
-      end(h0, from),
-      ...s.pts.map((p, i) => ({ x: p.x, z: p.z, top: BELT_THICKNESS + (lift ? liftAtFraction(lift, (h + s.len[i]!) / (2 * h + len)) : 0) })),
-      end(h1, to),
-    ],
-  };
+  const end = (pos: number): { p: XZ; top: number } => ({ p: pointWorld(piece, pos, 0), top: BELT_THICKNESS });
+  const line = [end(from), ...s.pts.map((p, i) => ({ p, top: BELT_THICKNESS + (lift ? liftAtFraction(lift, (h + s.len[i]!) / (2 * h + len)) : 0) })), end(to)];
+  return line.slice(1).map((b, i): Part => {
+    const a = line[i]!, dx = b.p.x - a.p.x, dz = b.p.z - a.p.z, top = Math.max(a.top, b.top);
+    // An arch taller than a module (at its smallest) also hides a little of the ground behind it.
+    const over = top - MODULE_THICKNESS * MODULE_MIN_SCALE * claimLayout(3).scale - 0.5;
+    return { x: a.p.x, z: a.p.z, dx, dz, l2: dx * dx + dz * dz, top, keep: BELT_WIDTH / 2 + Math.max(MODULE_BELT_GAP, over) };
+  });
 }
 
 /** Something the modules keep clear of: distance to its footprint, and the gap to keep (mm). */
@@ -156,47 +155,44 @@ function keepsOf(piece: BoardPiece, used: ReadonlySet<number>): Keep[] {
   return out;
 }
 
-/** Distance from a point to a segment, and how far along it (0..1). */
-function toSegment(x: number, z: number, a: XZ, b: XZ): { d: number; t: number } {
-  const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
-  const t = l2 > 0 ? Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / l2)) : 0;
-  return { d: Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)), t };
+/** Distance from a point to a piece of a belt's centre line. */
+function distance(p: Part, x: number, z: number): number {
+  const ex = x - p.x, ez = z - p.z;
+  const t = p.l2 > 0 ? Math.min(1, Math.max(0, (ex * p.dx + ez * p.dz) / p.l2)) : 0;
+  const ux = ex - p.dx * t, uz = ez - p.dz * t;
+  return Math.sqrt(ux * ux + uz * uz);
 }
 
 const NORMALS = [0, 1, 2, 3, 4, 5].map(edgeNormal);
 
-/** The room round (x, z) up to the belts: the largest circle that keeps clear of them all. */
-function beltRoom(strips: readonly Strip[], x: number, z: number): number {
+/** The room round (x, z) up to the belts: the largest circle that keeps clear of them all (or, once that is below `least`, any number below it). */
+function beltRoom(parts: readonly Part[], x: number, z: number, least: number): number {
   let room = Infinity;
-  for (const s of strips) {
-    for (let i = 1; i < s.pts.length; i++) {
-      const a = s.pts[i - 1]!, b = s.pts[i]!;
-      const { d } = toSegment(x, z, a, b);
-      // An arch taller than a module also hides a little of the ground behind it.
-      const extra = Math.max(0, Math.max(a.top, b.top) - MODULE_THICKNESS * MODULE_MIN_SCALE * 0.68 - 0.5);
-      room = Math.min(room, d - BELT_WIDTH / 2 - Math.max(MODULE_BELT_GAP, extra));
-    }
+  for (const p of parts) {
+    room = Math.min(room, distance(p, x, z) - p.keep);
+    if (room < least) return room;
   }
   return room;
 }
 
-function thingRoom(keeps: readonly Keep[], x: number, z: number): number {
+/** The same up to the tile's edge and everything on the tile but its belts. */
+function thingRoom(keeps: readonly Keep[], x: number, z: number, least: number): number {
   let room = Infinity;
   for (const n of NORMALS) room = Math.min(room, APOTHEM - EDGE_GAP - (x * n.x + z * n.z));
-  for (const k of keeps) room = Math.min(room, k.dist(x, z) - k.gap);
+  for (const k of keeps) {
+    if (room < least) return room;
+    room = Math.min(room, k.dist(x, z) - k.gap);
+  }
   return room;
 }
 
 /** Millimetres of belt a circle of radius `r * SQUARE_PART` covers, and the highest belt top the circle of radius `r` reaches. */
-function covered(strips: readonly Strip[], x: number, z: number, r: number): { hidden: number; top: number } {
+function covered(parts: readonly Part[], x: number, z: number, r: number): { hidden: number; top: number } {
   let hidden = 0, top = 0;
-  for (const s of strips) {
-    for (let i = 1; i < s.pts.length; i++) {
-      const a = s.pts[i - 1]!, b = s.pts[i]!;
-      const { d } = toSegment(x, z, a, b);
-      if (d < r + BELT_WIDTH / 2 + 1) top = Math.max(top, a.top, b.top);
-      if (d < r * SQUARE_PART) hidden += Math.hypot(b.x - a.x, b.z - a.z);
-    }
+  for (const p of parts) {
+    const d = distance(p, x, z);
+    if (d < r + BELT_WIDTH / 2 + 1) top = Math.max(top, p.top);
+    if (d < r * SQUARE_PART) hidden += Math.sqrt(p.l2);
   }
   return { hidden, top };
 }
@@ -214,33 +210,33 @@ const MIDDLE: ModuleSpot = { kind: 'middle', x: 0, z: 0, scale: 1, up: 0 };
 /** The place for `n` modules on `piece` (in the tile's own frame: rotation 0 at the origin) with these belts. */
 function findSpot(piece: BoardPiece, n: number, belts: readonly { from: number; to: number }[]): ModuleSpot {
   const lifts = belts.length > 1 ? liftProfiles(belts.map(b => ({ piece, ...b }))) : [];
-  const strips = belts.map((b, i) => stripOf(piece, b.from, b.to, lifts[i] ?? null));
+  const parts = belts.flatMap((b, i) => partsOf(piece, b.from, b.to, lifts[i] ?? null));
   const reach = moduleReach(n);
-  if (beltRoom(strips, 0, 0) >= reach) return MIDDLE;
+  if (beltRoom(parts, 0, 0, reach) >= reach) return MIDDLE;
   const keeps = keepsOf(piece, new Set(belts.flatMap(b => [b.from, b.to])));
   const least = reach * MODULE_MIN_SCALE;
-  let clear: ModuleSpot | null = null, clearCost = Infinity;
-  const open: { p: XZ; room: number }[] = [{ p: { x: 0, z: 0 }, room: Infinity }];
+  let best: ModuleSpot | null = null, bestCost = Infinity;
+  const consider = (spot: ModuleSpot, cost: number): void => { if (cost < bestCost - 1e-6) { bestCost = cost; best = spot; } };
   for (const p of TRIES) {
     const dist = Math.hypot(p.x, p.z);
-    const things = p.x === 0 && p.z === 0 ? Infinity : thingRoom(keeps, p.x, p.z);
-    if (things < least) continue;
-    if (dist > 0) open.push({ p, room: things });
-    if (dist >= clearCost) continue;
-    const room = Math.min(things, beltRoom(strips, p.x, p.z));
+    if (dist >= bestCost) break;
+    // The middle is clear of everything but the belts at any size.
+    const belt = beltRoom(parts, p.x, p.z, least);
+    const room = belt < least || dist === 0 ? belt : Math.min(belt, thingRoom(keeps, p.x, p.z, least));
     if (room < least) continue;
     const scale = Math.min(1, room / reach);
-    const cost = dist + SHRINK_COST * (1 - scale);
-    if (cost < clearCost - 1e-6) { clearCost = cost; clear = { kind: 'clear', x: p.x, z: p.z, scale, up: 0 }; }
+    consider({ kind: 'clear', x: p.x, z: p.z, scale, up: 0 }, dist + SHRINK_COST * (1 - scale));
   }
-  if (clear) return clear;
+  if (best) return best;
   // On top of the belts, where the modules hide the least of them, the nearer to the middle the better.
-  let best: ModuleSpot | null = null, bestCost = Infinity;
-  for (const { p, room } of open) {
+  for (const p of TRIES) {
+    const dist = Math.hypot(p.x, p.z);
+    if (dist * 0.5 >= bestCost) break;
+    const room = dist === 0 ? reach : thingRoom(keeps, p.x, p.z, least);
+    if (room < least) continue;
     const scale = Math.min(1, room / reach);
-    const { hidden, top } = covered(strips, p.x, p.z, reach * scale);
-    const cost = hidden + 0.5 * Math.hypot(p.x, p.z) + SHRINK_COST * (1 - scale);
-    if (cost < bestCost - 1e-6) { bestCost = cost; best = { kind: 'onTop', x: p.x, z: p.z, scale, up: top + MODULE_TOP_GAP }; }
+    const { hidden, top } = covered(parts, p.x, p.z, reach * scale);
+    consider({ kind: 'onTop', x: p.x, z: p.z, scale, up: top + MODULE_TOP_GAP }, hidden + 0.5 * dist + SHRINK_COST * (1 - scale));
   }
   return best!;
 }

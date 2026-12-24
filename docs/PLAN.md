@@ -324,7 +324,7 @@ The grey lunar-crater artwork in the rulebook diagrams does not appear on the pr
 - **Models.** A script (`tools/convert-3mf`) reads the `.3mf` print files, simplifies each mesh, and writes compact `.glb` files into `public/models`. The print files have 2,000–8,000 triangles per tile; engraved detail that is too fine for a phone is moved into a texture.
 - **Colour.** `Factory Speghetti AMS.3mf` holds each colour as a separate part together with the filament colours, so models and colours both come from that one file. The single-piece print files carry no colour and are used only for pieces the AMS file lacks. Colour values are collected in one theme file.
 - **Tile faces.** Plain printed look by default; see open decision D3.
-- **Control Modules** are drawn as a rounded tile with a number texture rather than the 70,000-triangle engraved set.
+- **Control Modules** are drawn as a rounded tile with a number texture rather than the 70,000-triangle engraved set. No belt ever covers one (`src/table/modulePlace.ts`): when a belt would, a building's modules move together to the nearest clear place on their tile, or lie on top of the belts when there is none.
 - **Budget for a mid-range Android phone:** under 150 draw calls (instanced meshes per piece type), under 300,000 triangles on screen, pixel ratio capped at 2, and the scene redraws only while something moves or is touched, to save battery.
 
 ## 6. Milestones

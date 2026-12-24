@@ -525,7 +525,8 @@ export const MODULE_SIZE = 16;
 
 /**
  * Offsets (in a frame turned to face the viewer) and scale for n claims on one building.
- * 1: full size in the middle. 2: side by side. 3: two over one. Always inside the 30 x 26 square.
+ * 1: full size in the middle. 2: side by side. 3: two over one. Always inside the 30 x 26 square,
+ * where they lie unless a belt would cover them (modulePlace.ts: where the group lies, and its size).
  */
 export function claimLayout(n: number): { readonly scale: number; readonly offsets: readonly XZ[] } {
   if (n <= 1) return { scale: 1, offsets: [{ x: 0, z: 0 }] };
