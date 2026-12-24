@@ -206,8 +206,9 @@ export function confirmLabel(v: PlayView): string {
  * source for the button itself (primaryButton) and for the pause that keeps a second tap off it.
  */
 export function bigButtonOf(v: PlayView): BigButton | null {
-  if (v.confirmBar?.confirm && !v.menu && !v.choices) return { key: `confirm:${confirmLabel(v)}:${v.selection?.label ?? ''}`, live: true, ends: false, confirms: true };
-  return v.primary && { key: `primary:${v.primary.label}`, live: v.primary.enabled, ends: !!v.primary.ends, confirms: false };
+  if (v.confirmBar?.confirm && !v.menu && !v.choices) return { key: `confirm:${confirmLabel(v)}:${v.selection?.label ?? ''}`, live: true, ends: false, standing: false, confirms: true };
+  const ends = !!v.primary?.ends;
+  return v.primary && { key: `primary:${v.primary.label}`, live: v.primary.enabled, ends, standing: ends || v.step === 'roll', confirms: false };
 }
 
 /**

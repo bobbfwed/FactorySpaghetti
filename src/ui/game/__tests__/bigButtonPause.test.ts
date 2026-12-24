@@ -12,8 +12,10 @@ import { findMoment } from '../../../advice/moments';
 import { PlayController } from '../../../play';
 import { active, findState, gesturesFor, harness } from '../../../play/__tests__/helpers';
 import { BASE_PIECES, inv, roundEndState } from '../../../play/__tests__/roundEndFixtures';
+import type { Room } from '../../../session/room';
 import { busyView } from '../lockedView';
-import { STEP_PAUSE_MS, StepWatch, clickCounts, observe, type Control, type Seen } from '../pressGuard';
+import { liveDuringLag } from '../roundEndLive';
+import { PRESS_WINDOW_MS, STEP_PAUSE_MS, StepWatch, clickCounts, observe, type BigButton, type Control, type Seen } from '../pressGuard';
 import { bigButtonOf } from '../turnBar';
 
 const ANSWER = 60, ANIM = 260;
@@ -194,8 +196,8 @@ describe('a second tap where the big button has just changed', () => {
 });
 
 describe('what the pause never holds back', () => {
-  const b = (key: string, over: Partial<{ live: boolean; ends: boolean; confirms: boolean }> = {}): { key: string; live: boolean; ends: boolean; confirms: boolean } => ({ key, live: true, ends: false, confirms: false, ...over });
-  const done = b('primary:Done with actions', { ends: true });
+  const b = (key: string, over: Partial<BigButton> = {}): BigButton => ({ key, live: true, ends: false, standing: false, confirms: false, ...over });
+  const done = b('primary:Done with actions', { ends: true, standing: true });
 
   it('Done that was the last live button: greyed for an animation and back (a move made without the big button)', () => {
     const w = new StepWatch();
@@ -220,7 +222,7 @@ describe('what the pause never holds back', () => {
   });
 
   it('Roll waits at the start of its step only; "Back to actions" starts the step, and its pause, again', () => {
-    const w = new StepWatch(), roll = b('primary:Roll 1 die');
+    const w = new StepWatch(), roll = b('primary:Roll 1 die', { standing: true });
     w.see('roll', roll, 0);
     expect(w.left(0)).toBe(STEP_PAUSE_MS);
     w.see('roll', b('confirm:Play Short Sale:', { confirms: true }), 5000);
@@ -232,5 +234,61 @@ describe('what the pause never holds back', () => {
     w.see('actions', done, 10_000);
     expect(w.left(10_000)).toBe(STEP_PAUSE_MS);
     expect(w.left(10_000 + STEP_PAUSE_MS)).toBe(0);
+  });
+
+  it('"Place N belts" planned while "Done" still waits for the other players\' answers (never live yet in this step)', () => {
+    const w = new StepWatch();
+    w.see('a', { ...done, live: false }, 0);
+    w.see('a', b('primary:Place 2 belts'), 4000);
+    expect(w.left(4000)).toBe(0);
+    // "Done" live later, where "Place" was: the pause.
+    w.see('a', done, 6000);
+    expect(w.left(6000)).toBe(STEP_PAUSE_MS);
+  });
+
+  it('Finish at a round end another player\'s move began: only the short wait of any new control; after my own End turn the full one', () => {
+    const w = new StepWatch(), end = b('primary:End turn', { ends: true, standing: true }), finish = b('primary:Finish round-end steps', { ends: true, standing: true });
+    w.see('meeple', end, 0);
+    w.see('waiting', null, 3000);
+    w.see('roundEnd', finish, 9000);
+    expect(w.left(9000)).toBe(PRESS_WINDOW_MS);
+    expect(w.left(9000 + PRESS_WINDOW_MS)).toBe(0);
+    w.see('meeple', end, 20_000);
+    w.see('meeple', { ...end, live: false }, 21_000);
+    w.see('roundEnd', finish, 21_100);
+    expect(w.left(21_100)).toBe(STEP_PAUSE_MS);
+  });
+});
+
+describe('a round end taken together: the other players\' moves never hold back my Finish', () => {
+  it('a press at any moment counts while they move every 0.3 to 1 s, once the start of the round end is past', () => {
+    // Two others exchange materials again and again; the button's meaning and the step stay the same.
+    let g = roundEndState(BASE_PIECES(), [{ inventory: inv(2, 2) }, { inventory: inv(0, 6, 6) }, { inventory: inv(0, 6, 6) }]);
+    const { c } = harness(g, 0);
+    const watch = new StepWatch();
+    let seen: Seen | undefined, t = 0, moves = 0;
+    const draw = (): void => { const v = c.view, k = bigButtonOf(v)!; watch.see(`${g.round}|${v.step}|${v.myTurn}`, k, t); seen = observe(seen, k.key, t); };
+    const press = (): boolean => {
+      const key = bigButtonOf(c.view)!.key, control: Control = { el: g, name: key, keyed: true };
+      // (The screen does not count a move shown during a round end taken together as a change of its own state: roundEndLive.ts.)
+      const changedAt = liveDuringLag({ game: g } as Room, { game: g } as Room, 0) ? -1e9 : t;
+      return clickCounts({ now: t, control, act: key, start: { control, upAt: t }, keyboard: false, big: true, pauseLeft: watch.left(t), seen, strict: true, stateChangedAt: changedAt, at: { x: 1, y: 1 }, prev: null });
+    };
+    watch.see('0|waiting|false', null, -1);
+    draw();
+    expect(press()).toBe(false);
+    t = PRESS_WINDOW_MS;
+    for (const wait of [300, 650, 1000, 300, 420, 800, 300, 300, 510, 940]) {
+      const by = (1 + (moves % 2)) as PlayerId;
+      const a = legalActions(g, by).find(x => x.type === 'EXCHANGE_MATERIALS')!;
+      const r = applyAction(g, a);
+      if (!r.ok) throw new Error(r.error.code);
+      g = r.state;
+      moves++;
+      c.update(g, 0);
+      draw();
+      for (let d = 0; d < wait; d += 50) { t += 50; expect(press(), `${d + 50} ms after move ${moves}`).toBe(true); }
+    }
+    expect(moves).toBe(10);
   });
 });

@@ -24,6 +24,8 @@
 //    Finish) comes live where another button was. It showed "Done with actions", greyed, from the
 //    moment the dice started to tumble or the last belt to drop, so the other waits were over soon
 //    after it went live, and an impatient second tap on "Roll" or "Place 1 belt" ended the actions.
+//    Where no big button stood before (another player's move began the round end) it waits only the
+//    PRESS_WINDOW_MS of any new control, greyed too, so no press is lost without a sign.
 // clickCounts puts all of them together: the one decision of the table screen's click listener.
 // Pure: time and positions are passed in.
 
@@ -62,6 +64,8 @@ export interface BigButton {
   readonly live: boolean;
   /** Pressing it ends the step: Done with actions, End turn, the round-end Finish. */
   readonly ends: boolean;
+  /** The step's own standing button (one that ends it, or Roll), not one the player has called up (Place 2 belts). */
+  readonly standing: boolean;
   /** It confirms a choice (a placement, a card's target): never held back. */
   readonly confirms: boolean;
 }
@@ -69,27 +73,34 @@ export interface BigButton {
 /** When the big button waits because it has just taken another meaning. Told of the button on every redraw. */
 export class StepWatch {
   private step: string | null = null;
-  /** The step's own button (not a confirmation) has been live in this step. */
+  /** The step's standing button has been live in this step. */
   private begun = false;
   /** The key of the button that was last live, whatever it was. */
   private last: string | null = null;
-  private pausedFrom: number | null = null;
+  /** No big button was there since the last live one (another player's turn): nothing a second tap could have been meant for. */
+  private vacant = false;
+  private pausedTo: number | null = null;
 
   /** `step` names the step of the turn on screen; `b`: its big button now, or null for none. */
   see(step: string, b: BigButton | null, now: number): void {
-    if (step !== this.step) { this.step = step; this.begun = false; this.pausedFrom = null; }
-    if (!b?.live) return;
-    const first = !b.confirms && !this.begun;
-    if (!b.confirms) this.begun = true;
+    if (step !== this.step) { this.step = step; this.begun = false; this.pausedTo = null; }
+    if (!b) { this.vacant = true; return; }
+    if (!b.live) return;
+    const vacant = this.vacant;
+    this.vacant = false;
+    const first = b.standing && !this.begun;
+    if (b.standing) this.begun = true;
     // The same button that was live before (greyed meanwhile, or not): a pause running goes on, none starts.
     if (b.key === this.last && !first) return;
     this.last = b.key;
-    this.pausedFrom = first || b.ends ? now : null;
+    // Where no button stood (another player's move began the round end) only the wait of every new strict
+    // control applies, shown here as greyed instead of a press lost without a sign.
+    this.pausedTo = first || b.ends ? now + (vacant ? PRESS_WINDOW_MS : STEP_PAUSE_MS) : null;
   }
 
   /** How long the button still waits (ms); 0 when it takes a press. */
   left(now: number): number {
-    return this.pausedFrom === null ? 0 : Math.max(0, this.pausedFrom + STEP_PAUSE_MS - now);
+    return this.pausedTo === null ? 0 : Math.max(0, this.pausedTo - now);
   }
 }
 
