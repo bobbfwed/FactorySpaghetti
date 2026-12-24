@@ -173,18 +173,42 @@
   },
   {
     "id": "intro.38",
-    "text": "The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or 6 players. Bonus Tesseracts count together with the Tesseracts you make."
-  },
-  {
-    "id": "intro.38.few",
-    "text": "The first player to show 4 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make."
-  },
-  {
-    "id": "intro.38.many",
-    "text": "The first player to show 3 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make."
+    "text": "A simple way to start: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches."
   },
   {
     "id": "intro.39",
+    "text": "Each factory runs when its number is rolled and pays its Power Tokens. The Plates move on to the Sphere and Tesseract Factories, the Sphere to the Tesseract Factory."
+  },
+  {
+    "id": "intro.40",
+    "text": "With Ore, a Plate and a Sphere in its inputs, the Tesseract Factory runs for 3 Power Tokens and makes a Tesseract."
+  },
+  {
+    "id": "intro.41",
+    "text": "Raise a Control Module to 10 with your upgrades and The Investor is yours. It adds one Tesseract toward the 4 that win, or 3 with 5 or 6 players."
+  },
+  {
+    "id": "intro.41.few",
+    "text": "Raise a Control Module to 10 with your upgrades and The Investor is yours. With three Tesseracts of your own, that makes the 4 that win."
+  },
+  {
+    "id": "intro.41.many",
+    "text": "Raise a Control Module to 10 with your upgrades and The Investor is yours. With two Tesseracts of your own, that makes the 3 that win."
+  },
+  {
+    "id": "intro.42",
+    "text": "The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or 6 players. Bonus Tesseracts count together with the Tesseracts you make."
+  },
+  {
+    "id": "intro.42.few",
+    "text": "The first player to show 4 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make."
+  },
+  {
+    "id": "intro.42.many",
+    "text": "The first player to show 3 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make."
+  },
+  {
+    "id": "intro.43",
     "text": "That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions."
   },
   {

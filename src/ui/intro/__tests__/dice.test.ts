@@ -29,13 +29,17 @@ const rollSteps = intro.steps.flatMap(st => {
 });
 
 describe('the thrown die', () => {
-  it('is in every introduction step with a roll (the five of them)', () => {
+  it('is in every introduction step with a roll (nine rolls in seven steps)', () => {
     expect(rollSteps.map(r => r.caption.slice(0, 30))).toEqual([
       'When the dice show the number ',
       'When its number is rolled: 2 P',
       'A Power Plant makes the Power ',
       'A Teleporter on a building\'s o',
       'A Teleporter on an input lets ',
+      'Each factory runs when its num',
+      'Each factory runs when its num',
+      'Each factory runs when its num',
+      'With Ore, a Plate and a Sphere',
     ]);
     for (const r of rollSteps) {
       expect(r.board.example.throwDice).toMatchObject({ ms: INTRO_DIE.ms, pauseMs: INTRO_DIE.pauseMs });
@@ -142,7 +146,11 @@ describe('the thrown die', () => {
   it('the building runs only after the throw: the run is a later part, which starts after the roll part has ended', () => {
     for (const r of rollSteps) {
       const runs = [];
-      for (let i = r.part + 1; i <= r.last; i++) if (r.board.timeline.steps[i]!.moves.some(m => m.action.type === 'OPERATE_BUILDING')) runs.push(i);
+      // The runs this roll activates: up to the next roll of the same step (a step may roll more than once).
+      for (let i = r.part + 1; i <= r.last; i++) {
+        if (r.board.timeline.steps[i]!.moves.some(m => m.action.type === 'ROLL_DICE')) break;
+        if (r.board.timeline.steps[i]!.moves.some(m => m.action.type === 'OPERATE_BUILDING')) runs.push(i);
+      }
       if (r.part === r.last) continue; // The Plate Factory: it runs in the next step, after Next.
       expect(runs).toEqual([r.part + 1]);
       const clock = {

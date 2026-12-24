@@ -90,6 +90,11 @@ export interface IntroStep {
 export type IntroBoard = Omit<PlayExample, 'id' | 'steps' | 'aspect' | 'keepMarks'> & {
   /** On a picture taller than wide (a phone held upright), turn the view this many 60-degree steps (1.5: a quarter turn). */
   readonly portraitTurn?: number;
+  /**
+   * A board whose start depends on the introduction's version (the number of players: winning.ts),
+   * for example the Tesseracts a player holds toward the number that wins. Used instead of `start`.
+   */
+  readonly startFor?: (group: IntroGroup) => PlayExample['start'];
 };
 
 export interface IntroScene {

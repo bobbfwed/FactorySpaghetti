@@ -13,7 +13,7 @@ import {
 } from '../winning';
 import type { IntroGroup } from '../types';
 
-const DEPENDS = ['goal', 'bonuses', 'win'];
+const DEPENDS = ['goal', 'bonuses', 'investor', 'win'];
 
 describe('the introduction for the number of players', () => {
   it('the config makes two kinds of game, and every player count falls in one', () => {
@@ -116,6 +116,6 @@ describe('the introduction for the number of players', () => {
 
   it('the new pages come after "Leverage cards" and before "Ready to play"', () => {
     const ids = INTRO.map(s => s.id);
-    expect(ids.slice(ids.indexOf('cards'))).toEqual(['cards', 'bonuses', 'win', 'close']);
+    expect(ids.slice(ids.indexOf('cards'))).toEqual(['cards', 'bonuses', 'strategy', 'investor', 'win', 'close']);
   });
 });

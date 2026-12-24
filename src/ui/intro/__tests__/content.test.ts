@@ -41,9 +41,9 @@ describe('the introduction builds', () => {
     }
   });
 
-  it('has about 25 to 39 steps, each with a picture, a caption of at most two sentences and a description', () => {
+  it('has about 25 to 43 steps, each with a picture, a caption of at most two sentences and a description', () => {
     expect(intro.steps.length).toBeGreaterThanOrEqual(25);
-    expect(intro.steps.length).toBeLessThanOrEqual(39);
+    expect(intro.steps.length).toBeLessThanOrEqual(43);
     for (const s of intro.steps) {
       expect(s.caption.length).toBeGreaterThan(10);
       expect(s.alt.length).toBeGreaterThan(10);

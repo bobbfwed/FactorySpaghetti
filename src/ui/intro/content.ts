@@ -6,7 +6,7 @@
 
 import {
   FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD,
-  POWER_TOKEN_CAP, STARTING_POWER_TOKENS, cardCost, pieceTemplate,
+  BONUS_THRESHOLDS, POWER_TOKEN_CAP, STARTING_POWER_TOKENS, cardCost, pieceTemplate,
   type CardType, type Material,
 } from '../../engine/config';
 import { MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS } from '../../engine/rules/mineRewards';
@@ -17,6 +17,10 @@ import type { Callout, GlowAt, PlayStart, ScenePiece } from '../guide/figures/ty
 import { CARD_NAME, ORDINAL, USUAL_TESSERACTS_TO_WIN, amount, likeliest, listWords, toWinWords } from '../guide/content/facts';
 import { pointWorld, hexCentreOf } from '../../table/layout';
 import type { BoardPart, IntroGroup, IntroScene } from './types';
+import {
+  STRATEGY_LINE_CAPTION, STRATEGY_MODULES, STRATEGY_PIECES, STRATEGY_RUN_CAPTION, STRATEGY_START, STRATEGY_TESSERACT_CAPTION,
+  investorAlt, investorCaption, investorStart,
+} from './strategy';
 import { BONUS_TITLE, bonusCaption, bonusKindsOf, bonusRulesCaption, goalCaption, toWinOf, winCaption, winRows } from './winning';
 import { chainRows, standInRows } from './chain';
 import { BUILDING_NAME, MATERIAL_NAME } from '../../session/describe';
@@ -615,6 +619,61 @@ export const INTRO: readonly IntroScene[] = [
         variants: { few: { caption: bonusRulesCaption('few'), alt: bonusRulesCaption('few') }, many: { caption: bonusRulesCaption('many'), alt: bonusRulesCaption('many') } },
       },
     ],
+  },
+  {
+    // A simple strategy (the owner, 2026-12-23; strategy.ts): a factory line from the Mine to a
+    // Tesseract, each run one roll of the die, then The Investor on top of it.
+    id: 'strategy',
+    title: 'A simple strategy',
+    board: {
+      start: STRATEGY_START,
+      frame: { pieces: STRATEGY_PIECES.map(p => p.id), pad: 3 },
+      portraitTurn: 1.5,
+      side: { player: 0, holdings: [0], roll: true },
+      throwDice: { q: 1, r: 1, from: { q: 2, r: 1 }, ...INTRO_DIE },
+    },
+    steps: [
+      {
+        caption: STRATEGY_LINE_CAPTION,
+        alt: 'Blue\'s two Plate Factories, Sphere Factory and Tesseract Factory around the Mine, and five belts; Ore flows into every input that needs it.',
+        parts: [{ moves: [{ act: { type: 'END_ACTIONS' } }] }],
+      },
+      {
+        caption: STRATEGY_RUN_CAPTION,
+        alt: `Red rolls a ${STRATEGY_MODULES.pfa}, a ${STRATEGY_MODULES.pfb} and a ${STRATEGY_MODULES.sf}: Blue runs each Plate Factory and the Sphere Factory in turn, and the Plates and the Sphere move on into the next inputs.`,
+        parts: [
+          { turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [STRATEGY_MODULES.pfa] } }] },
+          { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pfa', ownerId: 0 }, seat: 0 }] },
+          { turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [STRATEGY_MODULES.pfb] } }] },
+          { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pfb', ownerId: 0 }, seat: 0 }] },
+          { turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [STRATEGY_MODULES.sf] } }] },
+          { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'sf', ownerId: 0 }, seat: 0 }] },
+        ],
+      },
+      {
+        caption: STRATEGY_TESSERACT_CAPTION,
+        alt: `Red rolls a ${STRATEGY_MODULES.tf}: Blue runs the Tesseract Factory, and a Tesseract appears at its output.`,
+        parts: [{ turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [STRATEGY_MODULES.tf] } }] },
+          { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'tf', ownerId: 0 }, seat: 0 }] }],
+      },
+    ],
+  },
+  {
+    id: 'investor',
+    title: 'The Investor',
+    board: {
+      start: investorStart('any'),
+      startFor: investorStart,
+      frame: { pieces: STRATEGY_PIECES.map(p => p.id), pad: 3 },
+      portraitTurn: 1.5,
+      side: { player: 0, tray: true, upgrades: true, tesseracts: [0] },
+    },
+    steps: [{
+      caption: investorCaption('any'),
+      alt: investorAlt('any'),
+      parts: [{ moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'tf', oldModule: STRATEGY_MODULES.tf, newModule: BONUS_THRESHOLDS.investor, fromMineCredit: true } }] }],
+      variants: { few: { caption: investorCaption('few'), alt: investorAlt('few') }, many: { caption: investorCaption('many'), alt: investorAlt('many') } },
+    }],
   },
   {
     id: 'win',

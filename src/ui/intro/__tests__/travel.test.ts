@@ -162,7 +162,7 @@ describe('the introduction\'s piles and tray equal the engine\'s state', () => {
       expect(tray(side) !== null, `step ${step.index + 1}`).toBe(uses);
       stage.dispose();
     }
-    expect(boardSteps.filter(s => moves(s.board, s.first, s.last).some(m => MODULE_MOVES.has(m.action.type))).length).toBe(3);
+    expect(boardSteps.filter(s => moves(s.board, s.first, s.last).some(m => MODULE_MOVES.has(m.action.type))).length).toBe(4);
   });
 });
 
@@ -300,7 +300,7 @@ describe('a Control Module travels as one piece', () => {
         stage.dispose();
       }
     }
-    expect(n).toBe(3);
+    expect(n).toBe(4);
   });
 });
 

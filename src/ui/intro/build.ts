@@ -64,7 +64,7 @@ export function stepLineId(step: IntroStep, index: number, group: IntroGroup): s
 const MODULE_MOVES: ReadonlySet<string> = new Set(['SETUP_CLAIM', 'CLAIM_BUILDING', 'UPGRADE_BUILDING']);
 
 /** The examples of the scenes (without replaying them), with which intro step each example step belongs to. */
-export function introExamples(scenes: readonly IntroScene[]): { examples: PlayExample[]; holds: (number | null)[][]; pictures: StepPicture[]; turns: (number | undefined)[] } {
+export function introExamples(scenes: readonly IntroScene[], group: IntroGroup = 'any'): { examples: PlayExample[]; holds: (number | null)[][]; pictures: StepPicture[]; turns: (number | undefined)[] } {
   const examples: PlayExample[] = [];
   const holds: (number | null)[][] = [];
   const pictures: StepPicture[] = [];
@@ -72,7 +72,9 @@ export function introExamples(scenes: readonly IntroScene[]): { examples: PlayEx
   let board: { look: IntroBoard; steps: PlayStep[]; holds: (number | null)[]; index: number; id: string } | null = null;
   const finish = (): void => {
     if (!board) return;
-    const { portraitTurn, ...look } = board.look;
+    const { portraitTurn, startFor, ...look0 } = board.look;
+    // A board that depends on the number of players starts as its version says.
+    const look = startFor ? { ...look0, start: startFor(group) } : look0;
     // The introduction's way with the side panel: holdings as piles, Control Modules travelling as
     // one piece, the tray only in the steps that move one.
     const side = look.side ? { ...look.side, piles: !!look.side.holdings?.length, travel: true, trayUsedOnly: true } : undefined;
@@ -116,7 +118,7 @@ export function introExamples(scenes: readonly IntroScene[]): { examples: PlayEx
 
 /** The whole introduction, every board replayed through the engine. Throws PlayError on a refused move. */
 export function buildIntro(scenes: readonly IntroScene[], group: IntroGroup = 'any'): BuiltIntro {
-  const { examples, holds, pictures, turns } = introExamples(scenes);
+  const { examples, holds, pictures, turns } = introExamples(scenes, group);
   const boards: BuiltBoard[] = examples.map((example, i) => ({
     example, timeline: buildTimeline(example), holds: holds[i]!, ...(turns[i] !== undefined ? { portraitTurn: turns[i] } : {}),
   }));
