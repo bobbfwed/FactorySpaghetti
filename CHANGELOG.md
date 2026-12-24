@@ -16,8 +16,12 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 - Belts no longer hide the numbers on Control Modules. A Control Module in the way of a belt moves to a free spot on its building, or lies on top of the belts when there is none.
 - At the end of a round, a building that will get its Ore from a Mine anyway no longer glows just because you could load Ore into it. If you load it all the same, the game asks first.
 - While a Leverage card waits for its target, the big button says so, and an opened card always says why it cannot be played.
+- With a time limit for each step, your actions now always start with the full time, also when you ran out of time earlier in the turn.
+- In Tutorial mode, suggested belts are a light blue outline, so they no longer look as if they were already laid.
 
 **Fixed**
+- A quick second tap on "Roll", "Place belts" or "Back to actions" no longer ends your actions. "Done with actions" waits a moment before it can be pressed.
+- On a phone, one tap on a building could also press an entry of the menu it opened.
 - A dropped Mine is now placed before Overstock Supplies pieces from the stack under it, and Scouting Drone cannot take a piece from under it. A message says when a Mine has dropped. This corrects the rules of the digital game: see `RULES_CHANGES.md`.
 - Drawing a second Overstock Supplies while pieces of the first were still waiting no longer loses those pieces.
 - Leverage cards and tools no longer lock up for a moment each time another player answers about a building.

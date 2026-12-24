@@ -44,7 +44,7 @@ More screens of the built game are in [docs/screens](docs/screens); the converte
 
 ## Release history
 
-- **0.2.04** (23 December 2026): the board piece just placed can be taken back until you roll; belts no longer hide Control Modules; a dropped Mine goes before the pieces from under it.
+- **0.2.04** (23 December 2026): the board piece just placed can be taken back until you roll; belts no longer hide Control Modules; a quick second tap no longer ends your actions.
 - **0.2.03** (20 December 2026): a voice reads the introduction and calls out your turn; online games hold together better on phones (a locked host phone, a second tab, a dead connection).
 - **0.2.02** (19 December 2026): a solo game can be paused; laying belts on a phone is easier (taps find the nearest connection point, an ✕ cancels a route).
 - **0.2.01** (19 December 2026): a phone interface that is easier to use (a bottom bar that follows your finger, questions that pop up above it), and a time limit for each step that the host can set.
