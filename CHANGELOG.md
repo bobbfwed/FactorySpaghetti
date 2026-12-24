@@ -6,6 +6,14 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
+## 0.2.04 · 23 December 2026
+
+**New**
+- Until you roll, you can take back the board piece (or Mine) you just placed and place it again: "Move the piece", beside the Roll button. This changed the rules of the digital game: see `RULES_CHANGES.md`.
+
+**Better**
+- At the end of a round, a building that will get its Ore from a Mine anyway no longer glows just because you could load Ore into it. If you load it all the same, the game asks first.
+
 ## 0.2.03 · 20 December 2026
 
 **New**
