@@ -11,8 +11,10 @@ import { startState } from '../../guide/figures/play';
 import { buildIntro, type BuiltIntro } from '../build';
 import { INTRO } from '../content';
 import {
-  STRATEGY_LINE_CAPTION, STRATEGY_MODULES, STRATEGY_RUN_CAPTION, STRATEGY_START, STRATEGY_TESSERACT_CAPTION, investorCaption,
+  DIE_FACES, INVESTOR_MINES, LATER_MINES, STRATEGY_BELTS, STRATEGY_LINE_CAPTION, STRATEGY_MODULES, STRATEGY_PIECES, STRATEGY_RUN_CAPTION, STRATEGY_START,
+  STRATEGY_TESSERACT_CAPTION, investorCaption,
 } from '../strategy';
+import { minePlacementError } from '../../../engine/rules/buildings';
 import { introGroup } from '../winning';
 
 const piece = (s: GameState, id: string): GameState['board'][number] => s.board.find(p => p.id === id)!;
@@ -87,8 +89,42 @@ describe('The Investor', () => {
     }
   });
 
+  it('is on a later board with enough Mines that every Control Module on the line can be rolled, the 10 too', () => {
+    for (const g of ['any', 'few', 'many'] as const) {
+      const b = buildIntro(INTRO, g);
+      const { from, after } = span(b, 'investor');
+      expect(from.mineCount).toBe(INVESTOR_MINES);
+      expect(from.board.filter(p => p.type === 'mine')).toHaveLength(from.mineCount);
+      // One die per Mine: the totals that can come up (from the dice, not typed in).
+      const lo = from.mineCount, hi = from.mineCount * DIE_FACES;
+      for (const p of after.board) for (const c of p.claims) {
+        expect(c.controlModule, `${p.id} ${c.controlModule}`).toBeGreaterThanOrEqual(lo);
+        expect(c.controlModule, `${p.id} ${c.controlModule}`).toBeLessThanOrEqual(hi);
+      }
+      // The stack under the second Mine is open now that its Mine is placed; the claim floor is the Mines.
+      expect(from.stacks[1].available).toBe(true);
+      expect(from.unplacedMines.some(m => m.id === 'mine-2')).toBe(false);
+    }
+    expect(INVESTOR_MINES * DIE_FACES).toBeGreaterThanOrEqual(BONUS_THRESHOLDS.investor);
+    expect((INVESTOR_MINES - 1) * DIE_FACES).toBeLessThan(BONUS_THRESHOLDS.investor);
+  });
+
+  it('the second Mine could have been placed there by the rules, and it changes nothing on the line', () => {
+    const s0 = startState(STRATEGY_START);
+    const placing = { ...s0, pendingMineIds: [s0.unplacedMines[0]!.id], unplacedMines: s0.unplacedMines.slice(1), phase: 'placePiece' } as GameState;
+    for (const m of LATER_MINES.slice(0, INVESTOR_MINES - 1)) {
+      expect(minePlacementError(placing, { q: m.q, r: m.r }, m.rot ?? 0)).toBeNull();
+      const placed = applyAction(placing, { type: 'PLACE_MINE', coord: { q: m.q, r: m.r }, rotation: m.rot ?? 0 });
+      expect(placed.ok).toBe(true);
+    }
+    const flow = (s: GameState): unknown => resolveDirectAdjacency(s).board.filter(p => !p.id.startsWith('mine')).map(p => [p.id, p.input?.slots]);
+    const later = startState({ scene: { pieces: [...STRATEGY_PIECES, ...LATER_MINES.slice(0, INVESTOR_MINES - 1)], belts: STRATEGY_BELTS }, turn: { seat: 0, phase: 'actions' } });
+    expect(flow(later)).toEqual(flow(s0));
+  });
+
   it('captions: the right number that wins in each version', () => {
     expect(investorCaption('few')).toContain('three Tesseracts of your own, that makes the 4 that win');
+    for (const g of ['any', 'few', 'many'] as const) expect(investorCaption(g)).toMatch(/^Later, with two Mines, raise a Control Module to 10/);
     expect(investorCaption('many')).toContain('two Tesseracts of your own, that makes the 3 that win');
     expect(investorCaption('any')).toContain('toward the 4 that win, or 3 with 5 or 6 players');
   });

@@ -46,17 +46,30 @@ export const STRATEGY_START: PlayStart = {
 };
 
 /**
- * The Investor's start, for a version: the same line at a round end, the Tesseract Factory's run
- * done, Blue holding one Tesseract fewer than win, and the Mine credits (from a Mine's upgrade point) to raise the
- * Tesseract Factory's Control Module to 10 (the engine's cost: one upgrade a number). A game of the
- * version's number of players, so the count of Tesseracts shows the number that wins in it.
+ * The fewest Mines with which The Investor's number can be rolled: one die per Mine, so the highest
+ * total is 6 a Mine (2 today). With one Mine a Control Module of 10 would never run again, so the
+ * page shows a later board with this many Mines in play (an introduction must not teach a beginner
+ * to switch off their own Tesseract Factory).
+ */
+export const DIE_FACES = 6;
+export const INVESTOR_MINES = Math.ceil(BONUS_THRESHOLDS.investor / DIE_FACES);
+
+/** The Mines of that later board besides the first (placed legally, clear of the line: a test checks). */
+export const LATER_MINES: readonly ScenePiece[] = [{ id: 'mine-2', type: 'mine', q: 2, r: -1, rot: 2 }];
+
+/**
+ * The Investor's start, for a version: the same line on a later board, with the second Mine in play
+ * (two dice), at a round end, Blue holding one Tesseract fewer than win, and the Mine credits (from a
+ * Mine's upgrade point) to raise the Tesseract Factory's Control Module to 10 (the engine's cost:
+ * one upgrade a number). A game of the version's number of players, so the count of Tesseracts shows
+ * the number that wins in it.
  */
 export function investorStart(group: IntroGroup): PlayStart {
   const players = group === 'many' ? groupCounts('many')[0]! : groupCounts('few')[0]!;
   const toWin = toWinOf(group);
   const cost = BONUS_THRESHOLDS.investor - STRATEGY_MODULES.tf;
   return {
-    scene: { pieces: STRATEGY_PIECES, belts: STRATEGY_BELTS },
+    scene: { pieces: [...STRATEGY_PIECES, ...LATER_MINES.slice(0, INVESTOR_MINES - 1)], belts: STRATEGY_BELTS },
     turn: { seat: 0, phase: 'roundEnd' },
     players: [{ materials: { tesseract: toWin - 1 }, credits: cost, freeUpgrades: 0 }, ...Array.from({ length: players - 1 }, () => ({}))],
   };
@@ -69,10 +82,11 @@ export const STRATEGY_RUN_CAPTION = 'Each factory runs when its number is rolled
 export const STRATEGY_TESSERACT_CAPTION = `With Ore, a Plate and a Sphere in its inputs, the Tesseract Factory runs for ${FACTORY_POWER_COST.tesseract} Power Tokens and makes a Tesseract.`;
 
 const OWN_WORD = ['no', 'one', 'two', 'three', 'four', 'five'];
+const MINES_WORD = ['no', 'one', 'two', 'three'];
 
 /** The Investor's caption, in the version's numbers (the Tesseracts of your own in words, so only the number that wins is a figure). */
 export function investorCaption(group: IntroGroup): string {
-  const head = `Raise a Control Module to ${BONUS_THRESHOLDS.investor} with your upgrades and The Investor is yours.`;
+  const head = `Later, with ${MINES_WORD[INVESTOR_MINES] ?? INVESTOR_MINES} Mines, raise a Control Module to ${BONUS_THRESHOLDS.investor} and The Investor is yours.`;
   if (group === 'any') {
     const [few, many] = winRows('any');
     return `${head} It adds one Tesseract toward the ${few!.toWin} that win, or ${many!.toWin} with ${many!.players} players.`;
@@ -85,5 +99,5 @@ export function investorAlt(group: IntroGroup): string {
   const n = toWinOf(group);
   const own = OWN_WORD[n - 1] ?? String(n - 1);
   const tail = group === 'any' ? 'one more Tesseract toward winning' : `${own} Tesseracts and the Bonus Tesseract make the ${n} that win`;
-  return `At the end of a round Blue raises the Tesseract Factory's Control Module from ${STRATEGY_MODULES.tf} to ${BONUS_THRESHOLDS.investor} with Mine credits and takes The Investor: ${tail}.`;
+  return `Later, with the second Mine in play, at the end of a round Blue raises the Tesseract Factory's Control Module from ${STRATEGY_MODULES.tf} to ${BONUS_THRESHOLDS.investor} with Mine credits and takes The Investor: ${tail}.`;
 }

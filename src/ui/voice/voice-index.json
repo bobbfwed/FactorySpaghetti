@@ -1,5 +1,5 @@
 {
-  "version": "b5e86514af2b",
+  "version": "50e9d8755835",
   "voice": "am_fenrir",
   "speed": 1.15,
   "clips": {
@@ -249,19 +249,19 @@
       "ms": 6490
     },
     "intro.41": {
-      "file": "intro.41-ad201573.mp3",
-      "text": "Raise a Control Module to 10 with your upgrades and The Investor is yours. It adds one Tesseract toward the 4 that win, or 3 with 5 or 6 players.",
-      "ms": 9190
+      "file": "intro.41-327994fc.mp3",
+      "text": "Later, with two Mines, raise a Control Module to 10 and The Investor is yours. It adds one Tesseract toward the 4 that win, or 3 with 5 or 6 players.",
+      "ms": 9650
     },
     "intro.41.few": {
-      "file": "intro.41.few-4e468ea2.mp3",
-      "text": "Raise a Control Module to 10 with your upgrades and The Investor is yours. With three Tesseracts of your own, that makes the 4 that win.",
-      "ms": 7330
+      "file": "intro.41.few-f7e54e18.mp3",
+      "text": "Later, with two Mines, raise a Control Module to 10 and The Investor is yours. With three Tesseracts of your own, that makes the 4 that win.",
+      "ms": 7730
     },
     "intro.41.many": {
-      "file": "intro.41.many-02d5b5ce.mp3",
-      "text": "Raise a Control Module to 10 with your upgrades and The Investor is yours. With two Tesseracts of your own, that makes the 3 that win.",
-      "ms": 7410
+      "file": "intro.41.many-a68c379b.mp3",
+      "text": "Later, with two Mines, raise a Control Module to 10 and The Investor is yours. With two Tesseracts of your own, that makes the 3 that win.",
+      "ms": 7750
     },
     "intro.42": {
       "file": "intro.42-e7adc88e.mp3",
