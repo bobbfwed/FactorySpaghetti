@@ -293,6 +293,7 @@ export function marksFor(a: Action, g: Readonly<PlayGesture>, v: PlayView, line?
 
     // Never suggested (advise.ts): nothing to mark.
     case 'UNDO_END_ACTIONS':
+    case 'UNDO_PLACE_PIECE':
       return NONE;
 
     case 'PLAY_CARD':

@@ -6,7 +6,7 @@ import * as config from '../engine/config';
 import type { GameState, PieceType, PlayerCount } from '../engine/state';
 import { makeBuffers } from '../engine/rules/pieces';
 import { settleLostClaims } from '../engine/rules/ownership';
-import { HIDDEN as GO_BACK_HIDDEN, restoreActions, withoutGoBack } from '../engine/rules/goBack';
+import { HIDDEN as GO_BACK_HIDDEN, restoreActions, restorePlacement, withoutGoBack } from '../engine/rules/goBack';
 import { withoutRoundEndRecord } from '../engine/rules/roundEndTogether';
 import type { RoundEndTogether } from '../engine/state';
 import { createGame } from '../engine';
@@ -167,7 +167,7 @@ export function toSave(
     opDeadline: null,
     roundEndDeadline: null,
     log: opts.forLink ? [] : room.log,
-    // Going back to the actions (#59) is not kept in a save: a resumed game does not offer it.
+    // Going back a step (to the actions, #59; to place the piece again, #69) is not kept in a save: a resumed game does not offer it.
     // The record of a round end taken together (#61) is kept: who has finished, the base measures.
     game: room.game && withoutGoBack(room.game),
     // Like the journal and the log, a link carries only part of the chat.
@@ -258,6 +258,7 @@ export const FINGERPRINT_EXCLUDED: Readonly<Record<string, string>> = {
   BOT_WEIGHTS: 'how the bots play, not what is allowed',
   isPlayerCount: 'a type check (PLAYER_COUNTS is in the fingerprint)',
   pieceTemplate: 'a lookup into PIECE_TEMPLATES and MINE_TEMPLATES (both in the fingerprint)',
+  GO_BACK_TO_PLACEMENT: 'a convenience of the digital game (#69): no position or result depends on it',
   tesseractsToWin: 'a lookup into TESSERACTS_TO_WIN (in the fingerprint)',
   bonusInPlay: 'a lookup into BONUS_TESSERACTS_NOT_USED and bonusesEnabled (both in the fingerprint)',
 };
@@ -855,21 +856,45 @@ const isCanonicalBuffer = (b: unknown): boolean => {
 };
 
 /**
- * The game without its record for going back to the actions (#59), which a save or a room from
- * outside never brings in (it would restore a state nobody checked); kept, when well formed, only
+ * The game without its record for going back a step (to the actions, #59; to place the piece again,
+ * #69), which a save or a room from outside never brings in (it would restore a state nobody checked); kept, when well formed, only
  * in a room the host sends during play (`keep`), whose moves the host alone applies.
  *
  * Kept only so the interface can list the move (legalActions): a client must NEVER apply
- * UNDO_END_ACTIONS itself from this record (engine/rules/goBack.ts restoreActions trusts its
- * record); it sends the move and the host applies it. The check below only makes sure a record of
+ * UNDO_END_ACTIONS or UNDO_PLACE_PIECE itself from this record (engine/rules/goBack.ts trusts its
+ * records); it sends the move and the host applies it. The check below only makes sure a record of
  * the wrong shape is not listed: its parts must be of the right kinds (known, non-hidden game
  * fields; board pieces and players of this game in their shapes) and putting it back must give a
- * game that passes the save checks, in its actions step.
+ * game that passes the save checks, in its actions step (or its place-a-piece step).
  */
 function goBackChecked(g: Obj, keep: boolean, pc: PlayerCount): Obj {
-  const rec = g.actionsUndo;
-  if (rec === undefined) return g;
-  return keep && goBackWellFormed(g, rec, pc) ? g : withoutGoBack(g as unknown as GameState) as unknown as Obj;
+  if (g.actionsUndo === undefined && g.placementUndo === undefined) return g;
+  const fine = keep && (g.actionsUndo === undefined || goBackWellFormed(g, g.actionsUndo, pc))
+    && (g.placementUndo === undefined || placementUndoWellFormed(g, g.placementUndo, pc));
+  return fine ? g : withoutGoBack(g as unknown as GameState) as unknown as Obj;
+}
+
+/** The record for placing the piece again (#69): its few fields of the right kinds, and what it puts back a sound game. */
+function placementUndoWellFormed(g: Obj, rec: unknown, pc: PlayerCount): boolean {
+  if (!isObj(rec) || g.phase !== 'roll') return false;
+  const isStack = (x: unknown): boolean => x === 0 || x === 1 || x === 2;
+  const kinds: Record<string, (x: unknown) => boolean> = {
+    stack: isStack, drawn: x => isStack(x) || x === 'absent', dropped: x => x === true,
+    opened: x => Array.isArray(x) && x.length <= 3 && x.every(isStack),
+    bonuses: x => Array.isArray(x) && x.length === pc
+      && x.every(b => isObj(b) && ['investor', 'beltWeaver', 'factoryEmpire'].every(k => typeof b[k] === 'boolean') && Object.keys(b).length === 3),
+  };
+  if (!Object.entries(rec).every(([k, v]) => Object.hasOwn(kinds, k) && kinds[k]!(v))) return false;
+  try {
+    // A record without a stack is a dropped Mine's, and only that.
+    const last = (g.board as Obj[]).at(-1);
+    if (!last || (last.type === 'mine') !== (rec.stack === undefined)) return false;
+    if (rec.dropped === true && (g.pendingMineIds as unknown[]).length === 0) return false;
+    checkGame(restorePlacement(g as unknown as GameState) as unknown as Obj, pc);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The top-level fields of a game state that a going-back record may hold (not the hidden ones). */

@@ -86,6 +86,8 @@ export type StepBody =
   | { kind: 'leave'; pieceId: string; buffer: Buf; slot: number; material: Material }
   /** A piece leaves the board (Sink Hole): drawn from the state before, it lifts and shrinks away. */
   | { kind: 'remove'; pieceId: string }
+  /** The piece (or dropped Mine) just placed goes back to its pile, to be placed again (#69). */
+  | { kind: 'unplace'; pieceId: string; stack: number }
   /** A belt leaves the board (picked up, taken back, or with its piece): it lifts and shrinks away. */
   | { kind: 'unbelt'; beltId: string }
   /** A Teleporter leaves a building (back to its owner): it lifts and shrinks away. */
@@ -219,7 +221,11 @@ export function planTransition(prev: GameState, next: GameState, events: readonl
 
   // ── Pieces and belts leaving the board, Control Modules leaving a building ──
   const after = new Map(next.board.map(p => [p.id, p]));
-  for (const p of prev.board) if (!after.has(p.id)) phases[P_REMOVE]!.push({ kind: 'remove', pieceId: p.id });
+  for (const p of prev.board) {
+    if (after.has(p.id)) continue;
+    const stack = prev.phase === 'roll' && next.phase === 'placePiece' ? pileOf(next, p) : null;
+    phases[P_REMOVE]!.push(stack === null ? { kind: 'remove', pieceId: p.id } : { kind: 'unplace', pieceId: p.id, stack });
+  }
   const newBelts = new Set(next.belts.map(b => b.id));
   for (const b of prev.belts) if (!newBelts.has(b.id)) phases[P_REMOVE]!.push({ kind: 'unbelt', beltId: b.id });
   // Control Modules that left a building: to another building of the same player (the same
@@ -566,6 +572,13 @@ function goingBack(
   }
 }
 
+/** The pile a piece taken back lies on again (#69): the stack it is on top of, or the pile a waiting Mine lies on; null when it is not there. */
+function pileOf(game: GameState, p: BoardPiece): number | null {
+  if (p.type === 'mine') return game.pendingMineIds.includes(p.id) ? Number(/(\d+)$/.exec(p.id)?.[1] ?? '2') - 1 : null;
+  const i = game.stacks.findIndex(s => s.pieces[0]?.id === p.id);
+  return i < 0 ? null : i;
+}
+
 interface ClaimsChange {
   /** Claims now on the building that were not before (index in the claims now). `upgrade`: it replaced a lower module of the same player (`replaced`). */
   readonly added: readonly { index: number; owner: number; module: number; upgrade: boolean; replaced?: number }[];
@@ -613,7 +626,7 @@ function durationOf(s: StepBody): number {
   switch (s.kind) {
     case 'dice': return DUR.dice;
     case 'pulse': return DUR.pulse;
-    case 'place': return DUR.place;
+    case 'place': case 'unplace': return DUR.place;
     case 'setAside': return DUR.setAside;
     case 'belt': return DUR.belt;
     case 'module': return DUR.module;
@@ -695,7 +708,7 @@ export type SoundName = 'dice' | 'place' | 'belt' | 'tick' | 'card' | 'turn' | '
 export function soundOf(s: AnimStep): SoundName | null {
   switch (s.kind) {
     case 'dice': return 'dice';
-    case 'place': case 'module': case 'meeple': case 'teleporter': return 'place';
+    case 'place': case 'unplace': case 'module': case 'meeple': case 'teleporter': return 'place';
     case 'belt': return 'belt';
     case 'flow': case 'appear': case 'portalIn': case 'portalOut': return 'tick';
     case 'toPlayer': case 'fromPlayer': return s.item === 'card' ? 'card' : 'tick';

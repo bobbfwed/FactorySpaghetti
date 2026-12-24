@@ -27,7 +27,7 @@ export function lateGame(seed: number, playerCount: PlayerCount = 4, piecesLeft 
       a = { type: 'ROLL_DICE', rolls: Array.from({ length: s.mineCount }, () => pick(6) + 1) };
     } else {
       // Never going back to the actions (#59): the games stay as they were before it existed.
-      const legal = legalActions(s, p).filter(x => x.type !== 'UNDO_END_ACTIONS');
+      const legal = legalActions(s, p).filter(x => x.type !== 'UNDO_END_ACTIONS' && x.type !== 'UNDO_PLACE_PIECE');
       // Mostly anything but ending early, so the board fills with what players do.
       const busy = legal.filter(x => x.type !== 'END_TURN' && x.type !== 'END_ACTIONS');
       const from = busy.length > 0 && pick(4) > 0 ? busy : legal;

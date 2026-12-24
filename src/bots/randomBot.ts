@@ -8,7 +8,7 @@
 
 import type { GameState, PlayerId } from '../engine/state';
 import type { Action } from '../engine/actions';
-import type { BotFn } from './botInterface';
+import { botMay, type BotFn } from './botInterface';
 import { legalActions } from '../engine/reducer';
 import { playersOverHandLimit } from '../engine/rules/handLimit';
 import { nextIntBelow } from '../engine/rng';
@@ -42,10 +42,9 @@ export const chooseAction: BotFn = (state: GameState, playerId: PlayerId): Actio
       `randomBot: no legal actions for player ${playerId} in phase "${state.phase}"`,
     );
   }
-  // Taking back a belt laid this turn, or going back from the meeple step to the actions (#59),
-  // restores the state exactly, and a choice seeded by the state would then make the same move
+  // Taking back a belt laid this turn, or going back a step (botMay: #59, #69), restores the state exactly, and a choice seeded by the state would then make the same move
   // again forever; so those take-backs are left out (when anything else is listed).
-  const forward = actions.filter(a => a.type !== 'UNDO_BELTS' && a.type !== 'UNDO_END_ACTIONS' &&
+  const forward = actions.filter(a => a.type !== 'UNDO_BELTS' && botMay(a) &&
     !(a.type === 'REMOVE_BELT' && state.beltsPlacedThisTurn.includes(a.beltId)));
   const pool = forward.length > 0 ? forward : actions;
   const [i] = nextIntBelow(stateHash(state, playerId), pool.length);

@@ -1,7 +1,7 @@
 // Your turn: the overview, the four steps, and the end of a round.
 
 import {
-  BELT_COST, CONTROL_MODULE_MAX, GO_BACK_AFTER_ACTIONS, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COUNT, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
+  BELT_COST, CONTROL_MODULE_MAX, GO_BACK_AFTER_ACTIONS, GO_BACK_TO_PLACEMENT, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COUNT, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
   PRODUCTION_INCREASE_BUDGET, ROUND_END_TIMEOUT_MS,
 } from '../../../engine/config';
 import { roundEndFollowUpMs } from '../../../session/room';
@@ -63,6 +63,7 @@ export const stepPlace: Topic = {
     { k: 'p', t: 'If more than one stack is open, first choose which stack to draw from; the open stacks glow. You see the piece only once you have drawn it, and you must place what you drew. If only one stack is open, its top piece is yours to place straight away.' },
     { k: 'p', t: 'Tap a glowing space next to the board, turn the piece until it faces the way you want, and confirm. Any free space that touches the board will do, in any of the six directions.' },
     PLACE_PLAY_FIGURE,
+    ...(GO_BACK_TO_PLACEMENT ? [{ k: 'p' as const, t: 'Not happy with it? Until you roll, **Move the piece** (or **Move the Mine**) gives you the same piece back to place again; it is a convenience of this digital version, not a rule of the printed game.' }] : []),
     { k: 'note', tone: 'tip', t: 'Turn a building so its input faces something useful: a Mine\'s ore exit, another building\'s output, or a spot where your belts can reach it.' },
     { k: 'h', t: 'When a stack runs out' },
     { k: 'p', t: 'When a stack becomes empty, the next Mine **drops** into play by itself and the stack under it opens. The next player places that Mine instead of drawing a piece. See [[mines|Mines]].' },

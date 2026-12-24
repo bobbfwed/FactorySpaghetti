@@ -127,6 +127,9 @@ function labelFor(game: GameState, a: Action, names: readonly string[], me: numb
       return { group: 'end', label: 'End my turn' };
     case 'UNDO_END_ACTIONS':
       return { group: 'end', label: 'Back to actions' };
+    // Among the placing moves, so it is a plain button beside the big roll (#69).
+    case 'UNDO_PLACE_PIECE':
+      return { group: 'place', label: game.board[game.board.length - 1]?.type === 'mine' ? 'Move the Mine' : 'Move the piece' };
     case 'PLACE_MEEPLE': {
       const p = game.board.find(x => x.id === a.pieceId);
       if (p?.type === 'mine') {

@@ -245,6 +245,8 @@ function describeVerb(s: GameState, a: Action, after: GameState | null | undefin
     case 'REMOVE_BELT': return 'picked up a belt';
     case 'UNDO_BELTS': return 'took back the belts placed this turn';
     case 'UNDO_END_ACTIONS': return 'went back to their actions';
+    // `s` is the state before the move: the piece taken back is the last one on its board (#69).
+    case 'UNDO_PLACE_PIECE': return `took ${s.board[s.board.length - 1]?.type === 'mine' ? 'the Mine' : 'their piece'} back to place it again`;
     case 'PLACE_TELEPORTER': return `placed a teleporter on ${teleporterSpot(s, a.pieceId, a.bufferType, a.inputIndex)} of ${pieceName(s, a.pieceId)}`;
     case 'CLAIM_BUILDING': {
       const next = stateAfter(s, a, after);

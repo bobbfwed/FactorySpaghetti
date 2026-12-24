@@ -261,6 +261,8 @@ export class PlayController {
    * only if it was not already there, so taking back a route never picks up an earlier route.
    */
   private planBase: ReadonlySet<string> = new Set();
+  /** The piece being taken back to be placed again (#69), and where it was: it is first shown there. */
+  private replacing: { pieceId: string; coord: HexCoord; rotation: number } | null = null;
   /** The lit target under the mouse or pen (hover), or null. */
   private hovered: Target | null = null;
 
@@ -310,7 +312,7 @@ export class PlayController {
     this.me = me;
     this.hintText = null;
     if (seatChanged || !game || me === null || game.gameOver) {
-      this.mode = IDLE; this.queue = []; this.queueSent = null; this.piActive = false;
+      this.mode = IDLE; this.queue = []; this.queueSent = null; this.piActive = false; this.replacing = null;
       // A planned route belongs to the seat (and game) that planned it: never offered to another.
       this.dropPlan();
     } else {
@@ -326,6 +328,7 @@ export class PlayController {
   /** The host refused the last move: drop any selection and route in progress, and say why. */
   refused(message: string): void {
     this.queue = []; this.queueSent = null;
+    this.replacing = null;
     this.mode = IDLE;
     this.render(false);
     this.hintText = message;
@@ -664,6 +667,8 @@ export class PlayController {
     if ((g.phase === 'placePiece' || g.phase === 'roll' || g.phase === 'placeMeeple')
       && this.piActive && g.productionIncreaseBudget > 0 && this.piActions(g, me).length > 0) return { k: 'pi' };
     if (g.phase === 'placePiece') {
+      const again = this.placeAgain(g, legal);
+      if (again) return again;
       if (ofType(legal, 'PLACE_MINE').length > 0) return { k: 'place', src: { kind: 'mine' }, coord: null, rotation: 0, auto: true };
       const stacks = [...new Set(ofType(legal, 'PLACE_PIECE').map(a => a.stackIndex))];
       if (stacks.length === 1) return { k: 'place', src: { kind: 'stack', stack: stacks[0]! }, coord: null, rotation: 0, auto: true };
@@ -675,6 +680,22 @@ export class PlayController {
       if (this.piActive && g.productionIncreaseBudget > 0 && this.piActions(g, me).length > 0) return { k: 'pi' };
     }
     return IDLE;
+  }
+
+  /**
+   * The piece just taken back (#69) starts where it was, ready to be turned or moved a space, so a
+   * small correction is quick. Once only: after that the step goes on as usual.
+   */
+  private placeAgain(g: GameState, legal: readonly Action[]): Mode | null {
+    const r = this.replacing;
+    if (!r) return null;
+    this.replacing = null;
+    const at = { coord: { q: r.coord.q, r: r.coord.r }, rotation: r.rotation, auto: false };
+    if (g.pendingMineIds[0] === r.pieceId) {
+      return ofType(legal, 'PLACE_MINE').some(a => sameCoord(a.coord, r.coord)) ? { k: 'place', src: { kind: 'mine' }, ...at } : null;
+    }
+    const spot = ofType(legal, 'PLACE_PIECE').find(a => sameCoord(a.coord, r.coord) && g.stacks[a.stackIndex].pieces[0]?.id === r.pieceId);
+    return spot ? { k: 'place', src: { kind: 'stack', stack: spot.stackIndex }, ...at } : null;
   }
 
   // ── Pending factory activations (any turn) ──────────────────────────────────
@@ -1036,6 +1057,18 @@ export class PlayController {
     v.instruction = piecesExhausted(g) ? W.rollNoPieces : W.rollNow;
     v.primary = { label: W.rollLabel(g.mineCount), enabled: true };
     b.onPrimary = (): void => this.send({ type: 'ROLL_DICE', rolls: [] });
+    // Taking the piece just placed back, to place it again (#69): offered only when the engine lists it.
+    const back = legal.find(a => a.type === 'UNDO_PLACE_PIECE');
+    const last = g.board[g.board.length - 1];
+    if (back && last) {
+      const mine = last.type === 'mine';
+      v.back = b.item({ id: 'back:place', label: mine ? W.moveMine : W.movePiece, detail: mine ? W.moveMineDetail : W.movePieceDetail, enabled: true },
+        () => {
+          this.queue = [];
+          this.replacing = { pieceId: last.id, coord: last.coord, rotation: last.rotation ?? 0 };
+          this.send(back);
+        });
+    }
     if (isExtraMode(this.mode)) return this.buildExtra(b, g, me, player, legal);
     // Nothing picked up: rolling is what is left, so the device may roll by itself (autoContinue.ts).
     if (this.mode.k === 'idle') this.markAuto(v, g, me, legal);

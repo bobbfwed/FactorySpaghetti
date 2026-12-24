@@ -482,14 +482,15 @@ export class TableScene {
   /** Draw what is leaving the table (animator.ts Leaving): lifted and shrinking about its own middle. */
   private addLeaving(gone: Leaving, az: number): void {
     for (const g of gone.pieces) {
-      const pl = piecePlacement(g.piece);
+      const pl = g.at ?? piecePlacement(g.piece);
+      const y = g.at ? g.at.y : g.y;
       if (g.piece.type === 'mine') {
         // A mine leaving the board (the start menu's board cleared round Mine 1): it lifts and shrinks away too.
         const grp = this.mineGroups.get(mineModel(g.piece.id));
-        if (grp && !grp.visible) { grp.visible = true; grp.position.set(pl.x, g.y, pl.z); grp.rotation.set(0, pl.yaw, 0); grp.scale.setScalar(Math.max(0.001, g.s)); }
+        if (grp && !grp.visible) { grp.visible = true; grp.position.set(pl.x, y, pl.z); grp.rotation.set(0, pl.yaw, 0); grp.scale.setScalar(Math.max(0.001, g.s)); }
         continue;
       }
-      const m = mat4(pl.x, g.y, pl.z, pl.yaw, g.s);
+      const m = mat4(pl.x, y, pl.z, pl.yaw, g.s);
       for (const part of this.tileParts.get(TILE_MODEL[g.piece.type])!) part.push(m);
     }
     for (const t of gone.teleporters) {
@@ -645,7 +646,10 @@ export class TableScene {
         }
       });
       // The drawn piece: face-up, held a little above its pile (flipping over as it is drawn).
-      const pose = rev && !this.hidePileTop ? this.revealedPoseNow(now) : null;
+      // Taken back (#69): it lands there face up, without flipping over again.
+      const returning = !!rev && !!this.fx?.returning?.(rev.id);
+      if (returning) this.revealAt = null;
+      const pose = rev && !this.hidePileTop && !returning ? this.revealedPoseNow(now) : null;
       if (rev && pose) {
         _q.setFromAxisAngle(X_AXIS, pose.angle);
         const pivot = new THREE.Matrix4().makeTranslation(0, -TILE_TOP / 2, 0);
@@ -660,7 +664,7 @@ export class TableScene {
         ...game.pendingMineIds.map(id => ({ id, lift: PENDING_MINE_LIFT })),
       ];
       for (const m of lying) {
-        if (m.id === this.hideMineId) continue;
+        if (m.id === this.hideMineId || this.fx?.returning?.(m.id)) continue;
         const at = minePileAt(this.side, game, m.id);
         const g = this.mineGroups.get(mineModel(m.id));
         if (!g) continue;

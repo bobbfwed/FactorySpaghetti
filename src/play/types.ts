@@ -181,8 +181,9 @@ export interface PlayView {
    */
   hoverRoute: { pieceId: string; from: number; to: number; tier: 'own' | 'buy' | 'cant' }[] | null;
   /**
-   * "Back to actions" in my meeple step, right after Done with actions (UNDO_END_ACTIONS, #59;
-   * chosen with choose(id)); absent when the engine does not list it.
+   * Going back one step (chosen with choose(id)); absent when the engine does not list it: "Back to
+   * actions" in my meeple step, right after Done with actions (UNDO_END_ACTIONS, #59), or "Move the
+   * piece" in my roll step, right after placing it (UNDO_PLACE_PIECE, #69).
    */
   back?: Item | null;
   /**

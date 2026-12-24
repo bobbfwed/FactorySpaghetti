@@ -79,7 +79,9 @@ describe('game text', () => {
 
     const g2 = advance(g1, g => g.phase === 'roll');
     const roll = optionGroups(playingRoom(g2), g2.turnOrder[g2.activePlayerIndex]!);
-    expect(roll.map(x => x.id)).toEqual(['roll']);
+    // The roll, and a plain button to take the piece just placed back (#69).
+    expect(roll.map(x => x.id)).toEqual(['roll', 'place']);
+    expect(roll[1]!.options.map(o => o.label)).toEqual(['Move the piece']);
     expect(roll[0]!.options[0]!.label).toBe('Roll 1 die');
     expect(roll[0]!.collapsed).toBe(false);
   });

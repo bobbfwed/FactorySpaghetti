@@ -55,11 +55,11 @@ export function roll(r: Rand, s: GameState): Action {
 /** A random move: first a random action type, then one of its actions (so rare kinds happen). */
 export function randomMove(r: Rand, s: GameState, p: PlayerId): Action | null {
   if (s.phase === 'roll' && active(s) === p && s.pendingFactoryOps.length === 0 && playersOverHandLimit(s).length === 0) return roll(r, s);
-  // Going back to the actions (#59) is never chosen: it only replays a step, and leaving it out
+  // Going back a step (#59, #69) is never chosen: it only replays a step, and leaving it out
   // keeps every seeded game the same as before it existed. Likewise the round-end Done that takes
   // Ore instead of the free card (#68): the games stay as they were, and the visited states still
   // list it (so the completeness checks cover its gesture).
-  const legal = legalActions(s, p).filter(a => a.type !== 'UNDO_END_ACTIONS' && !(a.type === 'END_ACTIONS' && a.take === 'ore'));
+  const legal = legalActions(s, p).filter(a => a.type !== 'UNDO_END_ACTIONS' && a.type !== 'UNDO_PLACE_PIECE' && !(a.type === 'END_ACTIONS' && a.take === 'ore'));
   if (legal.length === 0) return null;
   const types = [...new Set(legal.map(a => a.type))];
   // Keep turns moving: removing belts is offered for every belt and would loop forever.
@@ -245,6 +245,7 @@ export function gesturesFor(c: PlayController, a: Action): void {
     case 'REMOVE_BELT': pick(c, 'bank:removeBelt'); tapLit(c, { kind: 'belt', beltId: a.beltId }); ok(c); return;
     case 'UNDO_BELTS': pick(c, 'bank:undoBelts'); return;
     case 'UNDO_END_ACTIONS': pick(c, 'back:actions'); return;
+    case 'UNDO_PLACE_PIECE': pick(c, 'back:place'); return;
     case 'BUY_BELT': pick(c, 'bank:buyBelt'); return;
     case 'BUY_CARD': pick(c, 'bank:buyCard'); return;
     case 'EXCHANGE_MATERIALS': pick(c, 'bank:exchange'); pick(c, `exchange:${a.give}`); return;

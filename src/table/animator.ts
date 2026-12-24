@@ -40,13 +40,16 @@ export interface SceneFx {
   leaving?(): Leaving;
   /** Face-down tiles still on stack `index` that the new state no longer has there (the setup: not lifted off yet). */
   stackExtra?(index: number): number;
+  /** The piece (or waiting Mine) on its way back to its pile (#69): not drawn on the pile until it lands. */
+  returning?(pieceId: string): boolean;
   /** Nothing moves (a transition held at its first moment): no need to draw frame after frame. */
   readonly still?: boolean;
 }
 
 /** A piece, belt, Teleporter or Control Module on its way off the table: lifted by `y` mm, scaled by `s`. */
 export interface Leaving {
-  readonly pieces: readonly { piece: BoardPiece; y: number; s: number }[];
+  /** `at`: travelling (back to its pile) instead of standing where `piece` was. */
+  readonly pieces: readonly { piece: BoardPiece; y: number; s: number; at?: PiecePose }[];
   /** `game`: the state the belt is in (before), for its curve and colour. */
   readonly belts: readonly { game: GameState; beltId: string; y: number; s: number }[];
   readonly teleporters: readonly { piece: BoardPiece; buffer: Buf; slot: number; owner: number; y: number; s: number }[];
@@ -559,11 +562,32 @@ export class Animator implements SceneFx {
     return null;
   }
 
+  returning(pieceId: string): boolean {
+    return this.steps.some(s => s.kind === 'unplace' && s.pieceId === pieceId && this.progress(s) < 1);
+  }
+
+  /** A piece going back to its pile (#69): the way it came (piece()), to where the new state shows it there. */
+  private unplacePose(piece: BoardPiece, stack: number, p: number): PiecePose {
+    const from = piecePlacement(piece);
+    const start: PiecePose = { x: from.x, y: 0, z: from.z, yaw: from.yaw };
+    const next = this.next;
+    if (!next || !this.side) return start;
+    const mine = piece.type === 'mine' ? minePileAt(this.side, next, piece.id) : null;
+    const to = mine ? { ...mine, y: mine.y + PENDING_MINE_LIFT } : revealedPose(this.side, stack, next.stacks[stack]?.pieces.length ?? 0);
+    const e = easeInOut(clamp01(p));
+    return {
+      x: start.x + (to.x - start.x) * e,
+      y: to.y * e + 38 * Math.sin(Math.PI * e),
+      z: start.z + (to.z - start.z) * e,
+      yaw: start.yaw + turn(start.yaw, 0) * easeInOut(clamp01((p - 0.1) / 0.75)),
+    };
+  }
+
   extras(): readonly ExtraMaterial[] { return this.extraList; }
 
   leaving(): Leaving {
     const prev = this.prev;
-    if (!prev || !this.steps.some(s => s.kind === 'remove' || s.kind === 'unbelt' || s.kind === 'unteleport' || s.kind === 'unmodule')) return NOTHING_LEAVING;
+    if (!prev || !this.steps.some(s => s.kind === 'remove' || s.kind === 'unplace' || s.kind === 'unbelt' || s.kind === 'unteleport' || s.kind === 'unmodule')) return NOTHING_LEAVING;
     const out = { pieces: [] as Leaving['pieces'][number][], belts: [] as Leaving['belts'][number][], teleporters: [] as Leaving['teleporters'][number][], modules: [] as Leaving['modules'][number][] };
     // Until its step starts it stands where it was; then it lifts and shrinks away.
     const away = (p: number, lift: number): { y: number; s: number } => {
@@ -576,6 +600,9 @@ export class Animator implements SceneFx {
       if (s.kind === 'remove') {
         const piece = prev.board.find(b => b.id === s.pieceId);
         if (piece) out.pieces.push({ piece, ...away(p, 40) });
+      } else if (s.kind === 'unplace') {
+        const piece = prev.board.find(b => b.id === s.pieceId);
+        if (piece) out.pieces.push({ piece, y: 0, s: 1, at: this.unplacePose(piece, s.stack, p) });
       } else if (s.kind === 'unbelt') {
         if (prev.belts.some(b => b.id === s.beltId)) out.belts.push({ game: prev, beltId: s.beltId, ...away(p, 22) });
       } else if (s.kind === 'unteleport') {

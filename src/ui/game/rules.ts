@@ -6,7 +6,7 @@ import { LEVERAGE_HAND, ROUND_END_CARD, ROUND_END_PROCEDURE } from '../../engine
 import { oreChoiceOffered, oreInsteadAmount } from '../../engine/rules/cardDeal';
 import { recipesInOrder } from '../../play/recipes';
 import {
-  BELT_COST, FACTORY_POWER_COST, GO_BACK_AFTER_ACTIONS, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
+  BELT_COST, FACTORY_POWER_COST, GO_BACK_AFTER_ACTIONS, GO_BACK_TO_PLACEMENT, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
   MAX_CLAIMS_PER_BUILDING, MINE_COSTS, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD, POWER_TOKEN_CAP, PRODUCTION_INCREASE_BUDGET,
   PLAY_ON_DRAW_CARDS, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT, bonusesEnabled, cardCost, teleporterCost, tesseractsToWin,
 } from '../../engine/config';
@@ -65,7 +65,8 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
   return h('div', { class: 'tg-rules' },
     h('h3', { text: 'Your turn' }),
     h('ol', { class: 'tg-turnlist' },
-      h('li', null, h('b', { text: 'Place a piece' }), ' next to the board, from a stack that is open. Once the pieces have run out, the turn starts at the roll.'),
+      h('li', null, h('b', { text: 'Place a piece' }), ' next to the board, from a stack that is open. Once the pieces have run out, the turn starts at the roll.'
+        + (GO_BACK_TO_PLACEMENT ? ' Not happy with it? Move the piece, until you roll.' : '')),
       h('li', null, h('b', { text: 'Roll' }), ` one die per Mine (now ${plural(mines, 'die', 'dice')}). Every building whose Control Module matches the total may run, on anyone's turn.`),
       h('li', null, h('b', { text: 'Actions' }), ': buy and lay belts, buy Leverage cards and Mines, place teleporters, exchange materials. A building of yours the roll activated is run or skipped first.'),
       h('li', null, h('b', { text: 'Place meeple' }), ' on one of your buildings or on a Mine point. If it has anywhere to go, it must be placed.'

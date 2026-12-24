@@ -126,6 +126,11 @@ export const W = {
   // Step 2
   rollNow: 'Roll the dice: one die for each Mine in play.',
   rollNoPieces: 'The pieces have run out, so there is no piece to place: roll the dice (one die for each Mine in play).',
+  /** Taking the piece (or the dropped Mine) just placed back, before the roll (#69). */
+  movePiece: 'Move the piece',
+  moveMine: 'Move the Mine',
+  movePieceDetail: 'Take the piece you just placed back and place it again, until you roll.',
+  moveMineDetail: 'Take the Mine you just placed back and place it again, until you roll.',
   rollLabel: (n: number): string => `Roll ${n} ${n === 1 ? 'die' : 'dice'}`,
 
   // The countdowns that press the big button by themselves (src/play/autoContinue.ts)

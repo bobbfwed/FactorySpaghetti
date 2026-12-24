@@ -172,7 +172,7 @@ describe('legalActions ⊆ applyAction, every player, seeded games', () => {
             expect(claimsOthersBuilding(state, p as PlayerId, a), `listed onto another player's building: ${JSON.stringify(a)}`).toBe(false);
             // Going back to the actions (#59) is checked above but never chosen: the games stay as
             // they were before it existed (goBack.test.ts plays it).
-            if (a.type !== 'UNDO_END_ACTIONS') choices.push({ p: p as PlayerId, a });
+            if (a.type !== 'UNDO_END_ACTIONS' && a.type !== 'UNDO_PLACE_PIECE') choices.push({ p: p as PlayerId, a });
           }
           // A pending entry whose operate is not listed is a stale one (now only skippable). These
           // games rarely produce one; legalActions.test.ts constructs that case directly.

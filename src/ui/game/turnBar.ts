@@ -266,10 +266,11 @@ export function undoBeltsButton(ctx: Ctx): HTMLElement | null {
 }
 
 /**
- * "Back to actions" in my meeple step, right after Done with actions (#59): a quiet button beside
- * the meeple prompt, only when the engine lists going back (PlayView.back).
+ * Going back one step (PlayView.back), only when the engine lists it: a quiet button beside the big
+ * one. "Back to actions" in my meeple step, right after Done with actions (#59); "Move the piece" in
+ * my roll step, right after placing it (#69).
  */
-export function backToActionsButton(ctx: Ctx): HTMLElement | null {
+export function goBackButton(ctx: Ctx): HTMLElement | null {
   const it = ctx.view.back;
   if (!it || !it.enabled) return null;
   return h('button', { class: 'btn btn-dark tg-undo tg-back', title: it.detail ?? it.label, attrs: { 'data-act': it.id }, onclick: () => ctx.play.choose(it.id) }, icon('undo'), it.label);

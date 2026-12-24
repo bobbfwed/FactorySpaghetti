@@ -14,7 +14,6 @@ import type { Action } from '../engine/actions';
 import type { GameState } from '../engine/state';
 import { applyAction, createGame } from '../engine';
 import { isPlayerCount, type PlayerCount } from '../engine/config';
-import type { ActionsUndo } from '../engine/rules/goBack';
 import { withoutGoBack } from '../engine/rules/goBack';
 import { withoutRoundEndRecord } from '../engine/rules/roundEndTogether';
 import { asGameState } from './save';
@@ -43,7 +42,7 @@ export const ACTION_TYPES: ReadonlySet<string> = new Set([
   'REMOVE_BELT', 'UNDO_BELTS', 'PLACE_TELEPORTER', 'CLAIM_BUILDING', 'UPGRADE_BUILDING', 'BUY_MINE',
   'PLACE_MINE', 'BUY_CARD', 'PLAY_CARD', 'PLACE_OVERSTOCK_PIECE', 'BUY_BELT', 'LOAD_BUILDING_INPUT',
   'OPERATE_BUILDING', 'COLLECT_OUTPUT', 'SKIP_FACTORY_ROLL', 'EXCHANGE_MATERIALS', 'DRAW_PIECE',
-  'UNDO_END_ACTIONS', 'DISCARD_CARD',
+  'UNDO_END_ACTIONS', 'DISCARD_CARD', 'UNDO_PLACE_PIECE',
 ] satisfies Action['type'][]);
 
 // ── Reading a journal ───────────────────────────────────────────────────────────
@@ -154,24 +153,28 @@ export function journalMatches(j: JournalData, game: GameState, seq: number): Jo
 }
 
 /**
- * The record for going back to the actions (#59) at move `seq` of journal `j`, as the engine makes
- * it again in a replay of the journal's own moves; null when there is none. A record from outside is
- * never used: the replay starts WITHOUT any record the journal's starting state carries, and its
- * result must be `game` itself (the record left out), so the record belongs to this very position.
- * Cheap when there can be no record (a record exists only right after Done with actions).
+ * The record for going back to the actions (#59) or to place the piece again (#69) at move `seq` of
+ * journal `j`, as the engine makes it again in a replay of the journal's own moves; null when there
+ * is none. A record from outside is never used: the replay starts WITHOUT any record the journal's
+ * starting state carries, and its result must be `game` itself (the record left out), so the record
+ * belongs to this very position. Cheap when there can be no record (one exists only right after Done
+ * with actions, or right after placing the turn's piece or Mine).
  */
-export function replayedGoBack(j: JournalData, game: GameState, seq: number): ActionsUndo | null {
-  if (game.phase !== 'placeMeeple' || journalSeed(j) !== game.seed) return null;
+export function replayedGoBack(j: JournalData, game: GameState, seq: number): Pick<GameState, 'actionsUndo' | 'placementUndo'> | null {
+  if ((game.phase !== 'placeMeeple' && game.phase !== 'roll') || journalSeed(j) !== game.seed) return null;
   const from = journalFrom(j);
-  if (seq <= from || seq > journalEnd(j) || j.moves[seq - from - 1]!.type !== 'END_ACTIONS') return null;
+  if (seq <= from || seq > journalEnd(j)) return null;
+  const last = j.moves[seq - from - 1]!.type;
+  if (game.phase === 'roll' ? last !== 'PLACE_PIECE' && last !== 'PLACE_MINE' : last !== 'END_ACTIONS') return null;
   const start: ReplayStart = 'seed' in j.start ? j.start : { state: withoutGoBack(j.start.state), seq: j.start.seq };
   const s = replayTo({ start, moves: j.moves }, seq);
-  return s?.actionsUndo && sameGame(s, game) ? s.actionsUndo : null;
+  if (!s || !sameGame(s, game)) return null;
+  return s.actionsUndo ? { actionsUndo: s.actionsUndo } : s.placementUndo ? { placementUndo: s.placementUndo } : null;
 }
 
 /**
- * The same game position: equal as JSON text, leaving out the record for going back to the actions
- * (#59), which a save or a new host drops while the journal's replay still makes it. The record of a
+ * The same game position: equal as JSON text, leaving out the records for going back a step
+ * (#59, #69), which a save or a new host drops while the journal's replay still makes it. The record of a
  * round end taken together (#61) is compared too, except when one side has none: a save from before
  * the record travelled (the engine makes it again from the game, which is right for such a save).
  */

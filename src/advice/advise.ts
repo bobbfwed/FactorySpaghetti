@@ -95,8 +95,8 @@ function compute(real: GameState, me: PlayerId, opts: AdviseOptions): Advice | n
   if (!real.players[me] || !hasDecision(real, me)) return null;
   const state = asTheBotReadsIt(real, me);
   const raw = smartBot(state, me);
-  // Going back from the meeple step to the actions step is a digital-game allowance, never advice.
-  if (raw.type === 'UNDO_END_ACTIONS') return null;
+  // Going back a step (to the actions, or to place the piece again) is a digital-game allowance, never advice.
+  if (raw.type === 'UNDO_END_ACTIONS' || raw.type === 'UNDO_PLACE_PIECE') return null;
   // The roll's dice are the host's: the suggestion is "roll", not a particular roll. A belt keeps
   // the direction the bot lays it in (the engine stores it as given, and the bot continues a chain
   // from its far end), so the interface marks its first point first (and a line of belts its start

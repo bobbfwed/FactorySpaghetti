@@ -3,7 +3,7 @@
 
 import type { PieceType, Material, CardType, PlayerCount } from './config';
 import type { RngState } from './rng';
-import type { ActionsUndo } from './rules/goBack';
+import type { ActionsUndo, PlacementUndo } from './rules/goBack';
 
 export type { PieceType, Material, CardType, PlayerCount, RngState };
 
@@ -222,6 +222,10 @@ export interface GameState {
   // allowance, RULES_CHANGES.md #59). Dropped by every other move, and when a room is saved or
   // taken over (session/save.ts toSave, the host's start): absent in older saves.
   readonly actionsUndo?: ActionsUndo;
+  // Set by the turn's PLACE_PIECE or PLACE_MINE when it leads to the roll: how to take the piece back,
+  // so the player may place it again until the roll (UNDO_PLACE_PIECE, rules/goBack.ts; a digital-game
+  // allowance, RULES_CHANGES.md #69). Dropped by every other move, and wherever actionsUndo is.
+  readonly placementUndo?: PlacementUndo;
   // The round end taken together (RULES_CHANGES.md #61, ROUND_END_PROCEDURE.together): present only
   // in the roundEnd phase. While it is, `activePlayerIndex` is the POINTER: the first player in
   // `turnOrder` who has not finished; the players after it may already act. Absent in a roundEnd

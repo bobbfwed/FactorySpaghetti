@@ -276,6 +276,13 @@ export interface UndoEndActionsAction {
   readonly type: 'UNDO_END_ACTIONS';
 }
 
+// Go back from the roll step to the place-a-piece step, exactly as it was before the turn's
+// PLACE_PIECE or PLACE_MINE: the same piece is placed again. Only right after that placement, before
+// the roll. A digital-game allowance (RULES_CHANGES.md #69; rules/goBack.ts).
+export interface UndoPlacePieceAction {
+  readonly type: 'UNDO_PLACE_PIECE';
+}
+
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
 // S7 interactive setup: active player claims a building (type enforced by phase).
@@ -297,6 +304,7 @@ export type Action =
   | RemoveBeltAction
   | UndoBeltsAction
   | UndoEndActionsAction
+  | UndoPlacePieceAction
   | PlaceTeleporterAction
   | ClaimBuildingAction
   | UpgradeBuildingAction

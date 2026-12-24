@@ -1,6 +1,8 @@
 import type { GameState, PlayerId } from './state';
-import { GO_BACK_AFTER_ACTIONS, tesseractsToWin } from './config';
-import { goBackError, goBackRecord, restoreActions, withoutGoBack } from './rules/goBack';
+import { GO_BACK_AFTER_ACTIONS, GO_BACK_TO_PLACEMENT, tesseractsToWin } from './config';
+import {
+  goBackError, goBackRecord, placementBackError, placementRecord, restoreActions, restorePlacement, withoutGoBack,
+} from './rules/goBack';
 import type { Action, RulesError, SkipFactoryRollAction, ExchangeMaterialsAction } from './actions';
 import { applySetupClaim } from './rules/setupClaim';
 import { applyDrawPiece, applyPlacePiece, skipEmptyPlacePiece } from './rules/pieces';
@@ -58,7 +60,8 @@ function dispatch(state: GameState, action: Action): ApplyResult {
     case 'REMOVE_BELT':          return applyRemoveBelt(state, action);
     case 'UNDO_BELTS':           return applyUndoBelts(state);
     // Handled in applyAction before any other move (it bypasses the checks after a move).
-    case 'UNDO_END_ACTIONS':     return { ok: false, error: { code: 'INTERNAL', message: 'Going back is handled by applyAction' } };
+    case 'UNDO_END_ACTIONS':
+    case 'UNDO_PLACE_PIECE':     return { ok: false, error: { code: 'INTERNAL', message: 'Going back is handled by applyAction' } };
     case 'PLACE_TELEPORTER':     return applyPlaceTeleporter(state, action);
     case 'CLAIM_BUILDING':       return applyClaimBuilding(state, action);
     case 'UPGRADE_BUILDING':     return applyUpgradeBuilding(state, action);
@@ -114,7 +117,13 @@ export function applyAction(incoming: GameState, action: Action): ApplyResult {
     const refused = goBackError(settledState, GO_BACK_AFTER_ACTIONS);
     return refused ? { ok: false, error: refused } : { ok: true, state: restoreActions(settledState) };
   }
-  // Every other move drops the record: one step back only (an END_ACTIONS below makes a new one).
+  // Going back to the place-a-piece step, exactly as before the piece (or dropped Mine) was placed (#69).
+  if (action.type === 'UNDO_PLACE_PIECE') {
+    const refused = placementBackError(settledState, GO_BACK_TO_PLACEMENT);
+    return refused ? { ok: false, error: refused } : { ok: true, state: restorePlacement(settledState) };
+  }
+  // Every other move drops the records: one step back only (an END_ACTIONS or a placement below
+  // makes a new one).
   // A round-end Done that chose Ore instead of the free card (#68) is remembered.
   const chose = withOreChoice(withoutGoBack(settledState), action);
   if (!chose.ok) return chose;
@@ -125,6 +134,7 @@ export function applyAction(incoming: GameState, action: Action): ApplyResult {
   const wrongActor = actorError(state, action);
   if (wrongActor) return wrongActor;
   if (action.type === 'END_ACTIONS') return withGoBackRecord(state, applyAfterChecks(state, action));
+  if (action.type === 'PLACE_PIECE' || action.type === 'PLACE_MINE') return withPlacementRecord(state, applyAfterChecks(state, action));
   return applyAfterChecks(state, action);
 }
 
@@ -148,6 +158,16 @@ function withGoBackRecord(before: GameState, result: ApplyResult): ApplyResult {
   if (after.activePlayerIndex !== before.activePlayerIndex || after.round !== before.round) return result;
   const record = goBackRecord(before, after);
   return record ? { ok: true, state: { ...after, actionsUndo: record } } : result;
+}
+
+// The record that lets the player take the piece back, on a placement that leads to their roll (not
+// when the game ended) — #69.
+function withPlacementRecord(before: GameState, result: ApplyResult): ApplyResult {
+  if (!result.ok || !GO_BACK_TO_PLACEMENT) return result;
+  const after = result.state;
+  if (before.phase !== 'placePiece' || after.phase !== 'roll' || after.gameOver) return result;
+  const record = placementRecord(before, after);
+  return record ? { ok: true, state: { ...after, placementUndo: record } } : result;
 }
 
 // A move (other than going back) on the settled state, with the checks every move gets.

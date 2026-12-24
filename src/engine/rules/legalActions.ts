@@ -1,6 +1,6 @@
 // Enumerates every legal action for the active player in the current state.
 // Returns [] when the game is over or it is not this player's turn (and they have no decision
-// pending), and in the roll step when no Leverage card can be played.
+// pending), and in the roll step when no Leverage card can be played and no piece was just placed.
 // Note: ROLL_DICE is NOT returned here — dice values are caller-supplied;
 // bots and the sim generate them externally and pass them as ROLL_DICE actions.
 
@@ -14,8 +14,8 @@ import { minePlacementError } from './buildings';
 import type { CardType } from '../config';
 import { MINE_COSTS, cardCost, pieceTemplate, BELT_COST, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, MAX_CLAIMS_PER_BUILDING, teleporterCost } from '../config';
 import type { Material } from '../config';
-import { GO_BACK_AFTER_ACTIONS } from '../config';
-import { goBackError } from './goBack';
+import { GO_BACK_AFTER_ACTIONS, GO_BACK_TO_PLACEMENT } from '../config';
+import { goBackError, placementBackError } from './goBack';
 import { discardMoves, playersOverHandLimit } from './handLimit';
 import { oreChoiceFor } from './cardDeal';
 import { actingAs, togetherActive, togetherMoves } from './roundEndTogether';
@@ -77,7 +77,8 @@ export function legalActions(incoming: GameState, playerId: PlayerId): Action[] 
     case 'placePiece':   return [...computePlacePiece(state), ...ownTurnExtras(state, playerId)];
     // The dice are caller-supplied (ROLL_DICE is never listed); Leverage cards may still be
     // played (and a Production Increase spent) before rolling.
-    case 'roll':         return ownTurnExtras(state, playerId);
+    // Taking the piece just placed back (#69) is listed LAST, as going back to the actions is below.
+    case 'roll':         return [...ownTurnExtras(state, playerId), ...takePieceBack(state)];
     case 'actions':      return computeActions(state, playerId);
     // Going back to the actions step (#59) is listed LAST, so a bot that falls back on the first
     // listed move never picks it.
@@ -644,6 +645,12 @@ function addExchangeMaterials(state: GameState, playerId: PlayerId, out: Action[
 // Back to the actions step, right after Done with actions and before the meeple is placed (#59).
 function goBack(state: GameState): Action[] {
   return goBackError(state, GO_BACK_AFTER_ACTIONS) === null ? [{ type: 'UNDO_END_ACTIONS' }] : [];
+}
+
+// Back to the place-a-piece step, right after placing the piece or the dropped Mine and before the
+// roll (#69).
+function takePieceBack(state: GameState): Action[] {
+  return placementBackError(state, GO_BACK_TO_PLACEMENT) === null ? [{ type: 'UNDO_PLACE_PIECE' }] : [];
 }
 
 function computePlaceMeeple(state: GameState, playerId: PlayerId): Action[] {

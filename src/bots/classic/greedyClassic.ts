@@ -18,7 +18,7 @@
 import type { GameState, PlayerId } from '../../engine/state';
 import type { Action } from '../../engine/actions';
 import type { Material } from '../../engine/config';
-import type { BotFn } from '../botInterface';
+import { botMay, type BotFn } from '../botInterface';
 import { applyAction, legalActions } from '../../engine/reducer';
 import { actingAs } from '../../engine/rules/roundEndTogether';
 import { playersOverHandLimit } from '../../engine/rules/handLimit';
@@ -105,7 +105,7 @@ export const chooseAction: BotFn = (state: GameState, playerId: PlayerId): Actio
 
   for (const action of actions) {
     const res = applyAction(state, action);
-    if (!res.ok || action.type === 'UNDO_END_ACTIONS') continue; // never going back (#59): it would loop
+    if (!res.ok || !botMay(action)) continue; // never going back (#59, #69): it would loop
     const s = evaluateState(res.state, playerId);
     // Anti-stall: belts are mutually reversible and usually score-neutral, so a
     // place↔remove pair can outscore a slightly-worse END_ACTIONS and loop forever (never

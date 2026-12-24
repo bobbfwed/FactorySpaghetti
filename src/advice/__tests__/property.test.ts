@@ -97,7 +97,7 @@ describe('tutorial mode over seeded Smart Bot games', () => {
           const a = adv!;
           decisions++;
           kinds.add(a.action.type);
-          expect(a.action.type).not.toBe('UNDO_END_ACTIONS'); // going back is never advice
+          expect(['UNDO_END_ACTIONS', 'UNDO_PLACE_PIECE']).not.toContain(a.action.type); // going back is never advice
           expect(isListedMove(s, p, a.action)).toBe(true);
           expect(a.reasons.length).toBeLessThanOrEqual(3);
           // What it says is true: the dice figures by counting rolls, the Bonus Tesseracts by applying the move.

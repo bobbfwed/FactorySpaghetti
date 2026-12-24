@@ -287,13 +287,13 @@ export class HostSession {
       return;
     }
 
-    // A room from a save or taken over from another host never brings the record for going back
-    // to the actions (#59): it would restore a state this host never checked. (A host taking over
+    // A room from a save or taken over from another host never brings a record for going back a
+    // step (#59, #69): it would restore a state this host never checked. (A host taking over
     // makes it again itself from its own journal: goBackFromJournal.)
     // Nor the pause of a solo game (Room.paused): it belongs to the host that paused it. A game loaded
     // from a save waits for "Continue game" instead.
     const given = withoutPause(opts.room);
-    const base = given.game?.actionsUndo ? { ...given, game: withoutGoBack(given.game) } : given;
+    const base = given.game ? { ...given, game: withoutGoBack(given.game) } : given;
     const now = this.sched.now();
     if (mode === 'resume') {
       let seats = base.seats.map(s => ({
@@ -369,8 +369,8 @@ export class HostSession {
   }
 
   /**
-   * A host taking over in the meeple step right after Done with actions: the record for going back
-   * (#59), dropped from the room it was handed, is made again from this host's own journal, which
+   * A host taking over in the meeple step right after Done with actions, or in the roll step right
+   * after a placement: the record for going back (#59, #69), dropped from the room it was handed, is made again from this host's own journal, which
    * leads to this very game (replayedGoBack: the engine makes it in the replay; a record from outside
    * is never used). Without it, a go-back the old host applied but this host never received could
    * not be made again, and the moves after it would be lost. Not done for a game loaded from a save.
@@ -380,7 +380,7 @@ export class HostSession {
     const j = this.moveJournal;
     if (!g || !j) return;
     const rec = replayedGoBack(j, g, this.room.seq);
-    if (rec) this.room = { ...this.room, game: { ...g, actionsUndo: rec } };
+    if (rec) this.room = { ...this.room, game: { ...g, ...rec } };
   }
 
   /** A copy of the host's journal (for tests and for a host that is also a player). */
