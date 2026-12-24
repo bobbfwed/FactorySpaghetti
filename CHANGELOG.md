@@ -12,6 +12,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 - Until you roll, you can take back the board piece (or Mine) you just placed and place it again: "Move the piece", beside the Roll button. This changed the rules of the digital game: see `RULES_CHANGES.md`.
 
 **Better**
+- Belts no longer hide the numbers on Control Modules. A Control Module in the way of a belt moves to a free spot on its building, or lies on top of the belts when there is none.
 - At the end of a round, a building that will get its Ore from a Mine anyway no longer glows just because you could load Ore into it. If you load it all the same, the game asks first.
 
 ## 0.2.03 · 20 December 2026
