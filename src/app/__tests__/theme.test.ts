@@ -2,6 +2,7 @@
 // and solo), never of a resumed game; a replay shows the look of its game when the file says it.
 
 import { describe, expect, it } from 'vitest';
+import type { Transport } from '../../net/conn';
 import type { MemoryHub } from '../../net/memory';
 import { createMemoryHub } from '../../net/memory';
 import type { SaveStore } from '../../session/store';
@@ -17,7 +18,7 @@ function world(): World {
 function device(w: World, name: string, identity: SaveStore = memoryStore()): { ctrl: AppController; identity: SaveStore } {
   const location = { search: '', hash: '', base: 'https://example.test/fs/', clearHash(): void { location.hash = ''; } };
   const ctrl = new AppController({
-    transport: () => w.hub.transport(), saves: memoryStore(), identity, location, appVersion: 'test', scheduler: w.clock,
+    transport: (): Transport => w.hub.transport(), saves: memoryStore(), identity, location, appVersion: 'test', scheduler: w.clock,
     online: { randomSeed: (): number => 17, retries: 4, retryMs: 500, rejoinDelayMs: 200, welcomeTimeoutMs: 5000 },
   });
   ctrl.setName(name);

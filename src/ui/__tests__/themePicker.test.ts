@@ -54,9 +54,9 @@ describe('the host\'s choice', () => {
     const row = fake(themePicker('printed', id => picked.push(id)));
     const all = cards(row);
     const focused: number[] = [];
-    all.forEach((c, i) => { (c as unknown as { focus(): void }).focus = () => focused.push(i); });
+    all.forEach((c, i) => { (c as unknown as { focus(): void }).focus = (): number => focused.push(i); });
     const key = (k: string, at: number): { preventDefault: ReturnType<typeof vi.fn> } => {
-      const ev = { key: k, target: { closest: () => all[at] }, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      const ev = { key: k, target: { closest: (): FakeEl => all[at]! }, preventDefault: vi.fn(), stopPropagation: vi.fn() };
       fire(row, 'keydown', ev);
       return ev;
     };

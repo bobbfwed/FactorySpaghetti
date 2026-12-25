@@ -37,7 +37,7 @@ function worker(version: string, files: Files, stores: Stores, net: { files: Fil
   const asked: string[] = [];
   const handlers = new Map<string, (ev: unknown) => void>();
   const self = {
-    registration: { scope: SITE }, location: { origin: 'https://example.test' }, clients: { claim: () => Promise.resolve() },
+    registration: { scope: SITE }, location: { origin: 'https://example.test' }, clients: { claim: (): Promise<void> => Promise.resolve() },
     addEventListener: (t: string, fn: (ev: unknown) => void): void => { handlers.set(t, fn); },
   };
   const fetch = (r: Request): Promise<Response> => {
@@ -49,7 +49,6 @@ function worker(version: string, files: Files, stores: Stores, net: { files: Fil
     Object.defineProperty(res, 'type', { value: 'basic' });
     return Promise.resolve(res);
   };
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval, no-new-func
   new Function('self', 'caches', 'fetch', source)(self, stores, fetch);
   return {
     asked,
