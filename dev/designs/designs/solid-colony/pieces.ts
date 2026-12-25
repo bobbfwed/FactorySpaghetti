@@ -197,9 +197,9 @@ function tube(b: Builder, belt: PieceBelt, s0: number, s1: number, color: string
 
 /** Where a meeple stands by a building, and where the signs lie. */
 export const MEEPLE: P2 = { x: 0, z: 19.6 };
-const SIGN = { inX: -27.3, inZ: -3.4, outX: 27.4, outZ: -2.2, boltZ: -11.4, plusX: 27.6, plusZ: -11.5 };
+const SIGN = { inX: -27.3, inZ: -3.4, outX: 27.4, outZ: -1.8, boltZ: -11.9, plusX: 27.6, plusZ: -11.5 };
 /** The board of power bolts: its middle and width. */
-const boltBoard = (n: number): { x: number; w: number } => { const w = n * 3.3 + 1.4; return { x: 33 - w / 2, w }; };
+const boltBoard = (n: number): { x: number; w: number } => { const w = n * 3.7 + 1.4; return { x: 33 - w / 2, w }; };
 
 /** A sign lying on the ground: a white board in a dark frame. Returns where its face is. */
 function board(b: Builder, x: number, z: number, w: number, d: number, face: string = C.white): number {
@@ -221,8 +221,8 @@ function signs(b: Builder, p: PieceInfo): void {
   if (p.recipe) {
     const y = board(b, SIGN.outX, SIGN.outZ, 8.6, 8.6);
     symbol(b, p.recipe.product, SIGN.outX, y, SIGN.outZ, p.recipe.product === 'tesseract' ? 7.6 : 6.6);
-    const bolts = boltBoard(p.power), yb = board(b, bolts.x, SIGN.boltZ, bolts.w, 6, C.sign);
-    for (let i = 0; i < p.power; i++) b.add(lamp, lay(boltShape(5.3), 0.14), { x: bolts.x + (i - (p.power - 1) / 2) * 3.3, y: yb, z: SIGN.boltZ }, C.power);
+    const bolts = boltBoard(p.power), yb = board(b, bolts.x, SIGN.boltZ, bolts.w, 7.4, C.sign);
+    for (let i = 0; i < p.power; i++) b.add(lamp, lay(boltShape(6.4), 0.14), { x: bolts.x + (i - (p.power - 1) / 2) * 3.7, y: yb, z: SIGN.boltZ }, C.power);
   } else {
     const y = board(b, SIGN.plusX, SIGN.plusZ, 10.6, 9.4, C.sign);
     b.add(lamp, lay(boltShape(7.6), 0.14), { x: SIGN.plusX - 1.8, y, z: SIGN.plusZ }, C.power);
@@ -591,7 +591,7 @@ function building(p: PieceInfo, variant: number, rng: () => number, belts: reado
   // What stones, craters and heaps keep off: signs, conveyors, belt points, where things stand.
   const clear = keepClear(p, MEEPLE), ins = recipeSymbols(p).length;
   if (ins) clear.rect(SIGN.inX, SIGN.inZ, 6.4, ins === 3 ? 6.6 : 4.5);
-  if (p.recipe) clear.rect(SIGN.outX, SIGN.outZ, 5, 5).rect(boltBoard(p.power).x, SIGN.boltZ, boltBoard(p.power).w / 2 + 0.7, 3.7);
+  if (p.recipe) clear.rect(SIGN.outX, SIGN.outZ, 5, 5).rect(boltBoard(p.power).x, SIGN.boltZ, boltBoard(p.power).w / 2 + 0.7, 4.4);
   else clear.rect(SIGN.plusX, SIGN.plusZ, 6, 5.4);
 
   // Regolith heaped against the walls, parted for belts, stubs and the signs.
@@ -607,7 +607,7 @@ function building(p: PieceInfo, variant: number, rng: () => number, belts: reado
     shade: (x, z) => -0.1 * smoothstep(9, 1, outside(plan, x, z)),
   });
   b.add(regolith, gp.geometry);
-  rocks(b, p, rng, gp, belts, 5, (x, z, r) => outside(plan, x, z) > 6 + r && clear.free(x, z, r + 1.5));
+  rocks(b, p, rng, gp, belts, 2, (x, z, r) => outside(plan, x, z) > 6 + r && clear.free(x, z, r + 2.5));
 
   const cut = { width: TUNNEL.width, height: TUNNEL.height, inside: '#101216' };
   const roofs = new Roofs(TOP);
@@ -675,13 +675,13 @@ function blank(p: PieceInfo, variant: number, rng: () => number, belts: readonly
   const b = new Builder(), clear = keepClear(p);
   const trail = variant === 3 ? pathBelt(new THREE.CatmullRomCurve3([[-22, 10], [-12, 1], [-2, 5], [8, -3], [15, -10]].map(([x, z]) => new THREE.Vector3(x!, 0, z!))).getPoints(48).map(v => ({ x: v.x, z: v.z }))) : null;
   const gp = ground(p, rng, {
-    belts, craters: [6, 3, 3, 4, 4][variant] ?? 4, roll: variant === 4 ? 1.5 : 0.9, step: 1.9,
+    belts, craters: [4, 2, 2, 3, 3][variant] ?? 3, roll: variant === 4 ? 1.5 : 0.9, step: 1.9,
     ...(variant === 1 ? { big: 14 } : {}),
     keep: (x: number, z: number, r: number) => !trail || pathDistance(trail, x, z, 2) > r * 1.6 + 3,
     ...(variant === 4 ? { heap: (x: number, z: number) => 2.6 * Math.exp(-(((x * 0.5 + z * 0.87) / 5.2) ** 2)) * smoothstep(26, 12, Math.abs(x * 0.87 - z * 0.5)) } : {}),
   });
   b.add(regolith, gp.geometry);
-  rocks(b, p, rng, gp, belts, [3, 5, 15, 3, 7][variant] ?? 4, (x, z, r) => clear.free(x, z, r + 1) && (!trail || pathDistance(trail, x, z, 2) > r + 3.2), variant === 2 ? 1.7 : 1);
+  rocks(b, p, rng, gp, belts, [2, 2, 8, 1, 3][variant] ?? 2, (x, z, r) => clear.free(x, z, r + 2) && (!trail || pathDistance(trail, x, z, 2) > r + 3.2), variant === 2 ? 1.7 : 1);
   if (trail) {
     // Two wheel tracks pressed into the dust, and the rover that made them at their end.
     const pos: number[] = [], tint: number[] = [], k = new THREE.Color();
@@ -783,7 +783,7 @@ function mine(p: PieceInfo, rng: () => number, belts: readonly PieceBelt[]): THR
   for (const t of tracks) {
     conveyor(b, t.path, 9.5);
     b.box(paint, 9.6, 2.3, 1.1, { x: t.path.at(0.3).x, y: TOP, z: t.path.at(0.3).z, yaw: yawOf(-t.path.at(0.3).tz, t.path.at(0.3).tx) }, C.grey);
-    for (let s = 3.2 + oreRng() * 3; s < t.path.length - 6; s += 5.5 + oreRng() * 5) {
+    for (let s = 7 + oreRng() * 4; s < t.path.length - 6; s += 14 + oreRng() * 6) {
       const f = t.path.at(s);
       b.add(facets, lump, { x: f.x + (oreRng() - 0.5) * 2, y: TOP + SURFACE + 0.5, z: f.z + (oreRng() - 0.5) * 2, yaw: oreRng() * 6, pitch: oreRng() * 6 }, GREEN.ore);
     }
@@ -812,7 +812,7 @@ function mine(p: PieceInfo, rng: () => number, belts: readonly PieceBelt[]): THR
     b.add(foil, new THREE.CylinderGeometry(2.66, 2.66, 1.6, 14, 1, true), { x, y: TOP + 0.9, z });
     b.add(lamp, new THREE.SphereGeometry(0.45, 8, 6), { x, y: TOP + 8.9, z }, C.red);
   }
-  rocks(b, p, rng, gp, belts, 7, (x, z, r) => clear.free(x, z, r + 1.5));
+  rocks(b, p, rng, gp, belts, 3, (x, z, r) => clear.free(x, z, r + 2.5));
   return b.build(p.kind);
 }
 
