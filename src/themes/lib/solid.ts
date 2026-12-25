@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { edgeFrame, smoothstep, type Noise2 } from './noise';
 import { outlinePoints } from './flat';
+import { cutTunnels, tunnelMaps, type TunnelData, type TunnelShape } from './tunnels';
 import type { P2, PieceBelt, PieceInfo } from './types';
 
 export * from './noise';
@@ -277,7 +278,6 @@ export function portalFrame(c: Crossing, o: { width: number; height: number; bar
   return g.rotateY(Math.atan2(nx, nz)).translate(c.x, c.y, c.z);
 }
 
-const TUNNEL_POINTS = 20;
 export interface TunnelOptions {
   /** Clear width and height of the opening (default: the belt's size + 2.4 and + 6). Height is measured from the belt's underside. */
   width?: number; height?: number;
@@ -291,9 +291,11 @@ export interface TunnelOptions {
   inside?: THREE.ColorRepresentation;
 }
 
-interface TunnelData { readonly belts: number; readonly uniforms: Record<string, THREE.IUniform>; readonly opts: Required<Omit<TunnelOptions, 'inside' | 'width' | 'height'>> }
-/** Kept on material.userData.tunnel, so the viewer can cut the shadow too. */
-export const tunnelOf = (m: THREE.Material): TunnelData | undefined => m.userData['tunnel'] as TunnelData | undefined;
+const tunnels = new WeakMap<THREE.Material, TunnelData>();
+/** The openings a material cuts (see tunnels.ts), so what draws it can cut the shadow too. */
+export const tunnelOf = (m: THREE.Material): TunnelData | undefined => tunnels.get(m);
+/** The maps already made for these belts, by the width of the opening (a building cuts several materials the same way). */
+const mapsOf = new WeakMap<readonly PieceBelt[], Map<number, TunnelData['maps']>>();
 
 /**
  * A copy of `material` with a clean opening wherever a belt passes: fragments inside the corridor
@@ -301,80 +303,38 @@ export const tunnelOf = (m: THREE.Material): TunnelData | undefined => m.userDat
  * shows dark. Use it for walls and roofs that belts go through; give the opening an edge with
  * portalFrame at beltCrossings. Without belts it is a plain copy (its walls still two-sided).
  *
- * The corridor is worked out in the piece's model frame. The viewer sees to that for any mesh with
- * this material (it bakes the mesh's place into its geometry), so such a mesh may stand anywhere in
- * what `build` returns, but must not be moved by `update`.
+ * The corridor is worked out in the piece's model frame. What draws the design sees to that for any
+ * mesh with this material (it bakes the mesh's place into its geometry), so such a mesh may stand
+ * anywhere in what `build` returns, but must not be moved by `update`. Calling this for every piece
+ * is fine: the walls of all pieces cut from equal materials are drawn together.
  */
 export function tunnelMaterial<T extends THREE.Material>(material: T, belts: readonly PieceBelt[], o: TunnelOptions = {}): T {
   const m = material.clone() as T;
   m.side = THREE.DoubleSide;
   if (belts.length === 0) return m;
-  const path: THREE.Vector4[] = [];
-  const size: THREE.Vector2[] = [];
-  for (const b of belts) {
-    // A little past the edge, so nothing is left standing on the seam itself.
-    for (let i = 0; i < TUNNEL_POINTS; i++) {
-      const s = b.s0 + ((b.s1 - b.s0) * i) / (TUNNEL_POINTS - 1), f = b.at(s), over = i === 0 ? -1 : i === TUNNEL_POINTS - 1 ? 1 : 0;
-      path.push(new THREE.Vector4(f.x + f.tx * over, f.y, f.z + f.tz * over, 0));
-    }
-    size.push(new THREE.Vector2((o.width ?? b.size.width + 2.4) / 2, o.height ?? b.size.height + 6));
-  }
-  const data: TunnelData = {
-    belts: belts.length,
-    uniforms: { uTunnel: { value: path }, uTunnelSize: { value: size }, uTunnelInside: { value: new THREE.Color(o.inside ?? 0x17181c) } },
-    opts: { openTop: o.openTop ?? false, round: o.round ?? false, below: o.below ?? 0.05 },
-  };
-  m.userData = { ...m.userData, tunnel: data };
-  cut(m, data, true);
+  const size = belts[0]!.size, half = (o.width ?? size.width + 2.4) / 2;
+  const shape: TunnelShape = { openTop: o.openTop ?? false, round: o.round ?? false, below: o.below ?? 0.05, half, height: o.height ?? size.height + 6, inside: new THREE.Color(o.inside ?? 0x17181c) };
+  let by = mapsOf.get(belts);
+  if (!by) mapsOf.set(belts, by = new Map());
+  let maps = by.get(half);
+  if (!maps) by.set(half, maps = tunnelMaps(belts, half));
+  tunnels.set(m, { shape, maps });
+  cutTunnels(m, shape, true);
   return m;
 }
 
-/** The same opening for the shadow. */
+const depths = new Map<string, THREE.Material>();
+/** The same opening for the shadow: one material for all walls cut alike. */
 export function tunnelDepth(m: THREE.Material): THREE.Material | null {
-  const d = tunnelOf(m);
+  const d = tunnels.get(m);
   if (!d) return null;
-  const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
-  cut(depth, d, false);
-  return depth;
-}
-
-function cut(m: THREE.Material, d: TunnelData, shade: boolean): void {
-  const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey();
-  const n = d.belts, f = (v: number): string => v.toFixed(4);
-  const test = d.opts.openTop ? 'true' : d.opts.round
-    // Straight sides, then half an ellipse as wide as the opening.
-    ? 'up < sz.y - sz.x || length(vec2(near, up - (sz.y - sz.x))) < sz.x' : 'up < sz.y';
-  const head = `
-varying vec3 vPiece;
-uniform vec4 uTunnel[${n * TUNNEL_POINTS}];
-uniform vec2 uTunnelSize[${n}];
-uniform vec3 uTunnelInside;
-bool inTunnel() {
-  for (int b = 0; b < ${n}; b++) {
-    float near = 1e9, h = 0.0;
-    for (int i = 1; i < ${TUNNEL_POINTS}; i++) {
-      vec3 p = uTunnel[b * ${TUNNEL_POINTS} + i - 1].xyz, q = uTunnel[b * ${TUNNEL_POINTS} + i].xyz;
-      vec2 e = q.xz - p.xz;
-      float t = clamp(dot(vPiece.xz - p.xz, e) / dot(e, e), 0.0, 1.0);
-      float l = distance(vPiece.xz, p.xz + e * t);
-      if (l < near) { near = l; h = mix(p.y, q.y, t); }
-    }
-    vec2 sz = uTunnelSize[b];
-    float up = vPiece.y - h;
-    if (near < sz.x && up > -${f(d.opts.below)} && (${test})) return true;
+  const { openTop, round, below, half, height } = d.shape, key = `${openTop}|${round}|${below}|${half}|${height}`;
+  let depth = depths.get(key);
+  if (!depth) {
+    depths.set(key, depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }));
+    cutTunnels(depth, d.shape, false);
   }
-  return false;
-}
-`;
-  m.onBeforeCompile = (shader, renderer) => {
-    before(shader, renderer);
-    Object.assign(shader.uniforms, d.uniforms);
-    shader.vertexShader = `varying vec3 vPiece;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPiece = position;')}`;
-    let s = head + shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (inTunnel()) discard;');
-    if (shade) s = s.replace('#include <opaque_fragment>', 'if (!gl_FrontFacing) outgoingLight = uTunnelInside;\n#include <opaque_fragment>');
-    shader.fragmentShader = s;
-  };
-  m.customProgramCacheKey = () => `${key}|tunnel${n}${d.opts.openTop}${d.opts.round}${d.opts.below}${shade}`;
+  return depth;
 }
 
 // ── Textures ────────────────────────────────────────────────────────────────────────────────────
