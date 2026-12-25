@@ -161,6 +161,7 @@ class Lease {
       setCovered: (on) => { if (live()) t.setCovered(on); },
       setDebugPoints: (on) => { if (live()) t.setDebugPoints(on); },
       stats: () => t.stats(),
+      look: () => t.look?.() ?? { pending: 0, waiting: 0 },
       renderNow: () => { if (live()) t.renderNow(); },
     };
     this.api = api;
