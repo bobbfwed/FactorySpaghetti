@@ -5,10 +5,10 @@
 // the roofs above the hidden belt, so its way can be followed.
 
 import * as THREE from 'three';
-import { Builder, beltCrossings, beltDistance, hexGround, sweepBelt, tunnelMaterial, type Crossing } from '../../lib/solid';
-import { clamp, edgeFrame, edgeSymmetricNoise, fbm, makeRng, poissonPoints, portDistance, smoothstep } from '../../lib/noise';
-import type { Material, P2, PieceBelt, PieceInfo, Seat } from '../../lib/types';
-import { GREEN, Roofs, TAU, TOP, bar, boltShape, cutRect, keepClear, lay, lid, moved, ngon, outside, pathBelt, pathDistance, pipe, plusShape, recipeSymbols, rectShape, roofRibbon, stackedSquares, stubPath, symbolShape, walls } from '../_shared-C/kit';
+import { Builder, beltCrossings, beltDistance, hexGround, sweepBelt, tunnelMaterial, type Crossing } from '../lib/solid';
+import { clamp, edgeFrame, edgeSymmetricNoise, fbm, makeRng, poissonPoints, portDistance, smoothstep } from '../lib/noise';
+import type { Material, P2, PieceBelt, PieceInfo, Seat } from '../lib/types';
+import { GREEN, Roofs, TAU, TOP, bar, boltShape, cutRect, keepClear, lay, lid, moved, ngon, outside, pathBelt, pathDistance, pipe, plusShape, recipeSymbols, rectShape, roofRibbon, stackedSquares, stubPath, symbolShape, walls } from '../shared-colony/kit';
 import { C, SURFACE, TROUGH, facets, foil, lamp, paint, regolith, solar, stubMaterial } from './materials';
 
 /** The roof of every building's ground floor: belts pass below it. */

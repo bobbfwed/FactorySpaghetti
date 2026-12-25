@@ -4,9 +4,9 @@
 // gate that stands over the conveyor.
 
 import * as THREE from 'three';
-import { Builder, numeral, sweepBelt } from '../../lib/solid';
-import { FACE_VIEWER, type Material, type Parts, type PieceBelt, type Seat } from '../../lib/types';
-import { GREEN, TAU, TOP, bar, boltShape, dieFaces, lay, pips, rectShape, roundedPoly, shade } from '../_shared-C/kit';
+import { Builder, numeral, sweepBelt } from '../lib/solid';
+import { FACE_VIEWER, type Material, type Parts, type PieceBelt, type Seat } from '../lib/types';
+import { GREEN, TAU, TOP, bar, boltShape, dieFaces, lay, pips, rectShape, roundedPoly, shade } from '../shared-colony/kit';
 import { BELT, C, TROUGH, beltMaterial, facets, foil, lamp, paint, playerPaint } from './materials';
 import { bay, tesseract } from './pieces';
 

@@ -6,6 +6,11 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
+## 0.2.05 · 25 December 2026
+
+**New**
+- Groundwork for new looks of the board pieces. Nothing changes on the table yet.
+
 ## 0.2.04 · 23 December 2026
 
 **New**

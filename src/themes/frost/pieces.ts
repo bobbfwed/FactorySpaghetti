@@ -5,9 +5,9 @@
 // Belts run through them in lit bores and trenches, inside tubes of glass.
 
 import * as THREE from 'three';
-import { portalFrame, sweepBelt, tunnelMaterial, type Crossing } from '../../lib/solid';
-import type { P2, PieceBelt, PieceInfo, Seat, Stub } from '../../lib/types';
-import { Kit, TAU, bar, cyl, pathBelt, prism, tube } from '../_shared-D/kit';
+import { portalFrame, sweepBelt, tunnelMaterial, type Crossing } from '../lib/solid';
+import type { P2, PieceBelt, PieceInfo, Seat, Stub } from '../lib/types';
+import { Kit, TAU, bar, cyl, pathBelt, prism, tube } from '../shared-frost/kit';
 import {
   C, DECAL, FROST, GLASS, GLOW, SIGNS, SOLID, TOP, bored, channel, ground, iced, inHex, ngon, noShadow, portals, roofLines, scout, shard, sign, socket,
   spire, stubDistance, stud, trench, tubes, type IceOptions, type Land, type Light, type Scout, type Sign,
@@ -190,7 +190,7 @@ function blank(root: THREE.Group, p: PieceInfo, variant: number, rng: Rng, belts
 
 const oct = (l: number, d: number, c: number, z: number): P2[] => [[-l / 2 + c, -d / 2], [l / 2 - c, -d / 2], [l / 2, -d / 2 + c], [l / 2, d / 2 - c], [l / 2 - c, d / 2], [-l / 2 + c, d / 2], [-l / 2, d / 2 - c], [-l / 2, -d / 2 + c]].map(([x, zz]) => ({ x: x!, z: zz! + z }));
 function plateFactory(root: THREE.Group, p: PieceInfo, variant: number, rng: Rng, belts: readonly PieceBelt[], filled: number): void {
-  const m = begin(root, p, rng, belts, filled, 17, SLAB.z, 1.6), { k, lit, wall, land } = m, { l, d, h, z } = SLAB;
+  const m = begin(root, p, rng, belts, filled, 17, SLAB.z, 1.6), { k, lit, wall } = m, { l, d, h, z } = SLAB;
   const foot = oct(l, d, 3.2, z), on = lit ? '#dcffe4' : '#8fb2d6', edge = lit ? C.light : '#a6c0de';
   // The lower slab, the sheet of light it presses (the shape of a Plate, seen from above), the upper slab.
   k.add(wall.ice, iced(prism(foot, 4.6, 0.5), { ...m.ice, y0: 0, y1: h, seed: 2 }), { y: TOP - 0.3 });
@@ -221,7 +221,7 @@ function plateFactory(root: THREE.Group, p: PieceInfo, variant: number, rng: Rng
 // ── Sphere Factory: the observatory ─────────────────────────────────────────────────────────────
 
 function sphereFactory(root: THREE.Group, p: PieceInfo, variant: number, rng: Rng, belts: readonly PieceBelt[], filled: number): void {
-  const m = begin(root, p, rng, belts, filled, 17.5, 0, 2.0), { k, lit, wall, land } = m, edge = lit ? C.light : '#a6c0de';
+  const m = begin(root, p, rng, belts, filled, 17.5, 0, 2.0), { k, lit, wall } = m, edge = lit ? C.light : '#a6c0de';
   const foot = ngon(16.6, 12, 0.5);
   k.add(wall.ice, iced(prism(foot, 5.4, 0.6), { ...m.ice, y0: 0, y1: 10, seed: 4 }), { y: TOP - 0.3 });
   k.add(wall.ice, iced(prism(ngon(13.6, 12, 0.5), 1.7, 0.3), { ...m.ice, y0: -5, y1: 5, seed: 7 }), { y: TOP + 5.0 });
@@ -279,7 +279,7 @@ function sphereFactory(root: THREE.Group, p: PieceInfo, variant: number, rng: Rn
 // ── Tesseract Factory: the cathedral ────────────────────────────────────────────────────────────
 
 function tesseractFactory(root: THREE.Group, p: PieceInfo, variant: number, rng: Rng, belts: readonly PieceBelt[], filled: number): void {
-  const m = begin(root, p, rng, belts, filled, 18, 0, 1.6, '#c9ffd9'), { k, lit, wall, land } = m, on = lit ? '#c6ffd0' : '#8fb2c8', edge = lit ? C.light : '#a6c0de';
+  const m = begin(root, p, rng, belts, filled, 18, 0, 1.6, '#c9ffd9'), { k, lit, wall } = m, on = lit ? '#c6ffd0' : '#8fb2c8', edge = lit ? C.light : '#a6c0de';
   const foot = ngon(17, 12, 0.5), hall = ngon(12, 6, 0.5), v = variant % 2;
   // Three steps: the wide foot, the six-sided hall, the plinth of the lantern.
   k.add(wall.ice, iced(prism(foot, 4, 0.5), { ...m.ice, y0: 0, y1: 16, seed: 3 }), { y: TOP - 0.3 });
@@ -348,7 +348,7 @@ function powerPlant(root: THREE.Group, p: PieceInfo, variant: number, rng: Rng, 
   const k = new Kit(), seed = Math.floor(rng() * 1e6), sc = scout(p, belts), lit = filled > 0, gold = lit ? C.gold : C.goldDim, wall = bored(belts), ice: IceOptions = { lit };
   const board = [{ x: 24, z: 9.5 }, { x: 23, z: -5 }, { x: -22, z: -7 }, { x: 0, z: 26 }].find(q => sc.free(q.x, q.z, 8) && inHex(q, 6)) ?? { x: 24, z: 9.5 };
   sc.flats.push({ ...board, r: 7 });
-  const land = ground(root, p, belts, sc, seed, { lights: [{ x: 0, z: 0, r: 25, color: '#ffe08a', power: lit ? 0.5 : 0.14 }], drift: 0.9 });
+  ground(root, p, belts, sc, seed, { lights: [{ x: 0, z: 0, r: 25, color: '#ffe08a', power: lit ? 0.5 : 0.14 }], drift: 0.9 });
   for (const port of p.ports) if (port.role === 'belt') stud(k, port);
   for (const s of p.stubs) { channel(k, s, { into: 1.4 }); gate(k, s, 1.0); }
   const foot = ngon(17, 12, 0.5), v = variant % 2;

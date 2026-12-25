@@ -6,7 +6,7 @@ An online, isometric 3D version of the board game **Factory Spaghetti** (2–6 p
 
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
-The digital version is **0.2.04** and it plays **Factory Spaghetti rules v0.71**.
+The digital version is **0.2.05** and it plays **Factory Spaghetti rules v0.71**.
 
 **Status: playable, in development.** A full game can be played against bots or online with a room code on the 3D table, with animation and sound, saved as a link or a file, resumed on another device, and replayed move by move afterwards. It installs from the browser and plays solo offline. A full solo game has been played on one real Android phone (0.2.01); it has not yet been tested on other phones or between real networks: [docs/TESTING.md](docs/TESTING.md) is the checklist for that. The plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -44,6 +44,7 @@ More screens of the built game are in [docs/screens](docs/screens); the converte
 
 ## Release history
 
+- **0.2.05** (25 December 2026): groundwork for new looks of the board pieces.
 - **0.2.04** (23 December 2026): the board piece just placed can be taken back until you roll; belts no longer hide Control Modules; a quick second tap no longer ends your actions.
 - **0.2.03** (20 December 2026): a voice reads the introduction and calls out your turn; online games hold together better on phones (a locked host phone, a second tab, a dead connection).
 - **0.2.02** (19 December 2026): a solo game can be paused; laying belts on a phone is easier (taps find the nearest connection point, an ✕ cancels a route).

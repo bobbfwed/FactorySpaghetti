@@ -2,12 +2,11 @@
 // are crystals that lock into a socket and send their colour down into the ice.
 
 import * as THREE from 'three';
-import { canvasTexture, numeral, sweepBelt } from '../../lib/solid';
-import { makeRng } from '../../lib/noise';
-import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type Seat } from '../../lib/types';
-import { Kit, TAU, bar, blend, cached, cyl, pathMaterial, prism, tube } from '../_shared-D/kit';
+import { canvasTexture, numeral, sweepBelt } from '../lib/solid';
+import { makeRng } from '../lib/noise';
+import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type Seat } from '../lib/types';
+import { Kit, TAU, bar, blend, cached, cyl, pathMaterial, prism, tube } from '../shared-frost/kit';
 import { BELT, C, DECAL, GLASS, GLOW, SIGNS, SOLID, SPEED, TOP, ngon, noShadow, shard } from './world';
-import { tesseractOfLight } from './pieces';
 
 const M4 = THREE.Matrix4;
 const move = (x: number, y: number, z: number): THREE.Matrix4 => new M4().makeTranslation(x, y, z);

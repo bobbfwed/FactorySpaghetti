@@ -2,6 +2,7 @@
 
 import type { GameState, PieceType } from '../engine/state';
 import type { AnimStep } from './transition';
+import type { ThemeId } from '../themes';
 
 // The player colours are defined once, in session/playerColors.ts.
 import type { PlayerColor } from '../session/playerColors';
@@ -84,6 +85,12 @@ export interface Table {
   /** Called when a transition ends (played out, finished early, or replaced). */
   onAnimationEnd(fn: () => void): () => void;
   // ── ──
+  /**
+   * The look of the board and its parts (src/themes). The theme's code is loaded first; the table
+   * keeps its present look until it can draw the new one, then changes at once. If loading fails
+   * the present look stays. The last call wins. Resolves when the look asked for is shown (or failed).
+   */
+  setTheme?(id: ThemeId): Promise<void>;
   setPlayerColors(colors: readonly PlayerColor[]): void;   // index = engine player id
   /** Soft glow on everything the player may touch. `quiet`: things that answer a tap without glowing (a tap nearer one of them picks it). */
   setTargets(targets: readonly Target[], color: PlayerColor, quiet?: readonly Target[]): void;

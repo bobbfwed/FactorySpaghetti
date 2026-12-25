@@ -1,8 +1,8 @@
 // Regolith Colony: its materials and textures. Made once and shared by every piece and part.
 
 import * as THREE from 'three';
-import { canvasTexture } from '../../lib/solid';
-import { makeRng } from '../../lib/noise';
+import { canvasTexture } from '../lib/solid';
+import { makeRng } from '../lib/noise';
 
 /** The colony's conveyor: 9 mm wide trough, the band 1.3 mm up. */
 export const BELT = { width: 9, height: 2 };

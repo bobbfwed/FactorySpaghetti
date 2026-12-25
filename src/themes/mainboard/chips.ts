@@ -6,9 +6,9 @@
 // joined by copper; an open processor on its carrier board, a city of die blocks, bond wires,
 // memory and heat pipes; a coin cell ringed by capacitors.
 
-import { stackedSquares } from '../../lib/flat';
-import type { P2, PieceInfo, Stub } from '../../lib/types';
-import { TAU, UPGRADE_BLUE, along, at, between, box, fillCircle, halo, inputKinds, linear, radial, signSpots, strokeCircle, stubAngle, type Ctx, type Rng } from '../_shared-B/kit';
+import { stackedSquares } from '../lib/flat';
+import type { P2, PieceInfo, Stub } from '../lib/types';
+import { TAU, UPGRADE_BLUE, along, at, between, box, fillCircle, halo, inputKinds, linear, radial, signSpots, strokeCircle, stubAngle, type Ctx, type Rng } from '../shared-mainboard/kit';
 import { C, boltMark, can, chipBody, chipPart, choke, coinCell, fins, goldLane, heatPipe, label, laneArrow, legs, materialMark, pad, plusMark, screw, silkBox, spiral, terminal, toroid, traces } from './parts';
 import { BUS, busToVias, corners, drawNet, net, onEdge, pigtails, type Net } from './routing';
 

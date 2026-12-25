@@ -1,8 +1,8 @@
 // Mainboard: the copper lanes. Every edge of every piece is crossed square by the same eleven lanes
 // (a bus of five in its middle, three beside each corner); these helpers say what they do inside.
 
-import type { Edge, P2, PieceInfo } from '../../lib/types';
-import { beltPorts, inward, offsetLine, type Ctx } from '../_shared-B/kit';
+import type { Edge, P2, PieceInfo } from '../lib/types';
+import { beltPorts, inward, offsetLine, type Ctx } from '../shared-mainboard/kit';
 import { socket, traces, via } from './parts';
 
 /** A place given by an edge: `u` mm along it from its middle, `d` mm inside it. */

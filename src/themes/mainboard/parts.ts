@@ -1,9 +1,9 @@
 // Mainboard: the parts soldered to the board, seen from straight above and lit from straight above.
 // Precise shapes, no outlines: depth comes from bevels, pads under the parts and close shadows.
 
-import { bolt, icon, plus } from '../../lib/flat';
-import type { Material, P2 } from '../../lib/types';
-import { GREEN, POWER, TAU, at, box, fillCircle, halo, line, linear, ngon, radial, rgba, strokeCircle, tone, type Ctx, type Rng } from '../_shared-B/kit';
+import { bolt, icon, plus } from '../lib/flat';
+import type { Material, P2 } from '../lib/types';
+import { GREEN, POWER, TAU, at, box, fillCircle, halo, line, linear, ngon, radial, rgba, strokeCircle, tone, type Ctx, type Rng } from '../shared-mainboard/kit';
 
 export const C = {
   mask: '#191b1f', maskDeep: '#0f1012', trace: '#4f4332', traceHi: '#866e49', hatch: '#23262b',

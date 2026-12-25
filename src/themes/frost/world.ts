@@ -2,10 +2,10 @@
 // light), the night snow with light under it, and the fittings every piece shares.
 
 import * as THREE from 'three';
-import { beltCrossings, canvasTexture, hexGround, portalFrame, sweepBelt, tunnelMaterial } from '../../lib/solid';
-import { clamp, edgeFrame, edgeSymmetricNoise, makeRng, smoothstep } from '../../lib/noise';
-import type { P2, PieceBelt, PieceInfo, Port, Stub } from '../../lib/types';
-import { Atlas, Kit, TAU, lathe, pathBelt, pathBolt, pathMaterial, pathPlus, pathSquares, type At } from '../_shared-D/kit';
+import { beltCrossings, canvasTexture, hexGround, portalFrame, sweepBelt, tunnelMaterial } from '../lib/solid';
+import { clamp, edgeFrame, edgeSymmetricNoise, makeRng, smoothstep } from '../lib/noise';
+import type { P2, PieceBelt, PieceInfo, Port, Stub } from '../lib/types';
+import { Atlas, Kit, TAU, lathe, pathBelt, pathBolt, pathMaterial, pathPlus, pathSquares, type At } from '../shared-frost/kit';
 
 export const TOP = 3;
 export const BELT = { width: 7.2, height: 1.3 } as const;
