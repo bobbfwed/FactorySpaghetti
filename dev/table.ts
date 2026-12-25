@@ -6,7 +6,7 @@
 // topdown=1, rotate=N (30-degree steps; positive turns the table anticlockwise), hud=0 (hide the controls), zoom=F (zoom in by F),
 // focus=pieceId (centre on a piece), teleporters=1 (draw a teleporter on every input and output of every
 // claimed building), materials=1 (fill every input and output of every claimed building with material,
-// to check what stands beside what). Sets window.__ready when the requested view is drawn.
+// to check what stands beside what), theme=printed|survey|mainboard|colony|frost. Sets window.__ready when the requested view is drawn.
 
 import { createTable, planTransition, revealedStack, type Target, type Ghost, type PlayerColor, type Preview, type RouteSegment, type RouteTier } from '../src/table';
 import { createBotGame, playUntil, type BotGame, type BotKind } from '../src/table/botGame';
@@ -16,6 +16,7 @@ import type { BoardPiece, Buffer, GameState, Material, PlayerId } from '../src/e
 import { teleporterOn, withTeleporter } from '../src/engine/rules/teleporters';
 import type { Action } from '../src/engine/actions';
 import type { PlayerCount } from '../src/engine/config';
+import { THEMES, themeOf } from '../src/themes';
 
 declare global {
   interface Window {
@@ -364,6 +365,9 @@ table.onPick((hit, ev) => {
 if (params.get('players')) ($<HTMLSelectElement>('players')).value = params.get('players')!;
 if (params.get('seed')) ($<HTMLInputElement>('seed')).value = params.get('seed')!;
 if (params.get('bot')) ($<HTMLSelectElement>('bot')).value = params.get('bot')!;
+const themeSelect = $<HTMLSelectElement>('theme');
+themeSelect.replaceChildren(...THEMES.map(t => new Option(t.name, t.id)));
+themeSelect.onchange = (): void => { void table.setTheme?.(themeOf(themeSelect.value)); };
 newGame();
 const untilRound = Number(params.get('round') ?? '0');
 if (params.get('end') === '1') playUntil(game, () => false);
@@ -402,6 +406,7 @@ window.__harness = {
   },
   setPortalMotion: (on: boolean | null) => table.setPortalMotion(on),
 };
+if (params.get('theme')) { themeSelect.value = params.get('theme')!; await table.setTheme?.(themeOf(params.get('theme'))); }
 // Let the camera animations finish, apply any zoom, then report ready.
 setTimeout(() => {
   const zoom = Number(params.get('zoom') ?? '0');

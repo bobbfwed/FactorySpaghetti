@@ -183,8 +183,9 @@ export class Animator implements SceneFx {
   private readonly ringGeo = new THREE.RingGeometry(0.78, 1, RING_SEGMENTS);
   private readonly glowGeo = new THREE.CircleGeometry(1, RING_SEGMENTS);
 
-  /** Where things stand on the pieces in the look shown (places.ts). Set it between transitions. */
-  places: Places = PRINTED_PLACES;
+  /** Where things stand on the pieces in the look shown (places.ts). */
+  private places: Places = PRINTED_PLACES;
+  setPlaces(places: Places): void { this.places = places; this.ways.clear(); }
   /** The drawn way of each material travelling now, as the look's belts carry it. */
   private readonly ways = new Map<Timed, readonly FlowPoint[]>();
 

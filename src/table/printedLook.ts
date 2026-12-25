@@ -79,6 +79,8 @@ export class PrintedLook implements Look {
   readonly tall: boolean = false;
   readonly cardBack: THREE.Texture | null = null;
   readonly pending: number = 0;
+  readonly waiting: number = 0;
+  dry = false;
 
   private readonly tileParts = new Map<ModelName, InstancedPart[]>();
   private readonly mineGroups = new Map<ModelName, THREE.Group>();

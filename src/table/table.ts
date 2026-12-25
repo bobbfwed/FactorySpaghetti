@@ -15,12 +15,14 @@ import * as THREE from 'three';
 import type { GameState } from '../engine/state';
 import { farDetail, loadModels, partsOf } from './models';
 import type { ModelFetches } from './modelFiles';
-import { CameraRig, glideTime } from './camera';
+import { CAMERA_DISTANCE, CameraRig, glideTime } from './camera';
 import { TableScene } from './scene';
 import { Animator, type PiecePose } from './animator';
 import { Overlay } from './overlay';
 import { PreviewLayer, placedBetween } from './preview';
-import { woodTexture } from './textures';
+import { printedStage, type Stage } from './stage';
+import { ThemeSwitch } from './themeSwitch';
+import type { ThemedLook } from './themed';
 import { ACROSS_FLATS, HEX_RADIUS, TILE_TOP, asideCandidates, axialToWorld, boardBounds, stackHeight, tableBounds, worldToAxial, type Bounds, type XZ } from './layout';
 import type { AnimStep } from './transition';
 import { FrameHold, frameAll, frameArea, framingTableOf, freshView, keepInView as keepAreaInView, shownGame, sideAnchor, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
@@ -38,6 +40,8 @@ const TAP_SLOP_PX = 7;
 const FAR_KEEP: Readonly<Record<string, number>> = { 'body': 0.3, 'mine-1/body': 0.35, 'belt/player': 0.35 };
 /** Zoomed out past this many millimetres per CSS pixel (a tile under ~115 px wide), use far detail. */
 const FAR_SCALE = 0.6;
+/** How long one slice of building a theme's shapes takes (ms): with a frame to keep up, for a whole board at once, and ahead of need. */
+const BUILD_MS = 8, BUILD_MANY_MS = 24, BUILD_IDLE_MS = 5;
 /** How often the portals' swirl is redrawn while nothing else moves (frames a second). */
 export const PORTAL_FPS = 15;
 /** After the wheel last turned, the hovered target is picked again after this long (ms). */
@@ -67,45 +71,28 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: touchDevice() ? 'default' : 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // The shadow map is redrawn with every frame except the portal-only ones (see draw).
   renderer.shadowMap.autoUpdate = false;
 
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x1d130c);
-
-  const wood = woodTexture();
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(12000, 12000),
-    new THREE.MeshStandardMaterial({ map: wood, roughness: 0.82, metalness: 0 }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.05;
-  ground.receiveShadow = true;
-  scene.add(ground);
-
-  scene.add(new THREE.HemisphereLight(0xfff1e0, 0x3a2a1e, 1.25));
-  const sun = new THREE.DirectionalLight(0xfff8ee, 2.3);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.4;
-  sun.shadow.radius = 3;
-  scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.45);
-  fill.position.set(400, 300, -300);
-  scene.add(fill);
+  // What the pieces stand in: light, table, background. A theme has its own (setTheme).
+  const woodStage = printedStage();
+  let stage: Stage = woodStage;
+  function useStage(next: Stage): void {
+    stage = next;
+    renderer.toneMapping = next.toneMapping;
+    renderer.toneMappingExposure = next.exposure;
+  }
+  useStage(woodStage);
 
   const rig = new CameraRig();
   const table = new TableScene(lib, farLib);
-  scene.add(table.root);
+  stage.scene.add(table.root);
   const overlay = new Overlay(lib);
-  scene.add(overlay.root);
+  stage.scene.add(overlay.root);
   const previews = new PreviewLayer(lib, partsOf(lib, 'belt')[0]!.geometry);
-  scene.add(previews.root);
+  stage.scene.add(previews.root);
   /** Set when the piles must be redrawn on the next frame (a preview picked up or put back a piece). */
   let pilesDirty = false;
   const animator = new Animator(table.root, (id) => table.colorOf(id));
@@ -279,7 +266,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       camMoving = rig.animating;
     }
     // A switch between near and far detail changes the pieces' shapes, and so their shadows.
-    if (table.setFar(rig.scale > FAR_SCALE)) shadowDirty = true;
+    if (table.setFar(rig.scale > FAR_SCALE)) pilesDirty = true;
     const wasAnimating = animator.active;
     animator.update(now);
     table.fx = animator.active ? animator : null;
@@ -306,7 +293,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     renderer.shadowMap.needsUpdate = shadowDirty;
     shadowDirty = false;
     const t0 = performance.now();
-    renderer.render(scene, rig.camera);
+    renderer.render(stage.scene, rig.camera);
     stats = {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
@@ -314,6 +301,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       frames: stats.frames + 1,
     };
     if (stats.frames === 1) mark('table:first-frame');
+    if (table.look.pending > 0) buildOn();
     for (const fn of [...frameListeners]) fn();
     if (wasAnimating && !animator.active) for (const fn of [...animEndListeners]) fn();
     // The camera came to rest (a turn, a re-centre): what is under a resting pointer may have changed.
@@ -334,22 +322,94 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     else schedulePortals();
   }
 
+  // ── A theme's shapes, made in slices between the frames ──
+  let buildTimer: number | undefined;
+  /** Go on building what the look still lacks: what the table waits for first, the other level of detail when nothing moves. */
+  function buildOn(): void {
+    if (buildTimer !== undefined || disposed || contextLost || table.look.pending === 0) return;
+    const moving = table.animating || rig.animating || pointers.size > 0, urgent = table.look.waiting > 0;
+    if (!urgent && document.visibilityState !== 'visible') return;
+    buildTimer = window.setTimeout(() => {
+      buildTimer = undefined;
+      if (disposed || contextLost) return;
+      // Many pieces at once (a game just opened): larger slices, so they are all there soon.
+      const ms = urgent ? (table.look.waiting > 12 && !moving ? BUILD_MANY_MS : BUILD_MS) : BUILD_IDLE_MS;
+      if (table.look.work(ms)) { pilesDirty = true; invalidate(); }
+      buildOn();
+    }, urgent ? 0 : moving ? 250 : 20);
+  }
+
+  // ── The look (setTheme) ──
+  type Themed = { look: ThemedLook; stage: Stage };
+  let themed: Themed | null = null;
+  const dropThemed = (t: Themed | null): void => { t?.look.dispose(); t?.stage.dispose(); };
+  const pause = (): Promise<void> => new Promise(resolve => { window.setTimeout(resolve, 0); });
+  const themes = new ThemeSwitch<Themed | null>({
+    async prepare(id, alive) {
+      const { loadLook } = await import('./themed');
+      if (!alive()) return null;
+      const next = await loadLook(id, renderer, table.printed, { shadowSize: touchDevice() ? 2048 : 4096, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), cameraDistance: CAMERA_DISTANCE }, alive);
+      if (!next) return null;
+      const { look } = next;
+      try {
+        look.setFar(rig.scale > FAR_SCALE);
+        look.dry = true;
+        // Everything the table shows now, in slices; again when the state changed meanwhile.
+        for (let round = 0; round < 20 && alive(); round++) {
+          if (game) table.layOut(look, performance.now(), rig.azimuth); else look.warm();
+          if (look.waiting === 0) break;
+          while (look.waiting > 0 && alive()) { look.work(BUILD_MANY_MS); await pause(); }
+        }
+        look.dry = false;
+        if (alive() && !contextLost) {
+          // The shaders too, so that the first picture does not wait for them.
+          next.stage.scene.add(look.root);
+          const [tone, exposure] = [renderer.toneMapping, renderer.toneMappingExposure];
+          renderer.toneMapping = next.stage.toneMapping;
+          renderer.toneMappingExposure = next.stage.exposure;
+          const ready = renderer.compileAsync(next.stage.scene, rig.camera);
+          renderer.toneMapping = tone;
+          renderer.toneMappingExposure = exposure;
+          await Promise.race([ready, new Promise(resolve => { window.setTimeout(resolve, 3000); })]);
+        }
+      } catch (e) {
+        dropThemed(next);
+        throw e;
+      }
+      return next;
+    },
+    show(_id, next) {
+      const old = themed;
+      themed = next;
+      const look = next?.look ?? table.printed;
+      useStage(next?.stage ?? woodStage);
+      stage.scene.add(table.root, overlay.root, previews.root);
+      table.setLook(look);
+      animator.setPlaces(look.places);
+      overlay.setLook(look, game, ghost);
+      previews.setLook(look, id => table.colorOf(id));
+      dropThemed(old);
+      if (disposed) return;
+      table.setFar(rig.scale > FAR_SCALE);
+      table.rebuild(performance.now(), rig.azimuth);
+      refreshTargets();
+      fitShadow();
+      invalidate();
+    },
+    drop: dropThemed,
+    failed(id, error) {
+      // eslint-disable-next-line no-console
+      console.warn(`The look "${id}" could not be loaded; the table keeps the one it has.`, error);
+    },
+  });
+
   /** The board and everything beside it (piles laid out round the scene's growing pile area). */
   function neededArea(): Bounds {
     return game ? tableBounds(game, table.portrait, table.anchor ?? undefined) : boardBounds([]);
   }
 
   function fitShadow(): void {
-    const b = neededArea();
-    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
-    const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) * 0.6 + 120;
-    sun.position.set(cx - span * 0.55, span * 1.6, cz + span * 0.7);
-    sun.target.position.set(cx, 0, cz);
-    const cam = sun.shadow.camera;
-    cam.left = -span; cam.right = span; cam.top = span; cam.bottom = -span;
-    cam.near = 1; cam.far = span * 5;
-    cam.updateProjectionMatrix();
-    sun.target.updateMatrixWorld();
+    stage.fit(neededArea());
   }
 
   // ── Input: drag to pan, wheel / pinch to zoom, tap to pick ───────────────────────────────────
@@ -494,6 +554,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   }
   function onContextRestored(): void {
     contextLost = false;
+    stage.restored?.();
     lastAz = NaN;
     table.rebuild(performance.now(), rig.azimuth);
     fitShadow();
@@ -510,7 +571,13 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       const t = rayBox(ray.origin, ray.direction, box.min, box.max);
       if (t !== null) hits.push({ t, target: box.target });
     }
-    return resolvePick(hits, () => boardPick(px, py), targetKeys);
+    return resolvePick(hits, () => {
+      const hit = boardPick(px, py);
+      // A building of a 3D theme stands up in front of what is behind it: a tap on its body means it,
+      // but never when the tap is on something lit on the board's own plane.
+      const body = table.look.bodyAt && !(hit && targetKeys.has(targetKey(hit))) ? table.look.bodyAt(ray.origin, ray.direction) : null;
+      return body === null || (hit && 'pieceId' in hit && hit.pieceId === body) ? hit : { kind: 'piece', pieceId: body };
+    }, targetKeys);
   }
 
   /** With snapping on (setTapSnap): a miss goes to the nearest lit connection point in reach on screen. */
@@ -519,7 +586,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     const points: { target: Target; x: number; y: number }[] = [];
     for (const t of targets) {
       if (t.kind !== 'point') continue;
-      const a = targetAnchor(game, table.side, heights, t);
+      const a = targetAnchor(game, table.side, heights, t, table.look.places);
       if (a) points.push({ target: t, ...rig.project(a.x, a.y, a.z) });
     }
     // The middle of the board space under the tap, when a piece is there.
@@ -532,11 +599,12 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   function boardPick(px: number, py: number): Target | null {
     const g = rig.groundAt(px, py, TILE_TOP);
     if (!g) return null;
+    const places = table.look.places;
     const b = rig.groundAt(px, py, BELT_PICK_Y) ?? g;
     const t = rig.groundAt(px, py, TELEPORTER_PICK_Y) ?? g;
     // A Mine's meeple points are finger-sized on screen (pick.ts SLOT_PX).
     const screenDist = (wx: number, wz: number): number => { const s = rig.project(wx, TILE_TOP, wz); return Math.hypot(s.x - px, s.y - py); };
-    return choose(boardCandidates(game ?? { board: [], belts: [] }, g.x, g.z, { x: b.x, z: b.z }, { x: t.x, z: t.z }, screenDist, rig.azimuth), targetKeys, quietKeys);
+    return choose(boardCandidates(game ?? { board: [], belts: [] }, g.x, g.z, { x: b.x, z: b.z }, { x: t.x, z: t.z }, screenDist, rig.azimuth, places), targetKeys, quietKeys);
   }
 
   // ── Public interface ─────────────────────────────────────────────────────────────────────────
@@ -695,6 +763,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       animEndListeners.add(fn);
       return () => { animEndListeners.delete(fn); };
     },
+    setTheme: (id) => themes.set(id),
     setPlayerColors(next) {
       colors = next.length > 0 ? next : DEFAULT_COLORS;
       table.setColors(colors.map(c => PLAYER_COLOR_HEX[c]));
@@ -747,7 +816,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       return () => { hoverers.delete(fn); };
     },
     screenPosition(of) {
-      const a = targetAnchor(game, table.side, heights, of);
+      const a = targetAnchor(game, table.side, heights, of, table.look.places);
       if (!a) return null;
       return rig.project(a.x, a.y, a.z);
     },
@@ -763,7 +832,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     recenter() { recenter(true); },
     keepInView,
     pinView(opts) {
-      const at = 'kind' in opts.at ? targetAnchor(game, table.side, heights, opts.at) : opts.at;
+      const at = 'kind' in opts.at ? targetAnchor(game, table.side, heights, opts.at, table.look.places) : opts.at;
       // No size given: the view keeps its scale (the edge hints' glide, edgeHints.ts).
       const scale = opts.pxPerSpace === undefined ? rig.scale : ACROSS_FLATS / opts.pxPerSpace;
       if (!at || !(scale > 0)) return false;
@@ -773,7 +842,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     },
     followView(opts) {
       if (!opts) { rig.follow(null); return true; }
-      const at = 'kind' in opts.at ? targetAnchor(game, table.side, heights, opts.at) : opts.at;
+      const at = 'kind' in opts.at ? targetAnchor(game, table.side, heights, opts.at, table.look.places) : opts.at;
       if (!at) return false;
       rig.follow({ world: at, screen: opts.screen, smoothMs: opts.smoothMs, maxSpeedPx: opts.maxSpeedPx, deadPx: opts.deadPx });
       invalidate();
@@ -905,10 +974,14 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       pickers.clear();
       animEndListeners.clear();
       animator.dispose();
+      themes.dispose();
+      if (buildTimer !== undefined) window.clearTimeout(buildTimer);
       previews.dispose();
       table.dispose();
+      themed?.stage.dispose();
+      themed = null;
       overlay.dispose();
-      wood.dispose();
+      woodStage.dispose();
       for (const parts of farLib.values()) for (const p of parts) p.geometry.dispose();
       for (const parts of lib.values()) for (const p of parts) { p.geometry.dispose(); p.mat.dispose(); }
       renderer.dispose();
@@ -922,6 +995,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       invalidate();
     },
     stats() { return stats; },
+    look: () => table.look,
     setPortalMotion(on) {
       portalMotion = on;
       if (!slowMoves()) stopPortals();
@@ -940,7 +1014,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       draw(performance.now());
       // Same frame again without redrawing the shadow map: the visible pass on its own.
       renderer.shadowMap.needsUpdate = false;
-      renderer.render(scene, rig.camera);
+      renderer.render(stage.scene, rig.camera);
       stats = { ...stats, mainCalls: renderer.info.render.calls, mainTriangles: renderer.info.render.triangles };
     },
   };

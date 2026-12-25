@@ -156,6 +156,8 @@ export interface Look {
   faceRoughness?: number;
   /** The table: a colour, or a picture painted by you, repeated every `size` mm. */
   table?: { color?: string; paint?: (ctx: CanvasRenderingContext2D, px: number) => void; size?: number; roughness?: number; metalness?: number; hidden?: boolean };
+  /** Solid designs: the colour of a face-down piece in the piles beside the board (default a neutral grey). */
+  underside?: string;
   /** What shows where there is no table. */
   background?: string;
   /** 'none' gives painted colours back exactly (default for flat designs); 'neutral' is the default for solid ones. */

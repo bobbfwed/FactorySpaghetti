@@ -8,7 +8,7 @@
 import type * as THREE from 'three';
 import type { Belt, BoardPiece, GameState, Material, PieceType } from '../engine/state';
 import type { Leaving } from './animator';
-import type { ModuleAt, Places, PlannedBelt } from './places';
+import type { ModuleAt, Places, PlannedBelt, XYZ } from './places';
 
 /** A piece by what it is: the board piece, the drawn one, or one being tried somewhere. */
 export interface PieceLike { readonly type: PieceType; readonly id: string }
@@ -62,6 +62,9 @@ export interface Look {
   /** The back of a Leverage card, or null for the printed one. */
   readonly cardBack: THREE.Texture | null;
 
+  /** The piece whose building a ray meets first, for a look whose buildings stand up; missing: none do. */
+  bodyAt?(from: XYZ, direction: XYZ): string | null;
+
   // ── Copies for ghosts, previews and planned routes ──
   copyPiece(piece: PieceLike): MadeParts;
   copyMeeple(color: THREE.Color): MadeParts;
@@ -75,8 +78,11 @@ export interface Look {
   setTime(t: number): void;
 
   // ── Building in slices ──
-  /** Shapes still to be made. */
+  /** Shapes still to be made: all, and the ones something on the table waits for. */
   readonly pending: number;
+  readonly waiting: number;
+  /** While set, a rebuild builds nothing: what is missing is only noted, to be made in `work` (getting ready). */
+  dry: boolean;
   /** Work on them for about `ms`; true when something drawn now has a new shape. */
   work(ms: number): boolean;
 

@@ -129,6 +129,8 @@ class Lease {
       finishAnimation: () => { if (live()) t.finishAnimation(); },
       isAnimating: () => live() && t.isAnimating(),
       onAnimationEnd: (fn) => sub(f => t.onAnimationEnd(f), fn),
+      // Always settles, also when another screen takes the table meanwhile (Table.setTheme never rejects).
+      setTheme: (id) => (live() ? t.setTheme?.(id) ?? Promise.resolve() : Promise.resolve()),
       setPlayerColors: (c) => { if (live()) t.setPlayerColors(c); },
       setTargets: (ts, color, quiet) => { if (live()) t.setTargets(ts, color, quiet); },
       setTapSnap: (o) => { if (live()) t.setTapSnap(o); },

@@ -10,6 +10,8 @@ export const TURN_STEP = Math.PI / 6;
 /** How long one turn step takes (ms). */
 const TURN_MS = 320;
 const DIST = 4000;
+/** How far the camera stands from the middle of the view (mm). */
+export const CAMERA_DISTANCE = DIST;
 export const ISO_ELEVATION = VIEW_ELEVATION;
 const TOP_ELEVATION = Math.PI / 2 - 1e-4;
 const MIN_SCALE = 0.04;

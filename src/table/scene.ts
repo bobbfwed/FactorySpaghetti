@@ -199,6 +199,13 @@ export class TableScene {
     return DROP_HEIGHT * (1 - k);
   }
 
+  /** Lay the state out in a look that is being got ready, without showing it: it then knows which shapes it needs. */
+  layOut(look: Look, now: number, az: number): void {
+    const shown = this.current;
+    this.current = look;
+    try { this.rebuild(now, az); } finally { this.current = shown; this.rebuild(now, az); }
+  }
+
   /** Rewrite every instance buffer from the current state. `az` turns modules and meeples to face the viewer. */
   rebuild(now: number, az: number): void {
     const game = this.game;
