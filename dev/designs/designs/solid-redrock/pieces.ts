@@ -45,8 +45,14 @@ function ground(p: PieceInfo, rng: () => number, o: { step?: number; hole?: (x: 
  * A terraced mesa: stacked plates of rock, each smaller, their walls banded. Its material lets
  * belts cut a canyon through it.
  */
-function mesa(b: Builder, rock: THREE.Material, x: number, z: number, r: number, tiers: number, seed: number, o: { squash?: number; turn?: number; rise?: number } = {}): void {
+function mesa(b: Builder, rock: THREE.Material, x: number, z: number, r0: number, tiers: number, seed: number, o: { squash?: number; turn?: number; rise?: number; belts?: readonly PieceBelt[] } = {}): void {
   const rng = makeRng(seed), n = 7 + Math.floor(rng() * 3), turn = o.turn ?? rng() * TAU, squash = o.squash ?? 0.7 + rng() * 0.3;
+  // A belt that would leave only a sliver of the mesa on its near side: the mesa stops short of it instead.
+  let r = r0;
+  const d = o.belts?.length ? beltDistance(o.belts, x, z) : Infinity;
+  if (r * squash * 0.85 - d - 6.2 < 3.2 && d < r * 1.25 + 6.2) r = (d - 6.6) / 1.2;
+  if (r < 3) return;
+  tiers = Math.max(1, Math.min(tiers, Math.round(r / 2.6)));
   const spoke = Array.from({ length: n }, (_, i) => ({ a: ((i + (rng() - 0.5) * 0.55) / n) * TAU, r: 0.8 + rng() * 0.4 }));
   const cs = Math.cos(turn), sn = Math.sin(turn);
   let y = TOP - 0.5, ox = 0, oz = 0;
@@ -267,7 +273,7 @@ function works(p: PieceInfo, variant: number, rng: () => number, belts: readonly
   for (const i of [0, 1, 2, 3, 4].sort(() => rng() - 0.5)) {
     const [x, z, r] = spots[i]!;
     if (buttes >= 2 || paths.some(q => pathDistance(q, x, z, 2) < r + 6.5)) continue;
-    mesa(b, canyon, x, z, r, 2 + (buttes === 0 ? 1 : 0), 100 + i * 7 + variant, { rise: 1.9 });
+    mesa(b, canyon, x, z, r, 2 + (buttes === 0 ? 1 : 0), 100 + i * 7 + variant, { rise: 1.9, belts });
     buttes++;
   }
   stones(b, p, rng, 5, (x, z) => (Math.abs(x) > 19 || z > 7 || z < -13) && paths.every(q => pathDistance(q, x, z, 2) > 7) && Math.abs(z + 5) + Math.max(0, Math.abs(x) - 21) * 9 > 12, belts);
@@ -354,8 +360,8 @@ function addExtras(root: THREE.Object3D, x: Extras): void {
       m.name = `puff${i}${k}`;
       m.userData['shadow'] = false;
       const t = i / 3;
-      m.position.set(t * 1.2, t * 7, 0);
-      m.scale.setScalar(0.7 + t * 1.2);
+      m.position.set(t * 1.1, t * 3.7, t * 0.4);
+      m.scale.setScalar(0.4 + t * 0.6);
       g.add(m);
     }
     root.add(g);
@@ -513,7 +519,7 @@ function blank(p: PieceInfo, variant: number, rng: () => number, belts: readonly
   b.add(flat, gp.geometry);
   const canyon = tunnelMaterial(flat, belts, { openTop: true, width: 12.4, inside: C.canyon });
   const rocks: (readonly [number, number, number])[] = [];
-  const put = (x: number, z: number, r: number, tiers: number, seed: number, o: Parameters<typeof mesa>[7] = {}): void => { mesa(b, canyon, x, z, r, tiers, seed, o); rocks.push([x, z, r]); };
+  const put = (x: number, z: number, r: number, tiers: number, seed: number, o: Parameters<typeof mesa>[7] = {}): void => { mesa(b, canyon, x, z, r, tiers, seed, { ...o, belts }); rocks.push([x, z, r]); };
   if (variant === 1) put(-2, 1.5, 17, 3, 11, { squash: 0.8, rise: 2.6 });
   else if (variant === 2) { put(-11, -7, 10, 3, 23); put(11, 10, 8.4, 2, 29); put(-6, 15, 4.4, 2, 31); }
   else if (variant === 3) { put(5, -9, 12, 2, 37, { squash: 0.6, turn: 0.5, rise: 2.6 }); put(-10, 12, 7, 3, 41); }
@@ -622,8 +628,8 @@ function mine(p: PieceInfo, rng: () => number, belts: readonly PieceBelt[]): THR
     b.box(flat, 1.8, 0.6, 1.8, { x, y: TOP + 10, z }, C.iron);
     b.add(brass, new THREE.OctahedronGeometry(0.7), { x, y: TOP + 11.4, z });
   }
-  mesa(b, canyon, yard.x + 21, yard.z + 14, 5.4, 2, 300 + n, { rise: 1.8 });
-  stones(b, p, rng, 6, (x, z) => Math.hypot(x - pit.x, z - pit.z) > 21 && p.mineSlots.every(s => Math.hypot(x - s.x, z - s.z) > 13) && tracks.every(t => pathDistance(t.path, x, z, 2) > 7) && Math.hypot(x - yard.x - 6, z - yard.z + 20.5) > 12 && Math.hypot(x - yard.x - 21, z - yard.z - 14) > 8, belts);
+  mesa(b, canyon, yard.x + 23, yard.z - 11.5, 4.2, 2, 300 + n, { rise: 1.8, belts });
+  stones(b, p, rng, 6, (x, z) => Math.hypot(x - pit.x, z - pit.z) > 21 && p.mineSlots.every(s => Math.hypot(x - s.x, z - s.z) > 13) && tracks.every(t => pathDistance(t.path, x, z, 2) > 7) && Math.hypot(x - yard.x - 6, z - yard.z + 20.5) > 12 && Math.hypot(x - yard.x - 23, z - yard.z + 11.5) > 7, belts);
   return b.build(p.kind);
 }
 

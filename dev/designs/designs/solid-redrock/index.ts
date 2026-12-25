@@ -27,8 +27,8 @@ function animate(root: THREE.Object3D, t: number): void {
   root.traverse((o) => {
     if (o.name === 'smoke') {
       o.children.forEach((c, i) => {
-        const k = (t * 0.2 + i / o.children.length) % 1, s = (0.55 + k * 1.3) * Math.min(1, (1 - k) * 4);
-        c.position.set(k * 2.4 + Math.sin(k * 5 + i) * 0.5, k * 8.5, k * 0.8);
+        const k = (t * 0.2 + i / o.children.length) % 1, s = (0.4 + k * 0.75) * Math.min(1, (1 - k) * 4);
+        c.position.set(k * 1.6 + Math.sin(k * 5 + i) * 0.4, k * 5.5, k * 0.6);
         c.scale.setScalar(Math.max(0.001, s));
         c.rotation.y = k * 2 + i;
       });

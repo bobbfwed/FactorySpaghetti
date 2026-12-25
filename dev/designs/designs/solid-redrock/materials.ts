@@ -59,7 +59,7 @@ export function playerPaint(color: string): THREE.MeshStandardMaterial {
 export const C = {
   // Ground and rock.
   dust: '#d6bba2', dustLight: '#e6d0b8', dustDark: '#c09f85', sand: '#eedcc4',
-  rock: '#9a4631', rockDark: '#7a3324', rockMid: '#b0583c', rockLight: '#cf8562', rockCap: '#dd9e78', canyon: '#532520',
+  rock: '#93402c', rockDark: '#722e20', rockMid: '#a95236', rockLight: '#cb7e5a', rockCap: '#db9970', canyon: '#4d211c',
   // Works.
   timber: '#8a5f3c', timberDark: '#63422a', timberLight: '#a9794e', plank: '#b58a5c',
   iron: '#3b302d', ironMid: '#56463f', rust: '#7c4733', roof: '#8c4a37', roofLight: '#a35b43', roofDark: '#6f382b',
