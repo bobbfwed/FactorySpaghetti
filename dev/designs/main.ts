@@ -7,7 +7,7 @@
 //   focus=        a section of the view (parts: belts, buildings, small), a kind (tesseractFact, or
 //                 tesseractFact:2 for the second), or a piece's number
 //   t=            the moment of the animation, in seconds, held still; nohud=1 hides the controls;
-//                 cargo=0 no material on the belts; labels=0
+//                 cargo=0 no material on the belts; labels=0; detail=far: what the game draws zoomed out
 
 import * as THREE from 'three';
 import { MODEL_NAMES, loadModels, type ModelLib } from '../../src/table/models';
@@ -25,7 +25,7 @@ const listed = [...loaders.keys()].filter(id => !id.startsWith('_')).sort();
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view'), select = $<HTMLSelectElement>('design'), errorBox = $('error'), labels = $('labels'), about = $('about');
 
-export type Params = Partial<Record<'design' | 'view' | 'az' | 'el' | 'zoom' | 'cx' | 'cz' | 'focus' | 't' | 'nohud' | 'cargo' | 'labels', string>>;
+export type Params = Partial<Record<'design' | 'view' | 'az' | 'el' | 'zoom' | 'cx' | 'cz' | 'focus' | 't' | 'nohud' | 'cargo' | 'labels' | 'detail', string>>;
 let params: Params = Object.fromEntries(new URLSearchParams(location.search));
 document.body.classList.toggle('nohud', params.nohud === '1');
 
@@ -133,7 +133,7 @@ async function show(keepCamera: boolean): Promise<void> {
     table?.dispose();
     table = null;
     const stage = makeStage(view, design);
-    table = new DesignTable(renderer, lib, design, params.cargo === '0' ? { ...stage, cargoEvery: 0 } : stage);
+    table = new DesignTable(renderer, lib, design, params.cargo === '0' ? { ...stage, cargoEvery: 0 } : stage, params.detail === 'far' ? 'far' : 'near');
     aim();
     if (was) table.view = was;
   } catch (e) { fail(e); }

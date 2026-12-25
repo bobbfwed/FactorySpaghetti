@@ -20,21 +20,13 @@ import { Proto, type PlaceAt } from './instances';
 import { hashString } from './noise';
 import { kindOf, pieceInfo } from './pieceInfo';
 import { Printed } from './printed';
-import type { Animated, Design, Look, ModuleFace, PieceBelt, Seat, SolidDesign } from './types';
+import { fullLook, lookOf, type FullLook } from '../../../src/themes/lib/looks';
+import type { Animated, Design, Detail, Look, ModuleFace, PieceBelt, Seat, SolidDesign } from './types';
 
 /** `design` null: today's printed models. */
 const GAME_LOOK: Look = {
   toneMapping: 'aces', exposure: 1.05, background: '#1d130c', environment: 0,
   sun: { color: '#fff8ee', intensity: 2.3, az: -38, el: 61 }, sky: { color: '#fff1e0', ground: '#3a2a1e', intensity: 1.25 }, fill: { color: '#dfe8ff', intensity: 0.45, az: 127, el: 31 },
-};
-/** Painted colours come back as painted on a lit, unshaded face: sun * sin(el) + fill * sin(el) + sky = pi. */
-const FLAT_LOOK: Look = {
-  toneMapping: 'none', exposure: 1, background: '#1d130c', environment: 0,
-  sun: { color: '#ffffff', intensity: 1.75, az: -38, el: 61 }, sky: { color: '#ffffff', ground: '#8a7a6c', intensity: 1.38 }, fill: { color: '#ffffff', intensity: 0.45, az: 127, el: 31 },
-};
-const SOLID_LOOK: Look = {
-  toneMapping: 'neutral', exposure: 1, background: '#15161a', environment: 0.35,
-  sun: { color: '#fff6e8', intensity: 2.3, az: -38, el: 55 }, sky: { color: '#eef3ff', ground: '#4a4038', intensity: 1.0 }, fill: { color: '#dfe8ff', intensity: 0.4, az: 127, el: 31 },
 };
 const TONE = { none: THREE.NoToneMapping, neutral: THREE.NeutralToneMapping, aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping } as const;
 
@@ -59,7 +51,7 @@ export class DesignTable {
   private readonly protos = new Map<string, Proto>();
   private readonly pieces = new THREE.Group();
   private readonly sun: THREE.DirectionalLight;
-  private readonly look: Look;
+  private readonly look: FullLook;
   private readonly solid: SolidDesign | null;
   private readonly printed: Printed;
   private readonly env: THREE.Texture | null = null;
@@ -67,11 +59,10 @@ export class DesignTable {
   private lastAz = NaN;
   private lastT = NaN;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, lib: ModelLib, private readonly design: Design | null, readonly stage: Stage) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, lib: ModelLib, private readonly design: Design | null, readonly stage: Stage, private readonly detail: Detail = 'near') {
     this.solid = design?.type === 'solid' ? design : null;
     this.printed = Printed.of(lib);
-    const base = design ? (design.type === 'flat' ? FLAT_LOOK : SOLID_LOOK) : GAME_LOOK, own = design?.look ?? {};
-    this.look = { ...base, ...own, sun: { ...base.sun, ...own.sun }, sky: { ...base.sky, ...own.sky }, fill: { ...base.fill, ...own.fill } };
+    this.look = design ? lookOf(design) : fullLook(undefined, GAME_LOOK);
     this.bounds = stageBounds(stage);
     const L = this.look;
     this.scene.background = new THREE.Color(L.background);
@@ -82,17 +73,17 @@ export class DesignTable {
       this.scene.environmentIntensity = L.environment;
       room.dispose(); gen.dispose();
     }
-    this.scene.add(new THREE.HemisphereLight(L.sky!.color, L.sky!.ground, L.sky!.intensity));
-    this.sun = new THREE.DirectionalLight(L.sun!.color, L.sun!.intensity);
+    this.scene.add(new THREE.HemisphereLight(L.sky.color, L.sky.ground, L.sky.intensity));
+    this.sun = new THREE.DirectionalLight(L.sun.color, L.sun.intensity);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(4096, 4096);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.3;
     this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target);
-    if (L.fill!.intensity) {
-      const f = new THREE.DirectionalLight(L.fill!.color, L.fill!.intensity);
-      f.position.copy(sunDir(L.fill!.az!, L.fill!.el!).multiplyScalar(500));
+    if (L.fill.intensity) {
+      const f = new THREE.DirectionalLight(L.fill.color, L.fill.intensity);
+      f.position.copy(sunDir(L.fill.az, L.fill.el).multiplyScalar(500));
       this.scene.add(f);
     }
     if (L.fog) this.scene.fog = new THREE.Fog(L.fog.color, DIST + L.fog.from, DIST + L.fog.to);
@@ -102,7 +93,7 @@ export class DesignTable {
     for (const l of stage.loose) this.addLoose(l);
     for (const p of this.protos.values()) p.mount(this.pieces);
     L.scenery?.(this.scene);
-    this.animated = !!this.solid && (!!this.solid.update || (this.solid.beltSpeed ?? 0) !== 0);
+    this.animated = !!this.solid && (!!this.solid.update || !!this.solid.tick || (this.solid.beltSpeed ?? 0) !== 0);
   }
 
   // ── Building the scene ─────────────────────────────────────────────────────────────────────────
@@ -137,12 +128,12 @@ export class DesignTable {
 
   private module(m: ModuleFace, seat: Seat | null): { key: string; what: Animated | 'fixed'; make: () => THREE.Object3D } {
     const own = this.solid?.parts?.controlModule;
-    return own ? { key: `module|${m.n}|${m.color}|${JSON.stringify(seat)}`, what: 'controlModule', make: () => own(m, seat) } : { key: `module|${m.n}|${m.color}`, what: 'fixed', make: () => this.printed.controlModule(m) };
+    return own ? { key: `module|${m.n}|${m.color}|${JSON.stringify(seat)}`, what: 'controlModule', make: () => own(m, seat, this.detail) } : { key: `module|${m.n}|${m.color}`, what: 'fixed', make: () => this.printed.controlModule(m) };
   }
 
   private material(m: Material): { key: string; what: Animated | 'fixed'; make: () => THREE.Object3D } {
     const own = this.solid?.parts?.material;
-    return { key: `material|${m}`, what: own ? 'material' : 'fixed', make: () => (own ? own(m) : this.printed.material(m)) };
+    return { key: `material|${m}`, what: own ? 'material' : 'fixed', make: () => (own ? own(m, this.detail) : this.printed.material(m)) };
   }
 
   private variantOf(p: BoardPiece): number {
@@ -166,13 +157,13 @@ export class DesignTable {
       else if (design.type === 'flat') this.put(`tile|${kind}|${variant}`, 'fixed', () => flatTile(design, kind, variant, this.renderer.capabilities.getMaxAnisotropy()), world);
       else {
         const key = `tile|${kind}|${variant}|${on.map(b => `${b.from}>${b.to}${b.owner}${b.prev.joins}${b.next.joins}`).join(',')}|${p.claims.length}`;
-        this.put(key, 'piece', () => design.build(info, variant, pieceRng(kind, variant), on, p.claims.length), world);
+        this.put(key, 'piece', () => design.build(info, variant, pieceRng(kind, variant), on, p.claims.length, this.detail), world);
       }
 
       // Belts.
       const ownBelt = solid?.parts?.belt;
       for (const b of on) {
-        if (ownBelt) this.put(`belt|${b.id}`, 'belt', () => ownBelt(b, info), world);
+        if (ownBelt) this.put(`belt|${b.id}`, 'belt', () => ownBelt(b, info, this.detail), world);
         else {
           const s = stage.shift.get(p.id), k = s ? `${s.x},${s.z}` : '';
           const l = printedBelts.get(k);
@@ -203,7 +194,7 @@ export class DesignTable {
         }
         if (tele !== null) {
           const own = solid?.parts?.teleporter, at = teleporterPlacement(p, st.kind, st.slot), c = color(tele);
-          this.put(`teleporter|${c}|${st.kind}`, own ? 'teleporter' : 'fixed', () => (own ? own(c, st.kind) : this.printed.teleporter(c)), still(T(at.x + off.x, solid?.teleporterY ?? TILE_TOP, at.z + off.z, at.yaw)));
+          this.put(`teleporter|${c}|${st.kind}`, own ? 'teleporter' : 'fixed', () => (own ? own(c, st.kind, this.detail) : this.printed.teleporter(c)), still(T(at.x + off.x, solid?.teleporterY ?? TILE_TOP, at.z + off.z, at.yaw)));
         }
       }
     }
@@ -243,7 +234,7 @@ export class DesignTable {
 
   private addMeeple(c: string, at: PlaceAt): void {
     const own = this.solid?.parts?.meeple;
-    this.put(`meeple|${c}`, own ? 'meeple' : 'fixed', () => (own ? own(c) : this.printed.meeple(c)), at);
+    this.put(`meeple|${c}`, own ? 'meeple' : 'fixed', () => (own ? own(c, this.detail) : this.printed.meeple(c)), at);
   }
 
   private addLoose(l: Placed): void {
@@ -253,11 +244,11 @@ export class DesignTable {
       case 'controlModule': { const m = this.module(face(l.n, l.owner), null); this.put(m.key, m.what, m.make, at); return; }
       case 'meeple': this.addMeeple(color(l.owner), at); return;
       case 'material': { const m = this.material(l.m); this.put(m.key, m.what, m.make, at); return; }
-      case 'powerToken': this.put('powerToken', parts?.powerToken ? 'powerToken' : 'fixed', () => parts?.powerToken?.() ?? this.printed.powerToken(), at); return;
-      case 'startingPlayer': this.put('startingPlayer', parts?.startingPlayer ? 'startingPlayer' : 'fixed', () => parts?.startingPlayer?.() ?? this.printed.startingPlayer(), at); return;
-      case 'die': this.put(`die|${l.value}`, parts?.die ? 'die' : 'fixed', () => parts?.die?.(l.value) ?? this.printed.die(l.value), at); return;
+      case 'powerToken': this.put('powerToken', parts?.powerToken ? 'powerToken' : 'fixed', () => parts?.powerToken?.(this.detail) ?? this.printed.powerToken(), at); return;
+      case 'startingPlayer': this.put('startingPlayer', parts?.startingPlayer ? 'startingPlayer' : 'fixed', () => parts?.startingPlayer?.(this.detail) ?? this.printed.startingPlayer(), at); return;
+      case 'die': this.put(`die|${l.value}`, parts?.die ? 'die' : 'fixed', () => parts?.die?.(l.value, this.detail) ?? this.printed.die(l.value), at); return;
       case 'cardBack': this.put('card', 'fixed', () => this.printed.cardBack(parts?.cardBack?.bind(parts)), at); return;
-      case 'moduleTray': this.put(`tray|${l.owner}`, parts?.moduleTray ? 'moduleTray' : 'fixed', () => parts?.moduleTray?.(color(l.owner), l.inTray) ?? this.printed.moduleTray(l.inTray, n => this.module(face(n, l.owner), null).make()), at);
+      case 'moduleTray': this.put(`tray|${l.owner}`, parts?.moduleTray ? 'moduleTray' : 'fixed', () => parts?.moduleTray?.(color(l.owner), l.inTray, this.detail) ?? this.printed.moduleTray(l.inTray, n => this.module(face(n, l.owner), null).make()), at);
     }
   }
 
@@ -283,7 +274,7 @@ export class DesignTable {
     const b = this.bounds, R = Math.min(Math.hypot(w, h / Math.sin(el)) / 2 / v.scale, Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2) + 60;
     const tx = Math.min(Math.max(v.cx, b.minX), b.maxX), tz = Math.min(Math.max(v.cz, b.minZ), b.maxZ);
     this.sun.target.position.set(tx, 0, tz);
-    this.sun.position.copy(sunDir(this.look.sun!.az!, this.look.sun!.el!)).multiplyScalar(R + 300).add(this.sun.target.position);
+    this.sun.position.copy(sunDir(this.look.sun.az, this.look.sun.el)).multiplyScalar(R + 300).add(this.sun.target.position);
     this.sun.target.updateMatrixWorld();
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 1; sc.far = 2 * R + 700;
@@ -296,6 +287,7 @@ export class DesignTable {
     r.toneMappingExposure = this.look.exposure ?? 1;
     this.aim(w, h);
     const az = this.view.az * DEG;
+    if (t !== this.lastT) this.solid?.tick?.(t);
     if (az !== this.lastAz || t !== this.lastT) {
       for (const p of this.protos.values()) {
         if (t !== this.lastT && p.what !== 'fixed') this.solid?.update?.(p.root, t, p.what);

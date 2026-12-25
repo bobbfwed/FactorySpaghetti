@@ -211,6 +211,8 @@ export interface Table {
   setDebugPoints(on: boolean): void;
   /** Draw calls / triangles of the last frame and its CPU time. */
   stats(): TableStats;
+  /** How a theme's shapes are getting on: still to build in all, and those the table waits for (checks). */
+  look?(): { readonly pending: number; readonly waiting: number; report?(): unknown };
   /** Draw one frame now (synchronously) — for screenshots and measurements. */
   renderNow(): void;
 }
