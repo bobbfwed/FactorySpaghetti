@@ -317,13 +317,13 @@ No model exists yet for the leverage cards. The mock-ups use placeholders for th
 
 Milestone N4 converts these pieces from the AMS file into `public/models/`, with a gallery image in `docs/models/`.
 
-The grey lunar-crater artwork in the rulebook diagrams does not appear on the printed tiles. See open decision D3.
+The grey lunar-crater artwork in the rulebook diagrams does not appear on the printed tiles. The other looks of the board: decision D3 and `src/themes`.
 
 ### 5.5 Asset pipeline
 
 - **Models.** A script (`tools/convert-3mf`) reads the `.3mf` print files, simplifies each mesh, and writes compact `.glb` files into `public/models`. The print files have 2,000–8,000 triangles per tile; engraved detail that is too fine for a phone is moved into a texture.
 - **Colour.** `Factory Speghetti AMS.3mf` holds each colour as a separate part together with the filament colours, so models and colours both come from that one file. The single-piece print files carry no colour and are used only for pieces the AMS file lacks. Colour values are collected in one theme file.
-- **Tile faces.** Plain printed look by default; see open decision D3.
+- **Tile faces.** Plain printed look by default; the host can choose another look for the table (decision D3).
 - **Control Modules** are drawn as a rounded tile with a number texture rather than the 70,000-triangle engraved set. No belt ever covers one (`src/table/modulePlace.ts`): when a belt would, a building's modules move together to the nearest clear place on their tile, or lie on top of the belts when there is none.
 - **Budget for a mid-range Android phone:** under 150 draw calls (instanced meshes per piece type), under 300,000 triangles on screen, pixel ratio capped at 2, and the scene redraws only while something moves or is touched, to save battery.
 
@@ -356,7 +356,7 @@ Each has a default the work will follow unless changed.
 |---|---|---|---|
 | D1 | Hidden cards: send the full state to every player? | Yes. Simple, and any client can take over as host. A player using developer tools could peek. | Send each player a redacted copy; hand-over then needs an escrow scheme and is noticeably more work. |
 | D2 | A disconnected player's turn | Wait 90 seconds, then a bot plays until they return. Host can override either way. | Always pause until they return; or skip their turn. |
-| D3 | Tile faces | Printed-plastic tiles with colour inlays, exactly as in the designer's current print file. | Lunar crater artwork from the rulebook diagrams, as a second selectable skin. |
+| D3 | Tile faces | **Decided 2026-12-25:** the host chooses the look of the board for everyone (`RoomSettings.theme`, `src/themes`): 3D-printed (default), the chit-board looks Orbital Survey and Mainboard, and the digital 3D looks Regolith Colony and Frost Moon. Ten more designs are kept in `dev/designs`. | Mainboard may be dropped if it proves hard to read. |
 | D4 | Teleporter piece | Closed: the designer provided `Teleporter.3mf` (2026-11-27). The table draws that model in the owner's colour beside the buffer, in place of the stand-in ring used until then. | — |
 | D5 | TURN relay for same-wifi and strict networks | Closed (2026-11-29, 0.1.09): the slot in `src/net/relay.ts` holds the free relay of ExpressTURN, tried before the free PeerJS relays. Its user name and password ship to every browser, so the provider's free allowance is the only limit; a same-wifi game on real devices is still to be tested (`docs/TESTING.md` section 3). | Keep the LAN WebSocket server from `vite-prototype` as the in-person option. |
 | D6 | GitHub Pages on a private repository | Assumed available on the account's plan. | Make the repository public, or publish from a separate public repository. |

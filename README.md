@@ -44,7 +44,7 @@ More screens of the built game are in [docs/screens](docs/screens); the converte
 
 ## Release history
 
-- **0.2.05** (25 December 2026): groundwork for new looks of the board pieces.
+- **0.2.05** (25 December 2026): four new looks of the board (two like printed cardboard, two 3D worlds), chosen by the host for everyone at the table.
 - **0.2.04** (23 December 2026): the board piece just placed can be taken back until you roll; belts no longer hide Control Modules; a quick second tap no longer ends your actions.
 - **0.2.03** (20 December 2026): a voice reads the introduction and calls out your turn; online games hold together better on phones (a locked host phone, a second tab, a dead connection).
 - **0.2.02** (19 December 2026): a solo game can be paused; laying belts on a phone is easier (taps find the nearest connection point, an ✕ cancels a route).

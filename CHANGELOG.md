@@ -9,7 +9,13 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 ## 0.2.05 · 25 December 2026
 
 **New**
-- Groundwork for new looks of the board pieces. Nothing changes on the table yet.
+- Four new looks of the board, beside the 3D-printed one. The host chooses "Look of the board" for everyone in the lobby, and can change it during the game in the game menu:
+  - **Orbital Survey** and **Mainboard**: printed board pieces, like those of a boxed game. One shows the asteroid photographed from above, the other one enormous circuit board.
+  - **Regolith Colony** and **Frost Moon**: 3D worlds with their own belts, Control Modules, meeples and materials. A moon base with real conveyors, and an ice moon at night with belts of light.
+- A saved game keeps its look. The game remembers the look you last chose for the next game you host.
+
+**Better**
+- Laying a belt on a crowded board is smoother.
 
 ## 0.2.04 · 23 December 2026
 
