@@ -234,16 +234,6 @@ function mineWorks(k: Kit): void {
     const a = (i / 12) * TAU + k.rng() * 0.3, r = i % 2 ? 9.2 + k.rng() * 2.6 : 2 + k.rng() * 5.5, x = c.x + r * Math.cos(a), z = c.z + r * Math.sin(a), s = (i % 2 ? 1.5 : 2.1) + k.rng() * 1.1;
     b.add(i % 4 === 0 ? lamp : wet, new THREE.OctahedronGeometry(1, 0), { x, y: k.y(x, z) + s * 0.7, z, yaw: k.rng() * 3, pitch: (k.rng() - 0.5) * 0.7, scale: [s * 0.62, s * 1.25, s * 0.62] }, i % 4 === 0 ? '#d2ffc4' : R.ore);
   }
-  const ways = grooves(p);
-  // Kelp, more of it on the richer mines: only where it stands in front of no sign from any side.
-  const spots = ([[38, 32], [41, -32]] as const).slice(0, n - 1);
-  spots.forEach(([x, z], i) => {
-    if (p.mineSlots.some(s => Math.hypot(s.x - x, s.z - z) < 24) || ways.some(w => distToLine(w.line, x, z) < 6.5)) return;
-    const g = sway(new THREE.Mesh(grass(7, 8 + i, k.rng, R.kelpDark, R.kelp), matt), 0.9, 0.11, i * 1.3, i % 2 ? 'x' : 'z');
-    g.position.set(x, TOP - 0.2, z);
-    k.movers.push(g);
-    b.add(matt, blob(2.2, 1.3, 2, 0.25, i + 9, 1), { x, y: TOP - 0.25, z }, R.rock);
-  });
 }
 
 function blankLife(k: Kit): void {
