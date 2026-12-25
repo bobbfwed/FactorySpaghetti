@@ -542,6 +542,7 @@ export class SolidLook implements Look {
     for (const s of new Set(this.shapes.values())) if (!s.gone) s.dispose();
     this.shapes.clear(); this.last.clear(); this.live.clear(); this.bodies.clear(); this.wanted.clear(); this.later.clear();
     this.batches.dispose();
+    this.slabs.mesh.geometry.dispose();
     this.slabs.dispose();
     this.slabs.material.dispose();
     this.cardBack?.dispose();

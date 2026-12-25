@@ -198,6 +198,7 @@ export class FlatLook implements Look {
     this.over = true;
     for (const f of this.faces.values()) f.dispose();
     this.faces.clear();
+    this.slabs.mesh.geometry.dispose();
     this.slabs.dispose();
     this.slabs.material.dispose();
     this.backMaterial.dispose();

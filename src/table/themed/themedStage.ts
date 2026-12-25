@@ -96,7 +96,8 @@ export function themedStage(renderer: THREE.WebGLRenderer, design: Design, o: St
       cam.near = Math.max(1, -box.max.z - 20); cam.far = -box.min.z + 20;
       cam.updateProjectionMatrix();
     },
-    restored(): void { env?.dispose(); surround(); },
+    // (What was in the lost context is gone with it: nothing to free.)
+    restored(): void { surround(); },
     dispose(): void {
       env?.dispose();
       map?.dispose();
