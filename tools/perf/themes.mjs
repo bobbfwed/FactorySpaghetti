@@ -3,7 +3,7 @@
 //   node tools/perf/themes.mjs --out <dir> [--themes printed,colony] [--shots late,near,mid,ghost,...]
 //     [--size 1600x1000] [--dsf 1] [--numbers] [--root <another copy of the repository>]
 // Shots: late (whole late board), near (its densest part), mid, end (a game of dev/table.html), ghost,
-//   bad (a ghost that is not allowed), route, targets, reveal, flip, transition, preview, turn, tele.
+//   bad (a ghost that is not allowed), route, targets, reveal, flip, transition, preview, turn, tele, close (lit, planned and flying things), colors (purple and teal), top.
 // --numbers: draw calls and triangles of the late board far and near, and the longest frame when a
 //   belt is laid and a piece is placed.
 // Its own server and browser, like tools/designs/shoot.mjs.
@@ -91,6 +91,16 @@ try {
       if (shots.includes('late')) { await page.evaluate(() => window.__shot.whole()); await snap(page, `${theme}-late`); }
       if (shots.includes('near')) { await page.evaluate(() => { const s = window.__shot; return s.frame({ piece: s.areas()[0].pieceId, tiles: 12 }); }); await snap(page, `${theme}-near`); }
       if (shots.includes('turn')) { await page.evaluate(async () => { await window.__shot.turn(2); }); await snap(page, `${theme}-turn`); }
+      await page.close();
+    }
+    // The other player colours, near and whole, and from straight above.
+    if (shots.includes('colors') || shots.includes('top')) {
+      const page = await open(`spaghetti.html?show=table&theme=${theme}`, () => window.__ready === true);
+      if (shots.includes('colors')) await page.evaluate(() => window.__shot.table.setPlayerColors(['purple', 'teal', 'blue', 'green']));
+      if (shots.includes('colors')) await snap(page, `${theme}-colors-late`);
+      await page.evaluate(() => { const s = window.__shot; return s.frame({ piece: s.areas()[4].pieceId, tiles: 15 }); });
+      if (shots.includes('colors')) await snap(page, `${theme}-colors`);
+      if (shots.includes('top')) { await page.evaluate(() => window.__shot.topDown(true)); await snap(page, `${theme}-top`); await page.evaluate(() => window.__shot.zoom(2)); await snap(page, `${theme}-top-near`); }
       await page.close();
     }
     // Close pictures of the late board: everything that lights up or is only planned, and material on its way.

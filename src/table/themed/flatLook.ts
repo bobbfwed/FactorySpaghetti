@@ -4,31 +4,21 @@
 
 import * as THREE from 'three';
 import type { Belt, BoardPiece, GameState, Material, PieceType } from '../../engine/state';
-import * as faces from '../../themes/lib/face';
+import { chitBody, chitMaterials, faceTexture, releaseChit, variantsOf, type ChitMaterials } from '../../themes/lib/face';
 import { hashString } from '../../themes/lib/noise';
 import { kindOf, pieceInfo } from '../../themes/lib/pieceInfo';
-import { PIECE_KINDS, type Detail, type FlatDesign, type Look as DesignLook, type PieceInfo, type PieceKind } from '../../themes/lib/types';
+import { PIECE_KINDS, type Detail, type FlatDesign, type PieceKind } from '../../themes/lib/types';
 import type { Leaving } from '../animator';
 import { InstancedPart } from '../instancedPart';
 import { APOTHEM, HEX_RADIUS, TILE_TOP } from '../layout';
 import type { Look, LookFrame, MadeParts, Owner, PieceLike } from '../look';
 import { PRINTED_PLACES, type ModuleAt, type PlannedBelt } from '../places';
 import type { PrintedLook } from '../printedLook';
-import { freeMaterial } from './batches';
-
-/** The chit-board body and its pictures (src/themes/lib/face.ts), as this look uses them. */
-interface Chit {
-  chitBody(info: PieceInfo, detail?: Detail): { face: THREE.BufferGeometry; body: THREE.BufferGeometry };
-  chitMaterials(look?: DesignLook, o?: { anisotropy?: number }): { body: THREE.Material; face(map: THREE.Texture): THREE.Material; dispose(): void };
-  faceTexture(d: FlatDesign, kind: PieceKind, variant: number, o?: { anisotropy?: number }): Promise<THREE.Texture>;
-  releaseChit(): void;
-}
-const lib: Partial<Chit> & Pick<typeof faces, 'flatTile' | 'variantsOf'> = faces;
-const chit: Chit | null = lib.chitBody && lib.chitMaterials && lib.faceTexture && lib.releaseChit ? lib as Chit : null;
-const { variantsOf } = lib;
 
 interface FacePart { readonly geometry: THREE.BufferGeometry; readonly material: THREE.Material }
 interface Face { readonly near: readonly FacePart[]; readonly far: readonly FacePart[]; dispose(): void }
+/** The view's height angle (radians) from which the printed sheet loses its sheen, and at which it has none. */
+const MATT_FROM = (50 * Math.PI) / 180, MATT_FULL = (80 * Math.PI) / 180;
 /** Pictures loaded side by side. */
 const AT_ONCE = 4;
 /** Chit-board looks there are now (two while one takes over from the other): the paper textures are theirs together. */
@@ -51,7 +41,7 @@ export class FlatLook implements Look {
   private news = false;
   private over = false;
   private far = false;
-  private readonly mats: ReturnType<Chit['chitMaterials']> | null;
+  private readonly mats: ChitMaterials;
   private readonly backMaterial: THREE.MeshStandardMaterial;
   /** One mesh for each geometry and material: tiles that share both are drawn together. */
   private readonly drawn = new Map<string, InstancedPart>();
@@ -60,7 +50,7 @@ export class FlatLook implements Look {
 
   constructor(private readonly design: FlatDesign, private readonly base: PrintedLook, private readonly anisotropy: number) {
     alive++;
-    this.mats = chit ? chit.chitMaterials(design.look, { anisotropy }) : null;
+    this.mats = chitMaterials(design.look, { anisotropy });
     const core = new THREE.Color(design.look?.core ?? '#cfc8ba');
     this.core = [core, core.clone().multiplyScalar(0.9)];
     this.backMaterial = new THREE.MeshStandardMaterial({ color: core, roughness: 0.95 });
@@ -80,17 +70,12 @@ export class FlatLook implements Look {
   private load(key: string): void {
     if (this.faces.has(key) || this.loading.has(key)) return;
     const [kind, v] = key.split('|') as [PieceKind, string], variant = Number(v);
-    if (!chit || !this.mats) {
-      const parts: FacePart[] = [];
-      lib.flatTile(this.design, kind, variant, this.anisotropy).traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) parts.push({ geometry: m.geometry, material: m.material as THREE.Material }); });
-      this.store(key, { near: parts, far: parts, dispose: () => { for (const p of parts) { p.geometry.dispose(); freeMaterial(p.material); } } });
-      return;
-    }
-    const c = chit, mats = this.mats;
     this.loading.add(key);
-    c.faceTexture(this.design, kind, variant, { anisotropy: this.anisotropy }).then((map) => {
-      const material = mats.face(map), info = pieceInfo(kind);
-      const parts = (d: Detail): FacePart[] => { const b = c.chitBody(info, d); return [{ geometry: b.face, material }, { geometry: b.body, material: mats.body }]; };
+    faceTexture(this.design, kind, variant, { anisotropy: this.anisotropy }).then((map) => {
+      const material = this.mats.face(map), info = pieceInfo(kind);
+      const parts = (d: Detail): FacePart[] => { const b = chitBody(info, d); return [{ geometry: b.face, material }, { geometry: b.body, material: this.mats.body }]; };
+      this.sheens.push({ material, roughness: material.roughness, bumps: material.normalScale.x });
+      this.sheen();
       this.store(key, { near: parts('near'), far: parts('far'), dispose: () => { map.dispose(); material.dispose(); } });
     }, (e: unknown) => {
       // The bare board stays in its place; nothing else depends on the picture.
@@ -100,6 +85,26 @@ export class FlatLook implements Look {
     }).finally(() => { this.loading.delete(key); });
   }
   private readonly failed = new Set<string>();
+
+  /** The printed faces with the sheen they were made with. */
+  private readonly sheens: { material: THREE.MeshStandardMaterial; roughness: number; bumps: number }[] = [];
+  private above = 0;
+  /**
+   * Seen from straight above, the light would mirror in the whole sheet at once: a grey veil with the
+   * paper's grain in it over a dark board. The sheet turns matt and smooth as the view goes up there.
+   */
+  setElevation(el: number): void {
+    const t = Math.min(1, Math.max(0, (el - MATT_FROM) / (MATT_FULL - MATT_FROM))), k = t * t * (3 - 2 * t);
+    if (k === this.above) return;
+    this.above = k;
+    this.sheen();
+  }
+  private sheen(): void {
+    for (const x of this.sheens) {
+      x.material.roughness = x.roughness + (1.6 - x.roughness) * this.above;
+      x.material.normalScale.setScalar(x.bumps * (1 - this.above));
+    }
+  }
 
   get pending(): number { return this.waiting + this.later.length + this.loading.size + (this.dry ? 0 : this.base.pending); }
   get waiting(): number { let n = 0; for (const k of this.wanted) if (!this.faces.has(k) && !this.failed.has(k)) n++; return n; }
@@ -148,9 +153,8 @@ export class FlatLook implements Look {
 
   layer(m: THREE.Matrix4, k: number): void { this.slabs.push(m, this.core[k % 2]!); }
   back(m: THREE.Matrix4): void {
-    if (!chit || !this.mats) { this.slabs.push(m, this.core[0]); return; }
     // The unprinted side of a blank, with its holes: a blank is the same shape either way up.
-    const b = chit.chitBody(pieceInfo('blank'), this.far ? 'far' : 'near');
+    const b = chitBody(pieceInfo('blank'), this.far ? 'far' : 'near');
     _m.copy(m).multiply(_r.makeTranslation(0, TILE_TOP, 0)).multiply(_r.makeRotationX(Math.PI));
     this.put([{ geometry: b.face, material: this.backMaterial }, { geometry: b.body, material: this.mats.body }], _m, true);
   }
@@ -197,7 +201,7 @@ export class FlatLook implements Look {
     this.slabs.dispose();
     this.slabs.material.dispose();
     this.backMaterial.dispose();
-    this.mats?.dispose();
-    if (--alive === 0) chit?.releaseChit();
+    this.mats.dispose();
+    if (--alive === 0) releaseChit();
   }
 }

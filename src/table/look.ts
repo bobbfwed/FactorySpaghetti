@@ -37,6 +37,9 @@ export interface Look {
   /** Buildings stand up from their tile: one turning over on its pile grows out of it. */
   readonly tall: boolean;
 
+  /** The camera's height angle now (radians), for a look whose surfaces depend on it. */
+  setElevation?(el: number): void;
+
   /** Far or near detail. True when what is drawn changed. */
   setFar(far: boolean): boolean;
 

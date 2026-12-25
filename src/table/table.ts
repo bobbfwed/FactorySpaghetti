@@ -267,6 +267,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     }
     // A switch between near and far detail changes the pieces' shapes, and so their shadows.
     if (table.setFar(rig.scale > FAR_SCALE)) pilesDirty = true;
+    table.look.setElevation?.(rig.elevation);
     const wasAnimating = animator.active;
     animator.update(now);
     table.fx = animator.active ? animator : null;
