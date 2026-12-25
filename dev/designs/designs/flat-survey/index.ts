@@ -155,7 +155,7 @@ function panels(ctx: Ctx, x: number, z: number, w: number, h: number, n: number,
     const g = ctx.createLinearGradient(px, pz, px + pw, pz + ph);
     g.addColorStop(0, '#1a2029'); g.addColorStop(0.5, '#27303f'); g.addColorStop(1, '#161b23');
     ctx.fillStyle = g; ctx.fillRect(px + 0.22, pz + 0.22, pw - 0.44, ph - 0.44);
-    ctx.strokeStyle = 'rgba(120,140,170,0.42)'; ctx.lineWidth = 0.13;
+    ctx.strokeStyle = 'rgba(120,140,170,0.42)'; ctx.lineWidth = 0.16;
     ctx.beginPath();
     for (let a = 1; a < 4; a++) { ctx.moveTo(px + (pw * a) / 4, pz + 0.25); ctx.lineTo(px + (pw * a) / 4, pz + ph - 0.25); }
     for (let a = 1; a < Math.round(ph / 1.6); a++) { const zz = pz + (ph * a) / Math.round(ph / 1.6); ctx.moveTo(px + 0.25, zz); ctx.lineTo(px + pw - 0.25, zz); }
@@ -303,13 +303,13 @@ function crates(ctx: Ctx, x: number, z: number, rng: () => number, n: number): v
     const a = x + (rng() - 0.5) * 4.5, b = z + (rng() - 0.5) * 3.5, w = between(rng, 1.1, 1.9), h = between(rng, 0.9, 1.5);
     ctx.save(); ctx.translate(a, b); ctx.rotate((rng() - 0.5) * 0.5);
     standing(ctx, 0.5, 0.6, () => { ctx.fillStyle = rng() < 0.4 ? C.foil : rng() < 0.5 ? '#d8d6cf' : '#8d9296'; ctx.fillRect(-w / 2, -h / 2, w, h); });
-    ctx.strokeStyle = 'rgba(40,38,35,0.6)'; ctx.lineWidth = 0.12; ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = 'rgba(40,38,35,0.6)'; ctx.lineWidth = 0.16; ctx.strokeRect(-w / 2, -h / 2, w, h);
     ctx.restore();
   }
 }
 
 function mast(ctx: Ctx, x: number, z: number): void {
-  ctx.strokeStyle = 'rgba(40,38,36,0.55)'; ctx.lineWidth = 0.12;
+  ctx.strokeStyle = 'rgba(40,38,36,0.55)'; ctx.lineWidth = 0.16;
   ctx.beginPath();
   for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU + 0.4; ctx.moveTo(x, z); ctx.lineTo(x + Math.cos(a) * 2.6, z + Math.sin(a) * 2.6); }
   ctx.stroke();

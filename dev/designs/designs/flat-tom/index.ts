@@ -40,7 +40,7 @@ function ink(ctx: Ctx, pts: readonly P2[], w = 0.55, closed = false, colour: str
   if (n < 2) return;
   for (let i = 0; i < n; i++) {
     const q = pts[i]!, a = pts[closed ? (i - 1 + n) % n : Math.max(0, i - 1)]!, b = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-    const t = closed ? 1 : Math.min(1, i / 2.5 + 0.25, (n - 1 - i) / 2.5 + 0.25), hw = (w / 2) * (0.62 + 0.8 * n3(q.x + 40, q.z)) * t;
+    const t = closed ? 1 : Math.min(1, i / 2.5 + 0.25, (n - 1 - i) / 2.5 + 0.25), hw = Math.max(0.08, (w / 2) * (0.62 + 0.8 * n3(q.x + 40, q.z))) * t;
     L.push({ x: q.x - ((b.z - a.z) / l) * hw, z: q.z + ((b.x - a.x) / l) * hw }); R.push({ x: q.x + ((b.z - a.z) / l) * hw, z: q.z - ((b.x - a.x) / l) * hw });
   }
   ctx.beginPath();
