@@ -73,7 +73,7 @@ function house(ctx: Ctx, x: number, z: number, w: number, h: number, o: Paramete
 
 function mill(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
   const e = p.edges, input = p.stubs.find(s => s.kind === 'input')!, output = p.stubs.find(s => s.kind === 'output')!;
-  for (const i of [1, 2, 4, 5]) riverEnd(ctx, p, e[i]!, 8.5, rng, { dress: (i + v) % 2 ? 'rocks' : 'none' });
+  for (const i of [1, 2, 4, 5]) riverEnd(ctx, p, e[i]!, 9.5, rng, { dress: (i + v) % 2 ? 'rocks' : 'reeds' });
   riverTo(ctx, p, 3, [{ x: -27, z: 4.6 }, { x: -22.5, z: 8.2 }], rng); riverTo(ctx, p, 0, [{ x: 27, z: 4.6 }, { x: 22.5, z: 8.2 }], rng);
   // One canal right through: in on the left, under the wheel, out on the right.
   water(ctx, smooth([along(input, -6.4), along(output, -6.4)]), 6.6, rng, { quiet: quietNear(p), marks: false });
@@ -103,8 +103,8 @@ function mill(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
 
 function greatMill(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
   const e = p.edges, ins = p.stubs.filter(s => s.kind === 'input'), output = p.stubs.find(s => s.kind === 'output')!;
-  for (const i of [1, 2]) riverEnd(ctx, p, e[i]!, 8, rng, { dress: i === 1 ? 'none' : 'rocks' });
-  riverEnd(ctx, p, e[5]!, 6.4, rng, { bars: 2, len: 9 });
+  for (const i of [1, 2]) riverEnd(ctx, p, e[i]!, 9, rng, { dress: i === 1 ? 'reeds' : 'rocks' });
+  riverEnd(ctx, p, e[5]!, 7.5, rng, { sway: 1.5 });
   riverTo(ctx, p, 4, [{ x: -14.6, z: -25 }, { x: -17, z: -19.5 }], rng);
   riverTo(ctx, p, 3, [{ x: -27, z: 4.6 }, { x: -22.5, z: 8.2 }], rng); riverTo(ctx, p, 0, [{ x: 27, z: 4.6 }, { x: 22.5, z: 8.2 }], rng);
   water(ctx, smooth([along(ins[0]!, -6.4), along(output, -6.4)]), 6.6, rng, { quiet: quietNear(p), marks: false });
@@ -130,8 +130,8 @@ function greatMill(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
     for (const k of [-9, -3, 3]) { ctx.beginPath(); ctx.arc(0, k, 1.3, 0, TAU); ctx.fillStyle = K.gold; ctx.fill(); outline(ctx, 0.2); }
     wheel(ctx, -12.4, 10.6, 6.2, 0.1); wheel(ctx, 12.6, 10.6, 6.2, 0.6);
     house(ctx, 16.4, -20.4, 5.6, 5.6, { tiles: 0.8 });
-    storehouse(ctx, 19.6, 20, 7.6, 6.2); storehouse(ctx, -18.6, 21, 7, 6);
-    cherry(ctx, 4, 23.5, 7, 0.1, rng);
+    storehouse(ctx, 19.6, 20, 7.6, 6.2);
+    cherry(ctx, 3, 23.5, 7, 0.1, rng); pine(ctx, -12.5, 22.6, 6.6, -0.2, rng);
   }
   sluice(ctx, ins[0]!, 10.2); sluice(ctx, output, 10.2); sluice(ctx, ins[1]!, 9.4);
 }
@@ -299,8 +299,8 @@ export function drawMine(ctx: Ctx, p: PieceInfo, rng: Rng, seed: number): void {
   for (const [r, col] of [[22.6, '#d8c592'], [20.2, '#cbb580']] as const) { blob(ctx, c.x, c.z, r, mk(s0 + r), 0.06, 14); ctx.fillStyle = col; ctx.fill(); blob(ctx, c.x, c.z, r, mk(s0 + r), 0.06, 14); outline(ctx, 0.3); }
   // Rivers: springs between the exits, bends on the second half.
   e.forEach((edge, i) => {
-    if (edge.hex === 0) riverTo(ctx, p, i, [edgePoint(edge, 0, 12.6)], rng);
-    else if (n === 1 || i === 7) riverEnd(ctx, p, edge, n === 1 ? 6.6 : 9, rng, { bars: n === 1 ? 2 : 3, len: n === 1 ? 8.6 : 10.5, dress: i === 7 ? 'rocks' : 'none' });
+    if (edge.hex === 0) riverTo(ctx, p, i, [edgePoint(edge, 0, 18.8)], rng);
+    else if (n === 1 || i === 7) riverEnd(ctx, p, edge, n === 1 ? 7.5 : 10, rng, { dress: i === 7 ? 'rocks' : 'none', sway: n === 1 ? (i === 5 ? -1.6 : i === 9 ? 1.6 : -1.2) : undefined });
   });
   if (n > 1) {
     water(ctx, smooth([...mouth(e[5]!), { x: 34.4, z: -17.6 }, ...mouth(e[6]!).reverse()]), RIVER, rng, { quiet: quietNear(p) });

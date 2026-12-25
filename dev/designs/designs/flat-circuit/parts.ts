@@ -6,7 +6,7 @@ import type { Material, P2 } from '../../lib/types';
 import { GREEN, POWER, TAU, at, box, fillCircle, halo, line, linear, ngon, radial, rgba, strokeCircle, tone, type Ctx, type Rng } from '../_shared-B/kit';
 
 export const C = {
-  mask: '#191b1f', maskDeep: '#0f1012', trace: '#463c2f', traceHi: '#756142', hatch: '#23262b',
+  mask: '#191b1f', maskDeep: '#0f1012', trace: '#4f4332', traceHi: '#866e49', hatch: '#23262b',
   gold: '#d6b25a', goldHi: '#f8e9ac', goldLo: '#8a6f2c', copper: '#c97a45', copperHi: '#f1b98a', copperLo: '#7a4324',
   silk: '#e9e7de', tin: '#c6cace', tinHi: '#f6f8f9', tinLo: '#7d838a', chip: '#2a2c30', chipHi: '#40444a', chipLo: '#17181b',
 } as const;

@@ -3,7 +3,7 @@
 import { edgeFrame, fbm, seamless } from '../../lib/noise';
 import type { Edge, P2, PieceInfo } from '../../lib/types';
 import { TAU, between, edgePoint, paintVeil, type Ctx, type Rng } from '../_shared-B/kit';
-import { mist, reeds, rocks, smooth, water } from './ink';
+import { reeds, rocks, smooth, water } from './ink';
 
 export const RIVER = 4.4;
 
@@ -39,13 +39,11 @@ export function riverThrough(ctx: Ctx, p: PieceInfo, e0: Edge, e1: Edge, rng: Rn
   const t = { x: -e0.nz, z: e0.nx };
   water(ctx, smooth([...mouth(e0), { x: e0.nx * 13 + t.x * sway, z: e0.nz * 13 + t.z * sway }, { x: -t.x * sway * 0.6, z: -t.z * sway * 0.6 }, { x: e1.nx * 13 + t.x * sway, z: e1.nz * 13 + t.z * sway }, ...mouth(e1).reverse()]), RIVER, rng, { quiet: quietNear(p) });
 }
-/** A river that runs `a` mm in and is lost under bands of mist, as rivers are in every print. */
-export function riverEnd(ctx: Ctx, p: PieceInfo, e: Edge, a: number, rng: Rng, o: { len?: number; bars?: number; dress?: 'reeds' | 'rocks' | 'none'; r?: number } = {}): void {
-  const end = edgePoint(e, 0, a), bars = o.bars ?? 3, len = o.len ?? 12;
-  water(ctx, smooth([...mouth(e), end]), RIVER, rng, { quiet: quietNear(p), marks: a > 10 });
-  const mid = edgePoint(e, between(rng, -0.8, 0.8), a - (bars * 2.5) / 2 + 1.2);
-  mist(ctx, mid.x, mid.z, len, Math.atan2(e.nx, -e.nz), bars);
-  const side = edgePoint(e, (rng() < 0.5 ? -1 : 1) * (len * 0.5 + 1), a - 2.5);
-  if (o.dress === 'rocks') rocks(ctx, side.x, side.z, 1.6, rng);
-  else if (o.dress === 'reeds') reeds(ctx, side.x, side.z, 4.2, Math.atan2(-e.nz, -e.nx) - Math.PI / 2, rng);
+/** A river that rises `a` mm inside the edge: it thins to a spring among a few rocks or reeds. */
+export function riverEnd(ctx: Ctx, p: PieceInfo, e: Edge, a: number, rng: Rng, o: { dress?: 'reeds' | 'rocks' | 'none'; sway?: number | undefined } = {}): void {
+  const sw = o.sway ?? between(rng, -2.2, 2.2), end = edgePoint(e, sw, a);
+  water(ctx, smooth([...mouth(e), edgePoint(e, sw * 0.35, a * 0.62), end]), RIVER, rng, { quiet: quietNear(p), marks: a > 10, taper: Math.min(a - 2.5, 8) });
+  const side = edgePoint(e, sw + (sw > 0 ? 1.6 : -1.6), a + 0.6);
+  if ((o.dress ?? 'rocks') === 'rocks') rocks(ctx, side.x, side.z, 1.5, rng);
+  else if (o.dress === 'reeds') reeds(ctx, side.x, side.z, 4, Math.atan2(-e.nz, -e.nx) - Math.PI / 2, rng);
 }

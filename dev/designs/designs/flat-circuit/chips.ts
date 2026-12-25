@@ -1,12 +1,14 @@
 // Mainboard: the buildings (chips of rising size, a battery with its capacitor bank) and the mines
 // (flat coils that feed power on to the board).
 //
-// The middle of every building (30 x 26 mm, where Control Modules lie) is the calm top of a chip, a
-// processor's lid or a coin cell. What tells the buildings apart sits round it.
+// Every building is a finished picture right across its middle (a Control Module is laid on it), and
+// the kinds differ in outline and mass: one plain chip; a chip among coils and cans, round masses
+// joined by copper; an open processor on its carrier board, a city of die blocks, bond wires,
+// memory and heat pipes; a coin cell ringed by capacitors.
 
 import { stackedSquares } from '../../lib/flat';
 import type { P2, PieceInfo, Stub } from '../../lib/types';
-import { TAU, UPGRADE_BLUE, along, at, box, fillCircle, halo, inputKinds, linear, radial, signSpots, strokeCircle, stubAngle, type Ctx, type Rng } from '../_shared-B/kit';
+import { TAU, UPGRADE_BLUE, along, at, between, box, fillCircle, halo, inputKinds, linear, radial, signSpots, strokeCircle, stubAngle, type Ctx, type Rng } from '../_shared-B/kit';
 import { C, boltMark, can, chipBody, chipPart, choke, coinCell, fins, goldLane, heatPipe, label, laneArrow, legs, materialMark, pad, plusMark, screw, silkBox, spiral, terminal, toroid, traces } from './parts';
 import { BUS, busToVias, corners, drawNet, net, onEdge, pigtails, type Net } from './routing';
 
@@ -73,108 +75,200 @@ function signs(ctx: Ctx, p: PieceInfo): void {
   }
 }
 
-// ── Plate Factory: a plain chip ─────────────────────────────────────────────────────────────────
+// ── Plate Factory: one plain chip ───────────────────────────────────────────────────────────────
 
-function plateChip(ctx: Ctx, p: PieceInfo, v: number): void {
-  const count = v === 0 ? 9 : 12, pitch = v === 0 ? 3.1 : 2.3, x0 = (-(count - 1) / 2) * pitch;
-  const n = baseNet(p, i => (i === 0 || i === 3 ? 15.4 : 7));
-  escapes(n, x0, pitch, count, -17.2, -1, x => Math.abs(x) < 5.4);
-  escapes(n, x0, pitch, count, 17.2, 1);
-  drawNet(ctx, n);
-  silkFrame(ctx, 34.6, 39.4);
-  for (const s of p.stubs) lane(ctx, s);
-  legs(ctx, 0, -13.6, -Math.PI / 2, count, pitch, 3.1);
-  legs(ctx, 0, 13.6, Math.PI / 2, count, pitch, 3.1);
-  chipBody(ctx, 0, 0, 31.4, 27.6, 1);
-  for (const s of p.stubs) clamp(ctx, s, 0.2);
-  // The mark of pin one, and the product etched faintly into the lid.
-  if (v === 0) fillCircle(ctx, -12.6, 10.4, 1.1, 'rgba(233,231,222,0.6)');
-  else { ctx.beginPath(); ctx.arc(-15.7, 0, 2.2, -Math.PI / 2, Math.PI / 2); ctx.fillStyle = '#25272b'; ctx.fill(); }
+/** A small bare die: a gold-brown square of fine blocks. */
+function die(ctx: Ctx, x: number, z: number, w: number, h: number, rng: Rng, heart = false): void {
+  const cols = ['#8a6f3a', '#59657a', '#6a5870', '#646c46', '#93603f', '#3f4854', '#a58a4a'];
   ctx.save();
-  ctx.translate(0, 0.5); ctx.transform(1, 0, -0.45, 1, 0, 0);
-  box(ctx, 0, 0, 13, 8.5, 1); ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = 0.5; ctx.stroke();
-  ctx.restore();
-  // Two capacitors keep it steady.
-  if (v === 0) { chipPart(ctx, -27.4, -13.6, Math.PI / 2, 3.2); chipPart(ctx, 21, 18.4, 0, 3.2); }
-  else { chipPart(ctx, 27.2, -14.2, Math.PI / 2, 3.2); chipPart(ctx, -27.4, -13.8, Math.PI / 2, 3.2, 'res'); chipPart(ctx, -20.6, 18.6, 0, 3.2); }
-}
-
-// ── Sphere Factory: a chip with coils ───────────────────────────────────────────────────────────
-
-function sphereChip(ctx: Ctx, p: PieceInfo, v: number): void {
-  const count = 11, pitch = 2.5, x0 = (-(count - 1) / 2) * pitch;
-  const n = baseNet(p, i => (i === 0 || i === 3 ? 15.4 : i === 1 || i === 2 ? 4.4 : 6.4));
-  escapes(n, x0, pitch, count, -16.6, -1, x => Math.abs(x) < 8.6 || x < -8);
-  // The coils and cans in a row below the chip, wired to its legs.
-  const row: { x: number; z: number; r: number; what: 'coil' | 'can' }[] = v === 0
-    ? [{ x: -11.9, z: 21.9, r: 4.2, what: 'can' }, { x: 0, z: 22.3, r: 5.1, what: 'coil' }, { x: 11.9, z: 21.9, r: 4.2, what: 'can' }, { x: 22, z: 19.8, r: 4.8, what: 'coil' }]
-    : [{ x: -11.6, z: 22, r: 4.9, what: 'coil' }, { x: 0, z: 22.6, r: 4.3, what: 'can' }, { x: 11.6, z: 22, r: 4.9, what: 'coil' }, { x: 21.9, z: 19.9, r: 4.1, what: 'can' }];
-  for (const c of row) for (const s of [-1, 1]) {
-    const lx = Math.max(-12.5, Math.min(12.5, Math.round((c.x + s * 1.9 - x0) / pitch) * pitch + x0));
-    n.lines.push([{ x: lx, z: 16.4 }, { x: lx, z: 17.6 }, { x: c.x + s * 1.9, z: c.z - c.r * 0.5 }]);
+  box(ctx, x, z, w, h, 0.2); ctx.fillStyle = heart ? '#c9a24e' : '#2f3742'; ctx.fill(); ctx.clip();
+  // Blocks of logic and memory, as a die shows under a glass.
+  let cx = x - w / 2;
+  while (cx < x + w / 2) {
+    const bw = between(rng, w * 0.12, w * 0.3); let cz = z - h / 2;
+    while (cz < z + h / 2) {
+      const bh = between(rng, h * 0.12, h * 0.34);
+      ctx.fillStyle = heart ? (rng() < 0.5 ? '#e6c66e' : '#b58a3a') : cols[Math.floor(rng() * cols.length)]!;
+      ctx.fillRect(cx + 0.14, cz + 0.14, bw - 0.28, bh - 0.28);
+      if (bw > 1.4 && bh > 1.2) { ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 0.12; ctx.beginPath(); for (let k = cz + 0.5; k < cz + bh - 0.3; k += 0.42) { ctx.moveTo(cx + 0.3, k); ctx.lineTo(cx + bw - 0.3, k); } ctx.stroke(); }
+      cz += bh;
+    }
+    cx += bw;
   }
-  drawNet(ctx, n);
-  silkFrame(ctx, 34.6, 38.4);
-  for (const c of row) strokeCircle(ctx, c.x, c.z, c.r + 0.75, C.silk, 0.24);
-  for (const s of p.stubs) lane(ctx, s);
-  legs(ctx, 0, -13.6, -Math.PI / 2, count, pitch, 2.6);
-  legs(ctx, 0, 13.6, Math.PI / 2, count, pitch, 2.6);
-  chipBody(ctx, 0, 0, 31.4, 27.6, 1.4);
-  for (const s of p.stubs) clamp(ctx, s, s.slot === 1 && s.kind === 'input' ? 1.4 : 0.2);
-  fillCircle(ctx, -12.6, 10.4, 1.1, 'rgba(233,231,222,0.6)');
-  strokeCircle(ctx, 0, 0.4, 5.4, 'rgba(255,255,255,0.13)', 0.5);
-  row.forEach((c, i) => (c.what === 'coil' ? toroid(ctx, c.x, c.z, c.r, 20, i) : can(ctx, c.x, c.z, c.r, Math.PI / 2 + i)));
-  chipPart(ctx, 13.4, -18.6, 0, 3.1); chipPart(ctx, 18.4, -15.2 - (v ? 0.6 : 0), Math.PI / 2, 3.1, v ? 'res' : 'cap');
+  ctx.restore();
+  box(ctx, x, z, w, h, 0.2); ctx.strokeStyle = heart ? '#f6e3a0' : '#8f7a48'; ctx.lineWidth = 0.22; ctx.stroke();
+}
+/** Bond wires from a die's rim out to pads on a box (hw x hh) or a circle (r). */
+function bondWires(ctx: Ctx, x: number, z: number, dw: number, dh: number, out: { hw: number; hh: number } | { r: number }, n: number): void {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(232,202,116,0.9)'; ctx.lineWidth = 0.15; ctx.lineCap = 'round';
+  ctx.beginPath();
+  const ends: P2[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, side = Math.floor(t * 4), k = (t * 4 - side) * 2 - 1;
+    const a: P2 = side === 0 ? { x: x + k * dw / 2, z: z - dh / 2 } : side === 1 ? { x: x + dw / 2, z: z + k * dh / 2 } : side === 2 ? { x: x - k * dw / 2, z: z + dh / 2 } : { x: x - dw / 2, z: z - k * dh / 2 };
+    let b: P2;
+    if ('r' in out) { const ang = Math.atan2(a.z - z, a.x - x) + k * 0.05 * (side % 2 ? 1 : -1); b = { x: x + Math.cos(ang) * out.r, z: z + Math.sin(ang) * out.r }; }
+    else b = side === 0 ? { x: x + k * out.hw, z: z - out.hh } : side === 1 ? { x: x + out.hw, z: z + k * out.hh } : side === 2 ? { x: x - k * out.hw, z: z + out.hh } : { x: x - out.hw, z: z - k * out.hh };
+    ctx.moveTo(a.x, a.z); ctx.lineTo(b.x, b.z); ends.push(a, b);
+  }
+  ctx.stroke();
+  ctx.fillStyle = C.goldHi;
+  for (const q of ends) ctx.fillRect(q.x - 0.2, q.z - 0.2, 0.4, 0.4);
+  ctx.restore();
 }
 
-// ── Tesseract Factory: the monstrous processor ──────────────────────────────────────────────────
+function plateChip(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
+  const count = v === 0 ? 9 : 12, pitch = v === 0 ? 3.1 : 2.3, x0 = (-(count - 1) / 2) * pitch, hh = v === 0 ? 11 : 12;
+  const n = baseNet(p, i => (i === 0 || i === 3 ? 15.4 : 7));
+  escapes(n, x0, pitch, count, -hh - 3.7, -1, x => Math.abs(x) < 5.4);
+  escapes(n, x0, pitch, count, hh + 3.7, 1);
+  drawNet(ctx, n);
+  silkFrame(ctx, 34.6, hh * 2 + 12.4);
+  for (const s of p.stubs) lane(ctx, s);
+  if (v === 0) {
+    // A black chip with a round window: the little die and its bond wires show through the glass.
+    legs(ctx, 0, -hh, -Math.PI / 2, count, pitch, 3.1);
+    legs(ctx, 0, hh, Math.PI / 2, count, pitch, 3.1);
+    chipBody(ctx, 0, 0, 31.4, hh * 2, 1);
+    ctx.beginPath(); ctx.arc(-15.7, 0, 2.4, -Math.PI / 2, Math.PI / 2); ctx.fillStyle = '#1c1d20'; ctx.fill();
+    fillCircle(ctx, -12.2, 7.6, 1, 'rgba(233,231,222,0.65)');
+    fillCircle(ctx, 0, 0, 7.6, '#15161a'); fillCircle(ctx, 0, 0, 6.9, radial(ctx, 0, 0, 0, 6.9, [[0, '#3a3323'], [0.8, '#2a2619'], [1, '#17150f']]));
+    bondWires(ctx, 0, 0, 5.6, 5, { r: 6.2 }, 20);
+    die(ctx, 0, 0, 5.6, 5, rng);
+    // The glass: a ring of light and a soft sheen.
+    strokeCircle(ctx, 0, 0, 7.25, 'rgba(210,220,230,0.55)', 0.5);
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, 6.9, 0, TAU); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.beginPath(); ctx.ellipse(-2.4, -3, 5, 2.4, -0.6, 0, TAU); ctx.fill(); ctx.restore();
+    // Printed marks on the lid (no words): bars, and the product's own shape.
+    ctx.fillStyle = 'rgba(233,231,222,0.5)'; for (let i = 0; i < 3; i++) ctx.fillRect(-13.4, -7.6 + i * 2, 4.4 - i * 0.9, 0.7);
+    ctx.save(); ctx.translate(10.6, 0.3); ctx.transform(1, 0, -0.45, 1, 0, 0); box(ctx, 0, 0, 6, 4, 0.5); ctx.strokeStyle = 'rgba(233,231,222,0.55)'; ctx.lineWidth = 0.4; ctx.stroke(); ctx.restore();
+    chipPart(ctx, -27.4, -13.6, Math.PI / 2, 3.2); chipPart(ctx, 21, 18.4, 0, 3.2);
+  } else {
+    // A pale ceramic chip, gold legs, a gold lid brazed on.
+    at(ctx, 0, 0, 0, () => {
+      for (const [zz, turn] of [[-hh, -Math.PI / 2], [hh, Math.PI / 2]] as const) at(ctx, 0, zz, turn, () => { for (let i = 0; i < count; i++) { const y = (i - (count - 1) / 2) * pitch; box(ctx, 2.2, y, 4.4, 1.25, 0.15); ctx.fillStyle = linear(ctx, 0, 0, 4.4, 0, [[0, C.goldLo], [0.4, C.goldHi], [1, C.gold]]); ctx.fill(); } });
+    });
+    halo(ctx, 'rgba(0,0,0,0.75)', 1.4, () => { box(ctx, 0, 0, 31.4, hh * 2, 1.2); ctx.fillStyle = '#8f889a'; ctx.fill(); });
+    box(ctx, 0, 0, 31.4, hh * 2, 1.2); ctx.fillStyle = linear(ctx, 0, -hh, 0, hh, [[0, '#c9c3d2'], [0.5, '#ddd8e3'], [1, '#bdb6c8']]); ctx.fill(); ctx.strokeStyle = '#7d7689'; ctx.lineWidth = 0.3; ctx.stroke();
+    box(ctx, 0, 0, 29.6, hh * 2 - 1.8, 0.8); ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 0.22; ctx.stroke();
+    // The brazing ring and the lid.
+    box(ctx, 0, 0, 19.6, 15.6, 1.4); ctx.fillStyle = C.goldLo; ctx.fill();
+    halo(ctx, 'rgba(60,40,10,0.6)', 0.6, () => { box(ctx, 0, 0, 17.8, 13.8, 1); ctx.fillStyle = C.gold; ctx.fill(); });
+    box(ctx, 0, 0, 17.8, 13.8, 1); ctx.fillStyle = linear(ctx, -9, -7, 9, 7, [[0, C.gold], [0.45, C.goldHi], [0.55, '#efd98a'], [1, C.gold]]); ctx.fill(); ctx.strokeStyle = C.goldLo; ctx.lineWidth = 0.25; ctx.stroke();
+    ctx.save(); ctx.translate(0, 0.2); ctx.transform(1, 0, -0.45, 1, 0, 0); box(ctx, 0, 0, 8.4, 5.4, 0.6); ctx.strokeStyle = 'rgba(120,92,30,0.6)'; ctx.lineWidth = 0.4; ctx.stroke(); ctx.restore();
+    // Index mark and trimmed resistor patches on the ceramic.
+    ctx.beginPath(); ctx.moveTo(-15.7, hh - 3.4); ctx.lineTo(-12.3, hh); ctx.lineTo(-15.7, hh); ctx.closePath(); ctx.fillStyle = C.gold; ctx.fill();
+    for (const [x, z] of [[-12.4, -6.6], [12.4, -6.6], [12.4, 6.6]] as const) { box(ctx, x, z, 3.6, 2.4, 0.2); ctx.fillStyle = '#3a3d44'; ctx.fill(); ctx.strokeStyle = C.gold; ctx.lineWidth = 0.2; ctx.stroke(); }
+    chipPart(ctx, 27.2, -14.2, Math.PI / 2, 3.2); chipPart(ctx, -27.4, -13.8, Math.PI / 2, 3.2, 'res'); chipPart(ctx, -20.6, 18.6, 0, 3.2);
+  }
+  for (const s of p.stubs) clamp(ctx, s, 0.2);
+}
 
-function processor(ctx: Ctx, p: PieceInfo, v: number): void {
-  const RX = 23.6, RZ = 21.6, flip = v === 0 ? 1 : -1;
+// ── Sphere Factory: a chip among coils, round masses joined ─────────────────────────────────────
+
+function strap(ctx: Ctx, a: P2, b: P2, w = 2.6): void {
+  ctx.save(); ctx.lineCap = 'butt';
+  for (const [c, k] of [[C.maskDeep, w + 0.7], [C.copperLo, w], [C.copper, w * 0.72], [C.copperHi, w * 0.22]] as const) { ctx.beginPath(); ctx.moveTo(a.x, a.z); ctx.lineTo(b.x, b.z); ctx.strokeStyle = c; ctx.lineWidth = k; ctx.stroke(); }
+  ctx.restore();
+}
+
+function sphereChip(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
+  const n = baseNet(p, i => (i === 0 || i === 3 ? 12.5 : i === 1 || i === 2 ? 4.4 : 6.4));
+  type Mass = { x: number; z: number; r: number; what: 'coil' | 'can' };
+  const masses: Mass[] = v === 0
+    ? [{ x: -12.7, z: -12.3, r: 7.9, what: 'coil' }, { x: 12.9, z: -12.1, r: 7.3, what: 'can' }, { x: 12.7, z: 12.5, r: 7.9, what: 'coil' }, { x: -12.9, z: 12.3, r: 7.3, what: 'can' }]
+    : [{ x: 0, z: 0.4, r: 11.8, what: 'coil' }, { x: -15.6, z: -12.4, r: 6.1, what: 'can' }, { x: 15.6, z: 12.6, r: 6.1, what: 'can' }];
+  drawNet(ctx, n);
+  for (const m of masses) strokeCircle(ctx, m.x, m.z, m.r + 0.8, C.silk, 0.3);
+  for (const s of p.stubs) lane(ctx, s);
+  // Copper straps join the masses into one.
+  if (v === 0) for (let i = 0; i < 4; i++) strap(ctx, masses[i]!, masses[(i + 1) % 4]!, 3);
+  else { strap(ctx, masses[1]!, { x: -6, z: -5 }, 3); strap(ctx, masses[2]!, { x: 6, z: 5.8 }, 3); }
+  for (const s of p.stubs) clamp(ctx, s, s.kind === 'input' && s.slot === 1 ? 2 : 1.2);
+  masses.forEach((m, i) => (m.what === 'coil' ? toroid(ctx, m.x, m.z, m.r, Math.round(m.r * 3.1), i) : can(ctx, m.x, m.z, m.r, Math.atan2(m.z, m.x))));
+  if (v === 0) {
+    // The chip sits in the middle of them, a round mark etched in its lid.
+    legs(ctx, 0, -5.6, -Math.PI / 2, 5, 2.2, 1.6); legs(ctx, 0, 5.6, Math.PI / 2, 5, 2.2, 1.6); legs(ctx, -6.6, 0, Math.PI, 4, 2.2, 1.6); legs(ctx, 6.6, 0, 0, 4, 2.2, 1.6);
+    chipBody(ctx, 0, 0, 13.2, 11.2, 0.8);
+    strokeCircle(ctx, 0, 0, 3.1, 'rgba(233,231,222,0.5)', 0.4); fillCircle(ctx, -4.6, 3.6, 0.6, 'rgba(233,231,222,0.6)');
+  } else {
+    // Two driver chips beside the great coil, its core showing the board through the middle.
+    for (const [x, z, t] of [[15.2, -12.6, 0], [-15.2, 12.8, 0]] as const) { at(ctx, x, z, t, () => { legs(ctx, 0, -3.6, -Math.PI / 2, 4, 2.1, 1.5); legs(ctx, 0, 3.6, Math.PI / 2, 4, 2.1, 1.5); chipBody(ctx, 0, 0, 9.6, 7.2, 0.6); strokeCircle(ctx, 0, 0, 1.9, 'rgba(233,231,222,0.5)', 0.35); }); }
+    pad(ctx, 0, 0.4, 1.7, false); strokeCircle(ctx, 0, 0.4, 2.9, C.silk, 0.24);
+  }
+  chipPart(ctx, 21.6, 19.4, 0, 3.1); chipPart(ctx, v === 0 ? 0 : 6.5, v === 0 ? 20.8 : 21.6, 0, 3.1, 'res'); chipPart(ctx, v === 0 ? 0 : -6.5, v === 0 ? -14.2 : 21.6, 0, 3, v === 0 ? 'cap' : 'res');
+  void rng;
+}
+
+// ── Tesseract Factory: the monstrous processor, its lid off ─────────────────────────────────────
+
+/** A stick of memory: a slim board with a row of chips and a gold edge. */
+function memory(ctx: Ctx, x: number, z: number, turn: number, len = 10.6): void {
+  at(ctx, x, z, turn, () => {
+    halo(ctx, 'rgba(0,0,0,0.75)', 0.7, () => { box(ctx, 0, 0, len, 3, 0.3); ctx.fillStyle = '#26323c'; ctx.fill(); });
+    box(ctx, 0, 0, len, 3, 0.3); ctx.fillStyle = linear(ctx, 0, -1.5, 0, 1.5, [[0, '#34444f'], [1, '#22303a']]); ctx.fill();
+    ctx.fillStyle = C.gold; ctx.fillRect(-len / 2 + 0.4, 1, len - 0.8, 0.42);
+    const k = Math.floor((len - 1) / 2.3);
+    for (let i = 0; i < k; i++) { const cx = (i - (k - 1) / 2) * 2.3; box(ctx, cx, -0.35, 1.8, 1.5, 0.15); ctx.fillStyle = '#0e0f12'; ctx.fill(); ctx.strokeStyle = 'rgba(190,196,204,0.5)'; ctx.lineWidth = 0.12; ctx.stroke(); }
+  });
+}
+
+function processor(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
+  const square = v === 0, flip = square ? 1 : -1;
   const n = baseNet(p, i => (i === 0 || i === 3 ? 8.6 : 3.6));
   drawNet(ctx, n);
-  // Chokes in a row at its foot, the cooling fins on the two free corners.
-  for (let i = 0; i < 4; i++) { silkBox(ctx, -9.6 + i * 6.4, 24.9, 5.2, 5.2, 0.8); choke(ctx, -9.6 + i * 6.4, 24.9, 4.2); }
-  // The socket: a steel frame round a field of pins.
-  halo(ctx, 'rgba(0,0,0,0.8)', 1.8, () => { box(ctx, 0, 0, RX * 2, RZ * 2, 2.4); ctx.fillStyle = C.tinLo; ctx.fill(); });
-  box(ctx, 0, 0, RX * 2, RZ * 2, 2.4); ctx.fillStyle = linear(ctx, -RX, -RZ, RX, RZ, [[0, '#8e949b'], [0.5, '#c3c8cd'], [1, '#8e949b']]); ctx.fill();
-  box(ctx, 0, 0, RX * 2 - 0.9, RZ * 2 - 0.9, 2); ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.25; ctx.stroke();
-  box(ctx, 0, 0, RX * 2 - 3.4, RZ * 2 - 3.4, 1.2); ctx.fillStyle = v === 0 ? '#1f2732' : '#2a2530'; ctx.fill();
-  ctx.strokeStyle = '#0b0c0e'; ctx.lineWidth = 0.3; ctx.stroke();
-  ctx.beginPath();
-  const pitch = 1.34;
-  for (let i = -16; i <= 16; i++) for (let j = -15; j <= 15; j++) {
-    const x = i * pitch, z = j * pitch;
-    if (Math.abs(x) > RX - 2.6 || Math.abs(z) > RZ - 2.6 || (Math.abs(x) < 16.4 && Math.abs(z) < 14.4)) continue;
-    if (Math.abs(x) > RX - 5.2 && Math.abs(z) > RZ - 5.2) continue;
-    ctx.moveTo(x + 0.36, z); ctx.arc(x, z, 0.36, 0, TAU);
-  }
-  ctx.fillStyle = C.gold; ctx.fill();
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) screw(ctx, sx * (RX - 3.5), sz * (RZ - 3.5), 1.55, sx + sz);
-  // The heat pipes come out from under the lid and run to the fins.
+  // Chokes in a row at its foot.
+  for (let i = 0; i < 4; i++) { silkBox(ctx, -9.6 + i * 6.4, 25.2, 5, 5, 0.8); choke(ctx, -9.6 + i * 6.4, 25.2, 4); }
+  // The carrier board under everything: a board on the board.
+  const RX = 24.2, RZ = 21.8;
+  const carrier = (g = 0): void => { if (square) box(ctx, 0, 0, (RX - g) * 2, (RZ - g) * 2, 2.6); else { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = TAU / 16 + (i * TAU) / 8; ctx.lineTo(Math.cos(a) * (25.6 - g), Math.sin(a) * (23.4 - g)); } ctx.closePath(); } };
+  halo(ctx, 'rgba(0,0,0,0.85)', 1.8, () => { carrier(); ctx.fillStyle = '#1c2732'; ctx.fill(); });
+  carrier(); ctx.fillStyle = radial(ctx, 0, 0, 6, 28, [[0, '#263442'], [1, '#18222c']]); ctx.fill();
+  ctx.save(); carrier(); ctx.clip();
+  // Its own fine lanes, fanning out from the socket.
+  ctx.strokeStyle = 'rgba(190,150,84,0.5)'; ctx.lineWidth = 0.2; ctx.beginPath();
+  for (let i = 0; i < 64; i++) { const a = (i * TAU) / 64, r0 = 17.5, r1 = 24 + (i % 3) * 1.2, k = Math.sign(Math.cos(a * 2)) * 0.12; ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0 * 0.9); ctx.lineTo(Math.cos(a + k * 0.5) * (r0 + 3), Math.sin(a + k * 0.5) * (r0 + 3) * 0.9); ctx.lineTo(Math.cos(a + k) * r1, Math.sin(a + k) * r1 * 0.9); }
+  ctx.stroke(); ctx.restore();
+  carrier(0.5); ctx.strokeStyle = C.gold; ctx.lineWidth = 0.3; ctx.stroke();
+  carrier(); ctx.strokeStyle = '#0b0f14'; ctx.lineWidth = 0.4; ctx.stroke();
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) screw(ctx, sx * (square ? RX - 2.6 : 20.6), sz * (square ? RZ - 2.6 : 18.6), 1.35, sx + sz);
+  // Heat pipes run out to the fins on the two free corners.
   const top = -16.6 * flip, bot = 19.6 * flip;
-  heatPipe(ctx, [{ x: 8.4, z: -12 * flip }, { x: 8.4, z: top - 1.3 * flip }, { x: 22.6, z: top - 1.3 * flip }]);
-  heatPipe(ctx, [{ x: 12.2, z: -12 * flip }, { x: 12.2, z: top + 1.5 * flip }, { x: 22.6, z: top + 1.5 * flip }]);
-  heatPipe(ctx, [{ x: 10.6, z: 12 * flip }, { x: 10.6, z: bot - 0.6 * flip }, { x: 22, z: bot - 0.6 * flip }]);
+  heatPipe(ctx, [{ x: 16, z: -9.5 * flip }, { x: 19.4, z: top - 1.3 * flip }, { x: 22.6, z: top - 1.3 * flip }]);
+  heatPipe(ctx, [{ x: 16, z: -6 * flip }, { x: 20.6, z: top + 1.5 * flip }, { x: 22.6, z: top + 1.5 * flip }]);
+  heatPipe(ctx, [{ x: 16, z: 10.5 * flip }, { x: 19.2, z: bot - 0.6 * flip }, { x: 22, z: bot - 0.6 * flip }]);
   fins(ctx, 25.4, top, 7.6, 7.6, 0, 6);
   fins(ctx, 24.5, bot, 6.6, 6.4, 0, 5);
-  for (const s of p.stubs) lane(ctx, s);
-  // The lid: brushed nickel, with the cube inside the cube engraved in it.
-  halo(ctx, 'rgba(0,0,0,0.85)', 1.3, () => { box(ctx, 0, 0, 31.8, 27.8, 2.6); ctx.fillStyle = '#9aa0a6'; ctx.fill(); });
-  box(ctx, 0, 0, 31.8, 27.8, 2.6); ctx.fillStyle = linear(ctx, 0, -14, 0, 14, [[0, '#aeb4ba'], [0.5, '#d9dde0'], [1, '#aeb4ba']]); ctx.fill();
-  ctx.save(); box(ctx, 0, 0, 31.8, 27.8, 2.6); ctx.clip();
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 0.12; ctx.beginPath(); for (let z = -14; z < 14; z += 0.45) { ctx.moveTo(-16, z); ctx.lineTo(16, z + 0.1); } ctx.stroke();
-  ctx.strokeStyle = 'rgba(70,78,86,0.4)'; ctx.lineWidth = 0.32; ctx.lineJoin = 'round';
-  const ox = 12.4, oz = 10.4, ix = 5.6, iz = 4.6, sh = v === 0 ? 1.6 : -1.6;
-  box(ctx, 0, 0, ox * 2, oz * 2, 0.6); ctx.stroke();
-  box(ctx, sh, -sh * 0.6, ix * 2, iz * 2, 0.4); ctx.stroke();
-  ctx.beginPath(); for (const sx of [-1, 1]) for (const sz of [-1, 1]) { ctx.moveTo(sx * ox, sz * oz); ctx.lineTo(sx * ix + sh, sz * iz - sh * 0.6); } ctx.stroke();
-  ctx.restore();
-  box(ctx, 0, 0, 31.8, 27.8, 2.6); ctx.strokeStyle = '#6f757c'; ctx.lineWidth = 0.3; ctx.stroke();
-  box(ctx, 0, 0, 30.6, 26.6, 2.1); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.22; ctx.stroke();
-  for (const s of p.stubs) clamp(ctx, s, 0.3);
-  // Rows of small capacitors on the frame's left, between the lanes, and one row at the top.
-  for (let i = 0; i < 3; i++) chipPart(ctx, -18.6, (i - 1) * 2.5 - 3.4, 0, 2.4);
+  for (const s of p.stubs) lane(ctx, s, -2.2);
+  for (const s of p.stubs) clamp(ctx, s, 3);
+  // Sticks of memory stand round the socket.
+  if (square) for (const sx of [-1, 1]) for (const sz of [-1, 1]) memory(ctx, sx * 7.6, sz * 18.9, 0, 11.4);
+  else for (const d of [90, 135, 225, 270]) { const a = (d * Math.PI) / 180; memory(ctx, Math.cos(a) * 19.4, Math.sin(a) * 18.6, a + Math.PI / 2, 8.6); }
+  // The package: a ring of gold pads round an open well.
+  const pack = (r: number): void => { if (square) box(ctx, 0, 0, r * 2.24, r * 2, 1.2); else { ctx.beginPath(); ctx.arc(0, 0, r * 1.06, 0, TAU); } };
+  halo(ctx, 'rgba(0,0,0,0.8)', 1.2, () => { pack(15.6); ctx.fillStyle = '#3a4a56'; ctx.fill(); });
+  pack(15.6); ctx.fillStyle = linear(ctx, -17, -15, 17, 15, [[0, '#4a5c69'], [0.5, '#35454f'], [1, '#4a5c69']]); ctx.fill(); ctx.strokeStyle = '#141b21'; ctx.lineWidth = 0.3; ctx.stroke();
+  ctx.fillStyle = C.gold; ctx.beginPath();
+  for (let i = 0; i < 72; i++) { const a = (i * TAU) / 72, k = square ? 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) : 1, x = Math.cos(a) * 14.4 * k * (square ? 1.12 : 1.06), z = Math.sin(a) * 14.4 * k; ctx.moveTo(x + 0.34, z); ctx.arc(x, z, 0.34, 0, TAU); }
+  ctx.fill();
+  // The well, the bond wires, and the die: a city of blocks with a brighter square at its heart.
+  const well = (): void => { if (square) box(ctx, 0, 0, 27.2, 23.6, 1); else { ctx.beginPath(); ctx.arc(0, 0, 13.4, 0, TAU); } };
+  well(); ctx.fillStyle = radial(ctx, 0, 0, 4, 15, [[0, '#15181c'], [1, '#07080a']]); ctx.fill(); ctx.strokeStyle = C.goldLo; ctx.lineWidth = 0.3; ctx.stroke();
+  const dw = square ? 20.6 : 15.4, dh = square ? 17.2 : 15.4;
+  at(ctx, 0, 0, square ? 0 : Math.PI / 4, () => {
+    bondWires(ctx, 0, 0, dw, dh, square ? { hw: 12.9, hh: 11.1 } : { r: 12.6 }, square ? 76 : 64);
+    halo(ctx, 'rgba(0,0,0,0.9)', 0.9, () => { box(ctx, 0, 0, dw, dh, 0.2); ctx.fillStyle = '#2f3742'; ctx.fill(); });
+    die(ctx, 0, 0, dw, dh, rng);
+    // The cube within the cube: the inner die, joined to the outer by its corners.
+    const ix = dw * 0.2, iz = dh * 0.2, sx = dw * 0.06, sz = -dh * 0.06;
+    ctx.strokeStyle = C.goldHi; ctx.lineWidth = 0.3; ctx.beginPath();
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { ctx.moveTo(a * (dw / 2 - 0.3), b * (dh / 2 - 0.3)); ctx.lineTo(a * ix + sx, b * iz + sz); }
+    ctx.stroke();
+    halo(ctx, 'rgba(255,220,120,0.55)', 1.2, () => { box(ctx, sx, sz, ix * 2, iz * 2, 0.2); ctx.fillStyle = '#c9a24e'; ctx.fill(); });
+    die(ctx, sx, sz, ix * 2, iz * 2, rng, true);
+  });
+  // Rows of small capacitors on the package.
+  for (const [x, z] of [[1, -1], [-1, -1], [1, 1], [-1, 1]] as const) chipPart(ctx, x * (square ? 15.9 : 11.2), z * (square ? 12.6 : 11.2), square ? Math.PI / 2 : Math.PI / 4 * x * z, 2.3);
 }
 
 // ── Power Plant: a battery and its bank of capacitors ───────────────────────────────────────────
@@ -204,12 +298,11 @@ function powerBank(ctx: Ctx, p: PieceInfo, v: number): void {
 }
 
 export function drawBuilding(ctx: Ctx, p: PieceInfo, variant: number, rng: Rng): void {
-  if (p.kind === 'plateFact') plateChip(ctx, p, variant);
-  else if (p.kind === 'sphereFact') sphereChip(ctx, p, variant);
-  else if (p.kind === 'tesseractFact') processor(ctx, p, variant);
+  if (p.kind === 'plateFact') plateChip(ctx, p, variant, rng);
+  else if (p.kind === 'sphereFact') sphereChip(ctx, p, variant, rng);
+  else if (p.kind === 'tesseractFact') processor(ctx, p, variant, rng);
   else powerBank(ctx, p, variant);
   signs(ctx, p);
-  void rng;
 }
 
 // ── Mines: flat coils where power comes on to the board ─────────────────────────────────────────

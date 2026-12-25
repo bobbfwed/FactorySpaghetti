@@ -8,8 +8,8 @@
 
 import { fillFace, paintField, ramp } from '../../lib/flat';
 import { edgeSymmetricNoise } from '../../lib/noise';
-import type { FlatDesign, PieceInfo } from '../../lib/types';
-import { TAU, rngFrom, strokeCircle, type Ctx, type Rng } from '../_shared-B/kit';
+import type { FlatDesign, P2, PieceInfo } from '../../lib/types';
+import { TAU, edgePoint, line, rngFrom, strokeCircle, type Ctx, type Rng } from '../_shared-B/kit';
 import { drawBuilding, drawMine } from './chips';
 import { C, chipPart, crystal, pad, smallChip, silkBox } from './parts';
 import { busJoin, busThrough, busToVias, corners, drawNet, net, pigtails, sockets } from './routing';
@@ -36,14 +36,29 @@ function board(ctx: Ctx, p: PieceInfo, seed: number): void {
   ctx.restore();
 }
 
+/** An island of copper pour under the mask: a lighter field with its hatch showing. */
+function pour(ctx: Ctx, pts: readonly P2[]): void {
+  ctx.save();
+  line(ctx, pts, true); ctx.fillStyle = 'rgba(150,118,70,0.17)'; ctx.fill(); ctx.clip();
+  ctx.strokeStyle = 'rgba(176,140,84,0.3)'; ctx.lineWidth = 0.22; ctx.beginPath();
+  for (let k = -40; k <= 40; k += 1.15) { ctx.moveTo(k - 30, -52); ctx.lineTo(k + 30, 52); ctx.moveTo(k + 30, -52); ctx.lineTo(k - 30, 52); }
+  ctx.stroke();
+  ctx.restore();
+  line(ctx, pts, true); ctx.strokeStyle = 'rgba(176,140,84,0.55)'; ctx.lineWidth = 0.26; ctx.lineJoin = 'miter'; ctx.stroke();
+}
+
 // ── Blanks: six ways of routing, a few small parts ──────────────────────────────────────────────
 
 function blank(ctx: Ctx, p: PieceInfo, variant: number, rng: Rng): void {
   const n = net(), e = p.edges;
   let decor: () => void = () => {};
+  // Islands of hatched copper pour in the open ground, and a lane linking the two sockets either side of every corner.
+  const pours: P2[][] = [], hex = (r: number, turn = 0): P2[] => Array.from({ length: 6 }, (_, i) => ({ x: Math.cos(turn + (i * TAU) / 6) * r, z: Math.sin(turn + (i * TAU) / 6) * r }));
+  const flank = (turn: number): void => { for (const s of [-1, 1]) pours.push([[-11.5, 4.8], [11.5, 4.8], [6.6, 13.2], [-6.6, 13.2]].map(([x, z]) => ({ x: x! * Math.cos(turn) - s * z! * Math.sin(turn), z: x! * Math.sin(turn) + s * z! * Math.cos(turn) }))); };
   switch (variant) {
     case 0:
-      busJoin(n, e[0]!, e[1]!, 9); busJoin(n, e[2]!, e[3]!, 9); busJoin(n, e[4]!, e[5]!, 9);
+      pours.push(hex(13.4));
+      busJoin(n, e[0]!, e[1]!, 10); busJoin(n, e[2]!, e[3]!, 10); busJoin(n, e[4]!, e[5]!, 10);
       decor = () => {
         silkBox(ctx, 0, 0, 12, 7.4, 0.8);
         crystal(ctx, 0, 0, 0, 8.2);
@@ -54,7 +69,8 @@ function blank(ctx: Ctx, p: PieceInfo, variant: number, rng: Rng): void {
       n.vias.push({ x: -9.2, z: 8.2 }, { x: 9.2, z: -8.2 });
       break;
     case 1:
-      busThrough(n, e[0]!, e[3]!); busJoin(n, e[1]!, e[2]!, 9); busJoin(n, e[4]!, e[5]!, 9);
+      flank(0);
+      busThrough(n, e[0]!, e[3]!); busJoin(n, e[1]!, e[2]!, 10); busJoin(n, e[4]!, e[5]!, 10);
       decor = () => {
         for (let i = 0; i < 4; i++) pad(ctx, -6 + i * 4, -9.6, 1.05);
         silkBox(ctx, 0, -9.6, 17.6, 4.6, 1);
@@ -67,6 +83,7 @@ function blank(ctx: Ctx, p: PieceInfo, variant: number, rng: Rng): void {
       decor = () => { smallChip(ctx, 0, 0, Math.PI / 3, 7.4, 5.2, 4); chipPart(ctx, -5.6, 5.6, Math.PI / 3 + Math.PI / 2, 2.8); };
       break;
     case 3: {
+      pours.push(hex(12.4, TAU / 12));
       for (let i = 0; i < 6; i++) busToVias(n, e[i]!, 19.5, 1.5);
       decor = () => {
         ctx.save(); ctx.strokeStyle = C.silk; ctx.lineWidth = 0.26; ctx.beginPath();
@@ -77,7 +94,8 @@ function blank(ctx: Ctx, p: PieceInfo, variant: number, rng: Rng): void {
       break;
     }
     case 4:
-      busJoin(n, e[1]!, e[2]!, 9); busJoin(n, e[3]!, e[4]!, 9); busJoin(n, e[5]!, e[0]!, 9);
+      pours.push(hex(13.4));
+      busJoin(n, e[1]!, e[2]!, 10); busJoin(n, e[3]!, e[4]!, 10); busJoin(n, e[5]!, e[0]!, 10);
       decor = () => {
         for (let i = 0; i < 3; i++) { const a = (i * TAU) / 3 + TAU / 12; pad(ctx, Math.cos(a) * 7, Math.sin(a) * 7, 1.15); }
         strokeCircle(ctx, 0, 0, 10.6, C.silk, 0.24);
@@ -86,7 +104,8 @@ function blank(ctx: Ctx, p: PieceInfo, variant: number, rng: Rng): void {
       for (let i = 0; i < 3; i++) { const a = (i * TAU) / 3 + TAU / 12; n.lines.push([{ x: Math.cos(a) * 7, z: Math.sin(a) * 7 }, { x: Math.cos(a) * 13.4, z: Math.sin(a) * 13.4 }]); n.vias.push({ x: Math.cos(a) * 13.4, z: Math.sin(a) * 13.4 }); }
       break;
     default:
-      busThrough(n, e[1]!, e[4]!); busJoin(n, e[2]!, e[3]!, 9); busJoin(n, e[5]!, e[0]!, 9);
+      flank(Math.PI / 3);
+      busThrough(n, e[1]!, e[4]!); busJoin(n, e[2]!, e[3]!, 10); busJoin(n, e[5]!, e[0]!, 10);
       decor = () => {
         for (let i = 0; i < 4; i++) { const k = (i - 1.5) * 2.5; chipPart(ctx, -7.6 + k * 0.5, 4.4 + k * 0.866, -Math.PI / 6, 2.9, 'res'); }
         silkBox(ctx, 9, -5.2, 5, 5, 0.6); pad(ctx, 9, -5.2, 1.2, false);
@@ -94,6 +113,8 @@ function blank(ctx: Ctx, p: PieceInfo, variant: number, rng: Rng): void {
   }
   corners(n, p, i => variant === 3 ? i % 2 === 0 : !(variant === 2 && i % 3 === 1));
   pigtails(n, p);
+  for (let i = 0; i < 6; i++) n.lines.push([edgePoint(e[i]!, 9.14, 9.55), edgePoint(e[i]!, 9.14, 10.7), edgePoint(e[(i + 1) % 6]!, -9.14, 10.7), edgePoint(e[(i + 1) % 6]!, -9.14, 9.55)]);
+  for (const q of pours) pour(ctx, q);
   drawNet(ctx, n);
   decor();
   void rng;

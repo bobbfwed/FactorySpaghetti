@@ -67,15 +67,27 @@ export function outline(ctx: Ctx, w = 0.32, color: string = K.ink): void { ctx.s
  * each bank, and the white flow lines of the wave block. `quiet` says where no flow line may be
  * drawn (near a tile's edge everything must be the same on every piece).
  */
-export function water(ctx: Ctx, pts: readonly P2[], w: number, rng: Rng, o: { quiet?: (x: number, z: number) => boolean; cap?: CanvasLineCap; marks?: boolean; banks?: boolean } = {}): void {
-  ctx.save();
-  ctx.lineJoin = 'round'; ctx.lineCap = o.cap ?? 'butt';
-  for (const [c, k] of [['#2c4a72', 0], ['#4a709b', 0.5], ['#7ea2bf', 1], ['#b4cdd8', 1.55], ['#dbe7e2', 2.15], ['#eef1e6', 2.9]] as const) {
-    if (w - k * 1 <= 0.3) break;
-    line(ctx, pts); ctx.strokeStyle = c; ctx.lineWidth = w - k; ctx.stroke();
+export function water(ctx: Ctx, pts: readonly P2[], w: number, rng: Rng, o: { quiet?: (x: number, z: number) => boolean; cap?: CanvasLineCap; marks?: boolean; banks?: boolean; taper?: number } = {}): void {
+  // The wipe from bank to middle is as wide in proportion on a broad canal as on a river.
+  const k = w / 4.4, layers = ([['#2c4a72', 0], ['#4a709b', 0.5], ['#7ea2bf', 1], ['#b4cdd8', 1.55], ['#dbe7e2', 2.15], ['#eef1e6', 2.9]] as const).filter(([, inset]) => w - inset * k > 0.3 && (w < 6 || inset < 2.5));
+  if (o.taper) {
+    // A river that runs out: its width falls away to nothing over the last `taper` mm.
+    let len = 0; const at2: number[] = [0];
+    for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z); at2.push(len); }
+    const prof = (i: number): number => Math.min(1, Math.pow(Math.max(0, (len - at2[i]!) / o.taper!), 0.7));
+    const side = (half: number, sgn: number): P2[] => pts.map((q, i) => {
+      const p0 = pts[Math.max(0, i - 1)]!, p1 = pts[Math.min(pts.length - 1, i + 1)]!, l = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 1, h = Math.max(0, half * prof(i) - (half < w / 2 ? (1 - prof(i)) * 0.3 : 0));
+      return { x: q.x + ((p1.z - p0.z) / l) * h * sgn, z: q.z - ((p1.x - p0.x) / l) * h * sgn };
+    });
+    for (const [c, inset] of layers) { line(ctx, [...side((w - inset * k) / 2, 1), ...side((w - inset * k) / 2, -1).reverse()], true); ctx.fillStyle = c; ctx.fill(); }
+    if (o.banks !== false) { line(ctx, [...side(w / 2, 1), ...side(w / 2, -1).reverse()]); outline(ctx, 0.24, '#1b2d47'); }
+  } else {
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.lineCap = o.cap ?? 'butt';
+    for (const [c, inset] of layers) { line(ctx, pts); ctx.strokeStyle = c; ctx.lineWidth = w - inset * k; ctx.stroke(); }
+    ctx.restore();
+    if (o.banks !== false) for (const sg of [1, -1]) { ctx.beginPath(); beside(pts, (sg * w) / 2).forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z))); outline(ctx, 0.24, '#1b2d47'); }
   }
-  ctx.restore();
-  if (o.banks !== false) for (const s of [1, -1]) { ctx.beginPath(); beside(pts, (s * w) / 2).forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z))); outline(ctx, 0.24, '#1b2d47'); }
   if (o.marks === false) return;
   // Flow lines: short strokes that follow the water, here and there ending in a curl.
   ctx.save();
