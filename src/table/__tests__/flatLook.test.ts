@@ -18,7 +18,7 @@ vi.mock('../../themes/lib/face', async (original) => ({
 }));
 
 const design: FlatDesign = { type: 'flat', id: 'flat-survey', name: '', blurb: '', group: 'planet', variants: {}, draw: () => { throw new Error('painted in the game'); } };
-const base = new Proxy({ moving: 0, pending: 0 }, { get: (t, k) => (k in t ? (t as Record<string | symbol, unknown>)[k] : (): undefined => undefined) }) as unknown as PrintedLook;
+const base = new Proxy({ moving: 0, pending: 0 }, { get: (t, k): unknown => (k in t ? (t as Record<string | symbol, unknown>)[k] : (): undefined => undefined) }) as unknown as PrintedLook;
 const frame: LookFrame = { game: null, az: 0, colorKey: '', colorOf: () => new THREE.Color() };
 const blank = { type: 'blank', id: 'e' } as const;
 const show = (look: FlatLook): void => { look.begin(frame); look.tile(blank, new THREE.Matrix4(), null); look.end(); };
