@@ -40,6 +40,7 @@ import { roundFileTag, roundLabel } from '../session/rounds';
 import type { ReportFile } from '../session/report';
 import type { Preview } from '../session/preview';
 import { makeReport, openPlaytestText, reportFileName, serializeReport } from '../session/report';
+import { themeOf, type ThemeId } from '../themes';
 
 export type Screen = 'menu' | 'lobby' | 'game' | 'resume-setup' | 'replay';
 
@@ -53,6 +54,8 @@ export interface ReplayScreen {
   replay: ReplayFile;
   cursor: ReplayCursor | null;
   report: ReportFile | null;
+  /** The look of the board of the game shown, when what was opened says it (a replay file does not). */
+  theme?: ThemeId;
   /** For a report: the replay's last position is the reported position (null until checked). */
   matchesReport: boolean | null;
 }
@@ -177,6 +180,8 @@ export const SOLO_TIMERS: Pick<RoomSettings, 'factoryOpTimeoutMs' | 'roundEndTim
 
 export const NAME_KEY = 'fs.name';
 export const TOKEN_KEY = 'fs.token';
+/** The look of the board this device's player chose last as a host: their next room starts with it. */
+export const THEME_KEY = 'fs.theme';
 const NOTICE_MS = 5000;
 
 // ── Words ────────────────────────────────────────────────────────────────────────
@@ -640,7 +645,8 @@ export class AppController {
     const name = this.validName();
     if (!name) return;
     if (this.needsConnection(this.state.transportKind, 'Hosting a game')) return;
-    await this.connect('Opening a room…', null, () => OnlineRoom.host(this.options(this.state.transportKind, name)));
+    const online = await this.connect('Opening a room…', null, () => OnlineRoom.host(this.options(this.state.transportKind, name)));
+    if (online) await this.startWithLastTheme(online);
   }
 
   async join(text?: string): Promise<void> {
@@ -670,7 +676,15 @@ export class AppController {
     if (st && (st.factoryOpTimeoutMs !== 0 || st.roundEndTimeoutMs !== 0 || st.stepTimeoutMs !== 0)) {
       await online.client.configure(SOLO_TIMERS);
     }
+    await this.startWithLastTheme(online);
     await this.fillSolo();
+  }
+
+  /** A new room (never a resumed one) starts with the look its host chose last on this device. */
+  private async startWithLastTheme(online: OnlineRoom): Promise<void> {
+    const last = themeOf(this.deps.identity.get(THEME_KEY));
+    const room = online.client.room;
+    if (room && last !== themeOf(room.settings.theme)) await online.client.configure({ theme: last });
   }
 
   private async fillSolo(): Promise<void> {
@@ -835,6 +849,16 @@ export class AppController {
   /** The host sets how fast bots move (lobby or game): 'instant', 'fast' or 'normal'. */
   setBotSpeed(speed: BotSpeed): Promise<boolean> {
     return this.command(this.client?.configure({ botSpeed: speed }) ?? null);
+  }
+
+  /**
+   * The host chooses the look of the board for everyone (lobby or game). Remembered on this device
+   * for the next room it hosts.
+   */
+  async setTheme(theme: ThemeId): Promise<boolean> {
+    const ok = await this.command(this.client?.configure({ theme }) ?? null);
+    if (ok) this.deps.identity.set(THEME_KEY, theme);
+    return ok;
   }
 
   async configure(patch: Partial<RoomSettings>): Promise<boolean> {
@@ -1140,7 +1164,7 @@ export class AppController {
   watchThisGame(): Promise<void> {
     const replay = this.currentReplay();
     if (!replay) return Promise.resolve();
-    return this.openReplay({ kind: 'this-game', replay, report: null });
+    return this.openReplay({ kind: 'this-game', replay, report: null, theme: themeOf(this.room?.settings.theme) });
   }
 
   /** A replay, report or save file, pasted or read from a file, opened in the viewer. */
@@ -1172,9 +1196,10 @@ export class AppController {
     this.set({ error: 'This file is too large to be a Factory Spaghetti replay.' });
   }
 
-  private async openReplay(opened: { kind: ReplayScreen['kind']; replay: ReplayFile; report: ReportFile | null }): Promise<void> {
+  private async openReplay(opened: { kind: ReplayScreen['kind']; replay: ReplayFile; report: ReportFile | null; theme?: ThemeId }): Promise<void> {
     const screen: ReplayScreen = {
       status: 'checking', progress: 0, kind: opened.kind, replay: opened.replay, cursor: null, report: opened.report, matchesReport: null,
+      ...(opened.theme ? { theme: opened.theme } : {}),
     };
     this.set({ replay: screen, error: null, report: null });
     const cursor = await verifyReplay(opened.replay, {
@@ -1251,7 +1276,7 @@ export class AppController {
         return Promise.resolve();
       }
       const replay = makeReplay(save.room, save.journal, { savedAt: save.savedAt, app: save.app });
-      return this.openReplay({ kind: 'save', replay, report: null });
+      return this.openReplay({ kind: 'save', replay, report: null, theme: themeOf(save.room.settings.theme) });
     } catch (e) {
       this.set({ error: saveErrorMessage(e, 'device') });
       return Promise.resolve();

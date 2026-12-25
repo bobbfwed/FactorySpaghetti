@@ -14,6 +14,8 @@
 // Strategies:
 //   page navigations           network first, fall back to the stored page (offline play)
 //   voice clips (voice/*.mp3)  stored copy first, else fetched and stored (their own store)
+//   pictures of a look of the board (themes/<look>/...)  stored copy of this version first, else
+//                              fetched and stored (their own store; an older copy when offline)
 //   files of this version      from this version's store (they match the running scripts)
 //   other same-origin GETs     network first, stored copy when offline
 //   anything cross-origin      never touched (the PeerJS broker, STUN/TURN, ...)
@@ -22,6 +24,8 @@ const VERSION = '__APP_VERSION__';
 const PRECACHE = /* __PRECACHE_LIST__ */ [];
 // The recorded voice clips' set (src/ui/voice/voice-index.json "version"), filled in at build time.
 const VOICE_VERSION = '__VOICE_VERSION__';
+// The pictures of the looks of the board, [url, revision], filled in at build time.
+const THEME_FILES = /* __THEME_FILES__ */ [];
 
 const PREFIX = 'factory-spaghetti-';
 const SHELL_CACHE = `${PREFIX}shell-${VERSION}`; // every built file of this version
@@ -29,6 +33,9 @@ const RUNTIME_CACHE = `${PREFIX}runtime-v1`; // same-origin files outside the bu
 // The voice clips (voice/*.mp3), stored as they are first fetched, never at install: they are named
 // after their content, so a stored clip is never stale. A new set of clips gets a new store.
 const VOICE_CACHE = `${PREFIX}voice-${VOICE_VERSION}`;
+// The pictures of the looks of the board (some megabytes a look), stored as a look is first used, never
+// at install. Each copy carries its revision, so a new version fetches again only what changed.
+const THEME_CACHE = `${PREFIX}themes-v1`;
 const REV_HEADER = 'X-FS-Rev';
 
 const SCOPE = self.registration.scope; // e.g. https://user.github.io/repo/
@@ -36,6 +43,7 @@ const PAGE_URL = new URL('./', SCOPE).href;
 const VOICE_PREFIX = new URL('voice/', SCOPE).href;
 const abs = (url) => new URL(url, SCOPE).href;
 const LISTED = new Set(PRECACHE.map(([url]) => abs(url)));
+const THEME_REVS = new Map(THEME_FILES.map(([url, rev]) => [abs(url), rev]));
 
 /** A stored copy of `url` with revision `rev` in any of our older stores, or undefined. */
 async function previousCopy(url, rev, older) {
@@ -93,10 +101,11 @@ self.addEventListener('activate', (event) => {
           names
             // Only our own caches: other sites on the same github.io origin share this storage.
             // (the stores of older voice clip sets go too; this set's stays)
-            .filter((name) => name.startsWith(PREFIX) && name !== SHELL_CACHE && name !== RUNTIME_CACHE && name !== VOICE_CACHE)
+            .filter((name) => name.startsWith(PREFIX) && name !== SHELL_CACHE && name !== RUNTIME_CACHE && name !== VOICE_CACHE && name !== THEME_CACHE)
             .map((name) => caches.delete(name)),
         ),
       )
+      .then(() => dropOldThemeFiles().catch(() => undefined))
       .then(() => self.clients.claim()),
   );
 });
@@ -109,6 +118,12 @@ self.addEventListener('message', (event) => {
     offlineStatus().then((status) => event.ports[0].postMessage(status));
   }
 });
+
+/** Stored pictures of looks that this version no longer has. */
+async function dropOldThemeFiles() {
+  const cache = await caches.open(THEME_CACHE);
+  for (const request of await cache.keys()) if (!THEME_REVS.has(request.url)) await cache.delete(request);
+}
 
 async function offlineStatus() {
   const cache = await caches.open(SHELL_CACHE);
@@ -128,6 +143,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirstPage(request));
   } else if (url.href.startsWith(VOICE_PREFIX) && url.pathname.endsWith('.mp3')) {
     event.respondWith(voiceClip(request, url.origin + url.pathname));
+  } else if (THEME_REVS.has(url.origin + url.pathname)) {
+    event.respondWith(themeFile(request, url.origin + url.pathname));
   } else if (LISTED.has(url.origin + url.pathname)) {
     event.respondWith(fromThisVersion(request, url.origin + url.pathname));
   } else {
@@ -178,6 +195,38 @@ async function voiceClip(request, href) {
   // never fails a request the network answered.
   if (cache && response.status === 200 && response.type === 'basic') {
     try { await cache.put(href, response.clone()); } catch { /* not stored this time */ }
+  }
+  return response;
+}
+
+/**
+ * A picture of a look of the board: this version's stored copy, else fetched and stored. Offline with
+ * only an older version's copy stored, that one.
+ */
+async function themeFile(request, href) {
+  const rev = THEME_REVS.get(href);
+  let cache = null;
+  let cached;
+  try {
+    cache = await caches.open(THEME_CACHE);
+    cached = await cache.match(href);
+    if (cached && cached.headers.get(REV_HEADER) === rev) return cached;
+  } catch { /* storage unavailable: the network answers */ }
+  let response;
+  try {
+    // Asked of the server, not of the browser's own cache, which may still hold the older picture.
+    response = await fetch(new Request(href, { cache: 'no-cache' }));
+  } catch (err) {
+    if (cached) return cached;
+    throw err;
+  }
+  if (cache && response.status === 200 && response.type === 'basic') {
+    try {
+      const copy = await withRev(response.clone(), rev);
+      // The revision starts with the size: another version's file (a deploy going on) is not stored as this one's.
+      const size = (await copy.clone().blob()).size;
+      if (size === parseInt(rev, 36)) await cache.put(href, copy);
+    } catch { /* not stored this time */ }
   }
   return response;
 }

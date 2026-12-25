@@ -2,7 +2,7 @@
 // (a bus of five in its middle, three beside each corner); these helpers say what they do inside.
 
 import type { Edge, P2, PieceInfo } from '../lib/types';
-import { beltPorts, inward, offsetLine, type Ctx } from '../shared-mainboard/kit';
+import { beltPorts, offsetLine, type Ctx } from '../shared-mainboard/kit';
 import { socket, traces, via } from './parts';
 
 /** A place given by an edge: `u` mm along it from its middle, `d` mm inside it. */
@@ -55,5 +55,5 @@ export function drawNet(ctx: Ctx, n: Net): void {
   traces(ctx, n.lines);
   for (const v of n.vias) via(ctx, v.x, v.z);
 }
-export function sockets(ctx: Ctx, p: PieceInfo): void { for (const q of beltPorts(p)) socket(ctx, q.hole.x, q.hole.z, inward(q)); }
+export function sockets(ctx: Ctx, p: PieceInfo): void { for (const q of beltPorts(p)) socket(ctx, q); }
 

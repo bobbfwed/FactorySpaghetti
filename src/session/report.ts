@@ -18,6 +18,7 @@ import { SAVE_FORMAT, SaveError, isRefusedAppVersion, rulesFingerprint, toSave, 
 import type { ReplayFile } from './replay';
 import { REPLAY_KIND, ReplayError, makeReplay, parseJsonText, parsePlayers, replayFail, replayPlayers, validateReplay } from './replay';
 import type { RefusedMove } from './clientSession';
+import { themeOf, type ThemeId } from '../themes';
 
 export const REPORT_KIND = 'factory-spaghetti-report';
 export const REPORT_EXT = '.fsreport';
@@ -129,6 +130,8 @@ export interface OpenedFile {
   kind: 'replay' | 'report' | 'save';
   replay: ReplayFile;
   report: ReportFile | null;
+  /** The look of the board of the game, when the file says it (a report and a save do, a replay does not). */
+  theme?: ThemeId;
 }
 
 /**
@@ -141,7 +144,7 @@ export function openPlaytestText(text: string): OpenedFile {
   if (x.kind === REPLAY_KIND) return { kind: 'replay', replay: validateReplay(x), report: null };
   if (x.kind === REPORT_KIND) {
     const report = validateReport(x);
-    return { kind: 'report', replay: report.replay, report };
+    return { kind: 'report', replay: report.replay, report, theme: themeOf(report.room.room.settings.theme) };
   }
   if (x.format === SAVE_FORMAT) {
     let save: SaveEnvelope;
@@ -160,7 +163,7 @@ export function openPlaytestText(text: string): OpenedFile {
       kind: REPLAY_KIND, v: 1, rules: save.rules, app: save.app, savedAt: save.savedAt, code: room.code,
       start: journal.start, players: parsePlayers(replayPlayers(room), room.seats.length), moves: journal.moves,
     };
-    return { kind: 'save', replay, report: null };
+    return { kind: 'save', replay, report: null, theme: themeOf(room.settings.theme) };
   }
   replayFail('not-replay');
 }

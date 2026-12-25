@@ -31,6 +31,8 @@ import type { View } from './menuView';
 import { preferredView, tableFailed, tableFailure } from './viewPref';
 import { movingPortals, onPortalMotionChange } from './portalPref';
 import { borrowTable } from './tableHost';
+import { showThemeFirst } from './tableTheme';
+import { themeOf } from '../themes';
 
 /** Moves per second for each speed choice. */
 const SPEEDS: readonly { label: string; perSecond: number }[] = [
@@ -138,6 +140,9 @@ export function replayView(ctrl: AppController): View {
     try {
       const t = await borrowTable(canvas, { label: 'The game table at this move. Drag to move, pinch or scroll to zoom.' });
       if (!t) return;
+      if (disposed) { t.dispose(); return; }
+      // The look of the game shown, when the file says it (a replay file does not: the 3D-printed one).
+      await showThemeFirst(t, themeOf(screen()?.theme));
       if (disposed) { t.dispose(); return; }
       table = t;
       t.setPlayerColors(players.map(p => p.color as PlayerColor));

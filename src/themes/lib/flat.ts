@@ -180,3 +180,40 @@ export function polyline(ctx: Ctx, pts: readonly P2[], curve = false): void {
     else ctx.lineTo(p.x, p.z);
   });
 }
+
+// ── The belt holes ──────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The D-shaped hole a belt's peg goes into, measured from the printed board (tile-blank.glb): a
+ * round hole of `radius`, its centre `centre` mm in from the tile's edge, cut straight on the side
+ * of the edge by a chord `flat` mm in from it. So it reaches from 2.165 to 7.135 mm in from the edge
+ * and is 6.75 mm wide along it. Every connection position whose role is 'belt' has one; inputs,
+ * outputs, mine exits and unused positions have none.
+ */
+export const HOLE = { radius: 3.375, centre: 3.76, flat: 2.165 } as const;
+
+type HolePort = { readonly x: number; readonly z: number; readonly nx: number; readonly nz: number };
+
+/**
+ * The outline of the hole at a port as points, clockwise as seen from above, grown outwards by
+ * `grow` mm all round (negative: shrunk). `segments` straight pieces make the round part; the
+ * first and the last point are the two corners of the D, so the chord closes the outline.
+ */
+export function holeOutline(q: HolePort, grow = 0, segments = 8): P2[] {
+  const r = HOLE.radius + grow, c = HOLE.centre - HOLE.flat + grow;
+  const cx = q.x - q.nx * HOLE.centre, cz = q.z - q.nz * HOLE.centre, half = Math.acos(clamp(c / r, -1, 1));
+  // Angles are measured from the outward normal; the arc runs the long way round, through the inward side.
+  const out: P2[] = [], a0 = Math.atan2(q.nz, q.nx);
+  for (let i = 0; i <= segments; i++) {
+    const a = a0 + half + ((2 * Math.PI - 2 * half) * i) / segments;
+    out.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r });
+  }
+  return out;
+}
+
+/** Begin a path round the belt hole at a port, grown by `grow` mm: for a printed edge round the cut (a die cut wanders by up to 1 mm). */
+export function holePath(ctx: Ctx | Path2D, q: HolePort, grow = 0): void {
+  if ('beginPath' in ctx) ctx.beginPath();
+  holeOutline(q, grow, 28).forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
+  ctx.closePath();
+}

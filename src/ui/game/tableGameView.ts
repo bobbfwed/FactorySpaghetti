@@ -31,6 +31,8 @@ import { h, morph } from '../dom';
 import type { View } from '../menuView';
 import { tableFailed } from '../viewPref';
 import { borrowTable } from '../tableHost';
+import { showTheme, showThemeFirst, warmTheme } from '../tableTheme';
+import { DEFAULT_THEME, themeOf, type ThemeId } from '../../themes';
 import { takeBackdrop } from '../backdrop/backdropMount';
 import { gameEntry } from '../backdrop/backdrop';
 import { bankPanel } from './bank';
@@ -535,6 +537,7 @@ export function tableGameView(ctrl: AppController): View {
     const colors = r.seats.map(s => s.color as PlayerColor);
     const ck = colors.join(',');
     if (ck !== colorsKey && table && !colorsHeld) { colorsKey = ck; table.setPlayerColors(colors); }
+    askTheme(r);
     stage.receive(r);
     const s = ctrl.mySeat;
     if (gameChanged || s !== seat) {
@@ -542,6 +545,16 @@ export function tableGameView(ctrl: AppController): View {
       if (s !== seat) applyHomeView(g, s);
       seat = s; play.update(g, s as PlayerId | null);
     }
+  }
+
+  /** The look last asked of the table (null: none yet). */
+  let themeAsked: ThemeId | null = null;
+  /** The host chose another look of the board: the table changes to it when it can draw it. */
+  function askTheme(r: Room): void {
+    const id = themeOf(r.settings.theme);
+    if (!table || colorsHeld || id === themeAsked) return;
+    themeAsked = id;
+    void showTheme(table, id);
   }
 
   /** Look from the player's own side of the table (seat.ts); the table keeps a view the player moved. */
@@ -750,6 +763,7 @@ export function tableGameView(ctrl: AppController): View {
       const colors = r.seats.map(s => s.color as PlayerColor);
       colorsKey = colors.join(',');
       table.setPlayerColors(colors);
+      askTheme(r);
     },
   };
   // The setup of the board is shown when this screen opens on a new game (stage.ts).
@@ -1689,13 +1703,23 @@ export function tableGameView(ctrl: AppController): View {
     // Coming from the start menu or the lobby: the board shown behind them. When this game's setup
     // is about to play, the table keeps that board and the setup first clears it away round Mine 1
     // (stage.ts clearFirst); any other way in, the table starts empty and fades in from black.
+    // The start menu's board is always the 3D-printed one: a game with another look does not clear it
+    // away but fades in once its look is ready, so the whole setup plays in that look.
     const from = takeBackdrop();
-    const entry = gameEntry(from, stage.setupWillPlay(), feelState.speed === 'off');
+    const look = themeOf((room ?? ctrl.room)?.settings.theme);
+    warmTheme(look);
+    const entry = gameEntry(from, look === DEFAULT_THEME && stage.setupWillPlay(), feelState.speed === 'off');
     const handover = entry === 'keep';
     try {
       const t = await borrowTable(canvas, { label: 'The game table. Drag to move, pinch or scroll to zoom.', keep: handover });
       if (!t) return;
       if (disposed) { t.dispose(); return; }
+      if (!handover) {
+        // The table may still have the look of the screen before: the game's comes first.
+        themeAsked = look;
+        await showThemeFirst(t, look);
+        if (disposed) { t.dispose(); return; }
+      }
       table = t;
       loading.remove();
       const fading = (cls: string): HTMLElement => {
@@ -1746,6 +1770,7 @@ export function tableGameView(ctrl: AppController): View {
           colorsKey = colors.join(',');
           t.setPlayerColors(colors);
         }
+        askTheme(room);
         stage.tableReady();
         const g = (shownRoom ?? room).game;
         if (g) boardSize = g.board.length;

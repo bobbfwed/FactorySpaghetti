@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { precacheEntries, totalBytes } from './src/app/precache';
+import { precacheEntries, themeEntries, totalBytes } from './src/app/precache';
 import { fileURLToPath } from 'node:url';
 
 // Version label shown in the app: "<package.json version>+<short git SHA>".
@@ -34,8 +34,9 @@ function voiceVersion(): string {
 /**
  * Fills the placeholders in the copied public/sw.js: the app version (so every deploy changes the
  * worker and triggers the "Update ready" notice), the list of every built file to store for
- * offline play, each with a content revision (see src/app/precache.ts; the voice clips are left
- * out), and the voice clips' version (their own store).
+ * offline play, each with a content revision (see src/app/precache.ts; the voice clips and
+ * the pictures of the looks of the board are left out), the voice clips' version (their own store), and
+ * the list of the looks' pictures (kept once loaded).
  */
 function listFiles(dir: string, root = dir): { path: string; bytes: Uint8Array }[] {
   const out: { path: string; bytes: Uint8Array }[] = [];
@@ -59,19 +60,23 @@ function serviceWorkerManifest(): Plugin {
       const swPath = join(outDir, 'sw.js');
       if (!existsSync(swPath)) return;
       // Every file in the build folder (the public folder is copied there before this runs).
-      const entries = precacheEntries(listFiles(outDir));
+      const built = listFiles(outDir);
+      const entries = precacheEntries(built);
       const files = entries.map((e) => [e.url, e.rev]);
+      const themeFiles = themeEntries(built);
       // eslint-disable-next-line no-console
-      console.log(`service worker: ${entries.length} files, ${(totalBytes(entries) / 1024 / 1024).toFixed(2)} MB stored for offline play`);
+      console.log(`service worker: ${entries.length} files, ${(totalBytes(entries) / 1024 / 1024).toFixed(2)} MB stored for offline play; ${themeFiles.length} pictures of the looks of the board, ${(totalBytes(themeFiles) / 1024 / 1024).toFixed(2)} MB, stored once used`);
       const versionToken = "'__APP_VERSION__'";
       const listToken = '/* __PRECACHE_LIST__ */ []';
       const voiceToken = "'__VOICE_VERSION__'";
+      const themeToken = '/* __THEME_FILES__ */ []';
       const source = readFileSync(swPath, 'utf8');
-      if (!source.includes(versionToken) || !source.includes(listToken) || !source.includes(voiceToken)) {
+      if (![versionToken, listToken, voiceToken, themeToken].every((t) => source.includes(t))) {
         throw new Error('public/sw.js: build placeholders not found');
       }
       writeFileSync(swPath, source.replace(versionToken, JSON.stringify(APP_VERSION)).replace(listToken, JSON.stringify(files))
-        .replace(voiceToken, JSON.stringify(voiceVersion())));
+        .replace(voiceToken, JSON.stringify(voiceVersion()))
+        .replace(themeToken, JSON.stringify(themeFiles.map((e) => [e.url, e.rev]))));
     },
   };
 }

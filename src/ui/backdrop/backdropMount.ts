@@ -14,6 +14,8 @@
 import './backdrop.css';
 import { h } from '../dom';
 import { borrowTable } from '../tableHost';
+import { showTheme } from '../tableTheme';
+import { DEFAULT_THEME } from '../../themes';
 import { planTransition, isTableStep } from '../../table/transition';
 import { moveFocus } from '../../table/focus';
 import { deviceStorage, loadFeel, prefersReducedMotion } from '../game/feel';
@@ -92,6 +94,8 @@ export function createBackdrop(): Backdrop {
       mark('bd:borrow');
       return borrowTable(stage, { label: '', onLost }).then((t): BackdropTable | null => {
         mark('bd:table');
+        // The start menu always shows the 3D-printed pieces, whatever look the game before it had.
+        if (t) void showTheme(t, DEFAULT_THEME);
         return t && { ...t, whenDrawn: (fn) => whenDrawn((f) => t.onFrame(f), drawnPage, fn) };
       });
     },

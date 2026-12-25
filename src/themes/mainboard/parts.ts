@@ -2,23 +2,33 @@
 // Precise shapes, no outlines: depth comes from bevels, pads under the parts and close shadows.
 
 import { bolt, icon, plus } from '../lib/flat';
-import type { Material, P2 } from '../lib/types';
+import { holePath } from '../lib/flat';
+import type { Material, P2, Port } from '../lib/types';
 import { GREEN, POWER, TAU, at, box, fillCircle, halo, line, linear, ngon, radial, rgba, strokeCircle, tone, type Ctx, type Rng } from '../shared-mainboard/kit';
 
+/**
+ * The board is a deep green-black solder mask. Gold (muted) is kept for the way material takes:
+ * inputs, outputs and mine exits. Everything else is black, dark grey, tin and aluminium, with
+ * muted copper only on coils.
+ */
 export const C = {
-  mask: '#191b1f', maskDeep: '#0f1012', trace: '#4f4332', traceHi: '#866e49', hatch: '#23262b',
-  gold: '#d6b25a', goldHi: '#f8e9ac', goldLo: '#8a6f2c', copper: '#c97a45', copperHi: '#f1b98a', copperLo: '#7a4324',
-  silk: '#e9e7de', tin: '#c6cace', tinHi: '#f6f8f9', tinLo: '#7d838a', chip: '#2a2c30', chipHi: '#40444a', chipLo: '#17181b',
+  mask: '#17201c', maskDeep: '#0b110e', trace: '#1e2a25', traceHi: '#2c3b34',
+  gold: '#b6984f', goldHi: '#dcc88a', goldLo: '#735f2b', copper: '#a2653f', copperHi: '#c99672', copperLo: '#5c341f',
+  silk: '#e9e7de', silkFaint: 'rgba(233,231,222,0.3)', tin: '#c6cace', tinHi: '#f6f8f9', tinLo: '#7d838a', tinDull: '#6d747b', chip: '#2a2c30', chipHi: '#40444a', chipLo: '#17181b',
 } as const;
 const SHADOW = 'rgba(0,0,0,0.75)';
 
 // ── Copper under the mask, gold where it is bare ────────────────────────────────────────────────
 
-/** Traces under the solder mask: every line of `lines` as one lane `w` mm wide. */
+/**
+ * Traces under the solder mask: every line of `lines` as one lane `w` mm wide. They are the board's
+ * own black: all that shows is the ridge the mask makes over the copper, a dark foot on both sides
+ * and a soft light along the top (the light comes from straight above, whichever way a piece lies).
+ */
 export function traces(ctx: Ctx, lines: readonly (readonly P2[])[], w = 0.62): void {
   ctx.save();
   ctx.lineJoin = 'miter'; ctx.miterLimit = 4; ctx.lineCap = 'butt';
-  for (const [color, width] of [[C.maskDeep, w + 0.5], [C.trace, w], [C.traceHi, w * 0.36]] as const) {
+  for (const [color, width] of [[C.maskDeep, w + 0.42], [C.trace, w], [C.traceHi, w * 0.34]] as const) {
     ctx.strokeStyle = color; ctx.lineWidth = width;
     ctx.beginPath();
     for (const l of lines) l.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
@@ -27,11 +37,12 @@ export function traces(ctx: Ctx, lines: readonly (readonly P2[])[], w = 0.62): v
   ctx.restore();
 }
 
-/** A via: a small plated hole. */
+/** A via under the mask: a small dimple with a raised rim. */
 export function via(ctx: Ctx, x: number, z: number, r = 0.66): void {
-  fillCircle(ctx, x, z, r + 0.3, C.maskDeep);
-  fillCircle(ctx, x, z, r, radial(ctx, x, z, r * 0.3, r, [[0, '#5c4c2a'], [0.55, '#b39552'], [1, '#7f6a3a']]));
-  fillCircle(ctx, x, z, r * 0.42, '#08090a');
+  fillCircle(ctx, x, z, r + 0.24, C.maskDeep);
+  fillCircle(ctx, x, z, r, C.traceHi);
+  fillCircle(ctx, x, z, r * 0.62, C.trace);
+  fillCircle(ctx, x, z, r * 0.36, '#070b09');
 }
 
 const goldAcross = (ctx: Ctx, a: P2, b: P2): CanvasGradient => linear(ctx, a.x, a.z, b.x, b.z, [[0, C.goldLo], [0.14, C.gold], [0.5, C.goldHi], [0.86, C.gold], [1, C.goldLo]]);
@@ -60,29 +71,28 @@ export function laneArrow(ctx: Ctx, x: number, z: number, turn: number, w = 6.4)
   });
 }
 
-/** A plated socket hole: where a belt plugs in. */
-export function socket(ctx: Ctx, x: number, z: number, turn: number): void {
-  fillCircle(ctx, x, z, 3.25, C.maskDeep);
-  fillCircle(ctx, x, z, 2.75, radial(ctx, x, z, 1.1, 2.75, [[0, C.goldLo], [0.3, C.gold], [0.55, C.goldHi], [0.8, C.gold], [1, C.goldLo]]));
-  fillCircle(ctx, x, z, 1.2, radial(ctx, x, z, 0, 1.2, [[0, '#22201c'], [0.7, '#0c0c0c'], [1, '#000000']]));
-  // Silkscreen brackets on both sides.
+/**
+ * Round a belt hole: nothing but a faint silkscreen line, printed 1.2 mm outside the cut so that a
+ * die that wanders by a millimetre still lands inside it. The hole itself is the socket.
+ */
+export function socket(ctx: Ctx, q: Port): void {
   ctx.save();
-  ctx.strokeStyle = C.silk; ctx.lineWidth = 0.28; ctx.lineCap = 'butt';
-  for (const s of [0, Math.PI]) { ctx.beginPath(); ctx.arc(x, z, 3.85, turn + s + Math.PI / 2 - 0.62, turn + s + Math.PI / 2 + 0.62); ctx.stroke(); }
+  holePath(ctx, q, 1.2); ctx.fillStyle = 'rgba(8,12,10,0.55)'; ctx.fill();
+  holePath(ctx, q, 1.2); ctx.strokeStyle = 'rgba(233,231,222,0.3)'; ctx.lineWidth = 0.24; ctx.lineJoin = 'round'; ctx.stroke();
   ctx.restore();
 }
 
-/** A bare round gold pad (test point, fiducial). */
+/** A bare round tin pad (test point, fiducial). */
 export function pad(ctx: Ctx, x: number, z: number, r: number, ring = true): void {
-  if (ring) fillCircle(ctx, x, z, r * 2, C.maskDeep);
-  fillCircle(ctx, x, z, r, radial(ctx, x, z, 0, r, [[0, C.goldHi], [0.6, C.gold], [1, C.goldLo]]));
+  if (ring) fillCircle(ctx, x, z, r * 1.8, C.maskDeep);
+  fillCircle(ctx, x, z, r, radial(ctx, x, z, 0, r, [[0, '#b9bec3'], [0.6, '#8e949a'], [1, C.tinDull]]));
 }
 
 // ── Silkscreen ──────────────────────────────────────────────────────────────────────────────────
 
 export function silkBox(ctx: Ctx, x: number, z: number, w: number, h: number, r = 0.6, gap = 0): void {
   ctx.save();
-  ctx.strokeStyle = C.silk; ctx.lineWidth = 0.26;
+  ctx.strokeStyle = C.silkFaint; ctx.lineWidth = 0.26;
   if (gap > 0) ctx.setLineDash([w - gap, gap]);
   box(ctx, x, z, w, h, r); ctx.stroke();
   ctx.restore();
@@ -105,9 +115,9 @@ export function plusMark(ctx: Ctx, x: number, z: number, size: number, color = '
 export function chipPart(ctx: Ctx, x: number, z: number, turn: number, l = 3, kind: 'cap' | 'res' = 'cap'): void {
   at(ctx, x, z, turn, () => {
     const w = l * 0.52;
-    for (const s of [-1, 1]) { box(ctx, s * l * 0.4, 0, l * 0.42, w + 0.5, 0.15); ctx.fillStyle = C.gold; ctx.fill(); }
-    halo(ctx, SHADOW, 0.35, () => { box(ctx, 0, 0, l, w, 0.12); ctx.fillStyle = kind === 'cap' ? '#b89264' : '#1c1d20'; ctx.fill(); });
-    box(ctx, 0, 0, l * 0.56, w, 0); ctx.fillStyle = kind === 'cap' ? linear(ctx, 0, -w / 2, 0, w / 2, [[0, '#a37d52'], [0.5, '#d2b184'], [1, '#a37d52']]) : linear(ctx, 0, -w / 2, 0, w / 2, [[0, '#141518'], [0.5, '#30333a'], [1, '#141518']]); ctx.fill();
+    for (const s of [-1, 1]) { box(ctx, s * l * 0.4, 0, l * 0.42, w + 0.5, 0.15); ctx.fillStyle = C.tinDull; ctx.fill(); }
+    halo(ctx, SHADOW, 0.35, () => { box(ctx, 0, 0, l, w, 0.12); ctx.fillStyle = kind === 'cap' ? '#5d564c' : '#1c1d20'; ctx.fill(); });
+    box(ctx, 0, 0, l * 0.56, w, 0); ctx.fillStyle = kind === 'cap' ? linear(ctx, 0, -w / 2, 0, w / 2, [[0, '#57514a'], [0.5, '#7b746a'], [1, '#57514a']]) : linear(ctx, 0, -w / 2, 0, w / 2, [[0, '#141518'], [0.5, '#30333a'], [1, '#141518']]); ctx.fill();
     for (const s of [-1, 1]) { box(ctx, s * l * 0.39, 0, l * 0.22, w, 0.1); ctx.fillStyle = linear(ctx, 0, -w / 2, 0, w / 2, [[0, C.tinLo], [0.5, C.tinHi], [1, C.tinLo]]); ctx.fill(); }
     if (kind === 'res') { ctx.fillStyle = 'rgba(233,231,222,0.8)'; for (const k of [-0.2, 0, 0.2]) ctx.fillRect(k * l - 0.07 * l, -w * 0.22, 0.1 * l, w * 0.44); }
   });
@@ -118,7 +128,7 @@ export function can(ctx: Ctx, x: number, z: number, r: number, turn = 0): void {
   halo(ctx, SHADOW, 1.1, () => fillCircle(ctx, x, z, r, '#15161a'));
   fillCircle(ctx, x, z, r, radial(ctx, x, z, r * 0.8, r, [[0, '#2a2d35'], [0.5, '#1a1c22'], [1, '#0c0d10']]));
   // The stripe that marks its minus side.
-  ctx.beginPath(); ctx.arc(x, z, r, turn - 0.62, turn + 0.62); ctx.arc(x, z, r * 0.8, turn + 0.62, turn - 0.62, true); ctx.closePath(); ctx.fillStyle = '#c9a856'; ctx.fill();
+  ctx.beginPath(); ctx.arc(x, z, r, turn - 0.62, turn + 0.62); ctx.arc(x, z, r * 0.8, turn + 0.62, turn - 0.62, true); ctx.closePath(); ctx.fillStyle = '#8c9298'; ctx.fill();
   fillCircle(ctx, x, z, r * 0.82, radial(ctx, x, z, 0, r * 0.82, [[0, '#fafbfb'], [0.55, '#d5d9dc'], [0.9, '#a1a6ac'], [1, '#6f757c']]));
   // The pressed vent.
   ctx.save();
@@ -148,7 +158,7 @@ export function toroid(ctx: Ctx, x: number, z: number, r: number, turns = 22, tu
 
 /** A moulded power choke: a grey block with rounded corners. */
 export function choke(ctx: Ctx, x: number, z: number, s: number): void {
-  for (const k of [-1, 1]) { box(ctx, x + k * s * 0.5, z, s * 0.3, s * 0.7, 0.1); ctx.fillStyle = C.gold; ctx.fill(); }
+  for (const k of [-1, 1]) { box(ctx, x + k * s * 0.5, z, s * 0.3, s * 0.7, 0.1); ctx.fillStyle = C.tinDull; ctx.fill(); }
   halo(ctx, SHADOW, 0.8, () => { box(ctx, x, z, s, s, s * 0.16); ctx.fillStyle = '#4c5057'; ctx.fill(); });
   box(ctx, x, z, s, s, s * 0.16); ctx.fillStyle = radial(ctx, x, z, 0, s * 0.75, [[0, '#7b8088'], [0.7, '#5a5e66'], [1, '#3a3d43']]); ctx.fill();
   box(ctx, x, z, s * 0.66, s * 0.66, s * 0.2); ctx.strokeStyle = 'rgba(20,22,25,0.5)'; ctx.lineWidth = 0.2; ctx.stroke();
@@ -182,8 +192,8 @@ export function heatPipe(ctx: Ctx, pts: readonly P2[], w = 2.1): void {
 export function chipBody(ctx: Ctx, x: number, z: number, w: number, h: number, r = 1): void {
   halo(ctx, SHADOW, 1.4, () => { box(ctx, x, z, w, h, r); ctx.fillStyle = C.chipLo; ctx.fill(); });
   box(ctx, x, z, w, h, r); ctx.fillStyle = C.chipLo; ctx.fill();
-  box(ctx, x, z, w - 0.5, h - 0.5, r); ctx.fillStyle = '#6a6f77'; ctx.fill();
-  box(ctx, x, z, w - 1.5, h - 1.5, r * 0.7); ctx.fillStyle = radial(ctx, x, z, 2, Math.max(w, h) * 0.7, [[0, '#4d5158'], [1, '#3c4046']]); ctx.fill();
+  box(ctx, x, z, w - 0.5, h - 0.5, r); ctx.fillStyle = '#7d838b'; ctx.fill();
+  box(ctx, x, z, w - 1.5, h - 1.5, r * 0.7); ctx.fillStyle = radial(ctx, x, z, 2, Math.max(w, h) * 0.7, [[0, '#50555c'], [1, '#3f4349']]); ctx.fill();
 }
 
 /** A row of legs along one side of a chip: `n` of them, `pitch` apart, centred on (x, z), pointing along `turn`. */
@@ -191,7 +201,7 @@ export function legs(ctx: Ctx, x: number, z: number, turn: number, n: number, pi
   at(ctx, x, z, turn, () => {
     for (let i = 0; i < n; i++) {
       const y = (i - (n - 1) / 2) * pitch;
-      box(ctx, len * 0.78, y, len * 0.62, w + 0.55, 0.12); ctx.fillStyle = C.gold; ctx.fill();
+      box(ctx, len * 0.78, y, len * 0.62, w + 0.55, 0.12); ctx.fillStyle = C.tinDull; ctx.fill();
       halo(ctx, 'rgba(0,0,0,0.6)', 0.3, () => { ctx.fillStyle = linear(ctx, 0, 0, len, 0, [[0, C.tinLo], [0.28, C.tinHi], [0.5, C.tin], [0.72, C.tinLo], [0.9, C.tinHi], [1, C.tin]]); ctx.fillRect(-0.2, y - w / 2, len + 0.2, w); });
     }
   });
@@ -245,7 +255,7 @@ export function terminal(ctx: Ctx, x: number, z: number, turn: number, n: number
 export function coinCell(ctx: Ctx, x: number, z: number, r: number): void {
   halo(ctx, SHADOW, 1.6, () => fillCircle(ctx, x, z, r + 2.2, '#15161a'));
   // The holder, with three tabs soldered down.
-  for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + (i * TAU) / 3 + Math.PI / 3; at(ctx, x + Math.cos(a) * (r + 2.6), z + Math.sin(a) * (r + 2.6), a, () => { box(ctx, 0, 0, 3.6, 4.4, 0.5); ctx.fillStyle = radial(ctx, 0, 0, 0, 3, [[0, C.goldHi], [1, C.gold]]); ctx.fill(); }); }
+  for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + (i * TAU) / 3 + Math.PI / 3; at(ctx, x + Math.cos(a) * (r + 2.6), z + Math.sin(a) * (r + 2.6), a, () => { box(ctx, 0, 0, 3.6, 4.4, 0.5); ctx.fillStyle = radial(ctx, 0, 0, 0, 3, [[0, '#aeb4ba'], [1, C.tinDull]]); ctx.fill(); }); }
   fillCircle(ctx, x, z, r + 2.2, radial(ctx, x, z, r, r + 2.2, [[0, '#0d0e10'], [0.4, '#2c2f35'], [1, '#131417']]));
   // The cell.
   fillCircle(ctx, x, z, r, radial(ctx, x, z, 0, r, [[0, '#f3f5f6'], [0.5, '#d9dde0'], [0.86, '#b2b7bc'], [0.94, '#eef0f1'], [1, '#858b92']]));
@@ -259,7 +269,7 @@ export function coinCell(ctx: Ctx, x: number, z: number, r: number): void {
   ctx.restore();
   // The spring clip that holds it.
   at(ctx, x, z, Math.PI / 2, () => {
-    halo(ctx, SHADOW, 0.6, () => { ctx.beginPath(); ctx.moveTo(r + 2.4, -2.6); ctx.lineTo(r - 4.4, -1.5); ctx.lineTo(r - 4.4, 1.5); ctx.lineTo(r + 2.4, 2.6); ctx.closePath(); ctx.fillStyle = linear(ctx, 0, -2.6, 0, 2.6, [[0, C.goldLo], [0.5, C.goldHi], [1, C.goldLo]]); ctx.fill(); });
+    halo(ctx, SHADOW, 0.6, () => { ctx.beginPath(); ctx.moveTo(r + 2.4, -2.6); ctx.lineTo(r - 4.4, -1.5); ctx.lineTo(r - 4.4, 1.5); ctx.lineTo(r + 2.4, 2.6); ctx.closePath(); ctx.fillStyle = linear(ctx, 0, -2.6, 0, 2.6, [[0, C.tinLo], [0.5, C.tinHi], [1, C.tinLo]]); ctx.fill(); });
   });
 }
 

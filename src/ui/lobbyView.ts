@@ -25,6 +25,9 @@ import type { View } from './menuView';
 import { tutorSwitch } from './tutorSwitch';
 import { openIntro } from './intro/open';
 import { introSeen } from './intro/introPref';
+import { revealChosenTheme, themeSetting, themeShown } from './themePicker';
+import { warmTheme } from './tableTheme';
+import { themeOf } from '../themes';
 
 export function lobbyView(ctrl: AppController): View {
   const el = h('main', { class: 'screen lobby' });
@@ -36,6 +39,8 @@ export function lobbyView(ctrl: AppController): View {
     append(fresh, render(ctrl, room));
     morph(el, fresh);
     syncSelects(el);
+    revealChosenTheme(el);
+    warmTheme(themeOf(room.settings.theme));
   };
   return { el, update };
 }
@@ -269,10 +274,11 @@ function stepper(label: string, sub: string, value: number, steps: readonly numb
  * Settings this viewer cannot change (a guest or visitor in the lobby, or a saved game's timers):
  * only the chosen values, as plain "name: value" lines under a heading, nothing that looks pressable.
  */
-function settingsSummary(heading: string, lines: readonly SettingLine[]): HTMLElement {
+function settingsSummary(heading: string, lines: readonly SettingLine[], more: Child = null): HTMLElement {
   return h('section', { class: 'settings-summary', attrs: { 'aria-label': heading } },
     h('h3', { class: 'label', text: heading }),
-    h('dl', null, lines.map(l => h('div', { class: 'kv' }, h('dt', { text: l.name }), h('dd', { text: l.value })))));
+    h('dl', null, lines.map(l => h('div', { class: 'kv' }, h('dt', { text: l.name }), h('dd', { text: l.value })))),
+    more);
 }
 
 const BOT_SPEED_HINT: Record<BotSpeed, string> = {
@@ -299,16 +305,16 @@ function stepTimerStepper(ctrl: AppController, st: RoomSettings): HTMLElement {
     st.stepTimeoutMs, STEP_STEPS, v => ctrl.configure({ stepTimeoutMs: v }));
 }
 
-/** A saved game's timers: the host may change them while the game is on hold; anyone else reads them. */
-function resumeTimers(ctrl: AppController, st: RoomSettings, editable: boolean, isHost: boolean): HTMLElement {
-  if (editable) return h('div', { class: 'settings' }, timerSteppers(ctrl, st));
-  return settingsSummary(isHost ? 'Timers' : 'Timers · set by the host', timerSettingLines(st));
+/** A saved game's timers and the look of the board: the host may change them while the game is on hold; anyone else reads them. */
+export function resumeTimers(ctrl: AppController, st: RoomSettings, editable: boolean, isHost: boolean): HTMLElement {
+  if (editable) return h('div', { class: 'settings' }, timerSteppers(ctrl, st), themeSetting(ctrl, st, ctrl.state.solo));
+  return settingsSummary(isHost ? 'Timers' : 'Timers · set by the host', timerSettingLines(st), themeShown(st));
 }
 
 /** The lobby's settings: the host's controls, or for everyone else what the host has chosen. */
-function settingsBlock(ctrl: AppController, room: Room, isHost: boolean): HTMLElement {
+export function settingsBlock(ctrl: AppController, room: Room, isHost: boolean): HTMLElement {
   const st = room.settings;
-  if (!isHost) return settingsSummary('Game settings · set by the host', lobbySettingLines(st));
+  if (!isHost) return settingsSummary('Game settings · set by the host', lobbySettingLines(st), themeShown(st));
   const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
   const seg = <T extends string | number>(items: { v: T; label: string }[], cur: T, set: (v: T) => unknown, name: string): HTMLElement =>
     h('span', { class: 'seg', attrs: { role: 'group', 'aria-label': name } }, items.map(it =>
@@ -321,6 +327,7 @@ function settingsBlock(ctrl: AppController, room: Room, isHost: boolean): HTMLEl
       h('div', { class: 'k' }, 'Bot speed', h('small', { text: BOT_SPEED_HINT[botSpeedOf(st)] })),
       h('div', { class: 'v' }, seg(BOT_SPEEDS.map(v => ({ v, label: BOT_SPEED_LABEL[v] })), botSpeedOf(st), v => ctrl.setBotSpeed(v), 'Bot speed'))),
     timerSteppers(ctrl, st),
+    themeSetting(ctrl, st, false),
     introSwitch(ctrl, room, false),
     h('div', { class: 'set wide' },
       h('div', { class: 'k' }, 'If a player drops', h('small', {
@@ -337,7 +344,7 @@ function settingsBlock(ctrl: AppController, room: Room, isHost: boolean): HTMLEl
 
 /**
  * A solo game's set-up: nothing about rooms, codes or ready flags (nobody else joins). Players,
- * bot speed, the three timers (off to begin with), your colour, the bots' levels, and Start.
+ * bot speed, the three timers (off to begin with), your colour, the look of the board, the bots' levels, and Start.
  */
 function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobbyInfo>): Child[] {
   const st = room.settings;
@@ -373,6 +380,7 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
         h('div', { class: 'set wide' },
           h('div', { class: 'k' }, 'Your colour'),
           h('div', { class: 'v swatches' }, swatches)),
+        themeSetting(ctrl, st, true),
         // Each opponent, and which kind of bot plays it.
         bots.map(b => h('div', { class: 'set wide bot-set', attrs: { 'data-bot-seat': String(b.index) } },
           h('div', { class: 'k' }, h('span', { class: 'sw', style: `--seat:${COLORS[b.color]}` }), ' ', h('b', { text: b.name, style: `color:${COLORS[b.color]}` }),
