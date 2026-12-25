@@ -18,7 +18,7 @@ interface GroundOptions { readonly boulders: number; readonly yard?: ((x: number
 
 const tone = ramp([[0, '#2d2925'], [0.2, '#665f56'], [0.5, '#a39b8e'], [0.78, '#cbc3b4'], [1, '#f1ecdf']]);
 const PIT_OUT = 24.6, PIT_IN = 11.6;
-let grainTile: HTMLCanvasElement | null = null;
+let grainTile: HTMLCanvasElement | null = null, weatherTile: HTMLCanvasElement | null = null;
 
 /** Brightness a crater adds at `t` = distance / radius: dark walls, a bright crest, pale ejecta. */
 function craterTone(t: number, depth: number, fresh: number, ray: number): number {
@@ -225,50 +225,6 @@ function symbol(ctx: Ctx, m: Material, x: number, z: number, size: number): void
   icon(ctx, m, x, z, size, { fill: GREEN[m], stroke: m === 'ore' || m === 'plate' ? '#1d3a1c' : '#0b1f0e', width: size * 0.045 });
 }
 
-function hazardBorder(ctx: Ctx, hx: number, hz: number, w: number): void {
-  ctx.save();
-  ctx.beginPath(); ctx.rect(-hx - w, -hz - w, (hx + w) * 2, (hz + w) * 2); ctx.rect(-hx, -hz, hx * 2, hz * 2);
-  ctx.clip('evenodd');
-  ctx.fillStyle = C.hazard; ctx.fillRect(-hx - w, -hz - w, (hx + w) * 2, (hz + w) * 2);
-  ctx.strokeStyle = '#1b1c1e'; ctx.lineWidth = 0.8;
-  ctx.beginPath();
-  for (let a = -hx - hz - 4; a < hx + hz + 4; a += 2.2) { ctx.moveTo(a - 30, -30); ctx.lineTo(a + 30, 30); }
-  ctx.stroke();
-  ctx.restore();
-}
-
-/** The module deck: calm, dark, marked at its corners. */
-function deck(ctx: Ctx): void {
-  hazardBorder(ctx, 15, 13, 1.25);
-  const g = ctx.createLinearGradient(0, -13, 0, 13);
-  g.addColorStop(0, '#42464a'); g.addColorStop(0.5, '#3b3e42'); g.addColorStop(1, '#42464a');
-  ctx.fillStyle = g; ctx.fillRect(-15, -13, 30, 26);
-  ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 0.18;
-  ctx.beginPath();
-  for (let x = -10; x <= 10; x += 5) { ctx.moveTo(x, -13); ctx.lineTo(x, 13); }
-  for (let z = -8.67; z <= 9; z += 4.33) { ctx.moveTo(-15, z); ctx.lineTo(15, z); }
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(238,236,228,0.8)'; ctx.lineWidth = 0.42; ctx.lineCap = 'butt';
-  ctx.beginPath();
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { ctx.moveTo(sx * 13.6, sz * 8.6); ctx.lineTo(sx * 13.6, sz * 11.6); ctx.lineTo(sx * 10.6, sz * 11.6); }
-  ctx.stroke();
-}
-
-/** The roof of the main hall, a little larger than the deck that lies on it. */
-function hall(ctx: Ctx, path: () => void, ribs: number): void {
-  standing(ctx, 3.2, 0.7, () => { path(); ctx.fillStyle = C.hullShade; ctx.fill(); });
-  const g = ctx.createRadialGradient(0, 0, 12, 0, 0, 24);
-  g.addColorStop(0, '#ecebe5'); g.addColorStop(1, '#c6c4bd');
-  path(); ctx.fillStyle = g; ctx.fill();
-  ctx.save(); path(); ctx.clip();
-  ctx.strokeStyle = 'rgba(96,94,88,0.38)'; ctx.lineWidth = 0.2;
-  ctx.beginPath();
-  for (let i = 0; i <= ribs; i++) { const x = -24 + (48 * i) / ribs; ctx.moveTo(x, -22); ctx.lineTo(x, 22); }
-  ctx.stroke();
-  ctx.restore();
-  path(); ctx.strokeStyle = 'rgba(70,68,63,0.75)'; ctx.lineWidth = 0.3; ctx.stroke();
-}
-
 /** A dark mouth where a conveyor goes into the hall, at `s` mm before the end of its line. */
 function portal(ctx: Ctx, pts: readonly P2[], back: number): void {
   const a = pts[pts.length - 1]!, b = pts[pts.length - 2]!, l = Math.hypot(a.x - b.x, a.z - b.z), tx = (a.x - b.x) / l, tz = (a.z - b.z) / l;
@@ -342,108 +298,288 @@ function film(ctx: Ctx, p: PieceInfo): void {
   ctx.restore();
 }
 
+function weathered(ctx: Ctx, path: () => void, strength = 0.62): void {
+  // Dust, streaks and stains over anything built, so that it belongs to the photograph.
+  if (!weatherTile) {
+    weatherTile = document.createElement('canvas'); weatherTile.width = weatherTile.height = 256;
+    const g = weatherTile.getContext('2d')!, img = g.createImageData(256, 256), a = fbm(70, 811, 5, 0.62), b = fbm(9, 433, 3, 0.6);
+    for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const v = 128 + (a(i, j) - 0.5) * 210 + (b(i, j * 0.35) - 0.5) * 90, q = (j * 256 + i) * 4; img.data[q] = img.data[q + 1] = img.data[q + 2] = v; img.data[q + 3] = 255; }
+    g.putImageData(img, 0, 0);
+  }
+  ctx.save(); path(); ctx.clip();
+  const pat = ctx.createPattern(weatherTile, 'repeat')!; pat.setTransform(new DOMMatrix().scale(44 / 256));
+  ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = strength; ctx.fillStyle = pat; ctx.fillRect(-80, -50, 160, 100);
+  ctx.restore();
+}
+
+function roof(ctx: Ctx, path: () => void, o: { plates?: number; light?: string; dark?: string } = {}): void {
+  // A flat roof: plating, a parapet, shade gathering towards its edge.
+  standing(ctx, 3.2, 0.72, () => { path(); ctx.fillStyle = C.hullShade; ctx.fill(); });
+  const g = ctx.createRadialGradient(0, 0, 6, 0, 0, 27);
+  g.addColorStop(0, o.light ?? '#e9e8e2'); g.addColorStop(1, o.dark ?? '#bcbab3');
+  path(); ctx.fillStyle = g; ctx.fill();
+  ctx.save(); path(); ctx.clip();
+  const s = o.plates ?? 4.6;
+  ctx.strokeStyle = 'rgba(92,90,84,0.4)'; ctx.lineWidth = 0.2; ctx.beginPath();
+  for (let z = -30, r = 0; z < 30; z += s, r++) { ctx.moveTo(-30, z); ctx.lineTo(30, z); for (let x = -30 + (r % 2) * s; x < 30; x += s * 2) { ctx.moveTo(x, z); ctx.lineTo(x, z + s); } }
+  ctx.stroke();
+  ctx.restore();
+  weathered(ctx, path);
+  path(); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 0.9; ctx.stroke();
+  path(); ctx.strokeStyle = 'rgba(62,60,56,0.85)'; ctx.lineWidth = 0.3; ctx.stroke();
+}
+
+function vault(ctx: Ctx, x: number, z: number, w: number, h: number, along: 'x' | 'z', ribs = 3.4): void {
+  // A vaulted hall: half a cylinder lying on the ground, brightest along its ridge.
+  const path = (): void => rrect(ctx, x, z, w, h, 1.4);
+  standing(ctx, 3.4, 0.75, () => { path(); ctx.fillStyle = C.hullShade; ctx.fill(); });
+  const g = along === 'x' ? ctx.createLinearGradient(0, z - h / 2, 0, z + h / 2) : ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+  for (const [t, c] of [[0, '#7f7d77'], [0.14, '#b3b1aa'], [0.38, '#e6e5df'], [0.5, '#f7f6f1'], [0.62, '#e6e5df'], [0.86, '#b3b1aa'], [1, '#7f7d77']] as const) g.addColorStop(t, c);
+  path(); ctx.fillStyle = g; ctx.fill();
+  ctx.save(); path(); ctx.clip();
+  ctx.lineWidth = 0.24; ctx.beginPath();
+  if (along === 'x') for (let a = x - w / 2 + ribs / 2; a < x + w / 2; a += ribs) { ctx.moveTo(a, z - h / 2); ctx.lineTo(a, z + h / 2); }
+  else for (let a = z - h / 2 + ribs / 2; a < z + h / 2; a += ribs) { ctx.moveTo(x - w / 2, a); ctx.lineTo(x + w / 2, a); }
+  ctx.strokeStyle = 'rgba(70,68,62,0.5)'; ctx.stroke();
+  ctx.translate(0.28, 0.28); ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.stroke();
+  ctx.restore();
+  weathered(ctx, path);
+  path(); ctx.strokeStyle = 'rgba(62,60,56,0.85)'; ctx.lineWidth = 0.3; ctx.stroke();
+}
+
+function sawtooth(ctx: Ctx, x0: number, z0: number, x1: number, z1: number, n: number): void {
+  // A north-light roof: `n` ridges, each a lit slope and a strip of dark glass.
+  const path = (): void => { ctx.beginPath(); ctx.rect(x0, z0, x1 - x0, z1 - z0); };
+  standing(ctx, 3.2, 0.72, () => { path(); ctx.fillStyle = C.hullShade; ctx.fill(); });
+  const w = (x1 - x0) / n;
+  for (let i = 0; i < n; i++) {
+    const a = x0 + i * w, g = ctx.createLinearGradient(a, 0, a + w * 0.7, 0);
+    g.addColorStop(0, '#f3f2ec'); g.addColorStop(1, '#bdbbb4');
+    ctx.fillStyle = g; ctx.fillRect(a, z0, w * 0.7, z1 - z0);
+    const d = ctx.createLinearGradient(a + w * 0.7, 0, a + w, 0);
+    d.addColorStop(0, '#3a4350'); d.addColorStop(1, '#1d222b');
+    ctx.fillStyle = d; ctx.fillRect(a + w * 0.7, z0, w * 0.3, z1 - z0);
+    ctx.strokeStyle = 'rgba(160,180,200,0.4)'; ctx.lineWidth = 0.16; ctx.beginPath();
+    for (let z = z0 + 2; z < z1; z += 2) { ctx.moveTo(a + w * 0.7, z); ctx.lineTo(a + w, z); } ctx.stroke();
+  }
+  weathered(ctx, path);
+  path(); ctx.strokeStyle = 'rgba(62,60,56,0.85)'; ctx.lineWidth = 0.3; ctx.stroke();
+}
+
+function dome(ctx: Ctx, x: number, z: number, r: number, ribs = 0, colour: string = C.hull, dark: string = C.hullShade): void {
+  tank(ctx, x, z, r, colour, dark);
+  ctx.strokeStyle = 'rgba(84,82,76,0.42)'; ctx.lineWidth = 0.2;
+  if (r > 5) for (const k of [0.46, 0.76]) { disc(ctx, x, z, r * k); ctx.stroke(); }
+  if (ribs) { ctx.beginPath(); for (let i = 0; i < ribs; i++) { const a = (i / ribs) * TAU + 0.2; ctx.moveTo(x + Math.cos(a) * r * 0.2, z + Math.sin(a) * r * 0.2); ctx.lineTo(x + Math.cos(a) * r * 0.98, z + Math.sin(a) * r * 0.98); } ctx.stroke(); }
+  weathered(ctx, () => disc(ctx, x, z, r), 0.5);
+  if (r > 5) { disc(ctx, x, z, r * 0.14); ctx.fillStyle = C.graphite; ctx.fill(); }
+}
+
+function fan(ctx: Ctx, x: number, z: number, r: number): void {
+  standing(ctx, 0.5, 0.5, () => { disc(ctx, x, z, r); ctx.fillStyle = '#c9c7c0'; ctx.fill(); });
+  disc(ctx, x, z, r * 0.78); ctx.fillStyle = '#25272a'; ctx.fill();
+  ctx.strokeStyle = '#8b8e92'; ctx.lineWidth = r * 0.22; ctx.beginPath();
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + x; ctx.moveTo(x, z); ctx.lineTo(x + Math.cos(a) * r * 0.7, z + Math.sin(a) * r * 0.7); } ctx.stroke();
+}
+
+function gantry(ctx: Ctx, ax: number, az: number, bx: number, bz: number, w = 2): void {
+  // A crane beam: a white lattice girder with its trolley.
+  const l = Math.hypot(bx - ax, bz - az);
+  ctx.save(); ctx.translate(ax, az); ctx.rotate(Math.atan2(bz - az, bx - ax));
+  standing(ctx, 1.2, 0.6, () => { ctx.fillStyle = '#e9e7e0'; ctx.fillRect(0, -w / 2, l, w); });
+  ctx.strokeStyle = 'rgba(52,50,46,0.8)'; ctx.lineWidth = 0.2; ctx.beginPath();
+  for (let x = 0; x < l - 0.1; x += w) { ctx.moveTo(x, -w / 2); ctx.lineTo(Math.min(l, x + w), w / 2); ctx.moveTo(x, w / 2); ctx.lineTo(Math.min(l, x + w), -w / 2); }
+  ctx.rect(0, -w / 2, l, w); ctx.stroke();
+  standing(ctx, 0.6, 0.6, () => { ctx.fillStyle = C.hazard; ctx.fillRect(l * 0.58, -w * 0.8, w * 1.2, w * 1.6); });
+  for (const x of [0, l]) { ctx.fillStyle = C.graphite; ctx.fillRect(x - 0.7, -w * 0.9, 1.4, w * 1.8); }
+  ctx.restore();
+}
+
+function slab(ctx: Ctx, x: number, z: number, w: number, h: number): void {
+  // A painted slab that carries a symbol.
+  const path = (): void => rrect(ctx, x, z, w, h, 1.6);
+  standing(ctx, 1.4, 0.55, () => { path(); ctx.fillStyle = '#b9b6ad'; ctx.fill(); });
+  path(); ctx.fillStyle = '#e4e2d9'; ctx.fill();
+  weathered(ctx, path, 0.4);
+  rrect(ctx, x, z, w - 1.5, h - 1.5, 1.1); ctx.strokeStyle = 'rgba(44,46,49,0.75)'; ctx.lineWidth = 0.34; ctx.stroke();
+}
+
+function landing(ctx: Ctx, x = 0, z = 0): void {
+  // Where a Control Module sets down: four painted corners.
+  ctx.save(); ctx.strokeStyle = 'rgba(210,168,44,0.95)'; ctx.lineWidth = 0.55; ctx.lineCap = 'butt'; ctx.beginPath();
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { ctx.moveTo(x + sx * 8.5, z + sz * 5.4); ctx.lineTo(x + sx * 8.5, z + sz * 8.5); ctx.lineTo(x + sx * 5.4, z + sz * 8.5); }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(40,40,42,0.6)'; ctx.lineWidth = 0.55; ctx.setLineDash([0.7, 0.7]); ctx.stroke();
+  ctx.restore();
+}
+
+function portalAt(ctx: Ctx, x: number, z: number, turn: number): void {
+  ctx.save(); ctx.translate(x, z); ctx.rotate(turn);
+  standing(ctx, 0.8, 0.6, () => { ctx.fillStyle = C.hull; ctx.beginPath(); ctx.roundRect(-1.9, -4.5, 3.4, 9, 0.6); ctx.fill(); });
+  ctx.fillStyle = '#16171a'; ctx.beginPath(); ctx.roundRect(-1.9, -3.5, 1.6, 7, 0.3); ctx.fill();
+  ctx.fillStyle = C.hazard; ctx.fillRect(-0.2, -4.5, 0.5, 9);
+  ctx.strokeStyle = 'rgba(70,68,63,0.8)'; ctx.lineWidth = 0.22; ctx.beginPath(); ctx.roundRect(-1.9, -4.5, 3.4, 9, 0.6); ctx.stroke();
+  ctx.restore();
+}
+
+function apron(ctx: Ctx, rx: number, rz: number): void {
+  // Ground stained and packed hard by the work round a building.
+  ctx.save(); ctx.scale(1, rz / rx);
+  const g = ctx.createRadialGradient(0, 0, rx * 0.45, 0, 0, rx);
+  g.addColorStop(0, 'rgba(58,52,46,0.3)'); g.addColorStop(0.7, 'rgba(58,52,46,0.16)'); g.addColorStop(1, 'rgba(58,52,46,0)');
+  disc(ctx, 0, 0, rx); ctx.fillStyle = g; ctx.fill();
+  ctx.restore();
+}
+
+function heartCube(ctx: Ctx, turned: boolean): void {
+  // The heart of the Tesseract Factory: a cube held inside a cube, under glass.
+  standing(ctx, 1.4, 0.6, () => { ctx.fillStyle = '#eceae3'; ctx.fillRect(-9.6, -9.6, 19.2, 19.2); });
+  const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 12);
+  g.addColorStop(0, '#39536a'); g.addColorStop(0.6, '#1c2733'); g.addColorStop(1, '#10151c');
+  ctx.fillStyle = g; ctx.fillRect(-8.5, -8.5, 17, 17);
+  const q = turned ? 5.2 : 3.8, inner: [number, number][] = turned ? [[0, -q], [q, 0], [0, q], [-q, 0]] : [[-q, -q], [q, -q], [q, q], [-q, q]], outer: [number, number][] = [[-8.5, -8.5], [8.5, -8.5], [8.5, 8.5], [-8.5, 8.5]];
+  outer.forEach(([x, z], i) => { pipe(ctx, [{ x, z }, { x: inner[i]![0], z: inner[i]![1] }], 1.1); if (turned) pipe(ctx, [{ x, z }, { x: inner[(i + 3) % 4]![0], z: inner[(i + 3) % 4]![1] }], 1.1); });
+  standing(ctx, 1, 0.7, () => { ctx.beginPath(); inner.forEach(([x, z], i) => (i ? ctx.lineTo(x, z) : ctx.moveTo(x, z))); ctx.closePath(); ctx.fillStyle = '#f4f3ee'; ctx.fill(); });
+  ctx.beginPath(); inner.forEach(([x, z], i) => (i ? ctx.lineTo(x, z) : ctx.moveTo(x, z))); ctx.closePath(); ctx.strokeStyle = 'rgba(60,60,58,0.8)'; ctx.lineWidth = 0.25; ctx.stroke();
+  ctx.beginPath(); inner.forEach(([x, z], i) => (i ? ctx.lineTo(x * 0.5, z * 0.5) : ctx.moveTo(x * 0.5, z * 0.5))); ctx.closePath(); ctx.fillStyle = '#16202b'; ctx.fill();
+  disc(ctx, 0, 0, 0.9); ctx.fillStyle = '#aee4ff'; ctx.fill();
+  ctx.strokeStyle = 'rgba(52,50,46,0.9)'; ctx.lineWidth = 0.3; ctx.strokeRect(-8.5, -8.5, 17, 17); ctx.strokeRect(-9.6, -9.6, 19.2, 19.2);
+  ctx.fillStyle = C.hazard; for (const [x, z] of outer) ctx.fillRect(x * 1.06 - 0.55, z * 1.06 - 0.55, 1.1, 1.1);
+}
+
 // ── The pieces ───────────────────────────────────────────────────────────────────────────────────
 
 function building(ctx: Ctx, p: PieceInfo, variant: number, rng: () => number): void {
-  const L = layout(p), k = p.kind, power = k === 'powerPlant';
-  // Ducts between the bins, the silo and the hall.
-  for (const s of L.inputs) pipe(ctx, [s, { x: -15, z: s.z + 2.2 }], 2.6);
-  if (!power) pipe(ctx, [L.product, { x: 15, z: L.product.z + 2 }], 3.2);
-  // The conveyors of the inputs and the output.
-  const paths = p.stubs.map(s => ({ s, pts: stubPath(p, s, 3.5, 1.5) }));
+  const L = layout(p), k = p.kind, v = variant === 0, power = k === 'powerPlant';
+  apron(ctx, 29, 27);
+  const paths = p.stubs.map(s => ({ s, pts: stubPath(p, s, 3.5, power && v ? 6 : 1.5) }));
   for (const { s, pts } of paths) { socket(ctx, p.ports.find(q => q.pos === s.pos)!, 'link'); conveyor(ctx, pts, s.kind === 'input' ? 1 : -1, { optional: power }); }
-  let mouth = 3.4;
+  const slanted = paths.filter(q => q.pts.length > 4);
 
-  if (k === 'plateFact') {
-    // One plain hall.
-    if (variant === 0) {
-      tank(ctx, -11.2, -21.4, 3.2);
-      pipe(ctx, [{ x: -11.2, z: -21.4 }, { x: -11.2, z: -15 }], 1.3);
-      radiator(ctx, 16.6, 22.2, 7.5, 4.2, 0.52);
-    } else {
-      radiator(ctx, -11.5, -21, 8.5, 4.2, 0);
-      tank(ctx, 15.8, 22.4, 3);
-      pipe(ctx, [{ x: 15.8, z: 22.4 }, { x: 13, z: 15 }], 1.3);
-    }
-    hall(ctx, variant === 0 ? (): void => rrect(ctx, 0, 0, 39, 33.4, 2) : (): void => rrect(ctx, 0, 0, 40.5, 32.6, 9), variant === 0 ? 8 : 12);
+  if (k === 'plateFact' && v) {
+    // A rolling mill: one long vaulted hall from the input to the output.
+    tank(ctx, -12.8, -20.2, 2.7); pipe(ctx, [{ x: -12.8, z: -20.2 }, { x: -12.8, z: -13 }], 1.4);
+    pipe(ctx, [{ x: 1.5, z: -17 }, { x: 1.5, z: -13 }], 1.1, C.foil);
+    vault(ctx, 0, 1.5, 40.6, 31.4, 'x');
+    pipe(ctx, [{ x: -18.6, z: -11.2 }, { x: 17, z: -11.2 }, { x: 17, z: -6 }], 1.1, C.foil);
+    for (const x of [-15.2, 15.2]) fan(ctx, x, 1.5, 1.7);
+    for (const x of [-9.6, 9.6]) { standing(ctx, 0.6, 0.5, () => { rrect(ctx, x, -6.6, 3.2, 2.2, 0.3); ctx.fillStyle = '#d6d4cd'; ctx.fill(); }); rrect(ctx, x, -6.6, 2.2, 1.2, 0.2); ctx.fillStyle = C.graphite; ctx.fill(); }
+    portalAt(ctx, -20.3, 9.14, 0); portalAt(ctx, 20.3, 9.14, Math.PI);
+    for (const [x, z, a] of [[12.4, 22.6, 0.2], [14.6, 24.4, 0.26], [9.6, 24.2, 0.1]] as const) { ctx.save(); ctx.translate(x, z); ctx.rotate(a); standing(ctx, 0.6, 0.6, () => { ctx.fillStyle = '#8b8f93'; ctx.fillRect(-2.2, -1, 4.4, 2); }); ctx.strokeStyle = 'rgba(40,40,40,0.6)'; ctx.lineWidth = 0.16; ctx.strokeRect(-2.2, -1, 4.4, 2); ctx.restore(); }
+  } else if (k === 'plateFact') {
+    // A press shop in the shape of an L: a hall under a north-light roof and a low wing, a crane over the yard in the angle.
+    for (const z of [-11.4, -4.8]) { pipe(ctx, [{ x: 16, z }, { x: 11, z }], 1.3); tank(ctx, 16, z, 2.8); }
+    sawtooth(ctx, -20.6, -15.2, 12, 17, 6);
+    roof(ctx, () => { ctx.beginPath(); ctx.rect(12, 1.6, 9, 15.4); }, { plates: 3.2, light: '#dddbd4', dark: '#b1afa8' });
+    gantry(ctx, 12.6, -15.8, 21.4, -15.8, 1.8); gantry(ctx, 12.6, 0.2, 21.4, 0.2, 1.8); gantry(ctx, 14, -15.4, 14, -0.2, 2.2);
+    fan(ctx, 16.5, 5.2, 1.5); fan(ctx, 16.5, 13.4, 1.5);
+    portalAt(ctx, -20.7, 9.14, 0); portalAt(ctx, 21.1, 9.14, Math.PI);
+    radiator(ctx, -11.4, -20.6, 8.4, 4, 0);
+  } else if (k === 'sphereFact' && v) {
+    // Pressure domes: a great one in the middle, a drum for each input and for the output, spheres of gas beside them.
+    pipe(ctx, [{ x: 14.6, z: -20.2 }, { x: 8, z: -11.5 }], 1.6); pipe(ctx, [{ x: 17.8, z: 21 }, { x: 14.4, z: 13 }], 1.6); pipe(ctx, [{ x: 23.6, z: 17.8 }, { x: 17.8, z: 21 }], 1.2, C.foil);
+    for (const [x, z] of [[-13.8, 9.14], [14.4, 9.14], [-12.4, -12.4]] as const) pipe(ctx, [{ x, z }, { x: 0.5, z: -0.6 }], 5.4);
+    dome(ctx, -13.8, 9.14, 6.9, 10); dome(ctx, 14.4, 9.14, 6.9, 10); dome(ctx, -12.4, -12.4, 5.8, 8);
+    dome(ctx, 0.5, -0.6, 13.7, 20);
+    tank(ctx, 14.6, -20.2, 3.4); tank(ctx, 17.8, 21, 3.2); tank(ctx, 23.6, 17.8, 3);
+    portalAt(ctx, -20.4, 9.14, 0); portalAt(ctx, 21, 9.14, Math.PI);
+    for (const { pts } of slanted) portal(ctx, pts, 6.6);
   } else if (k === 'sphereFact') {
-    // A round drum with its pressure spheres.
-    const R = 21.3;
-    pipe(ctx, [{ x: 20.4, z: 19.6 }, { x: 13, z: 13 }], 1.9);
-    pipe(ctx, [{ x: 14.4, z: -22.2 }, { x: 9, z: -14 }], 1.6);
-    hall(ctx, () => disc(ctx, 0, 0, R), 0);
-    ctx.strokeStyle = 'rgba(96,94,88,0.4)'; ctx.lineWidth = 0.2;
-    for (const r of [R - 1.5, R - 4.6]) { disc(ctx, 0, 0, r); ctx.stroke(); }
-    ctx.beginPath();
-    for (let i = 0; i < (variant === 0 ? 16 : 24); i++) { const a = (i / (variant === 0 ? 16 : 24)) * TAU + 0.2; ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14); ctx.lineTo(Math.cos(a) * (R - 1.5), Math.sin(a) * (R - 1.5)); }
-    ctx.stroke();
-    tank(ctx, 20.4, 19.6, 4.9);
-    disc(ctx, 20.4, 19.6, 2.7); ctx.strokeStyle = 'rgba(90,88,84,0.5)'; ctx.lineWidth = 0.2; ctx.stroke();
-    tank(ctx, 14.4, -22.2, 3.5);
-    if (variant === 1) { tank(ctx, -14.6, 22.4, 3.3); pipe(ctx, [{ x: -14.6, z: 22.4 }, { x: -11, z: 15 }], 1.2); }
-    else radiator(ctx, -14.6, 22, 4, 7, -0.62);
-    mouth = 6.6;
+    // A ring: a hall bent into a circle round a courtyard, a mixing sphere at its hub.
+    const ring = (): void => { ctx.beginPath(); ctx.arc(0, 0, 20.6, 0, TAU); ctx.arc(0, 0, 10, 0, TAU, true); };
+    pipe(ctx, [{ x: 20.2, z: 19.2 }, { x: 13.4, z: 13 }], 1.8); pipe(ctx, [{ x: 14.6, z: -21.6 }, { x: 10, z: -15 }], 1.4);
+    standing(ctx, 3.2, 0.72, () => { ring(); ctx.fillStyle = C.hullShade; ctx.fill('evenodd'); });
+    const g = ctx.createRadialGradient(0, 0, 10, 0, 0, 20.6);
+    for (const [t, c] of [[0, '#7f7d77'], [0.16, '#b3b1aa'], [0.5, '#f7f6f1'], [0.84, '#b3b1aa'], [1, '#7f7d77']] as const) g.addColorStop(t, c);
+    ring(); ctx.fillStyle = g; ctx.fill('evenodd');
+    ctx.strokeStyle = 'rgba(70,68,62,0.5)'; ctx.lineWidth = 0.24; ctx.beginPath();
+    for (let i = 0; i < 30; i++) { const a = (i / 30) * TAU; ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10); ctx.lineTo(Math.cos(a) * 20.6, Math.sin(a) * 20.6); } ctx.stroke();
+    ctx.save(); ring(); ctx.clip('evenodd'); weathered(ctx, () => disc(ctx, 0, 0, 21)); ctx.restore();
+    for (const r of [10, 20.6]) { disc(ctx, 0, 0, r); ctx.strokeStyle = 'rgba(62,60,56,0.85)'; ctx.lineWidth = 0.3; ctx.stroke(); }
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + Math.PI / 4; pipe(ctx, [{ x: Math.cos(a) * 5, z: Math.sin(a) * 5 }, { x: Math.cos(a) * 10.4, z: Math.sin(a) * 10.4 }], 2.4); }
+    dome(ctx, 0, 0, 6.4, 8);
+    tank(ctx, 20.2, 19.2, 4.6); tank(ctx, 14.6, -21.6, 3.1); radiator(ctx, -14.8, 21.8, 4, 6.6, -0.62);
+    for (const { pts } of paths) portal(ctx, pts, pts.length > 4 ? 4.4 : 3.6);
   } else if (k === 'tesseractFact') {
-    // A cube within a cube, seen from above: the hall, an accelerator gallery round it, struts between their corners.
-    const ring = (): void => { if (variant === 0) { ctx.beginPath(); ctx.roundRect(-22.3, -20.3, 44.6, 40.6, 5); } else disc(ctx, 0, 0, 23.2); };
+    // The largest works on the rock: an accelerator gallery with towers, radiators, tanks and pipe runs, and under glass in the middle a cube inside a cube.
+    const ring = (): void => { if (v) { ctx.beginPath(); ctx.roundRect(-22.6, -20.6, 45.2, 41.2, 5.5); } else disc(ctx, 0, 0, 23.3); };
     ctx.save();
-    standing(ctx, 1.6, 0.65, () => { ring(); ctx.strokeStyle = '#4c4f53'; ctx.lineWidth = 3.6; ctx.stroke(); });
-    ring(); ctx.strokeStyle = '#d9d7d0'; ctx.lineWidth = 2.7; ctx.stroke();
-    ring(); ctx.strokeStyle = '#f6f5f0'; ctx.lineWidth = 0.8; ctx.stroke();
-    ring(); ctx.strokeStyle = '#34373b'; ctx.lineWidth = 3.4; ctx.setLineDash([1.5, 6.1]); ctx.stroke();
-    ring(); ctx.strokeStyle = '#b08a3c'; ctx.lineWidth = 3.4; ctx.setLineDash([0.5, 7.1]); ctx.lineDashOffset = -0.5; ctx.stroke();
+    standing(ctx, 1.6, 0.65, () => { ring(); ctx.strokeStyle = '#4c4f53'; ctx.lineWidth = 3.8; ctx.stroke(); });
+    ring(); ctx.strokeStyle = '#d9d7d0'; ctx.lineWidth = 2.9; ctx.stroke();
+    ring(); ctx.strokeStyle = '#f6f5f0'; ctx.lineWidth = 0.9; ctx.stroke();
+    ring(); ctx.strokeStyle = '#34373b'; ctx.lineWidth = 3.6; ctx.setLineDash([1.5, 6.1]); ctx.stroke();
+    ring(); ctx.strokeStyle = '#b08a3c'; ctx.lineWidth = 3.6; ctx.setLineDash([0.5, 7.1]); ctx.lineDashOffset = -0.5; ctx.stroke();
     ctx.restore();
+    if (v) for (let i = 0; i < 7; i++) radiator(ctx, -9 + i * 3.1, -24.2, 2.5, 6.4, 0);
+    else for (const s of [-1, 1]) for (let i = 0; i < 4; i++) radiator(ctx, s * (3 + i * 3.1), -25 + i * 0.75, 2.5, 6, s * 0.16);
+    if (!v) for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + Math.PI / 8; pipe(ctx, [{ x: Math.cos(a) * 16.5, z: Math.sin(a) * 16.5 }, { x: Math.cos(a) * 22.8, z: Math.sin(a) * 22.8 }], 1.9); }
     for (const [sx, sz] of [[1, -1], [1, 1]] as const) {
-      const cx = variant === 0 ? sx * 20.2 : sx * 16.4, cz = variant === 0 ? sz * 18.2 : sz * 16.4;
-      pipe(ctx, [{ x: cx, z: cz }, { x: sx * 14, z: sz * 12 }], 2.4);
-      tank(ctx, cx, cz, 4.1, '#d8d6cf', '#9c9a94');
-      disc(ctx, cx, cz, 1.7); ctx.fillStyle = C.graphite; ctx.fill();
-      disc(ctx, cx, cz, 0.7); ctx.fillStyle = '#9fd9ff'; ctx.fill();
+      const cx = v ? sx * 20.4 : sx * 16.6, cz = v ? sz * 18.4 : sz * 16.6;
+      pipe(ctx, [{ x: cx, z: cz }, { x: sx * 13, z: sz * 11 }], 2.6);
+      dome(ctx, cx, cz, 4.4, 6, '#d8d6cf', '#9c9a94');
     }
-    for (let i = 0; i < 6; i++) radiator(ctx, -7.4 + i * 3.4, -22.4, 2.7, 7.2, 0);
-    pipe(ctx, [{ x: -9, z: -17.6 }, { x: 11.5, z: -17.6 }], 1.2, C.foil);
-    hall(ctx, () => rrect(ctx, 0, 0, 37, 33, 1.4), 16);
-    ctx.strokeStyle = '#b08a3c'; ctx.lineWidth = 0.55; ctx.strokeRect(-17.45, -15.45, 34.9, 30.9);
-    mouth = 3.6;
+    pipe(ctx, [{ x: -2.4, z: 25.6 }, { x: -2.4, z: 16 }], 1, C.foil); tank(ctx, -2.4, 26.2, 2.1); disc(ctx, -2.4, 26.2, 0.8); ctx.fillStyle = C.graphite; ctx.fill();
+    const hallPath = v ? (): void => rrect(ctx, 0, 0, 38, 33.4, 1.2) : (): void => { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + Math.PI / 8; ctx.lineTo(Math.cos(a) * 19.8, Math.sin(a) * 19.8 * 0.9); } ctx.closePath(); };
+    roof(ctx, hallPath, { plates: 3.3 });
+    // On the roof: pipe runs to the heart, tanks, vents, hatches.
+    for (const [x, z] of [[-16, -13.6], [16, -13.6], [16, 13.6], [-16, 13.6]] as const) pipe(ctx, [{ x: x * (v ? 1 : 0.8), z: z * (v ? 1 : 0.8) }, { x: Math.sign(x) * 9.4, z: Math.sign(z) * 9.4 }], 1.5, C.foil);
+    pipe(ctx, [{ x: -17, z: -4 }, { x: -11.4, z: -4 }, { x: -11.4, z: 4 }, { x: -17, z: 4 }], 0.9);
+    pipe(ctx, [{ x: 17, z: -6 }, { x: 12, z: -6 }, { x: 12, z: 6 }, { x: 17, z: 6 }], 0.9);
+    for (const [x, z] of [[-13.6, -10.4], [-11, -12.2], [13.4, 11.2]] as const) tank(ctx, x * (v ? 1 : 0.86), z * (v ? 1 : 0.86), 1.5);
+    for (const [x, z] of [[14, -9.6], [-14.4, 8.4], [0, -12.8], [0, 12.9]] as const) fan(ctx, x * (v ? 1 : 0.9), z * (v ? 1 : 0.92), 1.35);
+    for (const z of [-14.7, 14.7]) for (let i = 0; i < 6; i++) { const x = (-12.5 + i * 5) * (v ? 1 : 0.6); if (z > 0 && x > -8 && x < 13.5) continue; ctx.fillStyle = '#2b2f36'; ctx.fillRect(x - 1, z * (v ? 1 : 0.94) - 0.6, 2, 1.2); ctx.strokeStyle = 'rgba(240,240,236,0.7)'; ctx.lineWidth = 0.18; ctx.strokeRect(x - 1, z * (v ? 1 : 0.94) - 0.6, 2, 1.2); }
+    heartCube(ctx, !v);
+    for (const { pts } of paths) portal(ctx, pts, pts.length > 4 ? (v ? 7.4 : 5.6) : v ? 3.9 : 1.4);
+  } else if (v) {
+    // Power Plant: a field of panels round the inverter house.
+    panels(ctx, 0, -17.9, 34, 14.6, 5, 2); panels(ctx, 0, 21.2, 34, 8.6, 5);
+    panels(ctx, -14.8, -1.4, 7.6, 12.6, 1, 2);
+    roof(ctx, () => rrect(ctx, 0.6, 0, 20.2, 18.4, 0.8), { plates: 3.6, light: '#d8d6cf', dark: '#a9a7a0' });
+    for (const [x, z] of [[-6.6, -6.4], [7.8, 6.4]] as const) fan(ctx, x, z, 1.6);
+    pipe(ctx, [{ x: 10.6, z: 0 }, L.product], 2.2, '#3a3d41');
+    portalAt(ctx, -9.8, 9.14, 0);
   } else {
-    // Power Plant: fields of dark panels round the deck, a battery bank by the input.
-    if (variant === 0) { panels(ctx, 0, -20.6, 33, 9.6, 5); panels(ctx, 0, 20.6, 33, 9.6, 5); }
-    else { panels(ctx, 0, -20.6, 34, 9.8, 2, 3); panels(ctx, 0, 20.6, 34, 9.8, 2, 3); }
-    for (const x of [-27.6, -20.6]) {
-      standing(ctx, 1, 0.6, () => { rrect(ctx, x, -4.6, 5.6, 8.6, 0.6); ctx.fillStyle = '#d9d7d0'; ctx.fill(); });
-      ctx.strokeStyle = 'rgba(80,78,74,0.7)'; ctx.lineWidth = 0.18;
-      ctx.beginPath(); for (let z = -7.6; z < -1; z += 1) { ctx.moveTo(x - 2.2, z); ctx.lineTo(x + 2.2, z); } ctx.stroke();
+    // Power Plant: a reactor under its shield, radiator wings spread round it.
+    for (const a of [-Math.PI / 2, Math.PI / 2, (-5 * Math.PI) / 6, -Math.PI / 6 - 0.36]) {
+      ctx.save(); ctx.rotate(a);
+      const long = Math.abs(a + Math.PI / 6 + 0.36) > 0.01;
+      pipe(ctx, [{ x: 9, z: 0 }, { x: long ? 25 : 15.5, z: 0 }], 1.4);
+      for (const s of [-1, 1]) radiator(ctx, long ? 18.9 : 14.8, s * 3.3, long ? 12.6 : 4.6, 5.2, 0);
+      ctx.restore();
     }
-    pipe(ctx, [{ x: -24, z: 0.6 }, { x: -15, z: 0.6 }], 1.2, C.foil);
-    pipe(ctx, [{ x: 15, z: 0 }, L.product], 2.2, '#3a3d41');
-    standing(ctx, 2.6, 0.65, () => { rrect(ctx, 0, 0, 34.6, 30.6, 1.2); ctx.fillStyle = '#6d7074'; ctx.fill(); });
-    mouth = 0.4;
+    for (const x of [-27.4, -20.8]) { standing(ctx, 1, 0.6, () => { rrect(ctx, x, -4.4, 5.4, 8.4, 0.6); ctx.fillStyle = '#d9d7d0'; ctx.fill(); }); }
+    pipe(ctx, [{ x: -24, z: 0.8 }, { x: -9, z: 0.8 }], 1.2, C.foil);
+    roof(ctx, () => disc(ctx, 0, 0, 12.4), { plates: 3, light: '#dedcd5', dark: '#b5b3ac' });
+    ctx.save(); disc(ctx, 0, 0, 10.6); ctx.strokeStyle = C.hazard; ctx.lineWidth = 0.9; ctx.stroke(); ctx.strokeStyle = '#1b1c1e'; ctx.setLineDash([0.9, 0.9]); ctx.stroke(); ctx.restore();
+    dome(ctx, 0, 0, 8.8, 12, '#7b8086', '#3d4146');
+    disc(ctx, 0, 0, 2.6); ctx.fillStyle = '#17191c'; ctx.fill(); disc(ctx, 0, 0, 1.5); ctx.fillStyle = '#bfe8ff'; ctx.fill();
+    pipe(ctx, [{ x: 9, z: 0 }, L.product], 2.2, '#3a3d41');
+    portalAt(ctx, -12.2, 9.14, 0);
   }
-  for (const { pts } of paths) portal(ctx, pts, pts.length > 4 && k !== 'sphereFact' ? 0.2 : pts.length > 4 ? 4.6 : mouth);
-  deck(ctx);
+  if (k !== 'tesseractFact') landing(ctx);
 
-  // The symbols: what goes in, what comes out, what it costs.
-  for (const s of L.inputs) {
-    tank(ctx, s.x, s.z, s.r, '#efeee8', '#c9c7c0');
-    symbol(ctx, s.material, s.x, s.z + (s.material === 'ore' ? s.r * 0.08 : 0), s.r * 1.56);
-  }
+  // The symbols, painted on slabs: what goes in beside the inputs, what comes out beside the output.
+  const m = L.inputs.map(s => s.material);
+  if (m.length === 1) { slab(ctx, -25.6, -3.6, 11.6, 11.2); symbol(ctx, m[0]!, -25.6, -3.2, 8.2); }
+  if (m.length === 2) { slab(ctx, -23.8, -3.6, 16.8, 9.6); symbol(ctx, m[0]!, -27.9, -3.4, 6.4); symbol(ctx, m[1]!, -19.8, -3.6, 6.4); }
+  if (m.length === 3) { slab(ctx, -24.2, -2.9, 16.4, 14.6); symbol(ctx, m[0]!, -28, -6, 5.8); symbol(ctx, m[1]!, -20.4, -6.2, 5.8); symbol(ctx, m[2]!, -24.2, 0.7, 5.8); }
   const o = L.product;
   if (o.material) {
-    tank(ctx, o.x, o.z, o.r, '#f1f0ea', '#cfcdc6');
-    disc(ctx, o.x, o.z, o.r - 0.75); ctx.strokeStyle = 'rgba(40,44,40,0.5)'; ctx.lineWidth = 0.28; ctx.stroke();
-    symbol(ctx, o.material, o.x, o.z, o.r * 1.5);
+    slab(ctx, o.x, o.z, 14.4, 14.4);
+    disc(ctx, o.x, o.z, 6.1); ctx.strokeStyle = 'rgba(44,46,49,0.6)'; ctx.lineWidth = 0.3; ctx.stroke();
+    symbol(ctx, o.material, o.x, o.z, o.r * 1.38);
   } else {
     standing(ctx, 1.6, 0.6, () => { disc(ctx, o.x, o.z, o.r); ctx.fillStyle = C.graphite; ctx.fill(); });
     disc(ctx, o.x, o.z, o.r - 0.9); ctx.strokeStyle = C.hazard; ctx.lineWidth = 0.5; ctx.stroke();
-    bolt(ctx, o.x - 1.4, o.z + 0.4, 13.5, { fill: POWER_YELLOW });
-    plus(ctx, o.x + 4.6, o.z - 3.9, 4.6, '#f4f2ea', 1.05);
+    bolt(ctx, o.x - 1.4, o.z + 0.4, 12.8, { fill: POWER_YELLOW });
+    plus(ctx, o.x + 4.4, o.z - 3.7, 4.4, '#f4f2ea', 1.05);
   }
   for (const b of L.bolts) powerUnit(ctx, b.x, b.z, L.boltSize);
 
   // Loose things on the yard, different on every variant.
-  if (k !== 'tesseractFact') { rover(ctx, between(rng, -9, 9), 24.5 + rng() * 2.5, rng() * TAU); crates(ctx, variant === 0 ? -14 : 14, 25.2, rng, 4); }
-  else { rover(ctx, between(rng, -2, 8), 27.5, rng() * TAU); crates(ctx, 17, -23, rng, 5); }
-  mast(ctx, k === 'powerPlant' ? 27 : -29.5, k === 'powerPlant' ? -14.5 : 16.5);
+  if (k !== 'tesseractFact') { rover(ctx, between(rng, -9, 9), 24.5 + rng() * 2.5, rng() * TAU); crates(ctx, v ? -14 : 14, 25.2, rng, 4); }
+  else { rover(ctx, between(rng, 6, 12), 27, rng() * TAU); crates(ctx, 17, -23.4, rng, 5); }
+  mast(ctx, power ? 27 : -29.5, power ? -14.5 : 16.5);
 }
 
 function mine(ctx: Ctx, p: PieceInfo, rng: () => number): void {
