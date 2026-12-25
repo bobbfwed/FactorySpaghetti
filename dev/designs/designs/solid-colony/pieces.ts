@@ -600,20 +600,23 @@ function mine(p: PieceInfo, rng: () => number, belts: readonly PieceBelt[]): THR
   b.add(regolith, gp.geometry);
 
   // The pit: benches cut down into the rock, veins of ore in their faces.
-  const lathe = new THREE.LatheGeometry(BENCHES.map(([r, y]) => new THREE.Vector2(r, y)).reverse(), 44);
+  const lathe = new THREE.LatheGeometry(BENCHES.map(([r, y]) => new THREE.Vector2(r, y)), 44);
   const lp = lathe.getAttribute('position') as THREE.BufferAttribute, luv = lathe.getAttribute('uv') as THREE.BufferAttribute, colors: number[] = [];
   const vein = fbm(5, 31 + n, 3), c = new THREE.Color(), ore = new THREE.Color(GREEN.ore);
   for (let i = 0; i < lp.count; i++) {
     const x = lp.getX(i), y = lp.getY(i), z = lp.getZ(i), r = Math.hypot(x, z);
     luv.setXY(i, x + pit.x, z);
     const face = BENCHES.some(([br, by], k) => k > 2 && k % 2 === 1 && Math.abs(br - r) < 0.2 && Math.abs(by - y) < 0.1);
-    c.copy(DARK).lerp(LIGHT, r > 14.4 ? 0.75 : face ? 0.05 : 0.5 + 0.25 * vein(x, z));
-    if (r < 14.3) c.lerp(ore, clamp((vein(x * 1.7 + 40, z * 1.7) - 0.42) * 3.2) * (face ? 0.95 : 0.55) * smoothstep(14, 9, r));
+    // Lighter benches, dark faces, darker the deeper it goes; ore shows green in the rock.
+    c.copy(DARK).lerp(LIGHT, r > 14.4 ? 0.75 : face ? -0.9 : 0.75 - 0.9 * smoothstep(14, 3, r) + 0.2 * vein(x, z));
+    if (r < 14.3) c.lerp(ore, clamp((vein(x * 1.7 + 40, z * 1.7) - 0.4) * 3.4) * (face ? 0.95 : 0.6) * smoothstep(14.4, 10, r));
     colors.push(c.r, c.g, c.b);
   }
   lathe.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   lathe.computeVertexNormals();
   b.add(regolith, lathe, { x: pit.x, z: pit.z });
+  b.add(lamp, new THREE.CircleGeometry(3.4, 20).rotateX(-Math.PI / 2), { x: pit.x, y: 0.3, z: pit.z }, '#5fae58');
+  b.add(lamp, new THREE.CircleGeometry(2, 20).rotateX(-Math.PI / 2), { x: pit.x, y: 0.31, z: pit.z }, GREEN.ore);
   // Ore in the floor: crystals that glow.
   const cr = makeRng(900 + n);
   for (let i = 0; i < 9; i++) {
