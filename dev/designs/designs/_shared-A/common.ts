@@ -36,10 +36,10 @@ export function layout(p: PieceInfo): Layout {
   if (l) return l;
   const m = p.recipe?.inputs[0] ?? [];
   const inputs = m.length === 1 ? [{ x: -24.9, z: -3.9, r: 5.7, material: m[0]! }]
-    : m.length === 2 ? [{ x: -28.2, z: -3.4, r: 4.3, material: m[0]! }, { x: -19.4, z: -3.4, r: 4.3, material: m[1]! }]
-    : m.length === 3 ? [{ x: -28.5, z: -5.9, r: 3.75, material: m[0]! }, { x: -20.8, z: -5.9, r: 3.75, material: m[1]! }, { x: -24.65, z: 0.75, r: 3.75, material: m[2]! }]
+    : m.length === 2 ? [{ x: -27.7, z: -3.4, r: 4.2, material: m[0]! }, { x: -19.2, z: -3.4, r: 4.2, material: m[1]! }]
+    : m.length === 3 ? [{ x: -27.9, z: -5.9, r: 3.75, material: m[0]! }, { x: -20.2, z: -5.9, r: 3.75, material: m[1]! }, { x: -24.05, z: 0.75, r: 3.75, material: m[2]! }]
     : [];
-  const product = p.recipe ? { x: 24.7, z: -4.7, r: 7.5, material: p.recipe.product } : { x: 24.6, z: 0, r: 9.2, material: null };
+  const product = p.recipe ? { x: 24.2, z: -4.7, r: 7.3, material: p.recipe.product } : { x: 22.9, z: 0, r: 8.6, material: null };
   // The bolts stand on the side away from the meeple: above the square, on a Tesseract Factory below it.
   const z = p.kind === 'tesseractFact' ? 19 : -19;
   const xs = p.power === 1 ? [1.5] : p.power === 2 ? [-2, 5.4] : p.power === 3 ? [-4.4, 3, 10.4] : [];
@@ -162,3 +162,35 @@ export function ground(ctx: CanvasRenderingContext2D, p: PieceInfo, key: string,
 
 export const pick = <T,>(rng: () => number, list: readonly T[]): T => list[Math.floor(rng() * list.length) % list.length]!;
 export const between = (rng: () => number, a: number, b: number): number => a + (b - a) * rng();
+
+// ── Print grain ──────────────────────────────────────────────────────────────────────────────────
+
+const grains = new Map<number, HTMLCanvasElement>();
+/**
+ * A fine grain over the whole face, as paper and ink have it: `strength` 0 to 1, grains of about
+ * 1 / `perMm` mm. Laid over with 'overlay', so flat colours keep their value on average.
+ */
+export function printGrain(ctx: CanvasRenderingContext2D, p: PieceInfo, strength: number, perMm = 12.5, spread = 46): void {
+  let tile = grains.get(spread);
+  if (!tile) {
+    tile = document.createElement('canvas'); tile.width = tile.height = 256;
+    const g = tile.getContext('2d')!, img = g.createImageData(256, 256);
+    let a = 7719 + spread;
+    const r = (): number => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    for (let i = 0; i < 256 * 256; i++) { const v = 128 + (r() + r() - 1) * spread; img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
+    g.putImageData(img, 0, 0);
+    grains.set(spread, tile);
+  }
+  ctx.save();
+  const pat = ctx.createPattern(tile, 'repeat')!;
+  pat.setTransform(new DOMMatrix().scale(1 / perMm));
+  ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = strength; ctx.fillStyle = pat;
+  ctx.beginPath();
+  const xs = p.outline.map(q => q.x), zs = p.outline.map(q => q.z);
+  ctx.rect(Math.min(...xs) - 4, Math.min(...zs) - 4, Math.max(...xs) - Math.min(...xs) + 8, Math.max(...zs) - Math.min(...zs) + 8);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** The middle of an outer edge, moved `d` mm inwards. */
+export const edgeMid = (p: PieceInfo, i: number, d = 0): P2 => { const e = p.edges[i]!; return { x: (e.a.x + e.b.x) / 2 - e.nx * d, z: (e.a.z + e.b.z) / 2 - e.nz * d }; };
