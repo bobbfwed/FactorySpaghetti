@@ -37,6 +37,8 @@ export interface LookFrame {
 export interface Look {
   readonly root: THREE.Object3D;
   readonly places: Places;
+  /** What may be touched gets a light rim in a dark edge (glow.ts); missing: the soft glow of the printed set. */
+  readonly rim?: boolean;
   /** Its pieces throw their own shadow; otherwise the scene puts plain prisms under them that do. */
   readonly castsShadow: boolean;
   /** Buildings stand up from their tile: one turning over on its pile grows out of it. */

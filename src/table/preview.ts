@@ -13,7 +13,7 @@ import { printedCopies, seeThrough, solidPart, type Copies } from './copies';
 import type { LookPart, MadeParts, PieceLike } from './look';
 import type { ModelLib } from './models';
 import type { TableScene } from './scene';
-import { softRing } from './overlay';
+import { softRing } from './glow';
 import { orientRoute } from './beltArrows';
 import { tipLineGeometry, tipLineMaterial, type TipSegment } from './tipLine';
 import {

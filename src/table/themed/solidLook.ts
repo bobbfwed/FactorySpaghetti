@@ -173,6 +173,7 @@ interface Wanted { readonly what: Animated; readonly make: Make; readonly detail
 export class SolidLook implements Look {
   readonly root = new THREE.Group();
   readonly places: Places;
+  readonly rim: boolean;
   readonly castsShadow = true;
   readonly tall = true;
   readonly cardBack: THREE.Texture | null;
@@ -204,6 +205,7 @@ export class SolidLook implements Look {
   private readonly samples = new Map<Animated, THREE.Object3D>();
 
   constructor(private readonly design: SolidDesign, private readonly base: PrintedLook) {
+    this.rim = design.look?.glow !== 'soft';
     this.belts_ = new DesignBelts(design);
     this.places = solidPlaces(design, this.belts_);
     this.root.add(this.batches.root);
