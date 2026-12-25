@@ -26,7 +26,7 @@ export function paperGrain(ctx: Ctx, p: PieceInfo, seed: number, rng: Rng): void
 }
 
 /** Where a river comes in over the middle of an edge: straight and square for the first few millimetres. */
-export const mouth = (e: Edge): P2[] => [edgePoint(e, 0, -3.9), edgePoint(e, 0, 0), edgePoint(e, 0, 3.2)];
+export const mouth = (e: Edge): P2[] => [edgePoint(e, 0, -3.9), edgePoint(e, 0, 0), edgePoint(e, 0, 1.7), edgePoint(e, 0, 3.4)];
 export const quietNear = (p: PieceInfo) => (x: number, z: number): boolean => edgeFrame(p, x, z).d < 4.4;
 /** The unit vector from a piece's middle towards the middle between two of its edges' middles. */
 function between2(e0: Edge, e1: Edge): P2 { const x = e0.nx + e1.nx, z = e0.nz + e1.nz, l = Math.hypot(x, z) || 1; return { x: x / l, z: z / l }; }

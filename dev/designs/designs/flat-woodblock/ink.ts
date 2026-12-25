@@ -21,13 +21,15 @@ export function smooth(knots: readonly P2[], step = 0.6): P2[] {
     const a = knots[0]!, b = knots[1]!, n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / step));
     return Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n }));
   }
-  const out: P2[] = [], k = (i: number): P2 => knots[Math.min(knots.length - 1, Math.max(0, i))]!;
+  // Hermite pieces whose tangents are weighed by the lengths of the neighbouring spans, so that
+  // knots set close together (a river's straight mouth) never make the line overshoot.
+  const out: P2[] = [], k = (i: number): P2 => knots[Math.min(knots.length - 1, Math.max(0, i))]!, len = (p: P2, q: P2): number => Math.hypot(q.x - p.x, q.z - p.z);
   for (let i = 0; i < knots.length - 1; i++) {
-    const a = k(i - 1), b = k(i), c = k(i + 1), d = k(i + 2), n = Math.max(2, Math.round(Math.hypot(c.x - b.x, c.z - b.z) / step));
+    const a = k(i - 1), b = k(i), c = k(i + 1), d = k(i + 2), l0 = len(a, b), l1 = len(b, c), l2 = len(c, d), n = Math.max(2, Math.round(l1 / step));
+    const mb = { x: ((c.x - a.x) * l1) / (l0 + l1), z: ((c.z - a.z) * l1) / (l0 + l1) }, mc = { x: ((d.x - b.x) * l1) / (l1 + l2), z: ((d.z - b.z) * l1) / (l1 + l2) };
     for (let j = 0; j < n; j++) {
-      const t = j / n, t2 = t * t, t3 = t2 * t;
-      const f = (p0: number, p1: number, p2: number, p3: number): number => 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3);
-      out.push({ x: f(a.x, b.x, c.x, d.x), z: f(a.z, b.z, c.z, d.z) });
+      const t = j / n, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2;
+      out.push({ x: h0 * b.x + h1 * mb.x + h2 * c.x + h3 * mc.x, z: h0 * b.z + h1 * mb.z + h2 * c.z + h3 * mc.z });
     }
   }
   out.push(knots[knots.length - 1]!);
