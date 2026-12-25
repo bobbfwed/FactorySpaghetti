@@ -88,9 +88,9 @@ function trails(k: Kit): void {
       if (h > f.y + TUNNEL + 0.25 && Math.round(s / 1.3) % 2 === 0) k.b.add(lamp, dot, { x: f.x, y: h + 0.2, z: f.z }, belt.color);
       if (inside !== was && s > 0) {
         // An arch of coral where the swim-through opens, a sponge beside it.
-        const lat = BELT.width / 2 + 2.6, legs = [-1, 1].map(side => ({ x: f.x - f.tz * side * lat, z: f.z + f.tx * side * lat }));
+        const lat = BELT.width / 2 + 2.1, legs = [-1, 1].map(side => ({ x: f.x - f.tz * side * lat, z: f.z + f.tx * side * lat }));
         if (legs.every(q => k.far(q.x, q.z, belt) > BELT.width / 2 + 1.6)) {
-          k.b.add(matt, portalFrame({ s, x: f.x, z: f.z, tx: f.tx, tz: f.tz, y: f.y, entering: inside, side: 0 }, { width: BELT.width + 2.6, height: TUNNEL, round: true, bar: 1.5, depth: 2.6, foot: 0.4 }), undefined, mouths++ % 2 ? R.rose : R.peach);
+          k.b.add(matt, portalFrame({ s, x: f.x, z: f.z, tx: f.tx, tz: f.tz, y: f.y, entering: inside, side: 0 }, { width: BELT.width + 1.6, height: TUNNEL, round: true, bar: 1.5, depth: 2.6, foot: 0.4 }), undefined, mouths++ % 2 ? R.rose : R.peach);
           const q = { x: legs[0]!.x - f.tz * -1.9 + f.tx * (inside ? -1.4 : 1.4), z: legs[0]!.z + f.tx * -1.9 + f.tz * (inside ? -1.4 : 1.4) };
           if (k.far(q.x, q.z) > BELT.width / 2 + 1.6) k.b.add(matt, sponge, { x: q.x, y: Math.min(TOP + rock(q.x, q.z), TOP + 3) - 0.4, z: q.z, pitch: (k.rng() - 0.5) * 0.3, roll: (k.rng() - 0.5) * 0.3 }, R.mauve);
         }
@@ -321,7 +321,7 @@ export function buildPiece(p: PieceInfo, variant: number, rng: () => number, bel
   const k: Kit = { p, b, belts, variant, rng, top, on: filled > 0, movers: [], y, far };
   b.add(top.material, mapUv(hexGround(p, { height: sand, rim: TOP, band: 5, step: mine ? 2.3 : 3 }), top.painted));
   if (building) {
-    b.add(tunnelMaterial(top.material, belts, { round: true, width: BELT.width + 2.6, height: TUNNEL, inside: '#1d1622' }), mapUv(mound(p, top), top.painted));
+    b.add(tunnelMaterial(top.material, belts, { round: true, width: BELT.width + 1.6, height: TUNNEL, inside: '#1d1622' }), mapUv(mound(p, top), top.painted));
     stubs(k); trails(k); seats(k, filled);
   }
   if (p.kind === 'plateFact') plateFactory(k);
