@@ -71,6 +71,7 @@ class Shape {
       return { batch, geo: batch.add(l.geometry), ids: [], mesh: l.mesh, pivot: l.pivot, pre: new THREE.Matrix4(), post: new THREE.Matrix4(), shown: true };
     });
     this.loose = flat.loose.map(from => ({ from, copies: [] }));
+    for (const { from } of this.loose) { const m = (from as THREE.Mesh).material; for (const x of Array.isArray(m) ? m : m ? [m] : []) batches.materials.add(x); }
     this.vertices = flat.leaves.reduce((a, l) => a + l.geometry.index!.count, 0);
     if (tall) this.height = heightMap(flat.leaves.filter(l => !l.mesh).map(l => ({ position: l.geometry.getAttribute('position').array, index: l.geometry.index!.array })));
     this.pose();
@@ -288,6 +289,9 @@ export class SolidLook implements Look {
     }
     return news;
   }
+
+  /** Something could not be loaded (never: everything is built here). */
+  readonly trouble: Error | null = null;
 
   /** Only what is wanted now (the other detail can wait). */
   get waiting(): number { return this.wanted.size; }

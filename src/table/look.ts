@@ -17,7 +17,12 @@ export interface PieceLike { readonly type: PieceType; readonly id: string }
 export interface LookPart { readonly geometry: THREE.BufferGeometry; readonly mat: THREE.Material; readonly player: boolean }
 
 /** Things made for one use (a ghost, a planned route). Call `dispose` when it is gone. */
-export interface MadeParts { readonly parts: readonly LookPart[]; dispose(): void }
+export interface MadeParts {
+  readonly parts: readonly LookPart[];
+  /** Only a stand-in: the look has not got everything for it yet (a chit-board piece without its picture). Make it again when `Look.newer` has moved on. */
+  readonly standIn?: boolean;
+  dispose(): void;
+}
 
 export interface Owner { readonly id: number; readonly color: THREE.Color }
 
@@ -69,6 +74,8 @@ export interface Look {
   bodyAt?(from: XYZ, direction: XYZ): string | null;
 
   // ── Copies for ghosts, previews and planned routes ──
+  /** Goes up when something arrived that copies made before may lack (missing: nothing ever does). */
+  readonly newer?: number;
   copyPiece(piece: PieceLike): MadeParts;
   copyMeeple(color: THREE.Color): MadeParts;
   /** Belts not laid yet, in table millimetres, one set of parts per call. `color`: '#rrggbb'. */

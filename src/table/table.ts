@@ -325,10 +325,11 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
 
   // ── A theme's shapes, made in slices between the frames ──
   let buildTimer: number | undefined;
-  /** The last slice changed nothing on the table (pictures still on their way). */
-  let idleBuild = false;
+  /** Slices in a row that got nothing done (pictures still on their way, or not to be had now): the next ones come further apart. */
+  let stuck = 0;
   /** Go on building what the look still lacks: what the table waits for first, the other level of detail when nothing moves. */
   function buildOn(): void {
+    if (table.look.pending === 0) stuck = 0;
     if (buildTimer !== undefined || disposed || contextLost || table.look.pending === 0) return;
     const moving = table.animating || rig.animating || pointers.size > 0, urgent = table.look.waiting > 0;
     if (!urgent && document.visibilityState !== 'visible') return;
@@ -337,14 +338,22 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       if (disposed || contextLost) return;
       // Many pieces at once (a game just opened): larger slices, so they are all there soon.
       const ms = urgent ? (table.look.waiting > 12 && !moving ? BUILD_MANY_MS : BUILD_MS) : BUILD_IDLE_MS;
-      idleBuild = !table.look.work(ms);
-      if (!idleBuild) { pilesDirty = true; invalidate(); }
+      const before = table.look.pending, news = table.look.work(ms);
+      stuck = news || table.look.pending < before ? 0 : stuck + 1;
+      if (news) {
+        pilesDirty = true;
+        // A ghost made before its picture came is made again (previews see to it themselves).
+        overlay.setGhost(ghost, game);
+        invalidate();
+      }
       buildOn();
-    }, urgent ? (idleBuild ? 15 : 0) : moving ? 250 : 20);
+    }, Math.max(stuck > 0 ? Math.min(500, 8 * 2 ** stuck) : 0, urgent ? 0 : moving ? 250 : 20));
   }
 
   // ── The look (setTheme) ──
-  type Themed = { look: ThemedLook; stage: Stage };
+  /** `losses`: how often the graphics context had been lost when its stage was made. */
+  type Themed = { look: ThemedLook; stage: Stage; losses: number };
+  let losses = 0;
   let themed: Themed | null = null;
   const dropThemed = (t: Themed | null): void => { t?.look.dispose(); t?.stage.dispose(); };
   const pause = (ms: number): Promise<void> => new Promise(resolve => { window.setTimeout(resolve, ms); });
@@ -352,9 +361,10 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     async prepare(id, alive): Promise<Themed | null> {
       const { loadLook } = await import('./themed');
       if (!alive()) return null;
-      const next = await loadLook(id, renderer, table.printed, { shadowSize: touchDevice() ? 2048 : 4096, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), cameraDistance: CAMERA_DISTANCE }, alive);
-      if (!next) return null;
-      const { look } = next;
+      const lost = contextLost ? losses - 1 : losses;
+      const made = await loadLook(id, renderer, table.printed, { shadowSize: touchDevice() ? 2048 : 4096, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), cameraDistance: CAMERA_DISTANCE }, alive);
+      if (!made) return null;
+      const next: Themed = { ...made, losses: lost }, { look } = next;
       try {
         look.setFar(rig.scale > FAR_SCALE);
         look.dry = true;
@@ -362,7 +372,11 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
         for (let round = 0; round < 20 && alive(); round++) {
           if (game) table.layOut(look, performance.now(), rig.azimuth); else look.warm();
           if (look.waiting === 0) break;
-          while (look.waiting > 0 && alive()) await pause(look.work(BUILD_MANY_MS) ? 0 : 10);
+          while (look.waiting > 0 && alive()) {
+            await pause(look.work(BUILD_MANY_MS) ? 0 : 10);
+            // A picture that cannot be had (offline): the look the table has stays.
+            if (look.trouble) throw look.trouble;
+          }
         }
         look.dry = false;
         if (alive() && !contextLost) {
@@ -386,6 +400,8 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       const old = themed;
       themed = next;
       const look = next?.look ?? table.printed;
+      // What the new stage keeps on the graphics chip was lost while it was being made ready.
+      if (next && next.losses !== losses && !contextLost) next.stage.restored?.();
       useStage(next?.stage ?? woodStage);
       stage.scene.add(table.root, overlay.root, previews.root);
       table.setLook(look);
@@ -553,6 +569,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   function onContextLost(e: Event): void {
     e.preventDefault();
     contextLost = true;
+    losses++;
     frameRequested = false;
     stopCapTimer();
   }

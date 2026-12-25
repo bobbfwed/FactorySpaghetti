@@ -10,7 +10,7 @@ import { defaultSettings, newLobbyRoom } from '../../session/room';
 import { THEMES, type ThemeId } from '../../themes';
 import { THEME_SETTING_NAME, themeKeyMove, themePicker, themePictureUrl, themeShown } from '../themePicker';
 import { resumeTimers, settingsBlock } from '../lobbyView';
-import { showTheme, showThemeFirst } from '../tableTheme';
+import { THEME_RETRY_MS, ThemeKeeper, showTheme, showThemeFirst } from '../tableTheme';
 
 let restore: () => void;
 beforeEach(() => { restore = installFakeDom(); });
@@ -128,7 +128,7 @@ describe('asking the table for a look', () => {
 
   it('waits for a look until it is shown, but not for ever, and never for the 3D-printed one', async () => {
     vi.useFakeTimers();
-    const never = { setTheme: vi.fn(() => new Promise<void>(() => undefined)) };
+    const never = { setTheme: vi.fn(() => new Promise<boolean>(() => undefined)) };
     await showThemeFirst(never, 'printed');
     expect(never.setTheme).toHaveBeenCalledWith('printed');
     let done = false;
@@ -140,12 +140,78 @@ describe('asking the table for a look', () => {
 
     let shown = (): void => undefined;
     done = false;
-    void showThemeFirst({ setTheme: () => new Promise<void>(r => { shown = r; }) }, 'colony', 5000).then(() => { done = true; });
+    void showThemeFirst({ setTheme: () => new Promise<boolean>(r => { shown = (): void => r(true); }) }, 'colony', 5000).then(() => { done = true; });
     await vi.advanceTimersByTimeAsync(100);
     expect(done).toBe(false);
     shown();
     await vi.advanceTimersByTimeAsync(0);
     expect(done).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('a look that could not be loaded', () => {
+  const setup = (): { net: EventTarget; keeper: ThemeKeeper; changes: boolean[]; table: { setTheme: ReturnType<typeof vi.fn<(id: ThemeId) => Promise<boolean>>> }; online(): void } => {
+    const net = new EventTarget(), changes: boolean[] = [];
+    const keeper: ThemeKeeper = new ThemeKeeper(() => { changes.push(keeper.failed); }, net);
+    return { net, keeper, changes, table: { setTheme: vi.fn<(id: ThemeId) => Promise<boolean>>(() => Promise.resolve(false)) }, online: (): void => { net.dispatchEvent(new Event('online')); } };
+  };
+  const settle = (ms = 0): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
+
+  it('is asked for again when the device comes online, and told once it shows', async () => {
+    vi.useFakeTimers();
+    const { keeper, table, changes, online } = setup();
+    await keeper.ask(table, 'colony');
+    await keeper.ask(table, 'colony'); // every room that arrives asks: once is enough
+    expect([table.setTheme.mock.calls.length, keeper.failed, changes]).toEqual([1, true, [true]]);
+    table.setTheme.mockResolvedValue(true);
+    online();
+    await settle();
+    expect([table.setTheme.mock.calls.length, keeper.failed, changes]).toEqual([2, false, [true, false]]);
+    online();
+    await settle(1e6);
+    expect(table.setTheme).toHaveBeenCalledTimes(2);
+    keeper.dispose();
+  });
+
+  it('is asked for at a slowing pace, then no more, and again when somebody taps it', async () => {
+    vi.useFakeTimers();
+    const { keeper, table } = setup();
+    await keeper.ask(table, 'colony');
+    let n = 1;
+    for (const ms of THEME_RETRY_MS) {
+      await settle(ms - 1);
+      expect(table.setTheme).toHaveBeenCalledTimes(n);
+      await settle(1);
+      expect(table.setTheme).toHaveBeenCalledTimes(++n);
+    }
+    await settle(1e7);
+    expect(table.setTheme).toHaveBeenCalledTimes(n);
+    keeper.again();
+    await settle();
+    expect(table.setTheme).toHaveBeenCalledTimes(n + 1);
+    keeper.dispose();
+    await settle(1e7);
+    expect([table.setTheme.mock.calls.length, vi.getTimerCount()]).toEqual([n + 1, 0]);
+  });
+
+  it('another look chosen meanwhile is the one that counts', async () => {
+    vi.useFakeTimers();
+    const { keeper, table } = setup();
+    let late = (_ok: boolean): void => undefined;
+    table.setTheme.mockImplementation(id => (id === 'colony' ? new Promise(ok => { late = ok; }) : Promise.resolve(true)));
+    void keeper.ask(table, 'colony');
+    await keeper.ask(table, 'frost');
+    late(false);
+    await settle(1e6);
+    expect([keeper.failed, table.setTheme.mock.calls.map(c => c[0])]).toEqual([false, ['colony', 'frost']]);
+    keeper.dispose();
+  });
+
+  it('a tap on the chosen look tries it again only when it failed', () => {
+    const pick = vi.fn(), again = vi.fn();
+    fire(cards(fake(themePicker('survey', pick)))[1]!, 'click');
+    fire(cards(fake(themePicker('survey', pick, again)))[1]!, 'click');
+    expect([pick.mock.calls.length, again.mock.calls.length]).toEqual([0, 1]);
   });
 });

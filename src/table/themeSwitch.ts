@@ -18,7 +18,7 @@ export class ThemeSwitch<L> {
   private at: ThemeId = 'printed';
   private want: ThemeId = 'printed';
   private ticket = 0;
-  private busy: Promise<void> = Promise.resolve();
+  private busy: Promise<unknown> = Promise.resolve();
   private over = false;
 
   constructor(private readonly o: ThemeSwitchOptions<L>) {}
@@ -27,27 +27,32 @@ export class ThemeSwitch<L> {
   get shown(): ThemeId { return this.at; }
   get wanted(): ThemeId { return this.want; }
 
-  /** Resolves when the look asked for last is shown, or could not be loaded. Never rejects. */
-  set(id: ThemeId): Promise<void> {
-    if (this.over || id === this.want) return this.busy;
-    const mine = ++this.ticket;
-    this.want = id;
-    const alive = (): boolean => mine === this.ticket && !this.over;
-    if (id === this.at || id === 'printed') {
-      if (id !== this.at) { this.at = id; this.o.show(id, null); }
-      return this.busy = Promise.resolve();
+  /**
+   * Resolves when the look asked for last is shown, or could not be loaded: true when `id` is the
+   * look shown then. Asking again after a failure tries again. Never rejects.
+   */
+  async set(id: ThemeId): Promise<boolean> {
+    if (!this.over && id !== this.want) {
+      const mine = ++this.ticket;
+      this.want = id;
+      if (id === this.at || id === 'printed') {
+        if (id !== this.at) { this.at = id; this.o.show(id, null); }
+        this.busy = Promise.resolve();
+      } else this.busy = this.load(id, () => mine === this.ticket && !this.over);
     }
-    return this.busy = this.load(id, alive);
+    // Overtaken while it waited: on to what overtook it.
+    for (let b: Promise<unknown> | null = null; b !== this.busy;) { b = this.busy; await b; }
+    return this.at === id && !this.over;
   }
 
   private async load(id: Exclude<ThemeId, 'printed'>, alive: () => boolean): Promise<void> {
     try {
       const look = await this.o.prepare(id, alive);
-      if (!alive()) { this.o.drop(look); return this.busy; }
+      if (!alive()) { this.o.drop(look); return; }
       this.at = id;
       this.o.show(id, look);
     } catch (e) {
-      if (!alive()) return this.busy;
+      if (!alive()) return;
       this.want = this.at;
       this.o.failed(id, e);
     }

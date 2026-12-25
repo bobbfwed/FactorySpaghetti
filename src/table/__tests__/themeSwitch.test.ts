@@ -95,4 +95,19 @@ describe('changing the look of the table', () => {
     await sw.set('colony');
     expect(log).toEqual(['drop frost']);
   });
+
+  it('says whether the look asked for is the one shown in the end', async () => {
+    const { sw, loads } = setup();
+    const a = sw.set('colony'), b = sw.set('frost');
+    loads[1]!.ok(); loads[0]!.ok();
+    expect(await Promise.all([a, b])).toEqual([false, true]);
+    const c = sw.set('survey');
+    loads[2]!.no();
+    expect(await c).toBe(false);
+    // Asking again after the failure tries again.
+    const d = sw.set('survey');
+    loads[3]!.ok();
+    expect([await d, await sw.set('survey'), await sw.set('printed')]).toEqual([true, true, true]);
+    expect(loads).toHaveLength(4);
+  });
 });

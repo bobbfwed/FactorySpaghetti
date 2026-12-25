@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { lookOf } from '../../themes/lib/looks';
+import { tunnelsLost } from '../../themes/lib/tunnels';
 import type { Design } from '../../themes/lib/types';
 import type { Bounds } from '../layout';
 import type { Stage } from '../stage';
@@ -97,7 +98,7 @@ export function themedStage(renderer: THREE.WebGLRenderer, design: Design, o: St
       cam.updateProjectionMatrix();
     },
     // (What was in the lost context is gone with it: nothing to free.)
-    restored(): void { surround(); },
+    restored(): void { surround(); tunnelsLost(); },
     dispose(): void {
       env?.dispose();
       map?.dispose();

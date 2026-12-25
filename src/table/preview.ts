@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { GameState } from '../engine/state';
 import type { Preview, RoutePreview, RouteSegment, RouteTier } from './types';
-import { printedCopies, seeThrough, type Copies } from './copies';
+import { printedCopies, seeThrough, solidPart, type Copies } from './copies';
 import type { LookPart, MadeParts, PieceLike } from './look';
 import type { ModelLib } from './models';
 import type { TableScene } from './scene';
@@ -86,6 +86,8 @@ interface Entry {
   readonly group: THREE.Group;
   readonly mats: THREE.Material[];
   readonly parts: MadeParts;
+  /** How far the look's pictures had come when it was made (Copies.newer). */
+  readonly newer: number;
   readonly glow: THREE.Mesh;
   from: Pose;
   /** Fixed end pose while going away (else the target's pose, worked out each frame). */
@@ -100,11 +102,12 @@ interface Made { readonly mats: THREE.Material[]; readonly parts: MadeParts[] }
 const drop = (m: Made | null): void => { for (const x of m?.mats ?? []) x.dispose(); for (const x of m?.parts ?? []) x.dispose(); };
 
 /** Depth-first translucency: a depth-only copy draws first, so only the front surface is blended. */
-function translucentPair(geometry: THREE.BufferGeometry, mat: THREE.Material, order: number): [THREE.Mesh, THREE.Mesh] {
-  const depth = new THREE.Mesh(geometry, DEPTH_ONLY);
-  depth.renderOrder = order;
+function translucentPair(geometry: THREE.BufferGeometry, mat: THREE.Material, order: number, solid = true): THREE.Mesh[] {
   const color = new THREE.Mesh(geometry, mat);
   color.renderOrder = order + 1;
+  if (!solid) return [color];
+  const depth = new THREE.Mesh(geometry, DEPTH_ONLY);
+  depth.renderOrder = order;
   return [depth, color];
 }
 
@@ -167,11 +170,17 @@ export class PreviewLayer {
     this.tipKey = '';
     for (const r of this.seatRoutes.values()) r.key = '';
     for (const e of [...this.entries.values()]) {
-      const next = { ...e, ...this.shape(e.kind, e.like, colorOf(e.playerId)) };
-      this.root.remove(e.group);
-      dropEntry(e);
-      this.entries.set(e.playerId, next);
+      this.reshape(e, colorOf(e.playerId));
     }
+  }
+
+  /** Make the see-through piece or meeple of an entry again. */
+  private reshape(e: Entry, color: THREE.Color): Entry {
+    const next = { ...e, ...this.shape(e.kind, e.like, color), newer: this.copies.newer ?? 0 };
+    this.root.remove(e.group);
+    dropEntry(e);
+    this.entries.set(e.playerId, next);
+    return next;
   }
 
   /**
@@ -184,15 +193,19 @@ export class PreviewLayer {
         if (opacity < 1) return translucentPair(part.geometry, printed, order);
         return [shaded(new THREE.Mesh(part.geometry, printed))];
       }
-      if (opacity >= 1) return [shaded(new THREE.Mesh(part.geometry, part.mat)), this.behind(part, 0.3, made)];
+      if (opacity >= 1) {
+        const m = new THREE.Mesh(part.geometry, part.mat);
+        return [solidPart(part.mat) ? shaded(m) : m, this.behind(part, 0.3, made)].filter(x => x !== null);
+      }
       const mat = seeThrough(part.mat, opacity);
       made.mats.push(mat);
-      return [...translucentPair(part.geometry, mat, order), this.behind(part, opacity * 0.3, made)];
+      return [...translucentPair(part.geometry, mat, order, solidPart(part.mat)), this.behind(part, opacity * 0.3, made)].filter(m => m !== null);
     });
   }
 
   /** The part of a planned belt that runs through a building of a 3D theme, faintly through its walls. */
-  private behind(part: LookPart, opacity: number, made: Made): THREE.Mesh {
+  private behind(part: LookPart, opacity: number, made: Made): THREE.Mesh | null {
+    if (!solidPart(part.mat)) return null;
     const mat = seeThrough(part.mat, opacity);
     mat.depthFunc = THREE.GreaterDepth;
     // Only behind something that stands well in front of it (about 4 mm), not behind its own upper side.
@@ -458,7 +471,7 @@ export class PreviewLayer {
     const parts = kind === 'piece' ? this.copies.copyPiece(like) : this.copies.copyMeeple(color);
     const mats = parts.parts.map((part) => {
       const m = seeThrough(part.mat, kind === 'piece' ? PIECE_OPACITY : MEEPLE_OPACITY);
-      group.add(...translucentPair(part.geometry, m, 11));
+      group.add(...translucentPair(part.geometry, m, 11, solidPart(part.mat)));
       return m;
     });
     group.visible = false;
@@ -481,7 +494,7 @@ export class PreviewLayer {
     glow.visible = false;
     this.root.add(glow);
     return {
-      playerId, kind, model, like, target: null, origin: null, pieceId: null, ...this.shape(kind, like, color), glow,
+      playerId, kind, model, like, target: null, origin: null, pieceId: null, ...this.shape(kind, like, color), newer: this.copies.newer ?? 0, glow,
       from: { x: 0, y: 0, z: 0, yaw: 0, fade: 0 }, leaveTo: null, t0: 0, dur: 1, arc: 0,
     };
   }
@@ -571,7 +584,9 @@ export class PreviewLayer {
     let hidePile = false;
     let hideMine: string | null = null;
     const board = scene.game?.board;
-    for (const e of [...this.entries.values()]) {
+    for (let e of [...this.entries.values()]) {
+      // It was made before the look had the piece's picture, and more have come since.
+      if (e.parts.standIn && e.newer !== (this.copies.newer ?? 0)) e = this.reshape(e, (e.glow.material as THREE.MeshBasicMaterial).color);
       const done = now - e.t0 >= e.dur;
       if (!e.target && done) { this.drop(e); continue; }
       // Its piece is on the board in the state shown (shown at once, without a hand-over): the

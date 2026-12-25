@@ -41,8 +41,9 @@ export function themeKeyMove(key: string, at: number, count = THEMES.length): nu
 /**
  * The looks as one radio group: a tap chooses; Tab reaches the chosen one, and the arrow keys, Home
  * and End choose from there. The chosen one has a tick and a border, not only another colour.
+ * `again`: a tap on the chosen one (it could not be loaded: try again).
  */
-export function themePicker(value: ThemeId, pick: (id: ThemeId) => void): HTMLElement {
+export function themePicker(value: ThemeId, pick: (id: ThemeId) => void, again?: () => void): HTMLElement {
   return h('div', {
     class: 'theme-row', attrs: { role: 'radiogroup', 'aria-label': THEME_SETTING_NAME, 'data-theme-row': '1' },
     onkeydown: (ev) => {
@@ -59,7 +60,7 @@ export function themePicker(value: ThemeId, pick: (id: ThemeId) => void): HTMLEl
   }, THEMES.map(t => h('button', {
     class: `theme-card${t.id === value ? ' on' : ''}`,
     attrs: { role: 'radio', 'aria-checked': String(t.id === value), tabindex: t.id === value ? '0' : '-1', 'data-theme': t.id },
-    onclick: () => { if (t.id !== value) pick(t.id); },
+    onclick: () => { if (t.id !== value) pick(t.id); else again?.(); },
   }, picture(t.id), words(t), h('span', { class: 'theme-tick' }, t.id === value ? icon('check') : null))));
 }
 

@@ -21,9 +21,12 @@
 //                                 paper textures (normal + roughness), kept by this module. Standard
 //                                 materials without shader changes: they instance and batch as is.
 //   faceTexture(design, kind, v)  the picture of a face as a texture, ready for chitMaterials.face:
-//                                 the baked file public/themes/<dir>/<kind>-<v>.webp if the manifest
-//                                 there has it, else painted on a canvas now. faceSource gives the
-//                                 bare picture (image or canvas) with its size in mm.
+//                                 the baked file public/themes/<dir>/<kind>-<v>.webp. Rejects when it
+//                                 cannot be loaded (offline, say); ask again later, nothing of a
+//                                 failure is kept. Painting takes far too long for a game: only with
+//                                 `baked: false`, and for designs that have no baked faces (the
+//                                 viewer's own). faceSource gives the bare picture (image or canvas)
+//                                 with its size in mm.
 //   releaseChit()                 frees the shared textures (after the last flat theme has gone).
 //   flatTile(design, kind, v, a)  all of it as one Group of two meshes, painted now (the viewer).
 //
@@ -381,13 +384,20 @@ export interface BakeManifest {
   readonly faces: readonly BakedFace[];
 }
 
-const manifests = new Map<string, Promise<BakeManifest | null>>();
+const manifests = new Map<string, Promise<BakeManifest>>();
 const baseUrl = (): string => ((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/');
-function manifestOf(dir: string): Promise<BakeManifest | null> {
+async function fetchManifest(dir: string): Promise<BakeManifest> {
+  const r = await fetch(`${baseUrl()}themes/${dir}/manifest.json`);
+  if (!r.ok) throw new Error(`themes/${dir}/manifest.json: ${r.status}`);
+  return await r.json() as BakeManifest;
+}
+/** Kept once it is here; one that did not come is asked for again the next time. */
+function manifestOf(dir: string): Promise<BakeManifest> {
   let m = manifests.get(dir);
   if (!m) {
-    m = fetch(`${baseUrl()}themes/${dir}/manifest.json`).then(r => (r.ok ? r.json() as Promise<BakeManifest> : null)).catch(() => null);
+    m = fetchManifest(dir);
     manifests.set(dir, m);
+    m.catch(() => { manifests.delete(dir); });
   }
   return m;
 }
@@ -395,22 +405,19 @@ function manifestOf(dir: string): Promise<BakeManifest | null> {
 export interface FaceSource { readonly image: HTMLImageElement | HTMLCanvasElement; readonly baked: boolean; readonly mmW: number; readonly mmH: number }
 
 /**
- * The picture of a face for the table: the baked file if this design has one for (kind, variant),
- * else painted now (`baked: false` asks for that at once: the viewer, so that it shows the code as
- * it is). The picture covers the piece and 3 mm of bleed; chitBody's uv fit it.
+ * The picture of a face for the table: the baked file, and an error when it cannot be had now. A
+ * design without baked faces is painted, and so is any with `baked: false` (the viewer, so that it
+ * shows the code as it is). The picture covers the piece and 3 mm of bleed; chitBody's uv fit it.
  */
 export async function faceSource(d: FlatDesign, kind: PieceKind, variant: number, o: { baked?: boolean; pxPerMm?: number } = {}): Promise<FaceSource> {
   const { hx, hz } = extent(pieceInfo(kind)), size = { mmW: hx * 2, mmH: hz * 2 }, dir = BAKED_DIR[d.id];
-  if (dir && o.baked !== false && typeof Image !== 'undefined') {
-    const f = (await manifestOf(dir))?.faces.find(x => x.kind === kind && x.variant === variant);
-    if (f) {
-      try {
-        const img = new Image();
-        img.src = `${baseUrl()}themes/${dir}/${f.file}`;
-        await img.decode();
-        return { image: img, baked: true, ...size };
-      } catch { /* painted instead */ }
-    }
+  if (dir && o.baked !== false) {
+    const f = (await manifestOf(dir)).faces.find(x => x.kind === kind && x.variant === variant);
+    if (!f) throw new Error(`No baked face ${kind} ${variant} in themes/${dir}: run tools/designs/bake.mjs`);
+    const img = new Image();
+    img.src = `${baseUrl()}themes/${dir}/${f.file}`;
+    await img.decode();
+    return { image: img, baked: true, ...size };
   }
   return { image: finishedFace(d, kind, variant, o.pxPerMm ?? FACE_PX), baked: false, ...size };
 }

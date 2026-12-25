@@ -22,6 +22,8 @@ interface Face { readonly near: readonly FacePart[]; readonly far: readonly Face
 const MATT_FROM = (50 * Math.PI) / 180, MATT_FULL = (80 * Math.PI) / 180;
 /** Pictures loaded side by side. */
 const AT_ONCE = 4;
+/** A picture that did not come is asked for again after this long (ms). */
+const AGAIN_MS = 12_000;
 /** Chit-board looks there are now (two while one takes over from the other): the paper textures are theirs together. */
 let alive = 0;
 
@@ -40,6 +42,7 @@ export class FlatLook implements Look {
   private readonly loading = new Set<string>();
   /** A picture came in since the last `work`. */
   private news = false;
+  newer = 0;
   private over = false;
   private far = false;
   private readonly mats: ChitMaterials;
@@ -65,6 +68,7 @@ export class FlatLook implements Look {
   private store(key: string, f: Face): void {
     if (this.over) { f.dispose(); return; }
     this.faces.set(key, f);
+    this.newer++;
     this.news = true;
   }
 
@@ -81,13 +85,16 @@ export class FlatLook implements Look {
       this.sheen();
       this.store(key, { near: parts('near'), far: parts('far'), dispose: () => { map.dispose(); material.dispose(); } });
     }, (e: unknown) => {
-      // The bare board stays in its place; nothing else depends on the picture.
-      this.failed.add(key);
-      // eslint-disable-next-line no-console
-      console.warn(`The picture of ${key} could not be loaded`, e);
+      // Offline, as a rule. Before the look is shown that ends it (table.ts); later the bare board
+      // stays in the piece's place and the picture is asked for again.
+      this.trouble = e instanceof Error ? e : new Error(String(e));
+      this.again.set(key, performance.now() + AGAIN_MS);
     }).finally(() => { this.loading.delete(key); });
   }
-  private readonly failed = new Set<string>();
+  /** Pictures that did not come, and when to ask for them again (performance.now() ms). */
+  private readonly again = new Map<string, number>();
+  /** The last picture that could not be loaded, or null. */
+  trouble: Error | null = null;
 
   /** The printed faces with the sheen they were made with. */
   private readonly sheens: { material: THREE.MeshStandardMaterial; roughness: number; bumps: number }[] = [];
@@ -109,15 +116,16 @@ export class FlatLook implements Look {
     }
   }
 
-  get pending(): number { return this.waiting + this.later.length + this.loading.size + (this.dry ? 0 : this.base.pending); }
-  get waiting(): number { let n = 0; for (const k of this.wanted) if (!this.faces.has(k) && !this.failed.has(k)) n++; return n; }
+  get pending(): number { return this.waiting + this.later.length + this.loading.size + this.again.size + (this.dry ? 0 : this.base.pending); }
+  get waiting(): number { let n = 0; for (const k of this.wanted) if (!this.faces.has(k)) n++; return n; }
 
   work(ms: number): boolean {
     const t0 = performance.now();
+    for (const [k, at] of this.again) if (at <= t0) { this.again.delete(k); if (!this.wanted.has(k)) this.later.push(k); }
     while (this.loading.size < AT_ONCE && performance.now() - t0 < ms) {
-      const next = [...this.wanted].find(k => !this.faces.has(k) && !this.loading.has(k) && !this.failed.has(k)) ?? this.later.shift();
+      const next = [...this.wanted].find(k => !this.faces.has(k) && !this.loading.has(k) && !this.again.has(k)) ?? this.later.shift();
       if (next === undefined) break;
-      this.load(next);
+      if (!this.again.has(next)) this.load(next);
     }
     if (!this.dry && this.waiting === 0) this.base.work(Math.max(1, ms - (performance.now() - t0)));
     const news = this.news;
@@ -184,11 +192,12 @@ export class FlatLook implements Look {
   setTime(t: number): void { this.base.setTime(t); }
 
   copyPiece(piece: PieceLike): MadeParts {
-    // Its picture is there as a rule (the piece lies on its pile, face up); else one of another variant.
-    const key = this.keyOf(piece), kind = kindOf(piece);
-    const f = this.faces.get(key) ?? [...this.faces].find(([k]) => k.startsWith(`${kind}|`))?.[1];
-    if (!f) this.load(key);
-    return { parts: (f ?? this.faces.get(key))?.near.map(p => ({ geometry: p.geometry, mat: p.material, player: false })) ?? [], dispose: () => undefined };
+    // Its picture is there as a rule (the piece lies on its pile, face up); else the bare board until it is.
+    const key = this.keyOf(piece), f = this.faces.get(key), plain = (parts: readonly FacePart[]): MadeParts['parts'] => parts.map(p => ({ geometry: p.geometry, mat: p.material, player: false }));
+    if (f) return { parts: plain(f.near), dispose: () => undefined };
+    if (!this.again.has(key)) this.load(key);
+    const b = chitBody(pieceInfo(kindOf(piece)), 'near');
+    return { parts: plain([{ geometry: b.face, material: this.backMaterial }, { geometry: b.body, material: this.mats.body }]), standIn: true, dispose: () => undefined };
   }
   copyMeeple(color: THREE.Color): MadeParts { return this.base.copyMeeple(color); }
   copyBelts(game: GameState | null, segs: readonly PlannedBelt[], which: (i: number) => boolean, color: THREE.Color): MadeParts { return this.base.copyBelts(game, segs, which, color); }

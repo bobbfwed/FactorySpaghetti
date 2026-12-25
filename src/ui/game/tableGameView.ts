@@ -31,8 +31,8 @@ import { h, morph } from '../dom';
 import type { View } from '../menuView';
 import { tableFailed } from '../viewPref';
 import { borrowTable } from '../tableHost';
-import { showTheme, showThemeFirst, warmTheme } from '../tableTheme';
-import { DEFAULT_THEME, themeOf, type ThemeId } from '../../themes';
+import { ThemeKeeper, warmTheme } from '../tableTheme';
+import { DEFAULT_THEME, themeOf } from '../../themes';
 import { takeBackdrop } from '../backdrop/backdropMount';
 import { gameEntry } from '../backdrop/backdrop';
 import { bankPanel } from './bank';
@@ -322,6 +322,9 @@ export function tableGameView(ctrl: AppController): View {
   /** The phone's information card whose part was last slid into view (placeAboutPhone), so it slides once per card. */
   let aboutGlidedFor: string | null = null;
   const offs: (() => void)[] = [];
+  /** Keeps the table at the room's look, and tries again when it could not be loaded. */
+  const themes = new ThemeKeeper(() => schedule());
+  offs.push(() => themes.dispose());
   let downAt: { x: number; y: number } | null = null;
   /** Where the last tap on the table ended (page coordinates), to match it with a symbol row. */
   let lastUpAt: { x: number; y: number; t: number } | null = null;
@@ -547,14 +550,9 @@ export function tableGameView(ctrl: AppController): View {
     }
   }
 
-  /** The look last asked of the table (null: none yet). */
-  let themeAsked: ThemeId | null = null;
   /** The host chose another look of the board: the table changes to it when it can draw it. */
   function askTheme(r: Room): void {
-    const id = themeOf(r.settings.theme);
-    if (!table || colorsHeld || id === themeAsked) return;
-    themeAsked = id;
-    void showTheme(table, id);
+    if (table && !colorsHeld) void themes.ask(table, themeOf(r.settings.theme));
   }
 
   /** Look from the player's own side of the table (seat.ts); the table keeps a view the player moved. */
@@ -865,6 +863,7 @@ export function tableGameView(ctrl: AppController): View {
       upcomingOrder: safeUpcoming(game),
       redraw: schedule,
       notice: showToast,
+      themeFailed: themes.failed ? (): void => themes.again() : null,
       camera: {
         rotate: (steps) => table?.rotateBy(steps),
         recenter: (): void => { userCamera = false; table?.recenter(); },
@@ -1716,8 +1715,7 @@ export function tableGameView(ctrl: AppController): View {
       if (disposed) { t.dispose(); return; }
       if (!handover) {
         // The table may still have the look of the screen before: the game's comes first.
-        themeAsked = look;
-        await showThemeFirst(t, look);
+        await themes.askFirst(t, look);
         if (disposed) { t.dispose(); return; }
       }
       table = t;

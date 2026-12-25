@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { GameState } from '../engine/state';
 import type { PointRole } from '../engine/config';
 import type { Ghost, Target } from './types';
-import { cloneMaterial, printedCopies, type Copies } from './copies';
+import { printedCopies, seeThrough, type Copies } from './copies';
 import { InstancedPart } from './instancedPart';
 import { partsOf, type ModelLib } from './models';
 import {
@@ -245,7 +245,7 @@ export class Overlay {
     const mineId = game?.pendingMineIds[0] ?? game?.unplacedMines[0]?.id ?? 'mine-2';
     const pile = game ? revealedStack(game) : null, drawn = pile === null ? undefined : game!.stacks[pile].pieces[0];
     const id = ghost?.pieceType === 'mine' ? mineId : drawn && drawn.type === ghost?.pieceType ? drawn.id : 'ghost';
-    const key = ghost ? `${ghost.pieceType}|${ghost.valid}|${id}` : '';
+    const key = ghost ? `${ghost.pieceType}|${ghost.valid}|${id}|${this.ghostMade?.parts.standIn ? this.copies.newer ?? 0 : ''}` : '';
     if (key !== this.ghostKey) {
       if (this.ghostGroup) { this.root.remove(this.ghostGroup); this.ghostGroup = null; }
       for (const m of this.ghostMade?.mats ?? []) m.dispose();
@@ -280,14 +280,9 @@ export class Overlay {
 }
 
 function ghostMaterial(src: THREE.Material, valid: boolean): THREE.Material {
-  const m = cloneMaterial(src);
-  m.transparent = true;
-  m.opacity = valid ? 0.88 : 0.75;
-  m.depthWrite = false;
+  const m = seeThrough(src, valid ? 0.88 : 0.75);
   const lit = m as THREE.MeshStandardMaterial;
   if (!valid) lit.color?.lerp(new THREE.Color(0xff2d2d), 0.65);
   if (lit.emissive) { lit.emissive = new THREE.Color(valid ? 0x2a3a2a : 0x550000); lit.emissiveMap = null; lit.emissiveIntensity = 1; }
-  const glass = m as THREE.MeshPhysicalMaterial;
-  if (glass.isMeshPhysicalMaterial) glass.transmission = 0;
   return m;
 }

@@ -7,10 +7,11 @@ import type { Belt, BoardPiece, GameState } from '../../engine/state';
 import { hashString } from '../../themes/lib/noise';
 import { boardBelts } from '../../themes/lib/belts';
 import { tunnelMaterial, tunnelOf } from '../../themes/lib/solid';
-import { claimTunnel, releaseTunnel, tunnelLayers } from '../../themes/lib/tunnels';
+import { claimTunnel, releaseTunnel, tunnelLayers, tunnelTexture, tunnelsLost } from '../../themes/lib/tunnels';
 import { FACE_VIEWER, type Detail, type PieceBelt, type SolidDesign } from '../../themes/lib/types';
 import { BELT_THICKNESS, TILE_TOP, bufferSlotWorld, modelToWorld, piecePlacement, pointWorld, sampleCurve, beltCurve } from '../layout';
 import { liftAtFraction } from '../beltLift';
+import { seeThrough } from '../copies';
 import type { LookFrame } from '../look';
 import { boardCandidates, choose, targetAnchor, targetKey } from '../pick';
 import { PRINTED_PLACES } from '../places';
@@ -197,6 +198,37 @@ describe('shapes a design hands over', () => {
     expect([box.min.y, box.max.y, box.max.x]).toEqual([-0.5, 10.5, 0.5]);
   });
 
+  it('colours keep their fourth part (how solid they are), apart from shapes whose colours have three', () => {
+    const halo = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true });
+    const quad = (size: 3 | 4): THREE.Mesh => {
+      const g = new THREE.PlaneGeometry(2, 2);
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(4 * size).map((_, i) => (i % size === 3 ? (i >> 2) / 4 : 0.5)), size));
+      return new THREE.Mesh(g, halo);
+    };
+    const g = new THREE.Group();
+    g.add(quad(4), quad(4), quad(3), new THREE.Mesh(new THREE.PlaneGeometry(1, 1), halo));
+    const f = flatten(g), sizes = f.leaves.map(l => l.geometry.getAttribute('color').itemSize).sort();
+    expect(sizes).toEqual([3, 4]);
+    const c = f.leaves.find(l => l.geometry.getAttribute('color').itemSize === 4)!.geometry.getAttribute('color');
+    expect([...new Set(Array.from({ length: c.count }, (_, i) => c.getW(i)))].sort()).toEqual([0, 0.25, 0.5, 0.75]);
+    // On the table: two meshes, one for each kind of colour.
+    const d = design(newLog(), { build: () => { const x = new THREE.Group(); x.add(quad(4), quad(3)); return x; } });
+    const look = new SolidLook(d, base());
+    lay(look, gameOf([piece('e', 'blank', 0, 0)]));
+    expect((look.root.children[0]!.children as THREE.BatchedMesh[]).map(m => m.geometry.getAttribute('color').itemSize).sort()).toEqual([3, 4]);
+    // And in a ghost or preview.
+    expect(look.copyPiece({ type: 'blank', id: 'e' }).parts.map(p => p.geometry.getAttribute('color').itemSize).sort()).toEqual([3, 4]);
+    look.dispose();
+  });
+
+  it('a fading copy of a glow gives less light, not only less cover', () => {
+    const halo = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthWrite: false });
+    const shaderOf = (m: THREE.Material): string => { const s = { uniforms: {}, vertexShader: '', fragmentShader: '#include <premultiplied_alpha_fragment>' }; m.onBeforeCompile(s as never, null as never); return s.fragmentShader; };
+    expect(shaderOf(seeThrough(halo, 0.5))).toContain('gl_FragColor.rgb *= opacity');
+    expect(shaderOf(seeThrough(skin, 0.5))).not.toContain('opacity');
+    expect(seeThrough(halo, 0.5).customProgramCacheKey()).not.toBe(halo.customProgramCacheKey());
+  });
+
   it('equal materials count as one, different ones do not', () => {
     const a = new THREE.MeshStandardMaterial({ color: '#123456' }), b = new THREE.MeshStandardMaterial({ color: '#123456' });
     expect(materialKey(a)).toBe(materialKey(b));
@@ -214,6 +246,51 @@ describe('shapes a design hands over', () => {
     expect(x.first).not.toBe(y.first);
     expect(tunnelLayers()).toBe(before + 4);
     releaseTunnel(tunnelOf(a)!); releaseTunnel(tunnelOf(b)!);
+    expect(tunnelLayers()).toBe(before);
+  });
+});
+
+describe('the maps of openings on the graphics chip', () => {
+  /** What Three.js does once the texture was sent. */
+  const sent = (): void => { const t = tunnelTexture(); t.clearLayerUpdates(); t.onUpdate?.(t); };
+  const cut = (n: number): NonNullable<ReturnType<typeof tunnelOf>> => {
+    const ends = [[1, 5], [1, 6], [1, 8], [2, 6], [2, 8], [3, 9]][n % 6]!;
+    return tunnelOf(tunnelMaterial(skin, boardBelts([piece('p', 'plateFact', 0, 0)], [belt('b', 'p', ends[0]!, ends[1]!)], undefined, design(newLog()), 0).byPiece.get('p')!))!;
+  };
+
+  it('a new map is sent alone; when the texture grows, all maps are sent again', () => {
+    const t = tunnelTexture(), held: NonNullable<ReturnType<typeof tunnelOf>>[] = [];
+    const claim = (): void => { const d = cut(held.length); claimTunnel(d); held.push(d); };
+    claim(); sent(); claim();
+    expect(t.layerUpdates.size).toBe(2);
+    for (let grown = 0; grown < 2; grown++) {
+      const depth = t.image.depth;
+      while (t.image.depth === depth) { sent(); claim(); }
+      // Nothing noted layer by layer means the whole of it.
+      expect(t.layerUpdates.size).toBe(0);
+      claim();
+      expect(t.layerUpdates.size).toBe(0);
+      const data = t.image.data as Uint16Array, layer = t.image.width * t.image.height * 4;
+      expect(data.length).toBe(layer * t.image.depth);
+      for (const d of held) { const at = claimTunnel(d); releaseTunnel(d); expect(data.slice(at.first * layer, (at.first + 1) * layer)).toEqual(d.maps[0]); }
+      sent();
+      claim();
+      expect(t.layerUpdates.size).toBe(2);
+    }
+    // After the graphics context was lost too.
+    sent(); claim(); tunnelsLost(); claim();
+    expect(t.layerUpdates.size).toBe(0);
+    for (const d of held) releaseTunnel(d);
+  });
+
+  it('materials cut alike for the same belts share their maps', () => {
+    const on = boardBelts([piece('p', 'plateFact', 0, 0)], [belt('b', 'p', 1, 6)], undefined, design(newLog()), 0).byPiece.get('p')!;
+    const a = tunnelOf(tunnelMaterial(skin, on))!, b = tunnelOf(tunnelMaterial(glow, on))!, before = tunnelLayers();
+    expect(claimTunnel(a).first).toBe(claimTunnel(b).first);
+    expect(tunnelLayers()).toBe(before + 2);
+    releaseTunnel(a);
+    expect(tunnelLayers()).toBe(before + 2);
+    releaseTunnel(b);
     expect(tunnelLayers()).toBe(before);
   });
 });

@@ -9,7 +9,7 @@ import type { Look, LookPart, MadeParts, PieceLike } from './look';
 import { partsOf, type ModelLib } from './models';
 import { PRINTED_PLACES, type PlannedBelt } from './places';
 
-export type Copies = Pick<Look, 'places' | 'copyPiece' | 'copyMeeple' | 'copyBelts'>;
+export type Copies = Pick<Look, 'places' | 'newer' | 'copyPiece' | 'copyMeeple' | 'copyBelts'>;
 
 export function printedCopies(lib: ModelLib, beltBase: THREE.BufferGeometry): Copies {
   const copy = (model: string, color?: THREE.Color): MadeParts => {
@@ -57,9 +57,28 @@ export function cloneMaterial<T extends THREE.Material>(m: T): T {
   return c;
 }
 
+/**
+ * A material whose colours are already multiplied by how solid they are (a glow): fading it means
+ * less colour as well, or it would grow brighter as it goes.
+ */
+const premultiplied = (m: THREE.Material): boolean => m.blending === THREE.CustomBlending && m.blendSrc === THREE.OneFactor && !m.premultipliedAlpha;
+
+function fadeColour(m: THREE.Material): void {
+  const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey();
+  m.onBeforeCompile = (shader, renderer): void => {
+    before(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '#include <premultiplied_alpha_fragment>\ngl_FragColor.rgb *= opacity;');
+  };
+  m.customProgramCacheKey = (): string => `${key}|fades`;
+}
+
+/** Whether a see-through copy of a part hides what is behind it by depth: not a glow, which hides nothing. */
+export const solidPart = (src: THREE.Material): boolean => src.depthWrite;
+
 /** A see-through copy of a part's material, in its own colours. */
 export function seeThrough(src: THREE.Material, opacity: number): THREE.Material {
   const m = cloneMaterial(src);
+  if (premultiplied(src)) fadeColour(m);
   m.transparent = true;
   m.depthWrite = false;
   m.opacity = opacity;

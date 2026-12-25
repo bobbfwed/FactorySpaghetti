@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { tunnelOf } from '../../themes/lib/solid';
-import { TUNNEL_ATTRIBUTE, claimTunnel, markTunnel, type TunnelData } from '../../themes/lib/tunnels';
+import { claimTunnel, markTunnel, type TunnelData } from '../../themes/lib/tunnels';
 import { FACE_VIEWER } from '../../themes/lib/types';
 
 /** One geometry of one material. `rel`: its place in the thing (null: worked into the geometry). */
@@ -58,7 +58,7 @@ export function flatten(root: THREE.Object3D, moves: (o: THREE.Object3D) => bool
     g.applyMatrix4(inv.clone().multiply(o.matrixWorld));
     const cut = tunnelOf(material);
     if (cut) { tunnels.push(cut); markTunnel(g, claimTunnel(cut)); }
-    const key = `${material.uuid}|${shadow}|${order}`, l = still.get(key);
+    const key = `${material.uuid}|${shadow}|${order}|${colorSize(g)}`, l = still.get(key);
     if (l) l.gs.push(g); else still.set(key, { material, shadow, order, gs: [g] });
   };
   walk(root, null, true);
@@ -83,17 +83,19 @@ function plain(g0: THREE.BufferGeometry, colour: boolean, group: number | null):
   take('position', 3, 0);
   if (src.hasAttribute('normal')) take('normal', 3, 0); else out.computeVertexNormals();
   take('uv', 2, 0);
-  if (colour) take('color', 3, 1);
+  // Four components: how much of what lies behind shows (a glow fading out at its edge).
+  if (colour) take('color', (src.getAttribute('color') as THREE.BufferAttribute | undefined)?.itemSize === 4 ? 4 : 3, 1);
   return out;
 }
 
-const SIZES: Readonly<Record<string, number>> = { position: 3, normal: 3, uv: 2, color: 3, [TUNNEL_ATTRIBUTE]: 2 };
+/** Components of a shape's colours: 3, or 4 with see-through edges; 0 without colours. Shapes that differ in it cannot share a geometry. */
+export const colorSize = (g: THREE.BufferGeometry): number => (g.getAttribute('color') as THREE.BufferAttribute | undefined)?.itemSize ?? 0;
 
 function join(gs: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
   if (gs.length === 1) return gs[0]!;
   const out = new THREE.BufferGeometry(), n = gs.reduce((a, g) => a + g.getAttribute('position').count, 0);
   for (const name of Object.keys(gs[0]!.attributes)) {
-    const size = SIZES[name]!, v = new Float32Array(n * size);
+    const size = gs[0]!.getAttribute(name).itemSize, v = new Float32Array(n * size);
     let at = 0;
     for (const g of gs) { const a = g.getAttribute(name).array as Float32Array; v.set(a, at); at += a.length; }
     out.setAttribute(name, new THREE.BufferAttribute(v, size));
@@ -104,7 +106,7 @@ function join(gs: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
 /** The same triangles with every distinct vertex stored once. */
 export function weld(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const names = Object.keys(g.attributes), n = g.getAttribute('position').count;
-  const bits = names.map((k) => { const a = g.getAttribute(k).array as Float32Array; return new Uint32Array(a.buffer, a.byteOffset, a.length); }), sizes = names.map(k => SIZES[k]!);
+  const bits = names.map((k) => { const a = g.getAttribute(k).array as Float32Array; return new Uint32Array(a.buffer, a.byteOffset, a.length); }), sizes = names.map(k => g.getAttribute(k).itemSize);
   let cap = 16;
   while (cap < n * 2) cap *= 2;
   const table = new Int32Array(cap).fill(-1), first = new Uint32Array(n), index = new Uint32Array(n);

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { TUNNEL_ATTRIBUTE } from '../../themes/lib/tunnels';
 import { tunnelDepth } from '../../themes/lib/solid';
-import { materialKey, type Leaf } from './shapes';
+import { colorSize, materialKey, type Leaf } from './shapes';
 
 interface Hole { readonly geo: number; readonly verts: number; readonly index: number }
 
@@ -91,15 +91,15 @@ export class Batch {
 export class Batches {
   readonly root = new THREE.Group();
   private readonly by = new Map<string, Batch>();
-  /** Every material drawn, to free its graphics memory with the theme. */
+  /** Every material something is drawn with, to free its graphics memory with the theme (equal ones that are drawn with another are not kept). */
   readonly materials = new Set<THREE.Material>();
 
   of(leaf: Leaf): Batch {
-    this.materials.add(leaf.material);
-    const key = `${materialKey(leaf.material)}|${leaf.shadow}|${leaf.order}`;
+    const key = `${materialKey(leaf.material)}|${leaf.shadow}|${leaf.order}|${colorSize(leaf.geometry)}`;
     let b = this.by.get(key);
     if (!b) {
       b = new Batch(leaf.material, leaf.shadow, leaf.order, leaf.geometry);
+      this.materials.add(leaf.material);
       this.by.set(key, b);
       this.root.add(b.mesh);
     }

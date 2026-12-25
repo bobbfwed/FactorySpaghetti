@@ -88,9 +88,10 @@ export interface Table {
   /**
    * The look of the board and its parts (src/themes). The theme's code is loaded first; the table
    * keeps its present look until it can draw the new one, then changes at once. If loading fails
-   * the present look stays. The last call wins. Resolves when the look asked for is shown (or failed).
+   * the present look stays; asking for it again tries again. The last call wins. Resolves when that
+   * one is shown or has failed: true when `id` is the look shown then. Never rejects.
    */
-  setTheme?(id: ThemeId): Promise<void>;
+  setTheme?(id: ThemeId): Promise<boolean>;
   setPlayerColors(colors: readonly PlayerColor[]): void;   // index = engine player id
   /** Soft glow on everything the player may touch. `quiet`: things that answer a tap without glowing (a tap nearer one of them picks it). */
   setTargets(targets: readonly Target[], color: PlayerColor, quiet?: readonly Target[]): void;

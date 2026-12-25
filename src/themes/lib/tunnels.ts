@@ -59,8 +59,8 @@ const texture = make(layers);
 const uniform: THREE.IUniform = { value: texture };
 const free: number[] = [];
 let used = 0;
-/** Where a piece's maps are, and how many shapes use them. */
-const claims = new Map<TunnelData, { first: number; n: number }>();
+/** Where maps are, and how many shapes use them (by the maps: materials cut alike for the same belts share theirs). */
+const claims = new Map<TunnelData['maps'], { first: number; n: number }>();
 
 function make(depth: number): THREE.DataArrayTexture {
   const t = new THREE.DataArrayTexture(new Uint16Array(NX * NZ * 4 * depth), NX, NZ, depth);
@@ -85,21 +85,20 @@ const room = (n: number): number => {
     const data = new Uint16Array(NX * NZ * 4 * layers);
     data.set(old);
     texture.image = { data, width: NX, height: NZ, depth: layers };
-    texture.clearLayerUpdates();
-    texture.needsUpdate = true;
+    sendAll();
   }
   return at;
 };
 
 /** Puts a piece's maps in the texture (once, however often it is asked) and says where: first layer, number of pairs. */
 export function claimTunnel(d: TunnelData): { first: number; pairs: number } {
-  let c = claims.get(d);
+  let c = claims.get(d.maps);
   if (!c) {
-    claims.set(d, c = { first: room(d.maps.length), n: 0 });
-    const size = NX * NZ * 4, whole = texture.layerUpdates.size === 0 && texture.version > 0 && !uploaded;
+    claims.set(d.maps, c = { first: room(d.maps.length), n: 0 });
+    const size = NX * NZ * 4;
     d.maps.forEach((m, i) => {
       (texture.image.data as Uint16Array).set(m, (c!.first + i) * size);
-      if (!whole) texture.addLayerUpdate(c!.first + i);
+      if (uploaded) texture.addLayerUpdate(c!.first + i);
     });
     texture.needsUpdate = true;
   }
@@ -109,9 +108,9 @@ export function claimTunnel(d: TunnelData): { first: number; pairs: number } {
 
 /** One shape less uses them: once nobody does, their place is free. */
 export function releaseTunnel(d: TunnelData): void {
-  const c = claims.get(d);
+  const c = claims.get(d.maps);
   if (!c || --c.n > 0) return;
-  claims.delete(d);
+  claims.delete(d.maps);
   for (let i = 0; i < d.maps.length; i += 2) free.push(c.first + i);
   free.sort((a, b) => a - b);
 }
@@ -119,12 +118,25 @@ export function releaseTunnel(d: TunnelData): void {
 /** How many layers hold maps now (for checks). */
 export const tunnelLayers = (): number => used - free.length * 2;
 
-/** Until the texture has been sent once, everything in it is sent together. */
+/** The texture is on the graphics chip as it is here, but for the layers noted since: only those are sent. Else all of it is. */
 let uploaded = false;
 texture.onUpdate = (): void => { uploaded = true; };
 
+/** Nothing of it is on the graphics chip (any more): all of it goes there with the next picture, not only what is new. */
+function sendAll(): void {
+  uploaded = false;
+  texture.clearLayerUpdates();
+  texture.needsUpdate = true;
+}
+
 /** Frees the graphics memory; the maps are sent again when something with openings is drawn. */
-export function restTunnels(): void { texture.dispose(); texture.clearLayerUpdates(); uploaded = false; texture.needsUpdate = true; }
+export function restTunnels(): void { texture.dispose(); sendAll(); }
+
+/** The graphics context was lost, and the texture with it. */
+export const tunnelsLost = sendAll;
+
+/** For checks: the texture itself. */
+export const tunnelTexture = (): THREE.DataArrayTexture => texture;
 
 // ── The shader ──────────────────────────────────────────────────────────────────────────────────
 

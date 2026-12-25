@@ -4,6 +4,7 @@
 import type { BotSpeed } from '../../session/pacing';
 import type { AnimSpeed } from '../../table/playback';
 import { themeInfo, themeOf } from '../../themes';
+import { THEME_FAILED } from '../tableTheme';
 import { THEME_SETTING_NAME, themePicker } from '../themePicker';
 import { h } from '../dom';
 import type { Ctx } from './context';
@@ -66,7 +67,8 @@ export function feelItems(ctx: Ctx): HTMLElement[] {
   if (host) {
     items.push(h('div', { class: 'tg-theme' },
       h('span', { class: 'lbl', text: THEME_SETTING_NAME }),
-      themePicker(theme, id => { void ctx.ctrl.setTheme(id).then(() => ctx.redraw()); })));
+      themePicker(theme, id => { void ctx.ctrl.setTheme(id).then(() => ctx.redraw()); }, ctx.themeFailed ?? undefined),
+      ctx.themeFailed ? h('small', { class: 'tg-theme-failed', attrs: { role: 'status' }, text: THEME_FAILED }) : null));
   } else {
     items.push(h('div', { class: 'tg-feel ro' }, h('span', { class: 'lbl', text: THEME_SETTING_NAME }), h('span', { class: 'v', text: `${themeInfo(theme).name} · set by the host` })));
   }
