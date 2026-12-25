@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Builder, canvasTexture, sweepBelt } from '../../lib/solid';
 import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type Seat } from '../../lib/types';
 import { C, GREEN, M, ball, drum, ghostMat, numeralMat, numeralQuad, plank, playerPaint, rbox, rect, ring, roundPoly, scaleUv, shade, sign, signMat, turned } from './kit';
-import { BELT, CUBE, hypercube } from './buildings';
+import { BELT, CUBE, hypercube, turnCube } from './buildings';
 
 export const SPEED = 11;
 /** Millimetres of belt on one copy of the slat picture: four slats, the fourth a cream arrow head. */
@@ -52,7 +52,7 @@ export function runBelts(t: number): void {
 }
 
 const RAIL: readonly (readonly [number, number])[] = [[0, 0], [0, 1.45], [0.3, 1.8], [0.95, 1.8], [1.2, 1.5], [1.2, 0]];
-const buffer = rbox(BELT.width + 0.6, 3.4, 2.2, 0.6, 2);
+const buffer = rbox(BELT.width + 0.6, 3.4, 2.2, 0.6);
 const knob = ball(0.95, 10);
 
 function belt(b: PieceBelt): THREE.Object3D {
@@ -107,8 +107,8 @@ export const oreSmall = new THREE.ExtrudeGeometry(roundPoly([[0, -7], [6.6, 4.4]
 const plateGeo = plank(rect(7.3, 4.4, 1.3, 2.3), 2.9, 0.6);
 function material(m: Material): THREE.Object3D {
   if (m === 'tesseract') {
-    const g = new THREE.Group(), cube = hypercube(6.4, 1.25, GREEN.tesseract);
-    cube.position.y = 6.1;
+    const g = new THREE.Group(), cube = hypercube(8.2, 1.4, '#16501f');
+    cube.position.y = 7.5;
     cube.userData = { speed: 0.9 };
     g.add(cube);
     return g;
@@ -123,13 +123,14 @@ function material(m: Material): THREE.Object3D {
 // ── Meeple: a peg doll in a hard hat ────────────────────────────────────────────────────────────
 
 const dollBody = turned([[0, 0], [3.7, 0], [4.25, 0.5], [4.25, 1.3], [3.1, 7.8], [2.5, 9.4], [0, 9.4]], 24);
-const hat = new THREE.SphereGeometry(3.75, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+/** A helmet that leaves the wooden face free: the top third of a ball round the head. */
+const hat = new THREE.SphereGeometry(3.95, 20, 6, 0, Math.PI * 2, 0, 1.2);
 function meeple(color: string): THREE.Object3D {
   const b = new Builder(), paint = playerPaint(color);
   b.add(paint, dollBody);
-  b.add(M.wood, ball(3.45, 20), { y: 8.6 }, C.maple);
-  b.add(paint, hat, { y: 12.4 }).add(paint, drum(4.5, 0.6, 0.25, 22), { y: 12.1 }).add(paint, rbox(1.1, 0.9, 6.4, 0.3, 1), { y: 15.6 });
-  for (const s of [-1, 1]) b.add(M.paint, ball(0.42, 8), { x: s * 1.25, y: 10.7, z: 3.05 }, C.ink);
+  b.add(M.wood, ball(3.6, 20), { y: 8.5 }, C.maple);
+  b.add(paint, hat, { y: 12.1 }).add(paint, ball(0.8, 10), { y: 15.6 });
+  for (const s of [-1, 1]) b.add(M.paint, ball(0.5, 8), { x: s * 1.35, y: 11.0, z: 3.2 }, C.ink);
   return b.build('meeple');
 }
 
@@ -262,7 +263,7 @@ export const parts: Parts = { belt, controlModule, material, meeple, teleporter,
 
 /** What moves on a part. */
 export function animatePart(root: THREE.Object3D, t: number, what: string): void {
-  if (what === 'material') { const c = root.children[0]; if (c && c.name === 'spin') { c.rotation.y = t * 0.9; c.position.y = 6.1 + Math.sin(t * 1.7) * 0.45; } }
+  if (what === 'material') { const c = root.children[0]; if (c && c.name === 'spin') { turnCube(c, t, 0.9); c.position.y = 7.5 + Math.sin(t * 1.7) * 0.45; } }
   else if (what === 'startingPlayer') { const turn = root.children[0], w = turn?.children[0]?.children[0]; if (turn) turn.rotation.y = t * 0.7; if (w) w.rotation.y = t * 6; }
   else if (what === 'teleporter') { const s = root.children[1]; if (s) s.rotation.x = t * 2.2; }
 }

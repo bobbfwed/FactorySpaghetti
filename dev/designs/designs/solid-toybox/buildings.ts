@@ -4,9 +4,9 @@
 // through under the plank, whichever points it joins.
 
 import * as THREE from 'three';
-import { Builder, beltCrossings, portalFrame, type Crossing } from '../../lib/solid';
+import { Builder, beltCrossings, canvasTexture, portalFrame, type Crossing } from '../../lib/solid';
 import type { P2, PieceBelt, PieceInfo, Seat } from '../../lib/types';
-import { C, M, TOP, ball, cone, drum, plank, rbox, rect, ring, roundPoly, sign, signMat, upright } from './kit';
+import { C, M, TOP, ball, cone, drum, plank, playerPaint, rbox, rect, ring, roundPoly, sign, signMat, upright } from './kit';
 import { circle, docks, felt, stitches, track } from './ground';
 
 export const BELT = { width: 9, height: 1.8 };
@@ -22,15 +22,15 @@ const matOf = (c: string): THREE.Material => (WOODS.includes(c) ? M.wood : M.pai
 
 interface Kind {
   readonly hx: number; readonly hz: number; readonly nx: number; readonly nz: number;
-  readonly palette: readonly string[]; readonly arch: string; readonly gate: string; readonly patch: string;
+  readonly palette: readonly string[]; readonly gate: string; readonly patch: string;
   /** Height of each seat above the plank. */
   readonly seatH: readonly [number, number, number]; readonly seatX: number; readonly seatZ: number;
 }
 const KINDS: Readonly<Record<string, Kind>> = {
-  plateFact: { hx: 17.5, hz: 15, nx: 5, nz: 4, palette: [C.blush, C.blush, C.cream, C.rose, C.maple, C.blush], arch: C.cherry, gate: C.rose, patch: C.blush, seatH: [1.2, 1.2, 1.2], seatX: 10.6, seatZ: 0 },
-  sphereFact: { hx: 18.5, hz: 15, nx: 5, nz: 4, palette: [C.powder, C.powder, C.mist, C.cream, C.beech, C.powder], arch: C.beech, gate: '#8fb0c6', patch: C.powder, seatH: [3.4, 5.2, 3.4], seatX: 10.6, seatZ: 0 },
-  tesseractFact: { hx: 19.5, hz: 16.5, nx: 5, nz: 4, palette: [C.lilac, C.mint, C.cream, C.lilac, C.blush, C.beech, C.mint], arch: C.walnut, gate: '#a996c4', patch: C.lilac, seatH: [6.2, 9.4, 6.2], seatX: 11.4, seatZ: 0 },
-  powerPlant: { hx: 18, hz: 15, nx: 5, nz: 4, palette: [C.butter, C.butter, C.coal, C.cream, C.butter, C.sun], arch: C.coal, gate: C.coal, patch: C.butter, seatH: [1.2, 1.2, 1.2], seatX: 10.6, seatZ: 2.2 },
+  plateFact: { hx: 17.5, hz: 15, nx: 5, nz: 4, palette: [C.blush, C.blush, C.cream, C.rose, C.maple, C.blush], gate: C.rose, patch: C.blush, seatH: [1.2, 1.2, 1.2], seatX: 10.6, seatZ: 0 },
+  sphereFact: { hx: 18.5, hz: 15, nx: 5, nz: 4, palette: [C.powder, C.powder, C.mist, C.cream, C.beech, C.powder], gate: '#8fb0c6', patch: C.powder, seatH: [3.4, 5.2, 3.4], seatX: 10.6, seatZ: 0 },
+  tesseractFact: { hx: 19.5, hz: 16.5, nx: 5, nz: 4, palette: [C.lilac, C.mint, C.cream, C.lilac, C.blush, C.beech, C.mint], gate: '#a996c4', patch: C.lilac, seatH: [6.2, 9.4, 6.2], seatX: 11.4, seatZ: 0 },
+  powerPlant: { hx: 18, hz: 15, nx: 5, nz: 4, palette: [C.butter, C.butter, C.coal, C.cream, C.butter, C.sun], gate: C.coal, patch: C.butter, seatH: [1.2, 1.2, 1.2], seatX: 10.6, seatZ: 2.2 },
 };
 
 export function seats(p: PieceInfo): Seat[] {
@@ -100,9 +100,10 @@ function storey(b: Builder, p: PieceInfo, k: Kind, belts: readonly PieceBelt[], 
     const x = Math.max(-k.hx + 1.6, Math.min(k.hx - 1.6, -k.hx + cw * ix)), z = Math.max(-k.hz + 1.6, Math.min(k.hz - 1.6, zs[iz]!));
     if (way.every(q => Math.hypot(q.x - x, q.z - z) > q.c + 1.1)) b.add(M.wood, drum(1.15, ST + 0.4, 0.3, 10), { x, y: TOP - 0.3, z }, C.beech);
   }
-  // Arch blocks: where each belt goes in and comes out, and one where each input and the output meets the wall.
+  // Arch blocks: where each belt goes in and comes out, painted in the belt's colour so that its way
+  // in and its way out can be matched across the building; and one where each input and the output meets the wall.
   const foot: P2[] = [{ x: -k.hx, z: -k.hz }, { x: k.hx, z: -k.hz }, { x: k.hx, z: k.hz }, { x: -k.hx, z: k.hz }];
-  belts.forEach((belt, i) => { for (const c of beltCrossings(foot, belt)) b.add(matOf(k.arch), archOver(c), undefined, i % 2 ? shadeOf(k.arch) : k.arch); });
+  for (const belt of belts) for (const c of beltCrossings(foot, belt)) b.add(playerPaint(belt.color), archOver(c));
   for (const s of p.stubs) {
     for (let t = 0; t <= s.length + 7; t += 0.2) {
       const x = s.start.x + s.dir.x * t, z = s.start.z + s.dir.z * t;
@@ -113,7 +114,6 @@ function storey(b: Builder, p: PieceInfo, k: Kind, belts: readonly PieceBelt[], 
     }
   }
 }
-const shadeOf = (c: string): string => (c === C.cherry ? C.beech : c === C.beech ? C.maple : c === C.walnut ? C.cherry : c);
 
 /** A square socket for a number block: a low rim and a dark floor. */
 function socket(b: Builder, x: number, y: number, z: number, rim: string, o: { round?: boolean } = {}): void {
@@ -154,20 +154,39 @@ export function hypercube(size: number, rod: number, frameColor: string): THREE.
     for (const bit of [1, 2, 4]) if (!(n & bit)) bar(corner(o, n), corner(o, n | bit), rod, M.green, frameColor);
     bar(corner(o, n), corner(i, n), rod * 0.55, M.green, frameColor);
   }
-  b.add(M.core, new THREE.BoxGeometry(i * 2, i * 2, i * 2));
   const inner = b.build('hypercube');
-  // It stands on one corner.
+  // It stands on one corner. The core turns the other way inside it, in a soft light of its own.
   inner.rotation.set(0.6155, 0, Math.PI / 4);
-  g.add(inner);
+  const core = new THREE.Mesh(new THREE.BoxGeometry(i * 2, i * 2, i * 2), M.core);
+  core.name = 'core';
+  inner.add(core);
+  const halo = new THREE.Sprite(haloMat);
+  halo.scale.setScalar(size * 2.1);
+  halo.userData = { shadow: false };
+  g.add(inner, halo);
   g.name = 'spin';
   return g;
+}
+const haloMat = new THREE.SpriteMaterial({
+  map: canvasTexture(64, 64, (c, w) => {
+    const r = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    r.addColorStop(0, 'rgba(190,255,190,0.85)'); r.addColorStop(0.3, 'rgba(120,240,130,0.32)'); r.addColorStop(1, 'rgba(90,230,110,0)');
+    c.fillStyle = r; c.fillRect(0, 0, w, w);
+  }),
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8,
+});
+/** Turn a cube within a cube: the frame one way, the core the other. */
+export function turnCube(g: THREE.Object3D, t: number, speed: number): void {
+  g.rotation.y = 3.35 + t * speed;
+  const core = g.children[0]?.children[1];
+  if (core) core.rotation.set(t * speed * 1.7, t * speed * 2.3, 0);
 }
 
 export function building(p: PieceInfo, variant: number, rng: () => number, belts: readonly PieceBelt[], filled: number): THREE.Object3D {
   const k = KINDS[p.kind]!, b = new Builder(), on = filled > 0, v = variant % 2;
   const root = new THREE.Group();
   // The mat, tinted round the building, with a sewn ring that stops short of the track.
-  felt(b, p, 300 + variant * 13 + p.kind.length, { patches: [{ x: 0, z: 0, r: 25, color: k.patch, strength: 0.34 }] });
+  felt(b, p, 300 + variant * 13 + p.kind.length, { patches: [{ x: 0, z: 0, r: 25, color: k.patch, strength: 0.34 }], step: 3.8 });
   docks(b, p);
   const clearOfTrack = (x: number, z: number): boolean => p.stubs.every(s => { const t = (x - s.start.x) * s.dir.x + (z - s.start.z) * s.dir.z; return Math.hypot(x - s.start.x - s.dir.x * t, z - s.start.z - s.dir.z * t) > 5.6; });
   stitches(b, circle(0, 0, 27.6, 72, 26.6), { ok: clearOfTrack });
@@ -176,20 +195,21 @@ export function building(p: PieceInfo, variant: number, rng: () => number, belts
 
   if (p.kind === 'plateFact') {
     // A plank cut askew like a Plate, a slab with three sockets, one chimney.
-    b.add(M.wood, plank(rect(19, 16, 2.2, 1.5), LID), { y: DECK }, v ? C.maple : C.beech);
-    b.add(M.paint, plank(rect(17.4, 6.5, 1.6, 0.8), 1.25), { y: LIDTOP - 0.05 }, v ? C.rose : C.blush);
+    b.add(M.paint, plank(rect(19, 16, 2.2, 1.5), LID), { y: DECK }, v ? '#f1cbc1' : C.blush);
+    b.add(M.wood, plank(rect(17.4, 6.5, 1.6, 0.8), 1.25), { y: LIDTOP - 0.05 }, v ? C.beech : C.maple);
     for (const s of [sx0!, sx1!, sx2!]) socket(b, s.x, s.y, s.z, C.cream);
     recipes(b, 'plateFact', 27, 11.6, 1.1);
     const cx = v ? 15.4 : -15.2, cz = v ? 12.4 : -12.4;
-    b.add(M.paint, drum(1.9, 6.2, 0.4, 16), { x: cx, y: LIDTOP - 0.1, z: cz }, C.cream).add(M.paint, ring(1.75, 0.5, 14), { x: cx, y: LIDTOP + 4.7, z: cz }, C.rose);
+    b.add(M.paint, drum(1.9, 6.2, 0.4, 16), { x: cx, y: LIDTOP - 0.1, z: cz }, C.cream);
+    if (on) b.add(M.glow, ring(1.75, 0.55, 14), { x: cx, y: LIDTOP + 4.6, z: cz }); else b.add(M.paint, ring(1.75, 0.55, 14), { x: cx, y: LIDTOP + 4.6, z: cz }, C.rose);
     if (on) root.add(puffs(cx, LIDTOP + 6.4, cz));
   } else if (p.kind === 'sphereFact') {
     // A rounded plank, three drums for the sockets, wooden balls at both ends.
-    b.add(M.wood, plank(rect(20, 16, 9), LID), { y: DECK }, v ? C.beech : C.maple);
+    b.add(M.paint, plank(rect(20, 16, 9), LID), { y: DECK }, v ? '#c6dae6' : C.powder);
     [sx0!, sx1!, sx2!].forEach((s, i) => {
-      const c = i === 1 ? C.cream : v ? C.mist : C.powder;
-      b.add(M.paint, drum(6.9, k.seatH[i]! + 0.05, 0.7, 28), { x: s.x, y: LIDTOP - 0.05, z: s.z }, c);
-      socket(b, s.x, s.y, s.z, i === 1 ? C.powder : C.cream, { round: true });
+      const c = i === 1 ? C.maple : C.cream;
+      b.add(matOf(c), drum(6.9, k.seatH[i]! + 0.05, 0.7, 24), { x: s.x, y: LIDTOP - 0.05, z: s.z }, c);
+      socket(b, s.x, s.y, s.z, '#8fb0c6', { round: true });
     });
     recipes(b, 'sphereFact', 26.4, 11.8);
     const balls = new Builder();
@@ -198,21 +218,27 @@ export function building(p: PieceInfo, variant: number, rng: () => number, belts
       (on && sz > 0 ? balls : b).add(M.wood, ball(2.25, 18), { x: sx * 17.7, y: LIDTOP - 0.1, z: sz * 3.9 }, c);
     }
     if (on) { const g = balls.build('hop'); root.add(g); }
+    // Three balls on a peg, largest at the bottom: what it makes, seen from far away.
+    const px = v ? 16.2 : -16.2, pz = -11.6;
+    b.add(M.wood, drum(0.55, 12.2, 0.2, 8), { x: px, y: LIDTOP - 0.1, z: pz }, C.walnut);
+    [[2.5, v ? C.mist : C.powder], [2.05, C.cream]].forEach(([r, c], i) => b.add(M.paint, ball(r as number, 14), { x: px, y: LIDTOP + [0.2, 4.9][i]!, z: pz }, c as string));
+    // The top one is a lamp: it shines once a Control Module is in.
+    if (on) b.add(M.glow, ball(1.7, 14), { x: px, y: LIDTOP + 8.7, z: pz }); else b.add(M.wood, ball(1.7, 14), { x: px, y: LIDTOP + 8.7, z: pz }, C.cherry);
   } else if (p.kind === 'tesseractFact') {
     // The castle: a wide plank with battlements, a hall with lit arcades, three towers with a cage
     // each (a number block in a cage is a cube within a cube), corner turrets with flags, stairs,
     // and a cube within a cube turning over the output.
     b.add(M.wood, plank(rect(20.5, 17.5, 1.4), LID), { y: DECK }, v ? C.cherry : C.walnut);
-    const tc = v ? [C.blush, C.lilac, C.mint] : [C.mint, C.lilac, C.blush], hall = 3.7;
-    b.add(M.paint, rbox(36.4, hall + 0.05, 13.6, 0.7, 2), { y: LIDTOP - 0.05 }, C.cream);
+    const tc = v ? [C.blush, C.cream, C.lilac] : [C.mint, C.cream, C.blush], hall = 3.7;
+    b.add(M.paint, rbox(36.4, hall + 0.05, 13.6, 0.7), { y: LIDTOP - 0.05 }, v ? C.mint : C.lilac);
     for (const sz of [-1, 1]) for (let i = -3; i <= 3; i++) {
       const g = windowGeo, at = { x: i * 4.9, y: LIDTOP + 0.3, z: sz * 6.75, scale: 0.78 };
       if (on) b.add(M.glow, g, at); else b.add(M.paint, g, at, WINDOW);
     }
-    b.add(M.paint, rbox(37.2, 0.8, 14.4, 0.3, 1), { y: LIDTOP + hall - 0.5 }, v ? C.blush : C.lilac);
+    b.add(M.paint, rbox(37.2, 0.8, 14.4, 0.3, 1), { y: LIDTOP + hall - 0.5 }, C.cream);
     [sx0!, sx1!, sx2!].forEach((s, i) => {
       const h = k.seatH[i]! - hall, w = i === 1 ? 12.8 : 11.4;
-      b.add(M.paint, rbox(w, h + 0.05, w, 0.8, 2), { x: s.x, y: LIDTOP + hall - 0.05, z: s.z, yaw: (i - 1) * 0.04 }, tc[i]!);
+      b.add(M.paint, rbox(w, h + 0.05, w, 0.8), { x: s.x, y: LIDTOP + hall - 0.05, z: s.z, yaw: (i - 1) * 0.04 }, tc[i]!);
       if (i === 1) for (const [ox, oz] of [[0, 1], [0, -1]] as const) {
         const g = windowGeo, at = { x: s.x + ox * (w / 2 - 0.15), y: LIDTOP + hall + 1, z: s.z + oz * (w / 2 - 0.1) };
         if (on) b.add(M.glow, g, at); else b.add(M.paint, g, at, WINDOW);
@@ -297,7 +323,8 @@ const puffGeo = ((): THREE.BufferGeometry => {
 /** What moves on a building. */
 export function animate(root: THREE.Object3D, t: number): void {
   for (const o of root.children) {
-    if (o.name === 'spin') o.rotation.y = 0.5 + t * ((o.userData['speed'] as number | undefined) ?? 1);
+    if (o.name === 'spin' && o.children[1] && (o.children[1] as THREE.Sprite).isSprite) turnCube(o, t, (o.userData['speed'] as number | undefined) ?? 1);
+    else if (o.name === 'spin') o.rotation.y = 0.5 + t * ((o.userData['speed'] as number | undefined) ?? 1);
     else if (o.name === 'hop') o.position.y = Math.abs(Math.sin(t * 2.4)) * 2.2;
     else if (o.name === 'puffs') for (const c of o.children) { const f = (t * 0.32 + (c.userData['phase'] as number)) % 1; c.position.set(Math.sin(f * 5) * 0.8, f * 6.5, f * 1.2); c.scale.setScalar(0.45 + f * 0.9 - Math.max(0, f - 0.8) * 5.5); }
   }

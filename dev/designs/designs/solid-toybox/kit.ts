@@ -10,7 +10,7 @@ import type { Material, P2 } from '../../lib/types';
 
 /** Scandinavian wooden toys: bare woods, cream and soft pastels. No hue of a player colour at full strength. */
 export const C = {
-  felt: '#e2dccd', feltDeep: '#d3ccba', feltSide: '#b9b09c', thread: '#bcab8c', threadDark: '#9c8c72',
+  felt: '#e2dccd', feltDeep: '#d3ccba', feltSide: '#b9b09c', thread: '#b3a180', threadDark: '#9c8c72',
   maple: '#f0dfbd', beech: '#e3c391', cherry: '#cc9163', walnut: '#7d583d',
   cream: '#f7efdc', blush: '#edbdb1', rose: '#dea097', butter: '#f4d67c', sun: '#f3bf2f',
   powder: '#b7cfde', mist: '#d9e5ec', lilac: '#cec1e0', mint: '#c4decd', sage: '#bcc6a8',
@@ -92,12 +92,60 @@ export function shade(color: string, k: number): string {
 
 // ── Shapes ──────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A block with its edges cut off and smooth normals across the cuts: it catches the light like a
+ * rounded block for 44 triangles.
+ */
+function chamferBox(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
+  const half = [w / 2, h / 2, d / 2] as const, inner = half.map(v => v - r);
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [];
+  type V = readonly [number, number, number];
+  const at = (s: V, axis: number): V => [0, 1, 2].map(i => s[i]! * (i === axis ? half[i]! : inner[i]!)) as unknown as V;
+  const tri = (p: V, q: V, t: V): void => {
+    const c = [0, 1, 2].map(i => (p[i]! + q[i]! + t[i]!) / 3), e1 = [0, 1, 2].map(i => q[i]! - p[i]!), e2 = [0, 1, 2].map(i => t[i]! - p[i]!);
+    const n = [e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!];
+    const out = n[0]! * c[0]! + n[1]! * c[1]! + n[2]! * c[2]! >= 0, list = out ? [p, q, t] : [p, t, q];
+    // The face it mostly looks along decides how the grain lies on it.
+    const ax = [0, 1, 2].reduce((m, i) => (Math.abs(n[i]!) > Math.abs(n[m]!) ? i : m), 0), u = ax === 0 ? 2 : 0, v = ax === 1 ? 2 : 1;
+    for (const x of list) {
+      const m = [0, 1, 2].map(i => x[i]! - Math.max(-inner[i]!, Math.min(inner[i]!, x[i]!))), l = Math.hypot(m[0]!, m[1]!, m[2]!) || 1;
+      pos.push(x[0], x[1] + half[1], x[2]); nor.push(m[0]! / l, m[1]! / l, m[2]! / l); uv.push(x[u]! / (2 * half[u]!) + 0.5, x[v]! / (2 * half[v]!) + 0.5);
+    }
+  };
+  const S = [-1, 1] as const;
+  for (let axis = 0; axis < 3; axis++) {
+    const o = [0, 1, 2].filter(i => i !== axis) as [number, number];
+    const sign = (sa: number, s1: number, s2: number): V => { const s = [0, 0, 0]; s[axis] = sa; s[o[0]] = s1; s[o[1]] = s2; return s as unknown as V; };
+    for (const sa of S) {
+      // The face itself.
+      const q = [sign(sa, -1, -1), sign(sa, 1, -1), sign(sa, 1, 1), sign(sa, -1, 1)].map(s => at(s, axis));
+      tri(q[0]!, q[1]!, q[2]!); tri(q[0]!, q[2]!, q[3]!);
+      // The cut edges between this face and those of the next axis, running along the third.
+      const nx = (axis + 1) % 3, third = (axis + 2) % 3;
+      for (const sb of S) {
+        const s = (sc: number): V => { const t = [0, 0, 0]; t[axis] = sa; t[nx] = sb; t[third] = sc; return t as unknown as V; };
+        const e = [at(s(-1), axis), at(s(1), axis), at(s(1), nx), at(s(-1), nx)];
+        tri(e[0]!, e[1]!, e[2]!); tri(e[0]!, e[2]!, e[3]!);
+      }
+    }
+  }
+  for (const sx of S) for (const sy of S) for (const sz of S) tri(at([sx, sy, sz], 0), at([sx, sy, sz], 1), at([sx, sy, sz], 2));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
 const boxes = new Map<string, THREE.BufferGeometry>();
-/** A block with rounded edges, standing on y = 0. */
+/** A block with rounded edges, standing on y = 0. seg 1: the cheap cut-edge block; more: truly round. */
 export function rbox(w: number, h: number, d: number, r = 0.7, seg = 1): THREE.BufferGeometry {
   const k = `${w}|${h}|${d}|${r}|${seg}`;
   let g = boxes.get(k);
-  if (!g) boxes.set(k, g = new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 0.01, h / 2 - 0.01, d / 2 - 0.01)).translate(0, h / 2, 0));
+  if (!g) {
+    const rr = Math.min(r, w / 2 - 0.01, h / 2 - 0.01, d / 2 - 0.01);
+    boxes.set(k, g = seg <= 1 ? chamferBox(w, h, d, rr) : new RoundedBoxGeometry(w, h, d, seg, rr).translate(0, h / 2, 0));
+  }
   return g;
 }
 
@@ -106,15 +154,15 @@ export function turned(profile: readonly (readonly [number, number])[], sides = 
   return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(Math.max(r, 0.0001), y)), sides);
 }
 /** A dowel or drum with softened rims. */
-export function drum(r: number, h: number, round = 0.5, sides = 24): THREE.BufferGeometry {
+export function drum(r: number, h: number, round = 0.5, sides = 20): THREE.BufferGeometry {
   const e = Math.min(round, r * 0.6, h / 2);
-  return turned([[0, 0], [r - e, 0], [r - e * 0.3, e * 0.3], [r, e], [r, h - e], [r - e * 0.3, h - e * 0.3], [r - e, h], [0, h]], sides);
+  return turned([[0, 0], [r - e, 0], [r, e], [r, h - e], [r - e, h], [0, h]], sides);
 }
 export function cone(r: number, h: number, sides = 20): THREE.BufferGeometry {
   return turned([[0, 0], [r - 0.4, 0], [r, 0.4], [r * 0.5, h * 0.52], [0.35, h - 0.25], [0, h]], sides);
 }
-export const ball = (r: number, sides = 20): THREE.BufferGeometry => new THREE.SphereGeometry(r, sides, Math.max(8, Math.round(sides * 0.6))).translate(0, r, 0);
-export const ring = (r: number, tube: number, sides = 20): THREE.BufferGeometry => new THREE.TorusGeometry(r, tube, 8, sides).rotateX(Math.PI / 2).translate(0, tube, 0);
+export const ball = (r: number, sides = 16): THREE.BufferGeometry => new THREE.SphereGeometry(r, sides, Math.max(8, Math.round(sides * 0.6))).translate(0, r, 0);
+export const ring = (r: number, tube: number, sides = 20): THREE.BufferGeometry => new THREE.TorusGeometry(r, tube, 6, sides).rotateX(Math.PI / 2).translate(0, tube, 0);
 
 /** A closed outline (x, z) with its corners rounded by r, as a shape for extruding (shape y = -z). */
 export function roundPoly(pts: readonly (readonly [number, number])[], r: number): THREE.Shape {

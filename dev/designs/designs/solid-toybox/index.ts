@@ -10,7 +10,8 @@ import { SLOT_Y, animateMine, mine } from './mine';
 import { SPEED, animatePart, parts, runBelts } from './parts';
 import { TOP } from './kit';
 
-const DEBUG = true;
+/** Set to true to have every piece's triangle count written to the console. */
+const DEBUG = false as boolean;
 
 /** The floor of the playroom: oiled boards. */
 function floor(g: CanvasRenderingContext2D, px: number): void {
@@ -33,7 +34,7 @@ function floor(g: CanvasRenderingContext2D, px: number): void {
 
 const design: SolidDesign = {
   type: 'solid', id: 'solid-toybox', name: 'Toy Box', group: 'other',
-  blurb: 'A playroom floor: buildings stacked from painted wooden blocks on a felt mat, belts running under arch blocks like a wooden railway, number blocks dropped into their sockets.',
+  blurb: 'A playroom floor: buildings stacked from painted wooden blocks on a felt mat, belts that are toy slat conveyors running under arch blocks in their own colour, number blocks dropped into sockets, a peg-doll worker and a glowing cube within a cube for a Tesseract.',
   variants: { blank: 6, plateFact: 2, sphereFact: 2, tesseractFact: 2, powerPlant: 2 },
   look: {
     background: '#2b211a', toneMapping: 'neutral', exposure: 1.02, environment: 0.5,

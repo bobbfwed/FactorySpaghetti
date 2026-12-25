@@ -23,7 +23,7 @@ export function felt(b: Builder, p: PieceInfo, seed: number, o: { patches?: read
     return y;
   };
   b.add(M.felt, hexGround(p, {
-    height, step: o.step ?? 3.2,
+    height, step: o.step ?? 4.2,
     color: (x, z, y, slope) => {
       if (slope > 0.99) return y < 1 ? col.copy(side).multiplyScalar(0.86) : side;
       col.copy(deep).lerp(base, 0.25 + n(x, z) * 0.95);
@@ -50,7 +50,7 @@ export function dock(b: Builder, q: { x: number; z: number; nx: number; nz: numb
   for (const u of [-5.1, 5.1]) for (const d of [1.5, 4.0]) b.add(M.paint, stitch(1.7), { ...at(u, d), y: TOP - 0.06, yaw }, C.thread);
   b.add(M.wood, peg, { ...at(0, 1.75), y: TOP - 0.1 }, C.beech);
 }
-const peg = new THREE.CylinderGeometry(0.95, 1.1, 0.75, 8).translate(0, 0.375, 0);
+const peg = new THREE.CylinderGeometry(1.05, 1.2, 0.8, 7).translate(0, 0.4, 0);
 
 export function docks(b: Builder, p: PieceInfo): void {
   for (const q of p.ports) if (q.role !== 'disabled') dock(b, q);
@@ -114,7 +114,7 @@ type Toy = (b: Builder, x: number, z: number, r: () => number) => void;
 const tree: Toy = (b, x, z, r) => {
   const round = r() < 0.45, c = [C.sage, '#c9cfae', C.mint][Math.floor(r() * 3)]!, s = 0.85 + r() * 0.35;
   b.add(M.wood, drum(0.75, 3.2, 0.2, 10), { x, y: TOP - 0.2, z }, C.walnut);
-  if (round) b.add(M.paint, ball(3 * s, 16), { x, y: TOP + 2.4, z }, c); else b.add(M.paint, cone(3.1 * s, 7.4 * s, 16), { x, y: TOP + 2.2, z }, c);
+  if (round) b.add(M.paint, ball(3 * s, 12), { x, y: TOP + 2.4, z }, c); else b.add(M.paint, cone(3.1 * s, 7.4 * s, 12), { x, y: TOP + 2.2, z }, c);
 };
 const spare: Toy = (b, x, z, r) => {
   const pick = Math.floor(r() * 4), yaw = r() * 6.3, c = [C.blush, C.powder, C.butter, C.cream, C.lilac, C.mint][Math.floor(r() * 6)]!;
@@ -125,25 +125,27 @@ const spare: Toy = (b, x, z, r) => {
 };
 const stacker: Toy = (b, x, z) => {
   b.add(M.wood, drum(3.9, 0.9, 0.3, 20), { x, y: TOP - 0.2, z }, C.beech).add(M.wood, drum(0.7, 9.6, 0.3, 10), { x, y: TOP, z }, C.maple);
-  [[3.1, C.blush], [2.6, C.butter], [2.1, C.powder], [1.65, C.lilac]].forEach(([rr, c], i) => b.add(M.paint, ring(rr as number, 1.02, 18), { x, y: TOP + 0.7 + i * 1.9, z }, c as string));
-  b.add(M.wood, ball(1.25, 12), { x, y: TOP + 8.4, z }, C.cherry);
+  [[3.1, C.blush], [2.6, C.butter], [2.1, C.powder], [1.65, C.lilac]].forEach(([rr, c], i) => b.add(M.paint, ring(rr as number, 1.02, 14), { x, y: TOP + 0.7 + i * 1.9, z }, c as string));
+  b.add(M.wood, ball(1.25, 10), { x, y: TOP + 8.4, z }, C.cherry);
 };
 const duck: Toy = (b, x, z, r) => {
   const yaw = r() * 6.3, dx = Math.sin(yaw), dz = Math.cos(yaw);
-  b.add(M.paint, new THREE.SphereGeometry(2.6, 16, 10).scale(0.8, 0.62, 1.15), { x, y: TOP + 1.5, z, yaw }, C.butter);
-  b.add(M.paint, ball(1.5, 12), { x: x + dx * 2, y: TOP + 2, z: z + dz * 2 }, C.butter);
+  b.add(M.paint, new THREE.SphereGeometry(2.6, 12, 8).scale(0.8, 0.62, 1.15), { x, y: TOP + 1.5, z, yaw }, C.butter);
+  b.add(M.paint, ball(1.5, 10), { x: x + dx * 2, y: TOP + 2, z: z + dz * 2 }, C.butter);
   b.add(M.paint, cone(0.6, 1.5, 8), { x: x + dx * 3.3, y: TOP + 3.1, z: z + dz * 3.3, yaw, pitch: Math.PI / 2 }, C.cherry);
   for (const s of [-1, 1]) b.add(M.wood, drum(0.9, 0.7, 0.2, 10), { x: x + dz * 1.9 * s, y: TOP + 0.9, z: z - dx * 1.9 * s, yaw, roll: Math.PI / 2 }, C.walnut);
 };
 const button: Toy = (b, x, z, r) => {
   const c = [C.cherry, C.cream, C.rose, C.maple][Math.floor(r() * 4)]!;
-  b.add(M.paint, drum(2.3, 0.75, 0.3, 18), { x, y: TOP - 0.1, z }, c);
-  for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) b.add(M.paint, new THREE.CylinderGeometry(0.32, 0.32, 0.06, 8), { x: x + i * 0.62, y: TOP + 0.68, z: z + j * 0.62 }, C.walnut);
+  b.add(M.paint, drum(2.3, 0.75, 0.3, 12), { x, y: TOP - 0.1, z }, c);
+  for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) b.add(M.paint, dot, { x: x + i * 0.62, y: TOP + 0.67, z: z + j * 0.62, scale: 0.34 }, C.walnut);
 };
+/** A flat round patch of felt, radius 1. */
+const dot = new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2);
 const flower: Toy = (b, x, z, r) => {
   const c = [C.blush, C.butter, C.cream][Math.floor(r() * 3)]!;
-  for (let i = 0; i < 5; i++) b.add(M.paint, drum(1.05, 0.34, 0.15, 10), { x: x + Math.cos(i * 1.2566) * 1.35, y: TOP - 0.05, z: z + Math.sin(i * 1.2566) * 1.35 }, c);
-  b.add(M.paint, drum(0.85, 0.5, 0.2, 10), { x, y: TOP - 0.05, z }, C.sun);
+  for (let i = 0; i < 5; i++) b.add(M.paint, dot, { x: x + Math.cos(i * 1.2566) * 1.35, y: TOP + 0.3, z: z + Math.sin(i * 1.2566) * 1.35, scale: 1.08 }, c);
+  b.add(M.paint, dot, { x, y: TOP + 0.42, z, scale: 0.85 }, C.sun);
 };
 
 /** A blank: felt, twelve docks, and one of six little scenes kept clear of belts and docks. */
@@ -193,7 +195,7 @@ export function blank(p: PieceInfo, variant: number, rng: () => number, belts: r
       place(tree, at(16), 2.6);
     }
   }
-  felt(b, p, seed, { patches, hills, belts, step: hills.length ? 2.6 : 3.2 });
+  felt(b, p, seed, { patches, hills, belts, step: hills.length ? 3.3 : 4.4 });
   docks(b, p);
   return b.build('blank');
 }
