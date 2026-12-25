@@ -46,7 +46,8 @@ try {
       await settle(page);
       if (numbers) {
         const r = await page.evaluate(async () => {
-          const s = window.__shot, t = s.table, frame = () => new Promise(r => requestAnimationFrame(r));
+          const s = window.__shot; if (!s.game) { const m = await import('/src/play/__tests__/spaghettiFixture.ts'); s.game = m.buildSpaghetti(m.RECIPE).room.game; }
+          const t = s.table, frame = () => new Promise(r => requestAnimationFrame(r));
           const idle = async () => { for (let i = 0; i < 800 && (t.look?.().pending ?? 0) > 0; i++) await new Promise(r => setTimeout(r, 25)); };
           const count = () => { t.renderNow(); const x = t.stats(); return `${x.mainCalls} calls, ${x.mainTriangles} triangles (with shadow ${x.calls} / ${x.triangles})`; };
           await idle();
@@ -82,9 +83,10 @@ try {
           const near = count(), layNear = await lay(), placeNear = await place();
           await s.whole(); await idle();
           const again = await busy(() => { s.zoom(3); }, 1500);
-          return { whole, themeMs: s.themeMs, far, near, 'lay a belt, far (ms, 5 times)': layFar, near2: layNear, 'place a piece far, near': `${placeFar}, ${placeNear}`, 'zoom far to near': again, look: t.look?.().report?.() };
+          return { whole, themeMs: s.themeMs, far, near, 'lay a belt, far (ms, 5 times)': layFar, near2: layNear, 'place a piece far, near': `${placeFar}, ${placeNear}`, 'zoom far to near': again, look: (() => { const x = t.look?.().report?.(); return x && { ...x, costs: undefined }; })(), costs: t.look?.().report?.()?.costs };
         });
-        console.log(`\n${theme}`); for (const [k, v] of Object.entries(r)) console.log(`  ${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`);
+        console.log(`\n${theme}`); for (const [k, v] of Object.entries(r)) if (k !== 'costs') console.log(`  ${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`);
+        if (r.costs) { console.log('  built                          n   design ms   table ms  slowest  triangles (most)'); for (const [k, c] of Object.entries(r.costs).sort()) console.log(`  ${k.padEnd(28)}${String(c.n).padStart(4)}${(c.design / c.n).toFixed(1).padStart(12)}${(c.table / c.n).toFixed(1).padStart(11)}${c.worst.toFixed(1).padStart(9)}${String(c.triangles).padStart(11)}`); }
       }
       if (shots.includes('late')) { await page.evaluate(() => window.__shot.whole()); await snap(page, `${theme}-late`); }
       if (shots.includes('near')) { await page.evaluate(() => { const s = window.__shot; return s.frame({ piece: s.areas()[0].pieceId, tiles: 12 }); }); await snap(page, `${theme}-near`); }

@@ -72,6 +72,28 @@ class NumeralLayer {
   }
 }
 
+/** Bent belts as one geometry. */
+function joinBent(gs: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  const verts = gs.reduce((a, g) => a + g.getAttribute('position').count, 0), count = gs.reduce((a, g) => a + g.getIndex()!.count, 0);
+  for (const name of ['position', 'normal', 'color']) {
+    const v = new Float32Array(verts * 3);
+    let at = 0;
+    for (const g of gs) { const a = g.getAttribute(name).array as Float32Array; v.set(a, at); at += a.length; }
+    out.setAttribute(name, new THREE.BufferAttribute(v, 3));
+  }
+  const index = new Uint32Array(count);
+  let at = 0, base = 0;
+  for (const g of gs) {
+    const i = g.getIndex()!.array;
+    for (let k = 0; k < i.length; k++) index[at + k] = i[k]! + base;
+    at += i.length; base += g.getAttribute('position').count;
+  }
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  out.computeBoundingSphere();
+  return out;
+}
+
 export class PrintedLook implements Look {
   readonly root = new THREE.Group();
   readonly places = PRINTED_PLACES;
@@ -277,9 +299,29 @@ export class PrintedLook implements Look {
       this.beltMesh = null;
     }
     if (!game || laid.length === 0) return;
-    this.beltMesh = this.bend(game, laid);
+    this.beltMesh = new THREE.Mesh(this.bentTogether(game, laid, heads!), this.beltMaterial);
+    this.beltMesh.castShadow = true;
     this.beltMesh.receiveShadow = true;
     this.root.add(this.beltMesh);
+  }
+
+  /** Each belt as it was bent last, so that laying one belt does not bend all the others again. */
+  private readonly bent = new Map<string, { key: string; g: THREE.BufferGeometry }>();
+
+  private bentTogether(game: NonNullable<LookFrame['game']>, laid: readonly Belt[], heads: ReadonlyMap<string, number>): THREE.BufferGeometry {
+    const f = this.frame!, lifts = this.places.lifts(game), gs: THREE.BufferGeometry[] = [];
+    const pieces = new Map(game.board.map(p => [p.id, p])), all = new Set(laid.map(b => b.id));
+    for (const id of this.bent.keys()) if (!all.has(id)) this.bent.delete(id);
+    const todo: { belt: Belt; key: string }[] = [];
+    const keyed = laid.map((belt) => {
+      const p = pieces.get(belt.pieceId), lift = lifts.get(belt.id);
+      const key = `${this.far}|${p ? `${p.type}|${p.coord.q},${p.coord.r},${p.rotation ?? 0}` : ''}|${belt.fromPoint}>${belt.toPoint}|${heads.get(belt.id) ?? ''}|${f.colorOf(belt.ownerId).getHexString()}|${lift?.max ? lift.lift.map(v => v.toFixed(3)).join() : ''}`;
+      if (this.bent.get(belt.id)?.key !== key) todo.push({ belt, key });
+      return belt.id;
+    });
+    for (const { belt, key } of todo) this.bent.set(belt.id, { key, g: bendBelts(this.far ? this.beltFar : this.beltBase, game, b => f.colorOf(b), [belt], heads) });
+    for (const id of keyed) gs.push(this.bent.get(id)!.g);
+    return joinBent(gs);
   }
 
   private away(from: Map<string, THREE.Mesh>, id: string, mesh: THREE.Mesh): void {

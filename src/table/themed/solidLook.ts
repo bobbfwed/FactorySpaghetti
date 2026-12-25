@@ -217,7 +217,10 @@ export class SolidLook implements Look {
   // ── Shapes ─────────────────────────────────────────────────────────────────────────────────────
 
   private build(key: string, w: Wanted): Shape {
-    const s = new Shape(w.make(w.detail), w.what, this.design, this.batches, w.tall && w.detail === 'near');
+    const t0 = performance.now(), root = w.make(w.detail), t1 = performance.now();
+    const s = new Shape(root, w.what, this.design, this.batches, w.tall && w.detail === 'near');
+    const c = this.costs[`${key.split('|').slice(0, 2).join(' ')} ${w.detail}`] ??= { n: 0, design: 0, table: 0, worst: 0, triangles: 0 };
+    c.n++; c.design += t1 - t0; c.table += performance.now() - t1; c.worst = Math.max(c.worst, performance.now() - t0); c.triangles = Math.max(c.triangles, s.vertices / 3);
     // Nothing leaner in the design for the zoomed-out board: one shape does for both.
     const other = this.shapes.get(sibling(key, w.detail));
     if (other && !other.gone && other.vertices === s.vertices) { s.dispose(); this.shapes.set(key, other); return other; }
@@ -527,9 +530,11 @@ export class SolidLook implements Look {
     }
   }
 
-  /** Numbers for checks. */
-  report(): { shapes: number; batches: { name: string; vertices: number }[]; live: number; pending: number } {
-    return { shapes: this.shapes.size, batches: this.batches.list(), live: this.live.size, pending: this.pending };
+  /** What building took so far, by kind of thing and detail: the design's own time and the table's (ms, all together), the slowest, the most triangles. */
+  private readonly costs: Record<string, { n: number; design: number; table: number; worst: number; triangles: number }> = {};
+  /** Numbers for checks (tools/perf/themes.mjs). */
+  report(): { shapes: number; materials: number; live: number; pending: number; costs: SolidLook['costs'] } {
+    return { shapes: this.shapes.size, materials: this.batches.size, live: this.live.size, pending: this.pending, costs: this.costs };
   }
 
   dispose(): void {
