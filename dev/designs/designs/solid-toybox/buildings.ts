@@ -143,7 +143,7 @@ const cage = ((): THREE.BufferGeometry[] => {
 
 /** A cube within a cube: twelve rods, eight struts and a bright core. Spins by itself (named 'spin'). */
 export function hypercube(size: number, rod: number, frameColor: string): THREE.Group {
-  const b = new Builder(), o = size / 2, i = size * 0.24, g = new THREE.Group();
+  const b = new Builder(), o = size / 2, i = size * 0.31, g = new THREE.Group();
   const bar = (ax: THREE.Vector3, bx: THREE.Vector3, t: number, m: THREE.Material, c: string): void => {
     const d = bx.clone().sub(ax), l = d.length(), geo = new THREE.BoxGeometry(t, l + t * 0.6, t);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
@@ -156,7 +156,7 @@ export function hypercube(size: number, rod: number, frameColor: string): THREE.
   }
   const inner = b.build('hypercube');
   // It stands on one corner. The core turns the other way inside it, in a soft light of its own.
-  inner.rotation.set(0.6155, 0, Math.PI / 4);
+  inner.rotation.set(-0.6155, 0, Math.PI / 4);
   const core = new THREE.Mesh(new THREE.BoxGeometry(i * 2, i * 2, i * 2), M.core);
   core.name = 'core';
   inner.add(core);
