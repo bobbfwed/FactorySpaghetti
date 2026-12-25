@@ -8,6 +8,7 @@
 
 import type { RoomSettings, TableEvent } from './room';
 import { clampTimer } from './room';
+import { themeOf } from '../themes';
 
 export type BotSpeed = 'instant' | 'fast' | 'normal';
 export const BOT_SPEEDS: readonly BotSpeed[] = ['instant', 'fast', 'normal'];
@@ -68,7 +69,8 @@ export function botPauseMs(settings: Pick<RoomSettings, 'botDelayMs'> & { botSpe
  * introduction" a boolean (missing or not a boolean, as in every save: false) and the time limit
  * for each step a number (missing, as in a save of app 0.2.0 or older: 0, off, so the game goes on
  * as it was). The three time limits are clamped to the ranges the lobby offers (room.ts
- * TIMER_RANGES; a legitimate save is always inside them).
+ * TIMER_RANGES; a legitimate save is always inside them). The look of the board (missing in a save
+ * of app 0.2.4 or older, or a theme this version does not know) is the 3D-printed one.
  */
 export function normalizeSettings<T extends RoomSettings>(s: T): T {
   return {
@@ -76,5 +78,6 @@ export function normalizeSettings<T extends RoomSettings>(s: T): T {
     factoryOpTimeoutMs: clampTimer('factoryOpTimeoutMs', s.factoryOpTimeoutMs),
     roundEndTimeoutMs: clampTimer('roundEndTimeoutMs', s.roundEndTimeoutMs),
     stepTimeoutMs: clampTimer('stepTimeoutMs', (s as { stepTimeoutMs?: unknown }).stepTimeoutMs),
+    theme: themeOf((s as { theme?: unknown }).theme),
   };
 }

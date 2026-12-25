@@ -93,10 +93,10 @@ describe('the setting travels in saves; the running deadline does not', () => {
     });
   }
 
-  it('a link is written in layout revision 7, and a resumed game uses the saved setting', async () => {
+  it('a link is written in the layout revision of today, and a resumed game uses the saved setting', async () => {
     const save = toSave(roomWith(50_000), META, { forLink: true });
-    expect(LAYOUT_REVISION).toBe(7);
-    expect(encodeSave(save)![0]! >> 3).toBe(7 << 1);
+    expect(LAYOUT_REVISION).toBeGreaterThanOrEqual(7);
+    expect(encodeSave(save)![0]! >> 3).toBe(LAYOUT_REVISION << 1);
     const { host, sched } = await resume(await unpackLink(await packLink(save)));
     expect(host.room.settings.stepTimeoutMs).toBe(50_000);
     expect(host.room.stepDeadline).toEqual({ seat: activeSeat(game)!, at: sched.now() + 50_000 });

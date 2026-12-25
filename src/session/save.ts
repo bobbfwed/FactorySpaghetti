@@ -19,6 +19,7 @@ import { versionDisplay } from './versionText';
 import { BadLinkData, NewerLinkLayout, OldLinkLayout, decodeSave, encodeSave } from './linkCodec';
 import { chatLength, normalizeChat } from './chat';
 import { normalizeCardPlays } from './cardPlays';
+import { isThemeId } from '../themes';
 
 export const SAVE_FORMAT = 'factory-spaghetti-save';
 
@@ -807,6 +808,13 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
   if (settings.stepTimeoutMs !== undefined && !isNum(settings.stepTimeoutMs)) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
     const { stepTimeoutMs: _s, ...plain } = (current as Obj).settings as Obj;
+    (current as Obj).settings = plain;
+  }
+  // The look of the board (app 0.2.5) is a theme this version knows or absent (an older save, a theme
+  // of a newer version): the game then shows the 3D-printed look (pacing.ts normalizeSettings).
+  if (settings.theme !== undefined && !isThemeId(settings.theme)) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
+    const { theme: _t, ...plain } = (current as Obj).settings as Obj;
     (current as Obj).settings = plain;
   }
   if (room.phase === 'lobby') {

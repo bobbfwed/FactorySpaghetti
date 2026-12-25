@@ -17,6 +17,7 @@ import { botSpeedOf, type BotSpeed } from '../src/session/pacing';
 import { lobbyView } from '../src/ui/lobbyView';
 import { h } from '../src/ui/dom';
 import type { PlayerCount } from '../src/engine/config';
+import type { ThemeId } from '../src/themes';
 
 declare global {
   interface Window { __lobby?: unknown }
@@ -71,6 +72,7 @@ const ctrl = {
   banner: null,
   configure,
   setBotSpeed: (v: BotSpeed) => configure({ botSpeed: v }),
+  setTheme: (theme: ThemeId) => configure({ theme }),
   setBotKind: noop, setBotLevel: noop, seatToBot: noop, openSeat: noop, kick: noop, assign: noop, setColor: noop,
   setReady: noop, start: noop, continueGame: noop, copyInvite: noop, copySaveLink: noop,
   leave: () => undefined, dismissError: () => undefined,
