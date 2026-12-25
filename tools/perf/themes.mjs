@@ -160,7 +160,13 @@ try {
     };
     await game('mid', 'round=9');
     await game('end', 'end=1');
-    await game('ghost', 'round=6&stop=place&ghost=1&targets=1&zoom=2.2&focus=ghost');
+    await game('ghost', 'round=6&ghost=1&targets=1', async () => {
+      const x = window.__harness, t = x.table;
+      x.playUntil(g => x.revealedStack(g) !== null);
+      await new Promise(r => setTimeout(r, 900));
+      const at = x.legalTargets(x.game.state).find(c => c.kind === 'cell');
+      if (at) x.zoomOn(at, 1.8);
+    });
     await game('bad', 'round=6&stop=place&zoom=2', () => { const x = window.__harness, g = x.game.state, p = g.board.find(q => q.type === 'blank'); x.table.setGhost({ pieceType: 'sphereFact', q: p.coord.q, r: p.coord.r, rotation: 1, valid: false }); });
     await game('route', 'round=9&zoom=1.6', () => { window.__harness.showRoute(4); });
     await game('targets', 'round=9&targets=1&zoom=1.6');

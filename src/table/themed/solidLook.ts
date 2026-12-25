@@ -21,7 +21,7 @@ import type { ModuleAt, Places, PlannedBelt } from '../places';
 import type { PrintedLook } from '../printedLook';
 import { Batches, type Batch } from './batches';
 import { heightMap, hitBody, type HeightMap, type V3 } from './heightMap';
-import { flatten } from './shapes';
+import { flatten, tilted } from './shapes';
 import { DesignBelts, solidPlaces } from './solidPlaces';
 
 /** Time one rebuild may spend on shapes for things that have none yet (ms); the rest follow in the next slices. */
@@ -380,6 +380,8 @@ export class SolidLook implements Look {
       return;
     }
     this.draw(s, at);
+    // Turning over: the plain underside closes it (a design builds nothing there).
+    if (!on && tilted(at)) this.slabs.push(_m.copy(at).multiply(_r.makeScale(1, 0.1, 1)), this.slabColors[0]);
     if (on) this.bodies.set(piece.id, { shape: s, at: piecePlacement(on) });
   }
 

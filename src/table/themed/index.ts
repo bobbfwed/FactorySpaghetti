@@ -15,6 +15,6 @@ export async function loadLook(id: Exclude<ThemeId, 'printed'>, renderer: THREE.
   const design = await loadTheme(id);
   if (!design) throw new Error(`The theme ${id} has nothing to draw`);
   if (!alive()) return null;
-  const look = design.type === 'flat' ? new FlatLook(design, base, o.anisotropy) : new SolidLook(design, base);
+  const look = design.type === 'flat' ? new FlatLook(design, base, o.anisotropy, (t) => { renderer.initTexture(t); }) : new SolidLook(design, base);
   return { look, stage: themedStage(renderer, design, o) };
 }

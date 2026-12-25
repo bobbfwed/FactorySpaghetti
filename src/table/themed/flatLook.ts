@@ -14,6 +14,7 @@ import { APOTHEM, HEX_RADIUS, TILE_TOP } from '../layout';
 import type { Look, LookFrame, MadeParts, Owner, PieceLike } from '../look';
 import { PRINTED_PLACES, type ModuleAt, type PlannedBelt } from '../places';
 import type { PrintedLook } from '../printedLook';
+import { tilted } from './shapes';
 
 interface FacePart { readonly geometry: THREE.BufferGeometry; readonly material: THREE.Material }
 interface Face { readonly near: readonly FacePart[]; readonly far: readonly FacePart[]; dispose(): void }
@@ -48,7 +49,7 @@ export class FlatLook implements Look {
   private readonly slabs: InstancedPart;
   private readonly core: readonly [THREE.Color, THREE.Color];
 
-  constructor(private readonly design: FlatDesign, private readonly base: PrintedLook, private readonly anisotropy: number) {
+  constructor(private readonly design: FlatDesign, private readonly base: PrintedLook, private readonly anisotropy: number, private readonly upload: (t: THREE.Texture) => void = () => undefined) {
     alive++;
     this.mats = chitMaterials(design.look, { anisotropy });
     const core = new THREE.Color(design.look?.core ?? '#cfc8ba');
@@ -74,6 +75,8 @@ export class FlatLook implements Look {
     faceTexture(this.design, kind, variant, { anisotropy: this.anisotropy }).then((map) => {
       const material = this.mats.face(map), info = pieceInfo(kind);
       const parts = (d: Detail): FacePart[] => { const b = chitBody(info, d); return [{ geometry: b.face, material }, { geometry: b.body, material: this.mats.body }]; };
+      // To the graphics chip now, one by one, not all together with the first picture of the board.
+      if (!this.over) this.upload(map);
       this.sheens.push({ material, roughness: material.roughness, bumps: material.normalScale.x });
       this.sheen();
       this.store(key, { near: parts('near'), far: parts('far'), dispose: () => { map.dispose(); material.dispose(); } });
@@ -149,6 +152,8 @@ export class FlatLook implements Look {
       return;
     }
     this.put(this.far ? f.far : f.near, m);
+    // Turning over: the unprinted underside.
+    if (tilted(m)) this.slabs.push(_m.copy(m).multiply(_r.makeScale(1, 0.1, 1)), this.core[0]);
   }
 
   layer(m: THREE.Matrix4, k: number): void { this.slabs.push(m, this.core[k % 2]!); }

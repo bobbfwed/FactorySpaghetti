@@ -158,3 +158,6 @@ export function materialKey(m: THREE.Material): string {
   keys.set(m, key);
   return key;
 }
+
+/** Not lying level: a piece on its way over from face down to face up. */
+export const tilted = (m: THREE.Matrix4): boolean => m.elements[5]! < 0.999 * Math.hypot(m.elements[4]!, m.elements[5]!, m.elements[6]!);
