@@ -71,8 +71,8 @@ function star4(ctx: Ctx, R: number, Rz: number, w: number, light: string, dark: 
   const tips: [number, number][] = [[R, 0], [0, Rz], [-R, 0], [0, -Rz]];
   tips.forEach(([x, z], i) => {
     const a: [number, number] = i % 2 === 0 ? [Math.sign(x) * w, -w] : [w, Math.sign(z) * w], b: [number, number] = i % 2 === 0 ? [Math.sign(x) * w, w] : [-w, Math.sign(z) * w];
-    poly(ctx, [[0, 0], a, [x, z]], i < 2 ? dark : light);
-    poly(ctx, [[0, 0], b, [x, z]], i === 0 || i === 3 ? light : dark);
+    poly(ctx, [[0, 0], a, [x, z]], i % 2 === 0 ? light : dark);
+    poly(ctx, [[0, 0], b, [x, z]], i % 2 === 0 ? dark : light);
   });
 }
 
@@ -160,17 +160,8 @@ function socket(ctx: Ctx, q: Port): void {
   });
 }
 
-function roundel(ctx: Ctx, x: number, z: number, r: number, edge: string, w: number): void {
-  disc(ctx, x, z, r, edge); disc(ctx, x, z, r - w, K.paper);
-}
 function symbol(ctx: Ctx, m: Material, x: number, z: number, size: number): void {
   icon(ctx, m, x, z, size, { fill: GREEN[m], stroke: K.ink, width: Math.max(0.3, size * 0.045) });
-}
-
-/** The module plaque: calm teal-black with one keyline. */
-function plaque(ctx: Ctx): void {
-  ctx.fillStyle = K.ink; ctx.fillRect(-15, -13, 30, 26);
-  ctx.strokeStyle = K.inkMid; ctx.lineWidth = 0.5; ctx.strokeRect(-13.6, -11.6, 27.2, 23.2);
 }
 
 /** A gear: `n` teeth between radius `r0` and `r1`. */
@@ -183,83 +174,186 @@ function gear(ctx: Ctx, r0: number, r1: number, n: number, fill: string, turn = 
   ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
 }
 
-/** A bolt of lightning as a ray: a zigzag from radius r0 to r1 in direction a. */
-function zigzag(ctx: Ctx, a: number, r0: number, r1: number, w: number, fill: string): void {
-  ctx.save(); ctx.rotate(a);
-  poly(ctx, [[r0, -w], [r1, 0], [r0, w]], fill);
+function shield(ctx: Ctx, x: number, z: number, w: number, h: number, m: Material): void {
+  // A shield for each thing that goes in.
+  const path = (g: number): void => {
+    const a = w / 2 + g, t = z - h / 2 - g, b = z + h / 2 + g * 1.3;
+    ctx.beginPath(); ctx.moveTo(x - a, t); ctx.lineTo(x + a, t); ctx.lineTo(x + a, z + h * 0.08); ctx.quadraticCurveTo(x + a, z + h * 0.36, x, b); ctx.quadraticCurveTo(x - a, z + h * 0.36, x - a, z + h * 0.08); ctx.closePath();
+  };
+  path(0.75); ctx.fillStyle = K.ink; ctx.fill();
+  path(0); ctx.fillStyle = K.paper; ctx.fill();
+  symbol(ctx, m, x, z - h * 0.07 + (m === 'ore' ? w * 0.03 : 0), w * 0.74);
+}
+
+function rosette(ctx: Ctx, x: number, z: number, r: number): void {
+  // The product wears a prize rosette.
+  for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; disc(ctx, x + Math.cos(a) * (r - 0.6), z + Math.sin(a) * (r - 0.6), r * 0.2, i % 2 ? K.rust : K.rustDark); }
+  disc(ctx, x, z, r - 0.5, K.ink); disc(ctx, x, z, r - 1.3, K.paper); ring(ctx, x, z, r - 2.2, 0.45, K.mustard);
+}
+
+function moduleHint(ctx: Ctx, colour: string = K.paper): void {
+  ctx.save(); ctx.strokeStyle = colour; ctx.lineWidth = 0.42; ctx.setLineDash([1.7, 1.5]); ctx.strokeRect(-8.5, -8.5, 17, 17); ctx.restore();
+}
+
+function doorway(ctx: Ctx, x: number, z: number, turn: number): void {
+  ctx.save(); ctx.translate(x, z); ctx.rotate(turn);
+  ctx.fillStyle = K.ink; ctx.beginPath(); ctx.moveTo(-0.2, -4.3); ctx.lineTo(1.2, -4.3); ctx.quadraticCurveTo(4.6, -4.3, 4.6, 0); ctx.quadraticCurveTo(4.6, 4.3, 1.2, 4.3); ctx.lineTo(-0.2, 4.3); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
 
-function orderStar(ctx: Ctx, variant: number): void {
-  const v = variant === 0;
-  disc(ctx, 3.4, 3.4, 22.6, K.sandDeep);
-  // Rays of glory between the strata bands.
-  for (let i = 0; i < 48; i++) {
-    if (i % 8 === 0) continue;
-    const a = (i / 48) * TAU, long = i % 2 === 1, r1 = long ? 29.6 : 26.4;
-    ctx.save(); ctx.rotate(a); poly(ctx, [[20, -0.75], [r1, 0], [20, 0.75]], long ? K.rust : K.mustard); ctx.restore();
+function lowerRight(ctx: Ctx, draw: () => void, cx = 0, cz = 0): void {
+  // The half of a shape that lies in its own shade.
+  ctx.save(); ctx.beginPath(); ctx.moveTo(cx - 60, cz + 60); ctx.lineTo(cx + 60, cz - 60); ctx.lineTo(cx + 60, cz + 60); ctx.closePath(); ctx.clip(); draw(); ctx.restore();
+}
+
+function emblemUnder(ctx: Ctx, p: PieceInfo, variant: number): void {
+  const k = p.kind, v = variant === 0;
+  const rays = (n: number, skip: (i: number) => boolean, r0: number, long: number, short: number, w: number, a: string, b: string): void => {
+    for (let i = 0; i < n; i++) { if (skip(i)) continue; const l = i % 2 === 1; ctx.save(); ctx.rotate((i / n) * TAU); poly(ctx, [[r0, -w], [l ? long : short, 0], [r0, w]], l ? a : b); ctx.restore(); }
+  };
+  if (k === 'tesseractFact') rays(48, i => i % 8 === 0, 20, 29.8, 26.6, 0.8, K.rust, K.mustard);
+  if (k === 'powerPlant' && v) rays(24, i => i % 4 === 0 || i === 11 || i === 13, 21, 29.5, 26, 1.4, K.mustard, K.rust);
+  if (k === 'powerPlant' && !v) rays(16, () => false, 14, 27.6, 23.4, 3, K.mustard, K.rust);
+}
+
+function emblem(ctx: Ctx, p: PieceInfo, variant: number): void {
+  const k = p.kind, v = variant === 0, rustMid = '#983d25', rustDeep = '#6f2819', rustLight = '#bf5a38';
+  if (k === 'plateFact' && v) {
+    // One hall under one great hipped roof: four facets and a ridge.
+    const hx = 19.8, hz = 16.8, rx = 8.6;
+    poly(ctx, [[-hx + 3.4, hz + 3.4], [hx + 3.4, hz + 3.4], [hx + 3.4, -hz + 3.4], [hx, -hz], [hx, hz], [-hx, hz]], K.sandDeep);
+    chimney(ctx, p, -11.6, -21.4, 2.4);
+    poly(ctx, [[-hx, -hz], [hx, -hz], [rx, 0], [-rx, 0]], rustLight);
+    poly(ctx, [[-hx, -hz], [-rx, 0], [-hx, hz]], K.rust);
+    poly(ctx, [[hx, -hz], [hx, hz], [rx, 0]], K.rustDark);
+    poly(ctx, [[-hx, hz], [hx, hz], [rx, 0], [-rx, 0]], rustDeep);
+    ctx.strokeStyle = K.paper; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(-rx, 0); ctx.lineTo(rx, 0); ctx.stroke();
+    ctx.strokeStyle = K.ink; ctx.lineWidth = 0.8; ctx.strokeRect(-hx, -hz, hx * 2, hz * 2);
+    ctx.fillStyle = K.paper; for (let x = -15; x <= 15; x += 6) { ctx.fillRect(x - 1.5, -hz + 1.4, 3, 1.2); }
+    disc(ctx, 12.4, -8.8, 2.5, K.ink); disc(ctx, 12.4, -8.8, 1.7, K.mustard); disc(ctx, 12.4, -8.8, 0.9, K.ink);
+    doorway(ctx, -hx, 9.14, 0); doorway(ctx, hx, 9.14, Math.PI);
+    moduleHint(ctx);
+  } else if (k === 'plateFact') {
+    // A works of two blocks under saw-tooth roofs, set a step apart.
+    const blocks: [number, number, number, number, number][] = [[-20.4, 3, -16.6, 12.6, 4], [3, 20.4, -9.4, 16.8, 3]];
+    for (const [x0, x1, z0, z1] of blocks) poly(ctx, [[x0 + 3.2, z1 + 3.2], [x1 + 3.2, z1 + 3.2], [x1 + 3.2, z0 + 3.2], [x1, z0], [x1, z1], [x0, z1]], K.sandDeep);
+    chimney(ctx, p, 12, -14.6, 2.5); chimney(ctx, p, -14.4, 18.2, 2.2);
+    for (const [x0, x1, z0, z1, n] of blocks) {
+      const w = (x1 - x0) / n;
+      for (let i = 0; i < n; i++) {
+        ctx.fillStyle = i % 2 ? K.rust : rustLight; ctx.fillRect(x0 + i * w, z0, w * 0.64, z1 - z0);
+        ctx.fillStyle = i % 2 ? rustDeep : K.rustDark; ctx.fillRect(x0 + i * w + w * 0.64, z0, w * 0.36, z1 - z0);
+        ctx.fillStyle = K.paper; ctx.fillRect(x0 + i * w + w * 0.64 - 0.25, z0 + 1.2, 0.5, z1 - z0 - 2.4);
+      }
+      ctx.strokeStyle = K.ink; ctx.lineWidth = 0.8; ctx.strokeRect(x0, z0, x1 - x0, z1 - z0);
+    }
+    doorway(ctx, -20.4, 9.14, 0); doorway(ctx, 20.4, 9.14, Math.PI);
+    moduleHint(ctx);
+  } else if (k === 'sphereFact' && v) {
+    // A rotunda: one faceted dome, ring within ring.
+    const R = 19.8;
+    disc(ctx, 3.4, 3.4, R + 1, K.sandDeep);
+    chimney(ctx, p, 14.4, -21.6, 2.2); chimney(ctx, p, 19.4, 18.4, 2.5);
+    for (let i = 0; i < 16; i++) {
+      const a0 = (i / 16) * TAU, a1 = ((i + 1) / 16) * TAU, lit = Math.cos((a0 + a1) / 2 + 2.36);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, a0, a1); ctx.closePath();
+      ctx.fillStyle = lit > 0.35 ? (i % 2 ? rustLight : K.rust) : lit > -0.35 ? (i % 2 ? K.rust : rustMid) : i % 2 ? K.rustDark : rustDeep; ctx.fill();
+    }
+    ring(ctx, 0, 0, R + 0.4, 1.4, K.ink); ring(ctx, 0, 0, R - 2.2, 0.5, K.paper);
+    ring(ctx, 0, 0, 12.6, 1.5, K.mustard); lowerRight(ctx, () => ring(ctx, 0, 0, 12.6, 1.5, K.mustardDark));
+    disc(ctx, 0, 0, 4.6, K.ink); disc(ctx, -1, -1, 1.5, K.paper);
+    doorway(ctx, -19.4, 9.14, 0.44); doorway(ctx, 19.4, 9.14, Math.PI - 0.44);
+    moduleHint(ctx);
+  } else if (k === 'sphereFact') {
+    // Three domes round a hub.
+    const cs: [number, number][] = [[0, -9.4], [8.6, 5.4], [-8.6, 5.4]];
+    for (const [x, z] of cs) disc(ctx, x + 3.2, z + 3.2, 11, K.sandDeep);
+    chimney(ctx, p, 15.4, -20.4, 2.3); chimney(ctx, p, 19.6, 18.2, 2.3);
+    for (const [x, z] of cs) {
+      disc(ctx, x, z, 11, K.ink); disc(ctx, x, z, 10.3, K.rust);
+      lowerRight(ctx, () => disc(ctx, x, z, 10.3, K.rustDark), x, z);
+      ctx.save(); ctx.beginPath(); ctx.arc(x, z, 10.3, 0, TAU); ctx.clip(); disc(ctx, x - 3.4, z - 3.4, 5.6, rustLight); ctx.restore();
+      ring(ctx, x, z, 8.2, 0.45, K.paper);
+    }
+    disc(ctx, 0, 0.6, 6.4, K.ink); ring(ctx, 0, 0.6, 5.2, 0.6, K.mustard); star5(ctx, 0, 0.6, 3.6, K.mustard);
+    for (const [x, z] of cs) { disc(ctx, x * 1.25, z * 1.25, 2.2, K.ink); disc(ctx, x * 1.25, z * 1.25, 1.2, K.mustard); }
+    doorway(ctx, -18.4, 9.14, 0.3); doorway(ctx, 18.4, 9.14, Math.PI - 0.3);
+    moduleHint(ctx);
+  } else if (k === 'tesseractFact') {
+    // The masterpiece: the great four-point star of the Tesseract in facets, in a ring (or on a bevelled plinth), a cube within a cube at its heart.
+    disc(ctx, 3.4, 3.4, 22.8, K.sandDeep);
+    if (v) {
+      for (const [sx, sz] of [[1, -1], [1, 1], [-1, 1], [-1, -1]] as const) {
+        const a = Math.atan2(sz * 17.4, sx * 20), tip: [number, number] = [Math.cos(a) * 27.4, Math.sin(a) * 27.4], l: [number, number] = [Math.cos(a - Math.PI / 2) * 6.4, Math.sin(a - Math.PI / 2) * 6.4];
+        poly(ctx, [[0, 0], l, tip], sx * sz > 0 ? K.rust : K.rustDark); poly(ctx, [[0, 0], [-l[0], -l[1]], tip], sx * sz > 0 ? K.rustDark : K.rust);
+      }
+      ring(ctx, 0, 0, 21.2, 2.4, K.mustard); lowerRight(ctx, () => ring(ctx, 0, 0, 21.2, 2.4, K.mustardDark)); ring(ctx, 0, 0, 23.4, 0.5, K.ink);
+    } else {
+      const hx = 22, hz = 19.6, b = 4.4;
+      poly(ctx, [[-hx, -hz], [hx, -hz], [hx - b, -hz + b], [-hx + b, -hz + b]], rustLight); poly(ctx, [[-hx, -hz], [-hx + b, -hz + b], [-hx + b, hz - b], [-hx, hz]], K.rust);
+      poly(ctx, [[hx, -hz], [hx, hz], [hx - b, hz - b], [hx - b, -hz + b]], K.rustDark); poly(ctx, [[-hx, hz], [hx, hz], [hx - b, hz - b], [-hx + b, hz - b]], rustDeep);
+      ctx.fillStyle = K.mustard; ctx.fillRect(-hx + b, -hz + b, (hx - b) * 2, (hz - b) * 2);
+      lowerRight(ctx, () => { ctx.fillStyle = K.mustardDark; ctx.fillRect(-hx + b, -hz + b, (hx - b) * 2, (hz - b) * 2); });
+      ctx.strokeStyle = K.ink; ctx.lineWidth = 0.7; ctx.strokeRect(-hx, -hz, hx * 2, hz * 2);
+      for (const [sx, sz] of [[1, -1], [1, 1], [-1, 1], [-1, -1]] as const) { disc(ctx, sx * (hx - 2.2), sz * (hz - 2.2), 2.9, K.ink); star5(ctx, sx * (hx - 2.2), sz * (hz - 2.2), 2.2, K.paper, 0.3); }
+    }
+    star4(ctx, 31.6, 28.6, v ? 10.4 : 11.6, '#3f7684', K.ink);
+    ctx.strokeStyle = K.mustard; ctx.lineWidth = 0.45; ctx.beginPath();
+    for (const [x, z] of [[31.6, 0], [-31.6, 0], [0, 28.6], [0, -28.6]] as const) { ctx.moveTo(0, 0); ctx.lineTo(x * 0.93, z * 0.93); } ctx.stroke();
+    if (!v) { ring(ctx, 0, 0, 14.4, 0.45, K.mustard); }
+    // The heart: a cube within a cube. Its outer square is the size of a Control Module.
+    ctx.fillStyle = K.ink; ctx.fillRect(-8.5, -8.5, 17, 17);
+    ctx.strokeStyle = K.paper; ctx.lineWidth = 0.75; ctx.strokeRect(-8.5, -8.5, 17, 17);
+    const q = v ? 3.9 : 5.2, inner: [number, number][] = v ? [[-q, -q], [q, -q], [q, q], [-q, q]] : [[0, -q], [q, 0], [0, q], [-q, 0]];
+    poly(ctx, inner, K.mustard); lowerRight(ctx, () => poly(ctx, inner, K.mustardDark));
+    ctx.strokeStyle = K.paper; ctx.lineWidth = 0.5; ctx.beginPath();
+    [[-8.5, -8.5], [8.5, -8.5], [8.5, 8.5], [-8.5, 8.5]].forEach(([x, z], i) => { ctx.moveTo(x!, z!); ctx.lineTo(inner[i]![0], inner[i]![1]); });
+    if (!v) [[8.5, -8.5], [8.5, 8.5], [-8.5, 8.5], [-8.5, -8.5]].forEach(([x, z], i) => { ctx.moveTo(x!, z!); ctx.lineTo(inner[i]![0], inner[i]![1]); });
+    ctx.stroke();
+    poly(ctx, inner.map(([x, z]) => [x * 0.45, z * 0.45] as const), K.paper);
+  } else if (v) {
+    // Power Plant: a gear driven by a turbine.
+    disc(ctx, 3.2, 3.2, 21, K.sandDeep);
+    gear(ctx, 18.2, 22, 12, K.mustard, 0.13); lowerRight(ctx, () => gear(ctx, 18.2, 22, 12, K.mustardDark, 0.13));
+    disc(ctx, 0, 0, 18.6, K.ink);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU, at = (r: number, da: number): [number, number] => [Math.cos(a + da) * r, Math.sin(a + da) * r];
+      ctx.beginPath(); ctx.moveTo(...at(3.4, 0)); ctx.quadraticCurveTo(...at(11, 0.02), ...at(16.4, 0.62)); ctx.quadraticCurveTo(...at(9.5, 0.62), ...at(3.4, 0.7)); ctx.closePath();
+      ctx.fillStyle = i % 2 ? K.mustard : K.mustardDark; ctx.fill();
+    }
+    ring(ctx, 0, 0, 17.3, 0.5, K.mustard); disc(ctx, 0, 0, 3.6, K.paper); disc(ctx, 0, 0, 1.6, K.ink);
+    moduleHint(ctx);
+  } else {
+    // Power Plant: a sun of coils.
+    disc(ctx, 3.2, 3.2, 16, K.sandDeep);
+    disc(ctx, 0, 0, 16.4, K.ink);
+    for (const [r, w] of [[13.4, 1.5], [9.8, 1.2], [6.4, 1]] as const) { ring(ctx, 0, 0, r, w, K.mustard); lowerRight(ctx, () => ring(ctx, 0, 0, r, w, K.mustardDark)); }
+    ctx.strokeStyle = K.ink; ctx.lineWidth = 0.5; ctx.beginPath(); for (let i = 0; i < 36; i++) { const a = (i / 36) * TAU; ctx.moveTo(Math.cos(a) * 5.6, Math.sin(a) * 5.6); ctx.lineTo(Math.cos(a) * 14.4, Math.sin(a) * 14.4); } ctx.stroke();
+    disc(ctx, 0, 0, 3.4, K.paper); star5(ctx, 0, 0, 2.6, K.rust);
+    moduleHint(ctx);
   }
-  // The short arms on the diagonals, then the long arms: the four-point star of the Tesseract.
-  for (const [sx, sz] of [[1, -1], [1, 1], [-1, 1], [-1, -1]] as const) {
-    const a = Math.atan2(sz * 17.4, sx * 20), tip: [number, number] = [Math.cos(a) * 27.2, Math.sin(a) * 27.2], w = v ? 6.2 : 7.4;
-    const l: [number, number] = [Math.cos(a - Math.PI / 2) * w, Math.sin(a - Math.PI / 2) * w], r: [number, number] = [-l[0], -l[1]];
-    poly(ctx, [[0, 0], l, tip], sx * sz > 0 ? K.rust : K.rustDark);
-    poly(ctx, [[0, 0], r, tip], sx * sz > 0 ? K.rustDark : K.rust);
-  }
-  star4(ctx, 31.2, 28.4, v ? 10 : 11.5, K.inkMid, K.ink);
-  ring(ctx, 0, 0, 20.6, 1.9, K.mustard);
-  ctx.save(); ctx.beginPath(); ctx.moveTo(-40, 40); ctx.lineTo(40, -40); ctx.lineTo(40, 40); ctx.closePath(); ctx.clip(); ring(ctx, 0, 0, 20.6, 1.9, K.mustardDark); ctx.restore();
-  if (!v) { ctx.save(); ctx.setLineDash([0.9, 1.9]); ring(ctx, 0, 0, 23.2, 0.9, K.ink); ctx.restore(); } else ring(ctx, 0, 0, 23.2, 0.5, K.ink);
-  ctx.fillStyle = K.mustard; ctx.fillRect(-16.5, -14.5, 33, 29);
-  ctx.fillStyle = K.rust; ctx.fillRect(-15.7, -13.7, 31.4, 27.4);
+}
+
+function roundel(ctx: Ctx, x: number, z: number, r: number, edge: string, w: number): void {
+  disc(ctx, x, z, r, edge); disc(ctx, x, z, r - w, K.paper);
 }
 
 // ── The pieces ───────────────────────────────────────────────────────────────────────────────────
 
 function building(ctx: Ctx, p: PieceInfo, variant: number): void {
   const L = layout(p), k = p.kind;
+  emblemUnder(ctx, p, variant);
   for (const q of p.ports) if (q.role === 'belt') socket(ctx, q);
   for (const s of p.stubs) stub(ctx, stubPath(p, s, 3.5, 2), s.kind === 'input' ? 1 : -1, k === 'powerPlant');
+  emblem(ctx, p, variant);
 
-  if (k === 'plateFact') {
-    // One hall under a hipped roof.
-    const hx = 19.2, hz = 16.6, v = variant === 0;
-    chimney(ctx, p, v ? -11.4 : 12, v ? -21.2 : -21.6, 2.5);
-    poly(ctx, [[-hx + 1.5, hz + 1.5], [hx + 1.5, hz + 1.5], [hx + 1.5, -hz + 1.5], [hx + 7, -hz + 7], [hx + 7, hz + 7], [-hx + 7, hz + 7]], K.sandDeep);
-    poly(ctx, [[-hx, -hz], [hx, -hz], [15, -13], [-15, -13]], K.rust);
-    poly(ctx, [[-hx, -hz], [-15, -13], [-15, 13], [-hx, hz]], K.rust);
-    poly(ctx, [[hx, -hz], [hx, hz], [15, 13], [15, -13]], K.rustDark);
-    poly(ctx, [[-hx, hz], [hx, hz], [15, 13], [-15, 13]], K.rustDark);
-    if (!v) for (const x of [-9, 0, 9]) { ctx.fillStyle = K.paper; ctx.fillRect(x - 1.6, -hz + 0.9, 3.2, 1.5); ctx.fillRect(x - 1.6, hz - 2.4, 3.2, 1.5); }
-  } else if (k === 'sphereFact') {
-    // A round hall: one ring, lit on one half.
-    const R = 21.6, v = variant === 0;
-    chimney(ctx, p, 14.2, -21.4, 2.3); chimney(ctx, p, v ? 19 : -15, v ? 18.6 : 21, 2.6);
-    disc(ctx, 3.6, 3.6, R, K.sandDeep);
-    disc(ctx, 0, 0, R, K.rust);
-    ctx.save(); ctx.beginPath(); ctx.moveTo(-40, 40); ctx.lineTo(40, -40); ctx.lineTo(40, 40); ctx.closePath(); ctx.clip(); disc(ctx, 0, 0, R, K.rustDark); ctx.restore();
-    ring(ctx, 0, 0, R - 1.5, 0.6, K.paper);
-    if (!v) { ctx.save(); ctx.setLineDash([1.2, 2.3]); ring(ctx, 0, 0, R - 3.4, 1.1, K.mustard); ctx.restore(); }
-  } else if (k === 'tesseractFact') {
-    // An order of merit: the four-point star of the Tesseract, short arms between, rays of glory, a ring.
-    orderStar(ctx, variant);
-  } else {
-    // Power Plant: a gear with lightning for rays.
-    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; if (i % 4 === 0 || i === 11 || i === 13) continue; zigzag(ctx, a, 21, i % 2 ? (variant === 0 ? 29.5 : 27) : 26, i % 2 ? 1.5 : 1.1, i % 2 ? K.mustard : K.rust); }
-    disc(ctx, 3.2, 3.2, 21, K.sandDeep);
-    gear(ctx, 18.2, 22, variant === 0 ? 12 : 16, K.mustard, 0.13);
-    ctx.save(); ctx.beginPath(); ctx.moveTo(-40, 40); ctx.lineTo(40, -40); ctx.lineTo(40, 40); ctx.closePath(); ctx.clip(); gear(ctx, 18.2, 22, variant === 0 ? 12 : 16, K.mustardDark, 0.13); ctx.restore();
-    disc(ctx, 0, 0, 18.6, K.inkMid);
-    ring(ctx, 0, 0, 17.2, 0.5, K.mustard);
-  }
-  plaque(ctx);
-
-  for (const s of L.inputs) { roundel(ctx, s.x, s.z, s.r + 0.3, K.ink, 0.75); symbol(ctx, s.material, s.x, s.z + (s.material === 'ore' ? s.r * 0.08 : 0), s.r * 1.5); }
+  const m = L.inputs.map(s => s.material);
+  if (m.length === 1) shield(ctx, -25.6, -3.6, 10.4, 11.4, m[0]!);
+  if (m.length === 2) { shield(ctx, -28, -3.8, 8, 9.2, m[0]!); shield(ctx, -19.4, -3.8, 8, 9.2, m[1]!); }
+  if (m.length === 3) { shield(ctx, -28.2, -6.6, 7, 7.8, m[0]!); shield(ctx, -20.4, -6.6, 7, 7.8, m[1]!); shield(ctx, -24.3, 0.9, 7, 7.8, m[2]!); }
   const o = L.product;
-  if (o.material) {
-    roundel(ctx, o.x, o.z, o.r + 0.8, K.ink, 0.7); ring(ctx, o.x, o.z, o.r - 0.7, 0.9, K.rust);
-    symbol(ctx, o.material, o.x, o.z, o.r * 1.42);
-  } else {
+  if (o.material) { rosette(ctx, o.x, o.z, o.r + 0.6); symbol(ctx, o.material, o.x, o.z, o.r * 1.34); }
+  else {
     disc(ctx, o.x, o.z, o.r + 0.6, K.ink); ring(ctx, o.x, o.z, o.r - 0.8, 0.55, K.mustard);
     bolt(ctx, o.x - 1.3, o.z + 0.4, 13.4, { fill: K.bolt });
     plus(ctx, o.x + 4.5, o.z - 3.9, 4.6, K.paper, 1.1);
