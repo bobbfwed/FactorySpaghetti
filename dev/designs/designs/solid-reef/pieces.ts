@@ -25,7 +25,7 @@ interface Kit {
 }
 
 const SEATS: Record<string, readonly P2[]> = {
-  plateFact: [{ x: -13.8, z: 5.2 }, { x: 0, z: 6.6 }, { x: 13.8, z: 5.2 }],
+  plateFact: [{ x: -13.6, z: 4 }, { x: 0, z: 6.6 }, { x: 13.6, z: 4 }],
   sphereFact: [pol(90, 11.6), pol(210, 11.6), pol(330, 11.6)],
   tesseractFact: [pol(90, 12), pol(210, 12), pol(330, 12)],
   powerPlant: [pol(30, 12.4), pol(150, 12.4), pol(270, 12.4)],

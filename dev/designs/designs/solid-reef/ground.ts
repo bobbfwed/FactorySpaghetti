@@ -53,7 +53,7 @@ export function rockOf(p: PieceInfo): Field | null {
   const s = SHAPE[p.kind], edge = rockEdge(p);
   let f: Field | null = null;
   if (s && edge) {
-    const rough = fbm(4.5, 77, 3), lines = p.stubs.map(st => { const l = stubLine(p, st, 2.5); return l.slice(Math.max(0, l.length - 5)); });
+    const rough = fbm(4.5, 77, 3), lines = p.stubs.map(st => { const l = stubLine(p, st, -1); return l.slice(Math.max(0, l.length - 5)); });
     f = (x, z) => {
       const e = edge(x, z);
       if (e >= 1) return 0;
@@ -61,7 +61,7 @@ export function rockOf(p: PieceInfo): Field | null {
       const r = Math.hypot(x, z);
       for (const [r0, r1, rise] of s.tiers) h += rise * smoothstep(r0, r1, r);
       // A cove where each input and the output runs into the rock.
-      for (const l of lines) h *= smoothstep(3.6, 5.6, distToLine(l, x, z));
+      for (const l of lines) h *= smoothstep(3, 4.6, distToLine(l, x, z));
       // Lumpy on the cliff, nearly level on top.
       return h * (1 + (rough(x, z) - 0.5) * (0.07 + 0.3 * smoothstep(s.flat - 0.12, s.flat + 0.04, e)));
     };
