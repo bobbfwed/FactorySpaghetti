@@ -1,0 +1,278 @@
+// The boards the viewer shows (views): the pieces and belts of each, in the engine's own data
+// shapes, and the loose things beside them. `board` and `late` are real games (../boards/make.ts);
+// the others are laid out by hand here and need not be legal positions.
+
+import type { Belt, BoardPiece, Buffer, PlayerId } from '../../../src/engine/state';
+import type { Material } from '../../../src/engine/config';
+import { adjAt } from '../../../src/engine/rules/flow';
+import { APOTHEM, HEX_RADIUS, axialToWorld, pieceCells, piecePlacement, pointRole, positionsWithRole, type Bounds, type Placement } from '../../../src/table/layout';
+import boardJson from '../boards/board.json';
+import lateJson from '../boards/late.json';
+import { makeRng } from './noise';
+import type { Design, PieceKind } from './types';
+
+export interface BoardFile {
+  readonly note: string;
+  readonly mineCount: number;
+  readonly board: readonly BoardPiece[];
+  readonly belts: readonly Belt[];
+  readonly players: readonly { readonly id: PlayerId; readonly meepleOnPieceId: string | null; readonly meepleSlotIndex: number | null }[];
+}
+
+/** A thing lying beside the board, at (x, z). */
+export type Loose =
+  | { what: 'controlModule'; n: number; owner: number }
+  | { what: 'meeple'; owner: number }
+  | { what: 'material'; m: Material }
+  | { what: 'powerToken' } | { what: 'startingPlayer' } | { what: 'cardBack' }
+  | { what: 'moduleTray'; owner: number; inTray: readonly number[] }
+  | { what: 'die'; value: number };
+export type Placed = Loose & { readonly x: number; readonly z: number; readonly yaw?: number };
+
+export interface Stage extends BoardFile {
+  /** Pieces moved off their hex place by this much (views that lay pieces out separately). */
+  readonly shift: ReadonlyMap<string, { readonly x: number; readonly z: number }>;
+  /** A forced variant, by piece id. */
+  readonly variant: ReadonlyMap<string, number>;
+  readonly loose: readonly Placed[];
+  readonly labels: readonly { readonly x: number; readonly z: number; readonly text: string }[];
+  /** Named parts of the view (focus=<name>). */
+  readonly sections: ReadonlyMap<string, Bounds>;
+  /** Millimetres of chain per piece of cargo (0: none). */
+  readonly cargoEvery: number;
+  /** The camera elevation this view starts with, in degrees. */
+  readonly el: number;
+}
+
+export const VIEWS = ['lineup', 'board', 'late', 'belts', 'parts', 'seams'] as const;
+export type View = typeof VIEWS[number];
+
+export const KIND_NAME: Readonly<Record<PieceKind, string>> = {
+  blank: 'Blank', plateFact: 'Plate Factory', sphereFact: 'Sphere Factory', tesseractFact: 'Tesseract Factory', powerPlant: 'Power Plant',
+  'mine-1': 'Mine 1', 'mine-2': 'Mine 2', 'mine-3': 'Mine 3',
+};
+
+const NO_PLAYERS: BoardFile['players'] = [];
+const none = { shift: new Map(), variant: new Map(), loose: [], labels: [], sections: new Map(), cargoEvery: 90, el: 45 } as const;
+
+const buffer = (n: number, slots: readonly (Material | null)[] = [], teleporters: readonly (number | null)[] = []): Buffer | null =>
+  (n === 0 ? null : { slots: Array.from({ length: n }, (_, i) => slots[i] ?? null), teleporters: teleporters as readonly (PlayerId | null)[] });
+
+let nextId = 0;
+interface Extra { claims?: readonly (readonly [owner: number, module: number])[]; input?: readonly (Material | null)[]; output?: Material; teleIn?: readonly (number | null)[]; teleOut?: number }
+function piece(kind: PieceKind, q: number, r: number, rotation = 0, x: Extra = {}): BoardPiece {
+  const mine = kind.startsWith('mine'), type = (mine ? 'mine' : kind) as BoardPiece['type'], id = mine ? kind : `${kind}-${nextId++}`;
+  const count = (role: 'input_buffer' | 'output_buffer'): number => (mine ? 0 : positionsWithRole({ type, id }, role).length);
+  return {
+    id, type, coord: { q, r }, rotation,
+    claims: (x.claims ?? []).map(([ownerId, controlModule]) => ({ ownerId: ownerId as PlayerId, controlModule })),
+    input: buffer(count('input_buffer'), x.input, x.teleIn), output: buffer(count('output_buffer'), x.output ? [x.output] : [], x.teleOut !== undefined ? [x.teleOut] : []),
+  };
+}
+let nextBelt = 0;
+const belt = (p: BoardPiece, from: number, to: number, owner: number): Belt => ({ id: `b${nextBelt++}`, ownerId: owner as PlayerId, pieceId: p.id, fromPoint: from, toPoint: to });
+
+/** Where a piece is drawn: its hex place, moved by the stage's shift. */
+export function placeOf(stage: Pick<Stage, 'shift'>, p: BoardPiece): Placement {
+  const pl = piecePlacement(p), s = stage.shift.get(p.id);
+  return s ? { x: pl.x + s.x, z: pl.z + s.z, yaw: pl.yaw } : pl;
+}
+
+export function stageBounds(stage: Stage, ids?: ReadonlySet<string>): Bounds {
+  const b: Bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  const grow = (x: number, z: number, rx: number, rz: number): void => {
+    b.minX = Math.min(b.minX, x - rx); b.maxX = Math.max(b.maxX, x + rx); b.minZ = Math.min(b.minZ, z - rz); b.maxZ = Math.max(b.maxZ, z + rz);
+  };
+  for (const p of stage.board) {
+    if (ids && !ids.has(p.id)) continue;
+    const s = stage.shift.get(p.id) ?? { x: 0, z: 0 };
+    for (const c of pieceCells(p)) { const w = axialToWorld(c); grow(w.x + s.x, w.z + s.z, APOTHEM, HEX_RADIUS); }
+  }
+  if (!ids) for (const l of stage.loose) { const r = l.what === 'moduleTray' ? [41, 72] as const : l.what === 'cardBack' ? [32, 44] as const : [14, 14] as const; grow(l.x, l.z, r[0], r[1]); }
+  return b;
+}
+
+// ── lineup ──────────────────────────────────────────────────────────────────────────────────────
+
+/** Pieces set out in rows, each at a hex place of its own far from the others, then moved to (x, z). */
+function lineup(design: Design | null): Stage {
+  const board: BoardPiece[] = [], shift = new Map<string, { x: number; z: number }>(), variant = new Map<string, number>(), labels: { x: number; z: number; text: string }[] = [];
+  const rows: PieceKind[][] = [['blank'], ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant'], ['mine-1', 'mine-2', 'mine-3']];
+  let z = 0;
+  const row = (items: { kind: PieceKind; v: number; n: number }[]): void => {
+    const width = (k: PieceKind): number => (k.startsWith('mine') ? 137.7 : 68.85), gap = 13;
+    let x = -(items.reduce((s, i) => s + width(i.kind), 0) + gap * (items.length - 1)) / 2;
+    for (const it of items) {
+      const p = piece(it.kind, board.length * 5, 60);
+      // Mines have fixed ids; further variants of one need another (it is still drawn as that mine).
+      const cx = x + width(it.kind) / 2, pl = piecePlacement(p);
+      board.push(p); shift.set(p.id, { x: cx - pl.x, z: z - pl.z }); variant.set(p.id, it.v);
+      labels.push({ x: cx, z: z + HEX_RADIUS + 3, text: KIND_NAME[it.kind] + (it.n > 1 ? ` ${it.v + 1}` : '') });
+      x += width(it.kind) + gap;
+    }
+    z += HEX_RADIUS * 2 + 24;
+  };
+  for (const kinds of rows) {
+    const items = kinds.flatMap(kind => { const n = kind.startsWith('mine') ? 1 : Math.max(1, design?.variants[kind] ?? 1); return Array.from({ length: n }, (_, v) => ({ kind, v, n })); });
+    for (let i = 0; i < items.length; i += 6) row(items.slice(i, i + 6));
+  }
+  return { ...none, note: 'Every piece', mineCount: 1, board, belts: [], players: NO_PLAYERS, shift, variant, labels, el: 52 };
+}
+
+// ── belts ───────────────────────────────────────────────────────────────────────────────────────
+
+/** Belts on a building, as [from, to]: straight across, curved, two crossing, as many as fit. */
+const ACROSS: Readonly<Record<'plateFact' | 'sphereFact' | 'tesseractFact' | 'powerPlant', readonly (readonly (readonly [number, number])[])[]>> = {
+  plateFact: [[[2, 9]], [[3, 11]], [[2, 9], [5, 10]], [[3, 8], [4, 11], [2, 9], [5, 10]]],
+  sphereFact: [[[5, 10]], [[3, 11]], [[3, 9], [5, 10]], [[4, 11], [3, 9], [5, 10]]],
+  tesseractFact: [[[3, 9]], [[3, 10]], [[3, 9], [4, 10]], [[4, 9], [3, 10]]],
+  powerPlant: [[[3, 8]], [[4, 9]], [[4, 11], [3, 9]], [[2, 10], [5, 9], [3, 8], [4, 11]]],
+};
+
+function beltsView(): Stage {
+  const board: BoardPiece[] = [], belts: Belt[] = [];
+  const kinds = ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant'] as const;
+  const turns = [[0, 1, 2, 0], [0, 5, 0, 3], [0, 0, 4, 1], [0, 2, 3, 0]] as const;
+  const full: Record<string, Extra> = {
+    plateFact: { input: ['ore'], output: 'plate' }, sphereFact: { input: ['ore', 'plate'], output: 'sphere' },
+    tesseractFact: { input: ['ore', 'plate', 'sphere'], output: 'tesseract' }, powerPlant: { input: ['plate'] },
+  };
+  // Four rows of buildings, blanks between them, a mine at both ends of the block.
+  kinds.forEach((kind, row) => {
+    for (let c = 0; c < 4; c++) {
+      const q = c * 2 - Math.floor(row / 2), claims = Array.from({ length: c }, (_, i) => [(row + i) % 4, [3, 9, 6, 12, 7, 18, 5, 10][(row * 3 + c + i * 5) % 8]!] as const);
+      const x = full[kind]!;
+      const p = piece(kind, q, row, turns[row]![c]!, { claims, ...(c % 2 === 1 ? x : c === 2 ? { ...x, teleIn: [row], teleOut: (row + 1) % 4 } : {}) });
+      board.push(p);
+      ACROSS[kind][c]!.forEach(([a, b], i) => belts.push(belt(p, a, b, (c + i + row) % 4)));
+    }
+  });
+  const blanks: BoardPiece[] = [];
+  for (let row = 0; row < 4; row++) for (let c = 0; c < 5; c++) blanks.push(piece('blank', c * 2 - 1 - Math.floor(row / 2), row, (row * 2 + c) % 6));
+  // The mines hug the block; their second hexes point away from it.
+  const mines = [piece('mine-1', 0, -1, 0), piece('mine-2', 4, -1, 0), piece('mine-3', 1, 4, 0)];
+  board.push(...blanks, ...mines);
+  for (const [q, r] of [[2, -1], [3, -1], [-1, -1], [6, -1], [-1, 4], [0, 4], [3, 4], [4, 4], [-2, 4]] as const) { const b = piece('blank', q, r, 0); blanks.push(b); board.push(b); }
+  // Blanks join what lies round them: every belt end, input, output and mine exit that faces a
+  // blank gets a belt there, joined in pairs; an odd one runs on to a free point.
+  const rng = makeRng(12);
+  const used = new Set(belts.flatMap(b => [`${b.pieceId}:${b.fromPoint}`, `${b.pieceId}:${b.toPoint}`]));
+  for (let pass = 0; pass < 2; pass++) for (const b of blanks) {
+    const free = Array.from({ length: 12 }, (_, i) => i).filter(i => !used.has(`${b.id}:${i}`));
+    const wanted = free.filter(i => {
+      const n = adjAt(b.coord, b.rotation ?? 0, i, board);
+      if (!n) return false;
+      const role = pointRole(n.piece, n.pos);
+      return used.has(`${n.piece.id}:${n.pos}`) || role === 'input_buffer' || role === 'output_buffer' || (role === 'ore_output' && rng() < 0.45);
+    });
+    const apart = (a: number, c: number): boolean => { const d = Math.abs(a - c); return Math.min(d, 12 - d) > 2; };
+    let onIt = belts.filter(x => x.pieceId === b.id).length;
+    while (wanted.length > 0 && onIt < 4) {
+      const a = wanted.shift()!;
+      const others = wanted.filter(w => apart(a, w)).sort((x, y) => Math.abs(6 - Math.min(Math.abs(a - x), 12 - Math.abs(a - x))) - Math.abs(6 - Math.min(Math.abs(a - y), 12 - Math.abs(a - y))));
+      const rest = free.filter(w => apart(a, w) && !used.has(`${b.id}:${w}`) && !wanted.includes(w));
+      const c = others[0] ?? rest[Math.floor(rng() * rest.length)];
+      if (c === undefined) continue;
+      if (wanted.includes(c)) wanted.splice(wanted.indexOf(c), 1);
+      // The colour of the belt it goes on from, where there is one.
+      const n = adjAt(b.coord, b.rotation ?? 0, a, board);
+      const from = n && belts.find(x => x.pieceId === n.piece.id && (x.fromPoint === n.pos || x.toPoint === n.pos));
+      belts.push(belt(b, a, c, from ? from.ownerId : Math.floor(rng() * 4)));
+      used.add(`${b.id}:${a}`); used.add(`${b.id}:${c}`);
+      onIt++;
+    }
+  }
+  return { ...none, note: 'Belts across every kind of building', mineCount: 1, board, belts, players: [{ id: 0, meepleOnPieceId: board[4]!.id, meepleSlotIndex: null }, { id: 1, meepleOnPieceId: 'mine-3', meepleSlotIndex: 1 }, { id: 2, meepleOnPieceId: board[9]!.id, meepleSlotIndex: null }], cargoEvery: 75 };
+}
+
+// ── parts ───────────────────────────────────────────────────────────────────────────────────────
+
+function partsView(): Stage {
+  const board: BoardPiece[] = [], belts: Belt[] = [], loose: Placed[] = [], labels: { x: number; z: number; text: string }[] = [];
+  const shift = new Map<string, { x: number; z: number }>(), sections = new Map<string, Bounds>();
+  let far = 0;
+  /** Pieces that touch, given with hex places from (0, 0), set down with that place at (x, z). */
+  const set = (x: number, z: number, ps: readonly BoardPiece[], text?: string): readonly BoardPiece[] => {
+    far += 12;
+    const moved = ps.map(p => ({ ...p, coord: { q: p.coord.q + far * 2, r: p.coord.r - far } }));
+    const o = axialToWorld({ q: far * 2, r: -far });
+    for (const p of moved) { board.push(p); shift.set(p.id, { x: x - o.x, z: z - o.z }); }
+    if (text) labels.push({ x: x + 34.4 * (Math.max(...ps.map(p => p.coord.q)) + 0), z: z + HEX_RADIUS + 3, text });
+    return moved;
+  };
+  // Belts.
+  const one = (x: number, z: number, list: readonly (readonly [number, number, number])[], text: string): void => {
+    const [p] = set(x, z, [piece('blank', 0, 0)], text);
+    for (const [a, b, o] of list) belts.push(belt(p!, a, b, o));
+  };
+  one(0, 0, [[1, 6, 0]], 'Straight');
+  one(82, 0, [[1, 9, 1]], 'Curved');
+  one(164, 0, [[1, 6, 0], [2, 9, 1]], 'Crossing');
+  one(246, 0, [[0, 7, 1], [3, 8, 0], [5, 10, 1]], 'Three belts');
+  const chain = set(0, 100, [piece('blank', 0, 0), piece('blank', 1, 0), piece('blank', 2, 0), piece('blank', 3, 0)], 'A chain of 3, its ends loose');
+  belts.push(belt(chain[0]!, 2, 6, 0), belt(chain[1]!, 1, 7, 0), belt(chain[2]!, 0, 4, 0));
+  sections.set('belts', { minX: -36, maxX: 282, minZ: -42, maxZ: 152 });
+
+  // Buildings with 0 to 3 Control Modules.
+  const kinds = ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant'] as const;
+  kinds.forEach((k, i) => {
+    for (let n = 0; n < 4; n++) {
+      const claims = ([[i % 4, 3 + i], [(i + 1) % 4, 9 + i], [(i + 2) % 4, 6 + i * 3]] as const).slice(0, n);
+      set(330 + 34.4 + n * 80, i * 98, [piece(k, 0, 0, 0, { claims })], i === 3 ? `${n} Control Module${n === 1 ? '' : 's'}` : undefined);
+    }
+  });
+  sections.set('buildings', { minX: 328, maxX: 642, minZ: -42, maxZ: 340 });
+
+  // The small parts.
+  const at = (x: number, z: number, l: Loose, text?: string, yaw = 0): void => { loose.push({ ...l, x, z, yaw } as Placed); if (text) labels.push({ x, z: z + 13, text }); };
+  const y0 = 188;
+  [1, 6, 9, 12, 18].forEach((n, i) => at(-24 + i * 23, y0, { what: 'controlModule', n, owner: i % 4 }));
+  labels.push({ x: 22, z: y0 + 12, text: 'Control Modules' });
+  for (let i = 0; i < 6; i++) at(-24 + i * 24, y0 + 40, { what: 'meeple', owner: i });
+  labels.push({ x: 36, z: y0 + 53, text: 'The six player colours' });
+  for (let i = 0; i < 6; i++) at(-24 + i * 24, y0 + 74, { what: 'controlModule', n: [2, 4, 8, 11, 15, 17][i]!, owner: i });
+  (['ore', 'plate', 'sphere', 'tesseract'] as const).forEach((m, i) => at(-22 + i * 24, y0 + 106, { what: 'material', m }, { ore: 'Ore', plate: 'Plate', sphere: 'Sphere', tesseract: 'Tesseract' }[m]));
+  at(82, y0 + 106, { what: 'powerToken' }, 'Power Token');
+  at(118, y0 + 100, { what: 'startingPlayer' });
+  labels.push({ x: 118, z: y0 + 121, text: 'Starting player' });
+  at(108, y0, { what: 'die', value: 5 }, undefined, 0.3); at(130, y0 + 6, { what: 'die', value: 2 }, undefined, -0.25);
+  at(162, y0 + 46, { what: 'cardBack' });
+  labels.push({ x: 162, z: y0 + 93, text: 'Leverage card' });
+  at(247, y0 + 60, { what: 'moduleTray', owner: 0, inTray: [2, 3, 6, 7, 10, 11, 13, 15, 18] });
+  labels.push({ x: 247, z: y0 + 134, text: 'Control Module tray' });
+  // Teleporters on an input and on an output.
+  set(0, y0 + 170, [piece('plateFact', 0, 0, 0, { claims: [[0, 5]], input: ['ore'], teleIn: [0], teleOut: 0, output: 'plate' })], 'Teleporter on input and output');
+  set(82, y0 + 170, [piece('tesseractFact', 0, 0, 0, { claims: [[1, 7]], input: ['ore', 'plate', 'sphere'], output: 'tesseract', teleIn: [null, 1] })], 'Teleporter on input 2');
+  set(164, y0 + 170, [piece('sphereFact', 0, 0, 0, { claims: [[2, 8]], input: ['ore', 'plate'], output: 'sphere' })], 'With meeple and material');
+  sections.set('small', { minX: -40, maxX: 292, minZ: 172, maxZ: 412 });
+  const meepled = board[board.length - 1]!.id;
+  return { ...none, note: 'Every part', mineCount: 1, board, belts, players: [{ id: 2, meepleOnPieceId: meepled, meepleSlotIndex: null }], shift, loose, labels, sections, cargoEvery: 40 };
+}
+
+// ── seams ───────────────────────────────────────────────────────────────────────────────────────
+
+function seams(): Stage {
+  const rng = makeRng(5), board: BoardPiece[] = [], taken = new Set<string>();
+  const add = (p: BoardPiece): void => { board.push(p); for (const c of pieceCells(p)) taken.add(`${c.q},${c.r}`); };
+  add(piece('mine-1', 1, 1, 0)); add(piece('mine-2', 3, 3, 3)); add(piece('mine-3', 0, 3, 5));
+  const bag: PieceKind[] = ['blank', 'plateFact', 'blank', 'sphereFact', 'blank', 'tesseractFact', 'blank', 'powerPlant'];
+  let i = 0;
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) {
+    const q = c - Math.floor(r / 2);
+    if (taken.has(`${q},${r}`)) continue;
+    add(piece(bag[i++ % bag.length]!, q, r, Math.floor(rng() * 6)));
+  }
+  return { ...none, note: 'Edges against edges', mineCount: 3, board, belts: [], players: NO_PLAYERS, el: 90 };
+}
+
+export function makeStage(view: View, design: Design | null): Stage {
+  nextId = 0; nextBelt = 0;
+  switch (view) {
+    case 'lineup': return lineup(design);
+    case 'board': return { ...none, ...(boardJson as unknown as BoardFile) };
+    case 'late': return { ...none, ...(lateJson as unknown as BoardFile), cargoEvery: 160 };
+    case 'belts': return beltsView();
+    case 'parts': return partsView();
+    case 'seams': return seams();
+  }
+}

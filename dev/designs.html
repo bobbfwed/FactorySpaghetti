@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>Board piece designs</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #15161a; color: #eee; font: 15px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; }
+    #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+    #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+    #labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: 600; color: #f4efe6; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+    .bar { position: fixed; left: 0; right: 0; display: flex; gap: 6px; padding: 8px; box-sizing: border-box; align-items: center; overflow-x: auto; scrollbar-width: none; pointer-events: none; }
+    .bar > * { pointer-events: auto; flex: none; }
+    #top { top: 0; }
+    #bottom { bottom: 0; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+    button, select { min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #ffffff30; background: #22242be6; color: #f2f2f2; font: inherit; font-weight: 600; }
+    select { max-width: 60vw; }
+    button[aria-pressed="true"] { background: #e8b730; color: #17130f; border-color: #e8b730; }
+    #about { position: fixed; left: 8px; top: 62px; max-width: min(420px, calc(100vw - 16px)); box-sizing: border-box; padding: 8px 12px; border-radius: 10px; background: #17181dcc; font-size: 13px; pointer-events: none; }
+    #about b { font-size: 15px; }
+    #error { position: fixed; inset: auto 8px 72px 8px; max-height: 60vh; overflow: auto; padding: 12px; border-radius: 10px; background: #5a1219f2; white-space: pre-wrap; font: 13px/1.4 ui-monospace, Consolas, monospace; }
+    [hidden] { display: none !important; }
+    body.nohud .bar, body.nohud #about { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="labels"></div>
+  <div id="top" class="bar">
+    <button id="prev" aria-label="Previous design">&#9664;</button>
+    <select id="design" aria-label="Design"></select>
+    <button id="next" aria-label="Next design">&#9654;</button>
+  </div>
+  <div id="about"></div>
+  <div id="bottom" class="bar">
+    <span id="views" style="display:flex;gap:6px"></span>
+    <button id="left" aria-label="Turn left">&#8634;</button>
+    <button id="right" aria-label="Turn right">&#8635;</button>
+    <button id="lower" aria-label="Look from lower">Lower</button>
+    <button id="higher" aria-label="Look from higher">Higher</button>
+    <button id="in" aria-label="Zoom in">+</button>
+    <button id="out" aria-label="Zoom out">&minus;</button>
+    <button id="whole">Whole</button>
+  </div>
+  <pre id="error" hidden></pre>
+  <script type="module" src="./designs/main.ts"></script>
+</body>
+</html>
