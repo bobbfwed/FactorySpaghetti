@@ -1,12 +1,12 @@
 // Trattoria: the cooking stations (buildings) and the great pots (mines).
 //
-// Every station keeps its middle (the 30 x 26 mm where Control Modules lie) calm: a sheet of dough,
-// the bottom of a pan, the crust of a lasagne, the lid of a coffee pot. What tells the stations
-// apart sits round that middle, so it still shows with modules on.
+// Every station is a finished picture right across its middle (a Control Module is laid on top of
+// it), and the kinds differ in outline and mass: a board with dough being cut, a round pan full of
+// meatballs, a machine of many layers that fills the piece, a coffee pot on its burner.
 
 import { icon, stackedSquares } from '../../lib/flat';
 import type { P2, PieceInfo, Stub } from '../../lib/types';
-import { TAU, UPGRADE_BLUE, along, at, between, blob, box, fillCircle, halo, inputKinds, linear, ngon, radial, rgba, signSpots, strokeCircle, stubAngle, type Ctx, type Rng } from '../_shared-B/kit';
+import { TAU, UPGRADE_BLUE, along, at, between, blob, box, fillCircle, halo, inputKinds, linear, ngon, radial, rgba, signSpots, strokeCircle, stubAngle, tone, type Ctx, type Rng } from '../_shared-B/kit';
 import {
   ALU, BRASS, COPPER, INK, IRON, MAPLE, OLIVE, PASTA, STEEL, WALNUT, basilLeaf, boltSign, chevron, coffeeBean, crumbs, dish, flour, knob, lozenge, materialSign, meatball,
   metalBar, metalRing, pastaRibbon, plaque, plusSign, raviolo, strands, wood, type Metal, type WoodTone,
@@ -54,7 +54,7 @@ function signs(ctx: Ctx, p: PieceInfo): void {
   }
 }
 
-// ── Plate Factory: the dough board ──────────────────────────────────────────────────────────────
+// ── Plate Factory: dough rolled out and cut into lozenges ───────────────────────────────────────
 
 function rollingPin(ctx: Ctx, x: number, z: number, len: number, turn: number, t: WoodTone): void {
   at(ctx, x, z, turn, () => {
@@ -65,120 +65,184 @@ function rollingPin(ctx: Ctx, x: number, z: number, len: number, turn: number, t
       halo(ctx, SHADOW, 0.9, () => { ctx.fillStyle = across(1.25); ctx.fill(); });
       ctx.strokeStyle = t.edge; ctx.lineWidth = 0.2; ctx.stroke();
     }
-    halo(ctx, 'rgba(60,36,12,0.6)', 1.4, () => { box(ctx, 0, 0, body, w, 1.4); ctx.fillStyle = across(w / 2); ctx.fill(); });
+    halo(ctx, 'rgba(60,36,12,0.7)', 1.6, () => { box(ctx, 0, 0, body, w, 1.4); ctx.fillStyle = across(w / 2); ctx.fill(); });
     box(ctx, 0, 0, body, w, 1.4); ctx.strokeStyle = t.edge; ctx.lineWidth = 0.25; ctx.stroke();
     ctx.strokeStyle = rgba(t.grain, 0.35); ctx.lineWidth = 0.14;
     ctx.beginPath(); for (const k of [-1.5, -0.6, 0.5, 1.4]) { ctx.moveTo(-body / 2 + 1, k); ctx.lineTo(body / 2 - 1, k + 0.15); } ctx.stroke();
   });
 }
 
-function doughSheet(ctx: Ctx, rng: Rng, ragged: boolean): void {
-  const path = (): void => {
-    if (!ragged) { box(ctx, 0, 0, 31.6, 27.6, 2.8); return; }
-    // A hand-rolled sheet: a rounded oblong with a wandering edge.
-    ctx.beginPath();
-    const n = 40;
-    for (let i = 0; i <= n; i++) {
-      const a = (i / n) * TAU, c = Math.cos(a), s = Math.sin(a), k = Math.pow(Math.pow(Math.abs(c), 5) + Math.pow(Math.abs(s), 5), -1 / 5);
-      const wob = 1 + 0.018 * Math.sin(a * 7 + 1) + 0.014 * Math.sin(a * 11 + 3);
-      const x = c * k * 16.2 * wob, z = s * k * 14.1 * wob;
-      if (i) ctx.lineTo(x, z); else ctx.moveTo(x, z);
-    }
-    ctx.closePath();
-  };
-  halo(ctx, 'rgba(90,60,20,0.5)', 1.1, () => { path(); ctx.fillStyle = '#ecd28a'; ctx.fill(); });
-  path(); ctx.fillStyle = radial(ctx, 0, 0, 3, 21, [[0, '#f9ebbb'], [0.7, '#f3dd9c'], [1, '#e6c97e']]); ctx.fill();
+/** A sheet of dough inside a closed path, lightly floured. */
+function dough(ctx: Ctx, path: () => void, rng: Rng, span = 18): void {
+  halo(ctx, 'rgba(90,60,20,0.55)', 1.2, () => { path(); ctx.fillStyle = '#ecd28a'; ctx.fill(); });
+  path(); ctx.fillStyle = radial(ctx, 0, 0, 3, span * 1.25, [[0, '#f9ebbb'], [0.7, '#f3dd9c'], [1, '#e6c97e']]); ctx.fill();
   ctx.strokeStyle = PASTA.line; ctx.lineWidth = 0.24; ctx.stroke();
   ctx.save(); path(); ctx.clip();
-  for (let i = 0; i < 46; i++) fillCircle(ctx, between(rng, -15, 15), between(rng, -13, 13), between(rng, 0.1, 0.26), 'rgba(255,253,244,0.75)');
+  for (let i = 0; i < 60; i++) fillCircle(ctx, between(rng, -span, span), between(rng, -span, span), between(rng, 0.1, 0.26), 'rgba(255,253,244,0.75)');
   ctx.restore();
+}
+/** The cuts of the pasta wheel across a sheet: slanted one way, straight the other, so every piece is a lozenge. */
+function lozengeCuts(ctx: Ctx, x0: number, x1: number, z0: number, z1: number, step = 4.3): void {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x0, z0, x1 - x0, z1 - z0); ctx.clip();
+  for (const [c, w, off] of [['rgba(120,84,30,0.75)', 0.26, 0], ['rgba(255,248,220,0.8)', 0.16, 0.2]] as const) {
+    ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath();
+    for (let z = z0 + step * 0.6; z < z1; z += step) { ctx.moveTo(x0 - 6, z + off); ctx.lineTo(x1 + 6, z + off); }
+    for (let x = x0 - 12; x < x1 + 12; x += step * 1.05) { ctx.moveTo(x + off, z1); ctx.lineTo(x + off + (z1 - z0) * 0.42, z0); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function pastaWheel(ctx: Ctx, x: number, z: number, turn: number): void {
+  at(ctx, x, z, turn, () => {
+    metalBar(ctx, { x: 2.2, z: 0 }, { x: 12, z: 0 }, 2.4, { dark: WALNUT.edge, mid: WALNUT.base, light: WALNUT.light, shine: '#c79a6c' });
+    metalBar(ctx, { x: -1.2, z: 0 }, { x: 2.6, z: 0 }, 1.1, BRASS, 'butt');
+    halo(ctx, SHADOW, 0.7, () => { ngon(ctx, -2.6, 0, 2.7, 14, 0.2); ctx.fillStyle = STEEL.mid; ctx.fill(); });
+    fillCircle(ctx, -2.6, 0, 2.35, radial(ctx, -2.6, 0, 0, 2.35, [[0, STEEL.shine], [0.6, STEEL.light], [1, STEEL.dark]]));
+    fillCircle(ctx, -2.6, 0, 0.55, BRASS.dark);
+  });
+}
+/** A slab of marble: cool white with grey veins. */
+function marble(ctx: Ctx, path: () => void, rng: Rng): void {
+  halo(ctx, 'rgba(74,48,20,0.55)', 2.2, () => { path(); ctx.fillStyle = '#d9d6d0'; ctx.fill(); });
+  ctx.save(); path(); ctx.clip();
+  ctx.fillStyle = linear(ctx, -24, -20, 24, 20, [[0, '#f3f1ee'], [0.5, '#e6e4e1'], [1, '#f1efeb']]); ctx.fillRect(-26, -22, 52, 44);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 9; i++) {
+    let x = between(rng, -26, 10), z = between(rng, -20, 20); const a = between(rng, -0.5, 0.5);
+    ctx.strokeStyle = `rgba(120,124,132,${between(rng, 0.18, 0.4)})`; ctx.lineWidth = between(rng, 0.15, 0.5);
+    ctx.beginPath(); ctx.moveTo(x, z);
+    for (let k = 0; k < 9; k++) { x += 4 * Math.cos(a + between(rng, -0.6, 0.6)); z += 4 * Math.sin(a + between(rng, -0.6, 0.6)); ctx.lineTo(x, z); }
+    ctx.stroke();
+  }
+  ctx.restore();
+  path(); ctx.strokeStyle = '#a9a59c'; ctx.lineWidth = 0.5; ctx.stroke();
 }
 
 function plateStation(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
-  const tone = v === 0 ? MAPLE : OLIVE, bw = 45.2, bh = 39.2, round = v === 0 ? 3.6 : 8;
+  const bw = 45.2, bh = 39.2;
   flour(ctx, -2, 2, 19, rng, 0.75);
-  const board = (): void => box(ctx, 0, 0, bw, bh, round);
-  wood(ctx, board, tone, rng, { x0: -23, x1: 23, z0: -20, z1: 20 }, { shadow: 2.2 });
-  box(ctx, 0, 0, bw - 1.3, bh - 1.3, round - 0.6); ctx.strokeStyle = 'rgba(255,244,214,0.55)'; ctx.lineWidth = 0.25; ctx.stroke();
-  // The hole it hangs by.
-  const hole: P2 = v === 0 ? { x: 19.6, z: -16.6 } : { x: -19.2, z: 15.8 };
-  fillCircle(ctx, hole.x, hole.z, 1.25, radial(ctx, hole.x, hole.z, 0.3, 1.25, [[0, '#cdbd9d'], [0.75, '#b7a685'], [1, tone.edge]]));
-  flour(ctx, 3, -2, 13, rng, 0.6);
-  for (const s of p.stubs) stubRibbon(ctx, s);
-  for (const s of p.stubs) gate(ctx, s, entry(s, (x, z) => Math.abs(x) < bw / 2 && Math.abs(z) < bh / 2) + 0.2, BRASS);
-  doughSheet(ctx, rng, v === 1);
+  const inBoard = (x: number, z: number): boolean => Math.abs(x) < bw / 2 && Math.abs(z) < bh / 2;
   if (v === 0) {
-    rollingPin(ctx, 0, 16.3, 41, 0, OLIVE);
-    for (const [x, z, a] of [[18.7, -15.6, 0.3], [19.3, -11.4, -0.5], [-18.8, -16.2, 1.2]] as const) lozenge(ctx, x, z, 4.3, a);
+    // A maple board: the sheet rolled out on the left, the wheel cutting it into lozenges on the right.
+    const board = (): void => box(ctx, 0, 0, bw, bh, 3.6);
+    wood(ctx, board, MAPLE, rng, { x0: -23, x1: 23, z0: -20, z1: 20 }, { shadow: 2.2 });
+    box(ctx, 0, 0, bw - 1.3, bh - 1.3, 3); ctx.strokeStyle = 'rgba(255,244,214,0.55)'; ctx.lineWidth = 0.25; ctx.stroke();
+    fillCircle(ctx, 19.6, -16.9, 1.25, radial(ctx, 19.6, -16.9, 0.3, 1.25, [[0, '#cdbd9d'], [0.75, '#b7a685'], [1, MAPLE.edge]]));
+    flour(ctx, 0, 0, 14, rng, 0.7);
+    for (const s of p.stubs) stubRibbon(ctx, s);
+    for (const s of p.stubs) gate(ctx, s, entry(s, inBoard) + 0.2, BRASS);
+    const sheet = (): void => {
+      ctx.beginPath();
+      for (let i = 0; i <= 44; i++) {
+        const a = (i / 44) * TAU, c = Math.cos(a), s = Math.sin(a), k = Math.pow(Math.pow(Math.abs(c), 6) + Math.pow(Math.abs(s), 6), -1 / 6);
+        const wob = 1 + 0.016 * Math.sin(a * 7 + 1) + 0.012 * Math.sin(a * 11 + 3);
+        if (i) ctx.lineTo(c * k * 17.6 * wob - 0.5, s * k * 15.4 * wob - 0.6); else ctx.moveTo(c * k * 17.6 * wob - 0.5, s * k * 15.4 * wob - 0.6);
+      }
+      ctx.closePath();
+    };
+    dough(ctx, sheet, rng);
+    ctx.save(); sheet(); ctx.clip(); lozengeCuts(ctx, 0.5, 19, -17, 16); ctx.restore();
+    // Lozenges already lifted from the sheet, on their way out.
+    for (const [x, z, a] of [[18.6, -15.4, 0.3], [19.4, 1.2, -0.4], [19.8, -4.6, 0.25], [14.6, 17.2, 0.1], [9.2, 17.6, -0.3]] as const) lozenge(ctx, x, z, 4.4, a);
+    rollingPin(ctx, -8.6, -1, 33, Math.PI / 2 - 0.12, OLIVE);
+    pastaWheel(ctx, 1.6, 6.8, -2.2);
     // The well of flour with an egg in it, where it all begins.
     flour(ctx, -28.3, -13.6, 3.4, rng, 1.6);
     fillCircle(ctx, -28.3, -13.6, 2.0, 'rgba(236,226,204,0.9)');
     fillCircle(ctx, -28.3, -13.6, 1.45, radial(ctx, -28.3, -13.6, 0, 1.45, [[0, '#ffd257'], [0.6, '#f4b022'], [1, '#d48a12']]));
   } else {
-    rollingPin(ctx, -1.5, -16.4, 30, 0.03, MAPLE);
-    // A pasta wheel and the lozenges it has cut.
-    at(ctx, -9, 16.6, -0.12, () => {
-      metalBar(ctx, { x: 2.2, z: 0 }, { x: 11.5, z: 0 }, 2.3, { dark: WALNUT.edge, mid: WALNUT.base, light: WALNUT.light, shine: '#c79a6c' });
-      metalBar(ctx, { x: -1.2, z: 0 }, { x: 2.6, z: 0 }, 1.1, BRASS, 'butt');
-      halo(ctx, SHADOW, 0.6, () => { ngon(ctx, -2.6, 0, 2.5, 14, 0.2); ctx.fillStyle = STEEL.mid; ctx.fill(); });
-      fillCircle(ctx, -2.6, 0, 2.2, radial(ctx, -2.6, 0, 0, 2.2, [[0, STEEL.shine], [0.6, STEEL.light], [1, STEEL.dark]]));
-      fillCircle(ctx, -2.6, 0, 0.5, BRASS.dark);
+    // A marble slab: the sheet half rolled up, the cut lozenges laid out in rows on a floured tray.
+    marble(ctx, () => box(ctx, 0, 0, bw, bh, 1.6), rng);
+    flour(ctx, -6, 2, 13, rng, 0.9);
+    for (const s of p.stubs) stubRibbon(ctx, s);
+    for (const s of p.stubs) gate(ctx, s, entry(s, inBoard) + 0.2, STEEL);
+    const sheet = (): void => { ctx.beginPath(); ctx.moveTo(-17.5, -14.4); ctx.quadraticCurveTo(-8, -15.6, -1.4, -14.2); ctx.lineTo(-0.8, 14.6); ctx.quadraticCurveTo(-9, 15.8, -17.8, 14.4); ctx.quadraticCurveTo(-18.8, 0, -17.5, -14.4); ctx.closePath(); };
+    dough(ctx, sheet, rng);
+    ctx.save(); sheet(); ctx.clip(); lozengeCuts(ctx, -19, -1, 2.5, 16, 4.1); ctx.restore();
+    // The rolled end of the sheet.
+    at(ctx, -9.4, -14.6, 0, () => {
+      halo(ctx, 'rgba(90,60,20,0.6)', 1, () => { box(ctx, 0, 0, 18.6, 4.6, 2.2); ctx.fillStyle = '#eccf84'; ctx.fill(); });
+      box(ctx, 0, 0, 18.6, 4.6, 2.2); ctx.fillStyle = linear(ctx, 0, -2.3, 0, 2.3, [[0, '#d9b660'], [0.45, '#fbeebe'], [1, '#d9b660']]); ctx.fill(); ctx.strokeStyle = PASTA.line; ctx.lineWidth = 0.24; ctx.stroke();
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 9.1, 0, 0.9, 2, 0, 0, TAU); ctx.fillStyle = '#e2c172'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.ellipse(s * 9.1, 0, 0.4, 1, 0, 0, TAU); ctx.stroke(); }
     });
-    for (const [x, z, a] of [[8.5, 16.2, 0.2], [13.6, 17, -0.3], [18.4, -15.4, 0.9], [18.9, -10.9, 0.1]] as const) lozenge(ctx, x, z, 4.3, a);
+    // The tray of finished lozenges.
+    const tray = (): void => box(ctx, 10.4, 0, 18.4, 30.4, 1.6);
+    wood(ctx, tray, OLIVE, rng, { x0: 1, x1: 20, z0: -16, z1: 16 }, { shadow: 1.5 });
+    box(ctx, 10.4, 0, 16.2, 28.2, 1); ctx.strokeStyle = rgba(OLIVE.edge, 0.7); ctx.lineWidth = 0.3; ctx.stroke();
+    flour(ctx, 10.4, 0, 9, rng, 0.8);
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 3; c++) lozenge(ctx, 5.6 + c * 4.9 + (r % 2) * 0.8, -11.6 + r * 4.7, 4.4, between(rng, -0.08, 0.08));
+    rollingPin(ctx, -9, 5.4, 22, 0.05, MAPLE);
+    pastaWheel(ctx, -10.6, 18.2, 0.1);
     flour(ctx, -27.6, -13.8, 3.2, rng, 1.3);
   }
   crumbs(ctx, 0, 0, 30, 10, rng, ['#f8f1dd', '#e9d7a8']);
 }
 
-// ── Sphere Factory: the meatball pan ────────────────────────────────────────────────────────────
+// ── Sphere Factory: a pan full of meatballs ─────────────────────────────────────────────────────
 
 function sphereStation(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
-  const R = 25.6, floor = 22.3;
-  // Spatters of oil on the worktop.
-  for (let i = 0; i < 16; i++) { const a = rng() * TAU, d = between(rng, 26.5, 31), r = between(rng, 0.25, 0.7), x = Math.cos(a) * d, z = Math.sin(a) * d; fillCircle(ctx, x, z, r, radial(ctx, x, z, 0, r, [[0, 'rgba(224,186,84,0.55)'], [1, 'rgba(170,120,40,0.35)']])); }
-  // The handle goes out to a corner no belt uses.
-  const ha = v === 0 ? -Math.PI / 6 : Math.PI / 4, hl = v === 0 ? 35.2 : 31.6, h0 = { x: Math.cos(ha) * 23, z: Math.sin(ha) * 23 }, h1 = { x: Math.cos(ha) * hl, z: Math.sin(ha) * hl };
-  halo(ctx, SHADOW, 1.6, () => metalBar(ctx, h0, h1, v === 0 ? 4.6 : 5, v === 0 ? IRON : { dark: OLIVE.edge, mid: OLIVE.base, light: OLIVE.light, shine: '#f0d6a6' }));
-  if (v === 0) fillCircle(ctx, Math.cos(ha) * (hl - 1.2), Math.sin(ha) * (hl - 1.2), 0.95, '#d6cab0');
-  else { const k = { x: Math.cos(ha) * 26.6, z: Math.sin(ha) * 26.6 }; knob(ctx, k.x, k.z, 0.8, BRASS); }
-  halo(ctx, 'rgba(50,32,14,0.6)', 2.4, () => fillCircle(ctx, 0, 0, R, '#1a1b1d'));
-  const metal = v === 0 ? IRON : COPPER;
+  const R = 25.6, floor = 22.3, iron = v === 0;
+  for (let i = 0; i < 16; i++) { const a = rng() * TAU, d = between(rng, 26.5, 31), r = between(rng, 0.25, 0.7), x = Math.cos(a) * d, z = Math.sin(a) * d; fillCircle(ctx, x, z, r, radial(ctx, x, z, 0, r, iron ? [[0, 'rgba(190,84,44,0.6)'], [1, 'rgba(150,50,30,0.4)']] : [[0, 'rgba(224,186,84,0.55)'], [1, 'rgba(170,120,40,0.35)']])); }
+  if (iron) {
+    // A black skillet, its handle out to a corner no belt uses.
+    const ha = -Math.PI / 6, h0 = { x: Math.cos(ha) * 23, z: Math.sin(ha) * 23 }, h1 = { x: Math.cos(ha) * 35.2, z: Math.sin(ha) * 35.2 };
+    halo(ctx, SHADOW, 1.6, () => metalBar(ctx, h0, h1, 4.6, IRON));
+    fillCircle(ctx, Math.cos(ha) * 34, Math.sin(ha) * 34, 0.95, '#d6cab0');
+  } else {
+    // A copper pan with two brass ears.
+    for (const a of [Math.PI / 4, Math.PI / 4 + Math.PI]) {
+      if (a > Math.PI) continue;
+      const c = { x: Math.cos(a) * 27.4, z: Math.sin(a) * 27.4 };
+      halo(ctx, SHADOW, 1.2, () => { ctx.beginPath(); ctx.arc(c.x, c.z, 3.3, 0, TAU); ctx.strokeStyle = BRASS.mid; ctx.lineWidth = 1.7; ctx.stroke(); });
+      ctx.beginPath(); ctx.arc(c.x, c.z, 3.3, 0, TAU); ctx.strokeStyle = BRASS.shine; ctx.lineWidth = 0.6; ctx.stroke();
+    }
+  }
+  halo(ctx, 'rgba(50,32,14,0.65)', 2.4, () => fillCircle(ctx, 0, 0, R, '#1a1b1d'));
+  const metal = iron ? IRON : COPPER;
   metalRing(ctx, 0, 0, floor + 0.9, R, metal);
-  // The wall falls away to the floor of the pan.
-  fillCircle(ctx, 0, 0, floor + 1, radial(ctx, 0, 0, floor - 2.2, floor + 1, [[0, '#2f2b28'], [0.6, '#1d1b1a'], [1, '#0e0d0d']]));
-  fillCircle(ctx, 0, 0, floor - 1.2, radial(ctx, 0, 0, 2, floor - 1.2, [[0, '#4b443d'], [0.75, '#3c3631'], [1, '#2e2a27']]));
-  // Oil shining on it.
-  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, floor - 1.2, 0, TAU); ctx.clip();
-  for (let i = 0; i < 9; i++) { const a = rng() * TAU, d = between(rng, 3, 19), r = between(rng, 2.5, 6), x = Math.cos(a) * d, z = Math.sin(a) * d; ctx.fillStyle = radial(ctx, x, z, 0, r, [[0, 'rgba(214,170,84,0.2)'], [1, 'rgba(214,170,84,0)']]); ctx.beginPath(); ctx.arc(x, z, r, 0, TAU); ctx.fill(); }
+  fillCircle(ctx, 0, 0, floor + 1, radial(ctx, 0, 0, floor - 2.2, floor + 1, iron ? [[0, '#2f2b28'], [0.6, '#1d1b1a'], [1, '#0e0d0d']] : [[0, '#d9b08a'], [0.6, '#a86a42'], [1, '#6a3a20']]));
+  // The sauce: a dark ragù in the skillet, a pale wine sauce in the copper.
+  const sauce = iron ? ['#b3522f', '#98401f', '#7a2f18'] : ['#f3e6bf', '#e6d29c', '#c9ad6c'];
+  fillCircle(ctx, 0, 0, floor - 0.6, radial(ctx, 0, 0, 3, floor - 0.6, [[0, sauce[0]!], [0.7, sauce[1]!], [1, sauce[2]!]]));
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, floor - 0.6, 0, TAU); ctx.clip();
+  for (let i = 0; i < 70; i++) { const a = rng() * TAU, d = (floor - 1) * Math.sqrt(rng()), r = between(rng, 0.25, 1.1), x = Math.cos(a) * d, z = Math.sin(a) * d; fillCircle(ctx, x, z, r, iron ? `rgba(236,150,70,${between(rng, 0.2, 0.5)})` : `rgba(255,250,225,${between(rng, 0.3, 0.6)})`); }
+  for (let i = 0; i < 26; i++) { const a = rng() * TAU, d = (floor - 1.4) * Math.sqrt(rng()); strokeCircle(ctx, Math.cos(a) * d, Math.sin(a) * d, between(rng, 0.4, 0.9), iron ? 'rgba(255,200,150,0.5)' : 'rgba(150,120,60,0.45)', 0.16); }
   ctx.restore();
   for (const s of p.stubs) stubRibbon(ctx, s);
-  // The rim again where a ribbon climbs over it.
-  for (const s of p.stubs) gate(ctx, s, entry(s, (x, z) => Math.hypot(x, z) < R - 1), metal === IRON ? STEEL : BRASS, 8.4);
-  // Meatballs round the middle, clear of the ribbons, the modules and the signs.
-  const spots: (readonly [number, number])[] = v === 0
-    ? [[-8.4, 16.3], [-2.8, 16.9], [2.8, 16.9], [8.4, 16.3], [10.6, -16.1], [-18.9, -4.6], [-19.1, 1.4], [18.9, -4.2], [19.1, 1.6], [0, 20.4]]
-    : [[-9.6, 16.2], [-4.2, 17.3], [1.4, 17.5], [6.9, 16.9], [11.8, 15.4], [10.4, -16.2], [-19, -3.8], [-18.9, 1.9], [19, -4.4], [18.9, 1.4], [-2.6, 21]];
-  for (const [x, z] of spots) {
-    strokeCircle(ctx, x, z, 3.5, 'rgba(226,186,110,0.22)', 0.5);
-    meatball(ctx, x, z, 2.75, rng);
+  for (const s of p.stubs) gate(ctx, s, entry(s, (x, z) => Math.hypot(x, z) < R - 1), iron ? STEEL : BRASS, 8.4);
+  // The pan is full: meatballs wherever there is room between the ribbons.
+  const clear = (x: number, z: number): boolean => p.stubs.every(s => {
+    const q = along(s, s.length + 1.4), dx = q.x - s.start.x, dz = q.z - s.start.z, l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - s.start.x) * dx + (z - s.start.z) * dz) / l2));
+    return Math.hypot(x - s.start.x - dx * t, z - s.start.z - dz * t) > 5.5;
+  });
+  const balls: [number, number][] = [];
+  const rings: (readonly [number, number, number])[] = iron ? [[18.9, 19, 0.1], [12.9, 13, 0.3], [6.7, 7, 0.2], [0, 1, 0]] : [[18.6, 16, 0.25], [12, 10, 0.1], [5.4, 5, 0.5]];
+  for (const [rad, n, a0] of rings) for (let i = 0; i < n; i++) { const a = a0 + (i * TAU) / n, x = Math.cos(a) * rad + between(rng, -0.35, 0.35), z = Math.sin(a) * rad + between(rng, -0.35, 0.35); if (clear(x, z)) balls.push([x, z]); }
+  for (const [x, z] of balls) { strokeCircle(ctx, x, z, iron ? 3.25 : 3.5, iron ? 'rgba(60,20,8,0.35)' : 'rgba(150,120,60,0.35)', 0.5); meatball(ctx, x, z, iron ? 2.85 : 3.1, rng); }
+  if (iron) { basilLeaf(ctx, -3.2, 3.4, 6.4, 0.6); basilLeaf(ctx, 9.6, -6.8, 5.6, -1.9); basilLeaf(ctx, 24.6, 19.6, 6, 0.9); }
+  else {
+    // Slices of lemon and sprigs of parsley in the pale sauce.
+    for (const [x, z] of [[-9.4, -5.6], [8.8, 5.2]] as const) { fillCircle(ctx, x, z, 2.7, '#f2d95a'); strokeCircle(ctx, x, z, 2.7, '#c9a52c', 0.3); fillCircle(ctx, x, z, 2.1, '#fbf0a4'); ctx.strokeStyle = '#e2c440'; ctx.lineWidth = 0.18; ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = (i * TAU) / 8; ctx.moveTo(x, z); ctx.lineTo(x + Math.cos(a) * 2.1, z + Math.sin(a) * 2.1); } ctx.stroke(); }
+    for (let i = 0; i < 14; i++) { const a = rng() * TAU, d = between(rng, 2, 20); basilLeaf(ctx, Math.cos(a) * d, Math.sin(a) * d, 1.7, rng() * TAU); }
+    woodenSpoonSmall(ctx, 27.4, -14.6, 2.2);
   }
-  // A few needles of rosemary in the oil, and a leaf of basil beside the pan.
-  ctx.strokeStyle = '#6f8f4e'; ctx.lineWidth = 0.35; ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (const [x, z, a] of [[5.6, 20.1, 0.4], [-6.2, 20, 2.2], [14.2, -14.9, 1], [-17.6, -9.2, 2.6], [17.2, -9.4, 0.3]] as const) { ctx.moveTo(x - Math.cos(a) * 1.1, z - Math.sin(a) * 1.1); ctx.lineTo(x + Math.cos(a) * 1.1, z + Math.sin(a) * 1.1); }
-  ctx.stroke();
-  if (v === 0) basilLeaf(ctx, 24.6, 19.6, 6, 0.9); else { basilLeaf(ctx, 29.4, -13, 6.5, -0.6); crumbs(ctx, 27, -15, 4, 8, rng); }
+}
+function woodenSpoonSmall(ctx: Ctx, x: number, z: number, turn: number): void {
+  at(ctx, x, z, turn, () => {
+    const m = { dark: OLIVE.edge, mid: OLIVE.base, light: OLIVE.light, shine: '#f6e2ba' };
+    halo(ctx, SHADOW, 1, () => metalBar(ctx, { x: -1, z: 0 }, { x: 5.4, z: 0 }, 1.7, m));
+    halo(ctx, SHADOW, 1, () => { ctx.beginPath(); ctx.ellipse(-3, 0, 3, 2.3, 0, 0, TAU); ctx.fillStyle = OLIVE.base; ctx.fill(); });
+    ctx.beginPath(); ctx.ellipse(-3, 0, 3, 2.3, 0, 0, TAU); ctx.fillStyle = radial(ctx, -3, 0, 0.3, 3, [[0, OLIVE.edge], [0.55, OLIVE.base], [0.85, OLIVE.light], [1, OLIVE.edge]]); ctx.fill();
+  });
 }
 
-// ── Tesseract Factory: the many-layered lasagne machine ─────────────────────────────────────────
+// ── Tesseract Factory: the towering, many-layered lasagne machine ───────────────────────────────
 
 function gear(ctx: Ctx, x: number, z: number, r: number, teeth: number, m: Metal, turn = 0): void {
   const path = (): void => {
     ctx.beginPath();
-    for (let i = 0; i < teeth * 4; i++) {
-      const a = turn + (i * TAU) / (teeth * 4), k = i % 4 < 2 ? r : r * 0.8;
-      ctx.lineTo(x + Math.cos(a) * k, z + Math.sin(a) * k);
-    }
+    for (let i = 0; i < teeth * 4; i++) { const a = turn + (i * TAU) / (teeth * 4), k = i % 4 < 2 ? r : r * 0.8; ctx.lineTo(x + Math.cos(a) * k, z + Math.sin(a) * k); }
     ctx.closePath();
   };
   halo(ctx, SHADOW, 0.9, () => { path(); ctx.fillStyle = m.mid; ctx.fill(); });
@@ -186,86 +250,127 @@ function gear(ctx: Ctx, x: number, z: number, r: number, teeth: number, m: Metal
   ctx.strokeStyle = m.dark; ctx.lineWidth = 0.18; ctx.stroke();
   fillCircle(ctx, x, z, r * 0.42, m.dark); knob(ctx, x, z, r * 0.3, m);
 }
-
 /** Points evenly spaced along a rounded box round the origin. */
 function roundedBoxPoints(hw: number, hh: number, r: number, gap: number): P2[] {
   const out: P2[] = [], sx = hw - r, sz = hh - r, quarter = (Math.PI * r) / 2, total = 4 * (sx + sz) + 4 * quarter, n = Math.round(total / gap);
   for (let i = 0; i < n; i++) {
     let d = (i / n) * total;
-    // Top side from its middle, clockwise.
     const legs: (readonly [number, (t: number) => P2])[] = [
       [sx, t => ({ x: t, z: -hh })], [quarter, t => ({ x: sx + Math.sin(t / r) * r, z: -sz - Math.cos(t / r) * r })], [2 * sz, t => ({ x: hw, z: -sz + t })],
       [quarter, t => ({ x: sx + Math.cos(t / r) * r, z: sz + Math.sin(t / r) * r })], [2 * sx, t => ({ x: sx - t, z: hh })], [quarter, t => ({ x: -sx - Math.sin(t / r) * r, z: sz + Math.cos(t / r) * r })],
       [2 * sz, t => ({ x: -hw, z: sz - t })], [quarter, t => ({ x: -sx - Math.cos(t / r) * r, z: -sz - Math.sin(t / r) * r })], [sx, t => ({ x: -sx + t, z: -hh })],
     ];
-    for (const [len, at] of legs) { if (d <= len) { out.push(at(d)); break; } d -= len; }
+    for (const [len, at2] of legs) { if (d <= len) { out.push(at2(d)); break; } d -= len; }
   }
   return out;
 }
+const LAYERS = ['#e6bd58', '#a8492b', '#f6ecd0', '#7fa34c', '#e9c15c'] as const;
+/** A zigzag of béchamel across a layer. */
+function drizzle(ctx: Ctx, x0: number, x1: number, z0: number, z1: number, n: number): void {
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n, z = i % 2 ? z1 : z0; if (i) ctx.quadraticCurveTo(x - (x1 - x0) / n / 2, i % 2 ? z0 : z1, x, (z0 + z1) / 2 + (i % 2 ? 1 : -1) * (z1 - z0) * 0.4); else ctx.moveTo(x, (z0 + z1) / 2); }
+  ctx.strokeStyle = 'rgba(120,60,20,0.5)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.strokeStyle = '#f8efd6'; ctx.lineWidth = 0.8; ctx.stroke();
+  ctx.restore();
+}
+/** The timballo at the machine's heart: a cube within a cube, in brass, the prize glinting inside. */
+function timballo(ctx: Ctx, w: number, h: number): void {
+  halo(ctx, 'rgba(50,26,8,0.7)', 1.3, () => { box(ctx, 0, 0, w, h, 0.8); ctx.fillStyle = '#e9cf8e'; ctx.fill(); });
+  box(ctx, 0, 0, w, h, 0.8); ctx.fillStyle = radial(ctx, 0, 0, 1, w * 0.7, [[0, '#fbefc8'], [1, '#e4c478']]); ctx.fill();
+  const ix = w * 0.24, iz = h * 0.24, ox = w / 2 - 0.6, oz = h / 2 - 0.6, sx = w * 0.07, sz = -h * 0.07;
+  for (const a of [-1, 1]) for (const b of [-1, 1]) metalBar(ctx, { x: a * ox, z: b * oz }, { x: a * ix + sx, z: b * iz + sz }, 0.75, BRASS, 'butt');
+  ctx.lineJoin = 'round';
+  box(ctx, 0, 0, w - 1.2, h - 1.2, 0.5); ctx.strokeStyle = BRASS.dark; ctx.lineWidth = 1.3; ctx.stroke(); ctx.strokeStyle = BRASS.light; ctx.lineWidth = 0.7; ctx.stroke();
+  box(ctx, sx, sz, ix * 2, iz * 2, 0.3); ctx.fillStyle = '#143f1a'; ctx.fill(); ctx.strokeStyle = BRASS.dark; ctx.lineWidth = 1.1; ctx.stroke(); ctx.strokeStyle = BRASS.shine; ctx.lineWidth = 0.5; ctx.stroke();
+  icon(ctx, 'tesseract', sx, sz, Math.min(ix, iz) * 2.1, { fill: '#8fd87c' });
+}
 
 function tesseractStation(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
-  const RX = 24.4, RZ = 22, flip = v === 0 ? 1 : -1;
-  const rim: Metal = v === 0 ? COPPER : BRASS;
+  const square = v === 0, flip = square ? 1 : -1, rim: Metal = square ? COPPER : BRASS;
+  const RX = 24.4, RZ = 22, RR = 24.6;
+  const inside = square ? (x: number, z: number): boolean => Math.abs(x) < RX - 0.4 && Math.abs(z) < RZ - 0.4 : (x: number, z: number): boolean => Math.hypot(x, z) < RR - 0.4;
   flour(ctx, -3, 24, 7, rng, 0.8); flour(ctx, 6, -25, 5, rng, 0.6);
-  // Ravioli wait in a row along the foot of the machine.
-  for (let i = 0; i < 5; i++) raviolo(ctx, (i - 2) * 4.75 + (v ? 0.8 : 0), 24.9 + (i % 2) * 0.25, 3.7, (i - 2) * 0.05);
-  // A fluted mould: the rim is a row of scallops.
-  const flutes = roundedBoxPoints(RX + 0.5, RZ + 0.5, 5.4, 3.55);
+  // What it makes besides: ravioli, waiting in a row at its foot.
+  for (let i = 0; i < 5; i++) raviolo(ctx, (i - 2) * 4.75 + (square ? 0 : 0.6), (square ? 24.9 : 26.2 - Math.abs(i - 2) * 0.5) + (i % 2) * 0.25, 3.6, square ? (i - 2) * 0.05 : Math.PI / 4);
+  // The fluted mould.
+  const flutes = square ? roundedBoxPoints(RX + 0.5, RZ + 0.5, 5.4, 3.55) : Array.from({ length: 44 }, (_, i) => ({ x: Math.cos((i * TAU) / 44) * (RR + 0.5), z: Math.sin((i * TAU) / 44) * (RR + 0.5) }));
   halo(ctx, 'rgba(50,30,12,0.62)', 2.4, () => { for (const q of flutes) fillCircle(ctx, q.x, q.z, 1.95, rim.dark); });
   for (const q of flutes) { fillCircle(ctx, q.x, q.z, 1.95, radial(ctx, q.x, q.z, 0, 1.95, [[0, rim.shine], [0.5, rim.light], [0.9, rim.mid], [1, rim.dark]])); strokeCircle(ctx, q.x, q.z, 1.95, rgba(rim.dark, 0.8), 0.16); }
-  box(ctx, 0, 0, RX * 2, RZ * 2, 5); ctx.fillStyle = rim.dark; ctx.fill();
-  // The rim, rounded over.
-  for (const [inset, c] of [[0, rim.dark], [0.3, rim.mid], [0.65, rim.light], [0.95, rim.shine], [1.25, rim.light], [1.6, rim.mid], [1.95, rim.dark]] as const) { box(ctx, 0, 0, (RX - inset) * 2, (RZ - inset) * 2, 5 - inset * 0.6); ctx.fillStyle = c; ctx.fill(); }
-  // The layers, cut away in steps down to... up to the crust: pasta, ragù, béchamel, green pasta, cheese.
-  const layers = v === 0 ? ['#e6bd58', '#a8492b', '#f6ecd0', '#7fa34c', '#e9c15c'] : ['#f6ecd0', '#7fa34c', '#e6bd58', '#a8492b', '#f6ecd0'];
-  layers.forEach((c, i) => {
-    const inset = 2.2 + i * 1.3;
-    box(ctx, 0, 0, (RX - inset) * 2, (RZ - inset) * 2, Math.max(1.4, 4 - i * 0.4)); ctx.fillStyle = c; ctx.fill();
-    ctx.strokeStyle = 'rgba(70,36,14,0.45)'; ctx.lineWidth = 0.16; ctx.stroke();
-  });
-  // The four struts from the outer corners to the inner ones: the cube within the cube.
-  ctx.lineCap = 'round';
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    metalBar(ctx, { x: sx * (RX - 1.6), z: sz * (RZ - 1.6) }, { x: sx * 15.4, z: sz * 13.4 }, 1.9, BRASS);
-    halo(ctx, 'rgba(50,30,10,0.6)', 0.6, () => knob(ctx, sx * (RX - 2.5), sz * (RZ - 2.5), 2.3, BRASS));
-    fillCircle(ctx, sx * (RX - 2.5), sz * (RZ - 2.5), 0.8, rim.dark); knob(ctx, sx * (RX - 2.5), sz * (RZ - 2.5), 0.6, COPPER);
+  const shape = (inset: number): void => { if (square) box(ctx, 0, 0, (RX - inset) * 2, (RZ - inset) * 2, Math.max(1.2, 5 - inset * 0.6)); else { ctx.beginPath(); ctx.arc(0, 0, RR - inset, 0, TAU); } };
+  for (const [inset, c] of [[0, rim.dark], [0.3, rim.mid], [0.65, rim.light], [0.95, rim.shine], [1.25, rim.light], [1.6, rim.mid], [1.95, rim.dark]] as const) { shape(inset); ctx.fillStyle = c; ctx.fill(); }
+  // The layers stand in steps, each smaller than the one below: pasta, ragù, béchamel, green pasta, cheese.
+  const order = square ? LAYERS : [LAYERS[2], LAYERS[3], LAYERS[0], LAYERS[1], LAYERS[2]];
+  order.forEach((c, i) => { shape(2.2 + i * 1.3); ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = 'rgba(70,36,14,0.45)'; ctx.lineWidth = 0.16; ctx.stroke(); });
+  // Rivets, struts and corner knobs.
+  if (square) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      metalBar(ctx, { x: sx * (RX - 1.6), z: sz * (RZ - 1.6) }, { x: sx * 15.4, z: sz * 13.4 }, 1.9, BRASS);
+      halo(ctx, 'rgba(50,30,10,0.6)', 0.6, () => knob(ctx, sx * (RX - 2.5), sz * (RZ - 2.5), 2.3, BRASS));
+      fillCircle(ctx, sx * (RX - 2.5), sz * (RZ - 2.5), 0.8, rim.dark); knob(ctx, sx * (RX - 2.5), sz * (RZ - 2.5), 0.6, COPPER);
+    }
+    for (let i = -5; i <= 5; i++) for (const s of [-1, 1]) knob(ctx, i * 3.9, s * (RZ - 1.15), 0.42, rim);
+    for (let i = -3; i <= 3; i++) for (const s of [-1, 1]) knob(ctx, s * (RX - 1.15), i * 4.4, 0.42, rim);
+  } else {
+    for (let i = 0; i < 8; i++) { const a = TAU / 16 + (i * TAU) / 8; metalBar(ctx, { x: Math.cos(a) * (RR - 1.4), z: Math.sin(a) * (RR - 1.4) }, { x: Math.cos(a) * 15.6, z: Math.sin(a) * 15.6 }, 1.7, COPPER); knob(ctx, Math.cos(a) * (RR - 1.4), Math.sin(a) * (RR - 1.4), 1.5, COPPER); }
+    for (let i = 0; i < 32; i++) { const a = (i * TAU) / 32; knob(ctx, Math.cos(a) * (RR - 1.1), Math.sin(a) * (RR - 1.1), 0.4, rim); }
   }
-  // Rivets round the rim.
-  for (let i = -5; i <= 5; i++) { if (Math.abs(i) < 3) continue; for (const s of [-1, 1]) knob(ctx, i * 3.9, s * (RZ - 1.15), 0.42, rim); }
-  for (let i = -3; i <= 3; i++) for (const s of [-1, 1]) knob(ctx, s * (RX - 1.15), i * 4.4, 0.42, rim);
-  for (let i = -2; i <= 2; i++) knob(ctx, i * 3.9, RZ - 1.15, 0.42, rim);
   for (const s of p.stubs) stubRibbon(ctx, s);
-  for (const s of p.stubs) gate(ctx, s, entry(s, (x, z) => Math.abs(x) < RX - 0.4 && Math.abs(z) < RZ - 0.4) + 0.9, BRASS, 9.2);
-  // The crust.
-  halo(ctx, 'rgba(60,30,10,0.55)', 1, () => { box(ctx, 0, 0, 31.4, 27.4, 1.8); ctx.fillStyle = '#ecd7a4'; ctx.fill(); });
-  box(ctx, 0, 0, 31.4, 27.4, 1.8); ctx.fillStyle = radial(ctx, 0, 0, 2, 22, [[0, '#f8ebc6'], [0.7, '#f0dcab'], [1, '#dfbf7c']]); ctx.fill();
-  ctx.strokeStyle = '#8d5a26'; ctx.lineWidth = 0.28; ctx.stroke();
-  ctx.save(); box(ctx, 0, 0, 31.4, 27.4, 1.8); ctx.clip();
-  for (let i = 0; i < 30; i++) { const x = between(rng, -15, 15), z = between(rng, -13, 13), r = between(rng, 0.5, 1.6); ctx.fillStyle = radial(ctx, x, z, 0, r, [[0, 'rgba(190,130,60,0.22)'], [1, 'rgba(190,130,60,0)']]); ctx.beginPath(); ctx.arc(x, z, r, 0, TAU); ctx.fill(); }
-  icon(ctx, 'tesseract', 0, 0, 25, { fill: 'rgba(176,120,52,0.2)', stroke: 'rgba(150,96,40,0.4)', width: 0.3 });
-  ctx.restore();
-  // The sauce boiler on one free corner, piped to the machine; a crank on the other.
+  for (const s of p.stubs) gate(ctx, s, entry(s, inside) + 0.9, square ? BRASS : COPPER, 9.2);
+  // The tower: step on step up to the timballo.
+  const steps: (readonly [number, number, string, string])[] = square
+    ? [[31.4, 27.4, '#edc866', '#b98a34'], [26.4, 22.6, '#a8492b', '#6c2a16'], [21.2, 17.8, '#86a852', '#52702c'], [16.2, 13.4, '#f6ecd0', '#b9a070']]
+    : [[30.8, 30.8, '#f6ecd0', '#b9a070'], [25.6, 25.6, '#a8492b', '#6c2a16'], [20.2, 20.2, '#edc866', '#b98a34'], [15, 15, '#86a852', '#52702c']];
+  steps.forEach(([w, h, c, line2], i) => {
+    const path = (): void => { if (square) box(ctx, 0, 0, w, h, 2.2 - i * 0.3); else { ctx.beginPath(); ctx.arc(0, 0, w / 2, 0, TAU); } };
+    halo(ctx, 'rgba(50,26,8,0.75)', 1.5, () => { path(); ctx.fillStyle = c; ctx.fill(); });
+    path(); ctx.fillStyle = radial(ctx, 0, 0, Math.min(w, h) * 0.2, Math.max(w, h) * 0.62, [[0, tone(c, 0.18)], [1, c]]); ctx.fill();
+    ctx.strokeStyle = line2; ctx.lineWidth = 0.3; ctx.stroke();
+    // What lies on each step.
+    if (c === '#a8492b') { if (square) { drizzle(ctx, -w / 2 + 1.5, w / 2 - 1.5, -h / 2 + 0.7, -h / 2 + 2, 14); drizzle(ctx, -w / 2 + 1.5, w / 2 - 1.5, h / 2 - 2, h / 2 - 0.7, 14); } else for (let k = 0; k < 16; k++) { const a = (k * TAU) / 16; fillCircle(ctx, Math.cos(a) * (w / 2 - 1.3), Math.sin(a) * (w / 2 - 1.3), 0.55, '#f8efd6'); } }
+    if (c === '#86a852') for (let k = 0; k < 16; k++) { const a = (k * TAU) / 16 + 0.2, rx = square ? w / 2 - 1.1 : w / 2 - 1.2, rz = square ? h / 2 - 1.1 : w / 2 - 1.2, m = square ? 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)) * (rx / rz)) : 1; fillCircle(ctx, Math.cos(a) * rx * m, Math.sin(a) * (square ? rx : rz) * m, 0.38, '#f2e2a8'); }
+    if (c === '#edc866') { ctx.strokeStyle = 'rgba(150,104,36,0.6)'; ctx.lineWidth = 0.2; ctx.beginPath(); for (let k = 0; k < 40; k++) { const a = rng() * TAU, d = (Math.min(w, h) / 2 - 0.5) * between(rng, 0.84, 1); ctx.moveTo(Math.cos(a) * d * (square ? w / h : 1), Math.sin(a) * d); ctx.lineTo(Math.cos(a) * d * (square ? w / h : 1) + between(rng, -0.8, 0.8), Math.sin(a) * d + between(rng, -0.8, 0.8)); } ctx.stroke(); }
+  });
+  timballo(ctx, square ? 11.6 : 10.2, square ? 9.6 : 10.2);
+  // Sauce boiler on a free corner, piped right to the top; a second pipe feeds the lower layers.
   const bx = 25.2, bz = -16.4 * flip;
+  halo(ctx, 'rgba(40,20,8,0.6)', 0.8, () => { ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(bx - 3, bz + 2.6 * flip); ctx.lineTo(13.4, -7.6 * flip); ctx.lineTo(6.6, -2.6 * flip); ctx.strokeStyle = COPPER.dark; ctx.lineWidth = 1.9; ctx.stroke(); ctx.strokeStyle = COPPER.light; ctx.lineWidth = 1; ctx.stroke(); ctx.strokeStyle = COPPER.shine; ctx.lineWidth = 0.35; ctx.stroke(); ctx.restore(); });
+  knob(ctx, 13.4, -7.6 * flip, 1.25, BRASS); knob(ctx, 6.6, -2.6 * flip, 1, BRASS);
   metalBar(ctx, { x: bx - 3.4, z: bz - 2.8 * flip }, { x: 18.2, z: -21.2 * flip }, 1.5, rim);
   halo(ctx, SHADOW, 1.4, () => fillCircle(ctx, bx, bz, 5.1, rim.dark));
   metalRing(ctx, bx, bz, 3.9, 5.1, COPPER);
   fillCircle(ctx, bx, bz, 4, radial(ctx, bx, bz, 0, 4, [[0, '#c0563a'], [0.7, '#9c3a26'], [1, '#6c2417']]));
   for (let i = 0; i < 6; i++) { const a = rng() * TAU, d = between(rng, 0.4, 2.9); strokeCircle(ctx, bx + Math.cos(a) * d, bz + Math.sin(a) * d, between(rng, 0.3, 0.7), 'rgba(246,190,160,0.75)', 0.16); }
-  knob(ctx, 20.6, -19.6 * flip, 1.15, BRASS);
-  gear(ctx, 24.5, 19.7 * flip, 3.4, 8, BRASS, 0.2);
-  metalBar(ctx, { x: 24.5, z: 19.7 * flip }, { x: 27.3, z: 21.3 * flip }, 1, STEEL);
-  knob(ctx, 27.3, 21.3 * flip, 0.9, { dark: WALNUT.edge, mid: WALNUT.base, light: WALNUT.light, shine: '#d4a878' });
-  // A pressure gauge on the foot of the rim.
-  const gx = 15.2 * flip, gz = RZ + 0.4;
-  halo(ctx, SHADOW, 0.8, () => fillCircle(ctx, gx, gz, 2.7, BRASS.dark));
-  metalRing(ctx, gx, gz, 1.9, 2.7, BRASS);
-  fillCircle(ctx, gx, gz, 2, radial(ctx, gx, gz, 0, 2, [[0, '#ffffff'], [0.8, '#f1ecdf'], [1, '#c9c0aa']]));
-  ctx.strokeStyle = '#5a3a1c'; ctx.lineWidth = 0.18; ctx.beginPath(); for (let i = 0; i < 7; i++) { const a = Math.PI * (1 + i / 6); ctx.moveTo(gx + Math.cos(a) * 1.3, gz + Math.sin(a) * 1.3); ctx.lineTo(gx + Math.cos(a) * 1.75, gz + Math.sin(a) * 1.75); } ctx.stroke();
-  ctx.strokeStyle = '#b3261c'; ctx.lineWidth = 0.3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(gx, gz); ctx.lineTo(gx + 1.1, gz - 1.25); ctx.stroke();
-  fillCircle(ctx, gx, gz, 0.35, '#3a2412');
-  // Steam valves beside the power sign.
+  // A train of gears with its crank on the other free corner.
+  const gz = 19.7 * flip;
+  gear(ctx, 24.5, gz, 3.5, 8, BRASS, 0.2); gear(ctx, 19.4, gz - 2.1 * flip, 2.5, 7, COPPER, 0.5); gear(ctx, 15.8, gz + 0.3 * flip, 1.9, 6, BRASS, 0.1);
+  metalBar(ctx, { x: 24.5, z: gz }, { x: 27.3, z: gz + 1.6 * flip }, 1, STEEL);
+  knob(ctx, 27.3, gz + 1.6 * flip, 0.9, { dark: WALNUT.edge, mid: WALNUT.base, light: WALNUT.light, shine: '#d4a878' });
+  // The cutter wheel that crimps the ravioli, and a wedge of cheese with its grater.
+  at(ctx, square ? -8.6 : 5.4, square ? 17.6 : 18.4, 0, () => {
+    halo(ctx, SHADOW, 0.7, () => { ctx.beginPath(); for (let i = 0; i < 24; i++) { const a = (i * TAU) / 24, k = i % 2 ? 2.9 : 2.3; ctx.lineTo(Math.cos(a) * k, Math.sin(a) * k); } ctx.closePath(); ctx.fillStyle = BRASS.mid; ctx.fill(); });
+    fillCircle(ctx, 0, 0, 2.2, radial(ctx, 0, 0, 0, 2.2, [[0, BRASS.shine], [0.6, BRASS.light], [1, BRASS.dark]])); fillCircle(ctx, 0, 0, 0.6, COPPER.dark);
+    metalBar(ctx, { x: 2.2, z: 0 }, { x: 7.4, z: 0.4 }, 1.3, { dark: WALNUT.edge, mid: WALNUT.base, light: WALNUT.light, shine: '#c79a6c' });
+  });
+  at(ctx, square ? -17.6 : -16.6, square ? -15.6 : 15.8, square ? 0.5 : -0.5, () => {
+    halo(ctx, SHADOW, 0.8, () => { ctx.beginPath(); ctx.moveTo(-3, -2); ctx.lineTo(3.4, 0); ctx.lineTo(-3, 2.2); ctx.closePath(); ctx.fillStyle = '#f0d27a'; ctx.fill(); });
+    ctx.beginPath(); ctx.moveTo(-3, -2); ctx.lineTo(3.4, 0); ctx.lineTo(-3, 2.2); ctx.closePath(); ctx.fillStyle = linear(ctx, -3, 0, 3.4, 0, [[0, '#e3bc58'], [0.3, '#f8e6a4'], [1, '#f1d27c']]); ctx.fill(); ctx.strokeStyle = '#a57c2a'; ctx.lineWidth = 0.22; ctx.stroke();
+    fillCircle(ctx, -1.4, 0.2, 0.42, '#d6ae4c'); fillCircle(ctx, 0.6, -0.3, 0.3, '#d6ae4c');
+  });
+  ctx.save(); ctx.strokeStyle = '#f6e3a0'; ctx.lineWidth = 0.22; ctx.lineCap = 'round'; ctx.beginPath();
+  for (let i = 0; i < 46; i++) { const a = rng() * TAU, d = between(rng, 6, 15), x = Math.cos(a) * d, z = Math.sin(a) * d * 0.85, b = rng() * TAU; ctx.moveTo(x, z); ctx.lineTo(x + Math.cos(b) * 0.8, z + Math.sin(b) * 0.8); }
+  ctx.stroke(); ctx.restore();
+  // A pressure gauge, and steam valves beside the power sign.
+  const gx = 15.2 * flip, gzz = (square ? RZ : 21) + 0.4;
+  halo(ctx, SHADOW, 0.8, () => fillCircle(ctx, gx, gzz, 2.7, BRASS.dark));
+  metalRing(ctx, gx, gzz, 1.9, 2.7, BRASS);
+  fillCircle(ctx, gx, gzz, 2, radial(ctx, gx, gzz, 0, 2, [[0, '#ffffff'], [0.8, '#f1ecdf'], [1, '#c9c0aa']]));
+  ctx.strokeStyle = '#5a3a1c'; ctx.lineWidth = 0.18; ctx.beginPath(); for (let i = 0; i < 7; i++) { const a = Math.PI * (1 + i / 6); ctx.moveTo(gx + Math.cos(a) * 1.3, gzz + Math.sin(a) * 1.3); ctx.lineTo(gx + Math.cos(a) * 1.75, gzz + Math.sin(a) * 1.75); } ctx.stroke();
+  ctx.strokeStyle = '#b3261c'; ctx.lineWidth = 0.3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(gx, gzz); ctx.lineTo(gx + 1.1, gzz - 1.25); ctx.stroke();
+  fillCircle(ctx, gx, gzz, 0.35, '#3a2412');
   for (const s of [-1, 1]) {
-    const vx = s * 15.8, vz = -RZ + 1.4;
+    const vx = s * (square ? 15.8 : 14.6), vz = square ? -RZ + 1.4 : -18.6;
     fillCircle(ctx, vx, vz, 1.9, rim.dark); metalRing(ctx, vx, vz, 0.8, 1.8, BRASS); fillCircle(ctx, vx, vz, 0.8, '#2a1a10');
     ctx.fillStyle = radial(ctx, vx + s * 0.6, vz - 3, 0, 3.2, [[0, 'rgba(255,255,255,0.75)'], [0.5, 'rgba(255,255,255,0.3)'], [1, 'rgba(255,255,255,0)']]);
     ctx.beginPath(); ctx.arc(vx + s * 0.6, vz - 3, 3.2, 0, TAU); ctx.fill();
