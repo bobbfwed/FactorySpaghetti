@@ -257,13 +257,31 @@ export const groundPlan = (p: PieceInfo, far = false): P2[] => {
 };
 
 /** Where the three Control Modules go, the first to be filled first: [x, z, height of the bay's rim]. */
-const BAYS: Readonly<Record<string, readonly (readonly [number, number, number])[]>> = {
-  plateFact: [[-9.8, 3.5, ROOF + VAULT + 1.1], [0, 3.5, ROOF + VAULT + 1.1], [9.8, 3.5, ROOF + VAULT + 1.1]],
+export const BAYS: Readonly<Record<string, readonly (readonly [number, number, number])[]>> = {
+  plateFact: [[0, 3.5, ROOF + VAULT + 1.1], [-9.8, 3.5, ROOF + VAULT + 1.1], [9.8, 3.5, ROOF + VAULT + 1.1]],
   sphereFact: around(3, 11.5, Math.PI / 2).map(q => [q.x, q.z, 15.6] as const),
-  tesseractFact: [[-12.5, 9.8, ROOF + 3.9], [0, 12.6, ROOF + 3.9], [12.5, 9.8, ROOF + 3.9]],
+  tesseractFact: [[0, 12.6, ROOF + 3.9], [-12.5, 9.8, ROOF + 3.9], [12.5, 9.8, ROOF + 3.9]],
   powerPlant: around(3, 6.6, Math.PI / 6).map(q => [q.x, q.z, ROOF + 1.1] as const),
 };
-export const seats = (p: PieceInfo): Seat[] => (BAYS[p.kind] ?? []).map(([x, z, y]) => ({ x, y, z, faces: 'fixed' as const }));
+/** The number screen of a module in a bay: its width, and how far from the bay's middle its arm holds it [x, up, z]. */
+export interface Screen { readonly size: number; readonly arm: readonly [number, number, number] }
+export interface BaySeat extends Seat { readonly screen: Screen }
+/**
+ * The screens by how many modules stand on the building, from the first bay on: [width, arm] each.
+ * Large when there is room, and held apart by their arms: from every side each number can be read, and
+ * as little as can be of a sign is behind one (the arms were found by trying: numbers and signs
+ * seen from twelve sides).
+ */
+const SCREENS: Readonly<Record<string, readonly (readonly [number, readonly Screen['arm'][]])[]>> = {
+  plateFact: [[15, [[0, -2, 4]]], [13, [[1.5, 0, 3], [-3, 0, 3]]], [11.4, [[0, 0, -1.5], [-3, 0, 2], [3, 0, 2]]]],
+  sphereFact: [[15, [[0, -2, 2.5]]], [13.4, [[0, -2, 1.5], [2, 0, 2]]], [12.4, [[0, -2, 0], [2.5, -0.5, 1.5], [-2.5, -0.5, 1.5]]]],
+  tesseractFact: [[15, [[0, 1.5, 4.5]]], [13.4, [[0.5, 1, 4], [-2, 0, 4]]], [12.4, [[0, 1, 4.5], [-2, 0, 4], [2, 0, 4]]]],
+  powerPlant: [[15, [[0, 1.5, 0]]], [13.2, [[2, 2, 2], [-1, 2, -1.5]]], [12, [[2, 2, 1.5], [-2, 2, 2], [0, 2, -2]]]],
+};
+export const seats = (p: PieceInfo, filled: number): BaySeat[] => {
+  const [size, arms] = SCREENS[p.kind]?.[Math.min(3, Math.max(1, filled)) - 1] ?? [0, []];
+  return (BAYS[p.kind] ?? []).map(([x, z, y], i) => ({ x, y, z, faces: 'fixed' as const, screen: { size, arm: arms[i] ?? [0, 0, 0] } }));
+};
 
 /** The ground floor on a plan: a pad, walls, foil at the foot, a dark band of windows, a roof with a trim line. */
 function shell(c: Ctx, plan: readonly P2[], o: { hull?: string; roof?: string; rim?: string } = {}): void {
