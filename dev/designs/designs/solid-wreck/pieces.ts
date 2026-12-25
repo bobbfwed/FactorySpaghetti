@@ -22,7 +22,7 @@ const circle = (r: number, n = 16, cx = 0, cz = 0): P2[] => Array.from({ length:
 
 const PLATE = { m: placed({ x: 0, y: 2.0, z: 2.6, yaw: 0.04, pitch: 0.045, roll: -0.04 }), l: 32, h: 12, d: 21 };
 const CAPSULE = { m: placed({ x: 0, y: 1.9, z: 0, yaw: 0.3, pitch: 0.06, roll: 0.05 }), r: 16.5 };
-const ROCKET = { m: placed({ x: 0, y: 2.0, z: 0, yaw: 0.4, pitch: 0.03, roll: -0.03 }), r: 7.4, h: 17.6, shed: 16.3, shedH: 7.2 };
+const ROCKET = { m: placed({ x: 0, y: 2.0, z: 0, yaw: 0.4, pitch: 0.03, roll: -0.03 }), r: 7.3, h: 21, shed: 16.3, shedH: 7.2, at: [-4.8, -3.6] as const, deck: { x: 6.6, y: 13.4, z: 5.4, r: 9.2 } };
 /** The works round the rocket's foot: a shack of eight uneven sides. */
 const SHED: P2[] = [17.4, 15.6, 17.0, 15.9, 17.6, 15.5, 16.8, 16.2].map((q, i) => ({ x: Math.sin((i / 8) * TAU + 0.2) * q, z: Math.cos((i / 8) * TAU + 0.2) * q }));
 const inShed = (x: number, z: number, margin = 0): boolean => SHED.every((a, i) => { const b = SHED[(i + 1) % 8]!, l = Math.hypot(b.x - a.x, b.z - a.z); return ((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x)) / l < -margin; });
@@ -36,7 +36,7 @@ export function seats(p: PieceInfo): Seat[] {
   switch (p.kind) {
     case 'plateFact': return [-10.3, 0, 10.3].map(x => seatOn(PLATE.m, x, PLATE.h + 0.7, 2.6, [0, 1, 0], 0.82));
     case 'sphereFact': return [0, 1, 2].map((i) => { const f = flank(i); return seatOn(CAPSULE.m, f.x, f.y, f.z, f.axis, 0.8); });
-    case 'tesseractFact': return [0, 1, 2].map((i) => { const a = (i * TAU) / 3; return seatOn(ROCKET.m, Math.sin(a) * 5.9, ROCKET.h + 1.3, Math.cos(a) * 5.9, [0, 1, 0], 0.78); });
+    case 'tesseractFact': return [0, 1, 2].map((i) => { const a = (i * TAU) / 3; const D = ROCKET.deck; return seatOn(ROCKET.m, D.x + Math.sin(a + 0.6) * 5.0, D.y + 1.3, D.z + Math.cos(a + 0.6) * 5.0, [0, 1, 0], 0.74); });
     default: return [-9.9, 0, 9.9].map(x => seatOn(DESK.m, x, 1.3, 0, [0, 1, 0], 0.8));
   }
 }
@@ -109,7 +109,7 @@ function pick<T extends { x: number; z: number }>(land: Scout, places: readonly 
 /** The symbols beside the inputs and the output, and the bolts it costs to run. */
 type Plan = ((k: Kit) => void)[];
 function signs(p: PieceInfo, land: Scout): Plan {
-  const size = 7.6, plan: Plan = [];
+  const size = 9.2, plan: Plan = [];
   const place = (cands: P2[], what: Sign, s = size, board: string | null = C.woodLight): void => {
     const ok = (q: P2, m: number): boolean => land.free(q.x, q.z, m) && inHex(q, 5.5);
     const at = cands.find(q => ok(q, s * 0.6 + 4.6)) ?? cands.find(q => ok(q, 3.5)) ?? cands[0]!;
@@ -118,7 +118,7 @@ function signs(p: PieceInfo, land: Scout): Plan {
   };
   const beside = (st: Stub): P2[] => {
     const out: P2[] = [];
-    for (const d of [st.length - 10.5, st.length - 13, st.length - 7]) for (const side of [-1, 1]) for (const off of [9.6, 11.5]) out.push({ x: st.start.x + st.dir.x * d + st.dir.z * side * off, z: st.start.z + st.dir.z * d - st.dir.x * side * off });
+    for (const d of [st.length - 10.5, st.length - 13, st.length - 7]) for (const side of [-1, 1]) for (const off of [10.6, 12.4]) out.push({ x: st.start.x + st.dir.x * d + st.dir.z * side * off, z: st.start.z + st.dir.z * d - st.dir.x * side * off });
     return out;
   };
   const inputs = p.stubs.filter(s => s.kind === 'input'), output = p.stubs.find(s => s.kind === 'output');
@@ -127,14 +127,14 @@ function signs(p: PieceInfo, land: Scout): Plan {
   if (output && p.recipe) place(beside(output), p.recipe.product);
   // Bolts: in a row on one plank, in front of the building or behind it.
   if (p.power > 0) {
-    const n = p.power, w = n * 5.2 + 1.4;
+    const n = p.power, w = n * 6.4 + 1.4;
     const rows: P2[] = [{ x: -15.5, z: 19 }, { x: 15.5, z: 19 }, { x: 14, z: -20 }, { x: -6, z: -22 }, { x: 0, z: 26 }, { x: -20, z: -8 }, { x: 20, z: -8 }];
     const ok = (q: P2, m: number): boolean => land.free(q.x, q.z, m) && land.free(q.x - w / 2, q.z, m - 2) && land.free(q.x + w / 2, q.z, m - 2) && inHex({ x: Math.abs(q.x) + w / 2, z: q.z }, 3.5);
     const at = rows.find(q => ok(q, 6.6)) ?? rows.find(q => ok(q, 4)) ?? rows[0]!;
     for (const dx of [-w / 4, w / 4]) land.flats.push({ x: at.x + dx, z: at.z, r: w / 4 + 2.2 });
     plan.push((k) => {
-      k.box(PAINT, w, 0.5, 7.2, { x: at.x, y: TOP - 0.02, z: at.z }, C.charcoal, { ink: 0.32 });
-      for (let i = 0; i < n; i++) k.add(DECAL, SIGNS.quad('bolt', 6.4), { x: at.x + (i - (n - 1) / 2) * 5.2, y: TOP + 0.55, z: at.z }, undefined, { ink: false });
+      k.box(PAINT, w, 0.5, 8.6, { x: at.x, y: TOP - 0.02, z: at.z }, C.charcoal, { ink: 0.32 });
+      for (let i = 0; i < n; i++) k.add(DECAL, SIGNS.quad('bolt', 8.0), { x: at.x + (i - (n - 1) / 2) * 6.4, y: TOP + 0.55, z: at.z }, undefined, { ink: false });
     });
   }
   return plan;
@@ -179,7 +179,7 @@ function blank(k: Kit, p: PieceInfo, variant: number, rng: Rng, belts: readonly 
     for (let i = 0; i < 4; i++) k.add(PAINT, disc(0.75, 8).scale(1, 1, 1.5), { x: f.x + 3 + i * 2.4, y: land.height(f.x + 3 + i * 2.4, f.z + 3) + 0.15, z: f.z + 3 + (i % 2) * 1.3, yaw: 0.4 }, C.scorch, { ink: false });
   }
   // Stones, wherever no belt runs.
-  for (let i = 0; i < 5; i++) { const q = spot(27); if (clear(q, 1.6) && inHex(q, 9)) rock(k, q.x, land.height(q.x, q.z), q.z, 0.8 + rng() * 1.0, i + seed, i % 2 ? C.lilac : C.sandDark); }
+  for (let i = 0; i < 2; i++) { const q = spot(27); if (clear(q, 1.6) && inHex(q, 9)) rock(k, q.x, land.height(q.x, q.z), q.z, 0.8 + rng() * 1.0, i + seed, i % 2 ? C.lilac : C.sandDark); }
 }
 
 // ── Plate Factory: the container ────────────────────────────────────────────────────────────────
@@ -188,7 +188,7 @@ function plateFactory(k: Kit, root: THREE.Group, p: PieceInfo, variant: number, 
   const seed = Math.floor(rng() * 1e6), { m, l, h, d } = PLATE, lit = filled > 0;
   const bowl: Bowl = { x: 0, z: 2.6, r: 23.5, depth: 0.9, rim: 0.9 };
   const sc = scout(p, belts), plan = signs(p, sc), land = ground(k, p, sc, seed, [bowl]);
-  craterInk(k, land, bowl, rng, { cracks: 5 });
+  craterInk(k, land, bowl, rng, { cracks: 3 });
   for (const port of p.ports) if (port.role === 'belt') dock(k, port);
   for (const s of p.stubs) chute(k, s, { into: 1.4 });
   const cut = punched(belts), wall = { inkMat: cut.ink, ink: 0.55 };
@@ -243,7 +243,7 @@ function sphereFactory(k: Kit, root: THREE.Group, p: PieceInfo, variant: number,
   const seed = Math.floor(rng() * 1e6), { m, r } = CAPSULE, lit = filled > 0;
   const bowl: Bowl = { x: 0, z: 0, r: 21.5, depth: 1.0, rim: 1.0 };
   const sc = scout(p, belts), plan = signs(p, sc), land = ground(k, p, sc, seed, [bowl]);
-  craterInk(k, land, bowl, rng, { cracks: 6 });
+  craterInk(k, land, bowl, rng, { cracks: 3 });
   for (const port of p.ports) if (port.role === 'belt') dock(k, port);
   for (const s of p.stubs) chute(k, s, { into: 2.4 });
   const cut = punched(belts), wall = { inkMat: cut.ink, ink: 0.55 };
@@ -312,15 +312,16 @@ export function tesseractFrame(size: number, o: { ink?: number; glow?: boolean }
 }
 
 function tesseractFactory(k: Kit, root: THREE.Group, p: PieceInfo, variant: number, rng: Rng, belts: readonly PieceBelt[], filled: number): void {
-  const seed = Math.floor(rng() * 1e6), { m, r, h, shed, shedH } = ROCKET, lit = filled > 0;
+  const seed = Math.floor(rng() * 1e6), { m, r, h, shedH, at, deck: D } = ROCKET, lit = filled > 0;
   const bowl: Bowl = { x: 0, z: 0, r: 21.5, depth: 1.0, rim: 1.1 };
   const sc = scout(p, belts), plan = signs(p, sc), land = ground(k, p, sc, seed, [bowl]);
-  craterInk(k, land, bowl, rng, { cracks: 7 });
+  craterInk(k, land, bowl, rng, { cracks: 3 });
   for (const port of p.ports) if (port.role === 'belt') dock(k, port);
   for (const s of p.stubs) chute(k, s, { into: 1.8 });
   const cut = punched(belts), wall = { inkMat: cut.ink, ink: 0.55 };
   const [band, fin] = ([[C.mustard, C.rust], [C.charcoal, C.mustard]] as const)[variant % 2]!;
-  // The works built round the rocket's foot: a ring of whatever plates were to hand, a plank roof.
+  const w3 = (mm: THREE.Matrix4, x: number, y: number, z: number): [number, number, number] => { const q = new THREE.Vector3(x, y, z).applyMatrix4(mm); return [q.x, q.y, q.z]; };
+  // The works built round the rocket's foot: a shack of whatever plates were to hand, a plank roof.
   const panels = [C.rust, C.steel, C.bone, C.rustDark, C.steelLight, C.olive];
   k.add(cut.wall, tintBy(prism(SHED, shedH), (x, _y, z) => panels[(Math.floor(((Math.atan2(x, z) - 0.2 + TAU) / TAU) * 16 + 0.5 + variant) * 5) % 6]!), m, undefined, wall);
   k.add(PAINT, prism(SHED.map(q => ({ x: q.x * 1.045, z: q.z * 1.045 })), 0.9), mul(m, move(0, shedH - 0.1, 0)), C.woodLight, { ink: 0.5 });
@@ -331,89 +332,95 @@ function tesseractFactory(k: Kit, root: THREE.Group, p: PieceInfo, variant: numb
     k.add(PAINT, box(8.2, 6.2, 0.5), mul(move(ex + s.dir.x * 1.2, TOP + 0.2, ez + s.dir.z * 1.2), new M4().makeRotationY(a)), C.ink, { ink: false });
     k.add(PAINT, box(9.0, 0.9, 3.0), mul(move(ex, TOP + 6.5, ez), new M4().makeRotationY(a), new M4().makeRotationX(-0.5)), s.kind === 'input' ? C.steel : C.mustard, { ink: 0.4 });
   }
-  // The hull, a band of paint, windows up the side, three fins on the roof.
-  k.add(cut.wall, cyl(r, h, r, 18), m, C.cream, wall);
-  k.add(PAINT, cyl(r + 0.12, 1.7, r + 0.12, 18), mul(m, move(0, 13.4, 0)), band, { ink: false });
-  k.add(PAINT, cyl(r + 0.12, 0.6, r + 0.12, 18), mul(m, move(0, 15.6, 0)), band, { ink: false });
-  for (const a of [0.5, 2.6, 4.7]) porthole(k, mul(m, new M4().makeRotationY(a), move(0, 10.6, r - 0.25), new M4().makeRotationX(Math.PI / 2)), 1.5, lit);
+  // The rocket itself, standing in the shack and leaning: hull, nose, paint, two rows of windows.
+  const hm = mul(m, move(at[0], 0, at[1]), new M4().makeRotationZ(0.07), new M4().makeRotationX(-0.05));
+  k.add(cut.wall, cyl(r, h, r, 18), hm, C.cream, wall);
+  k.add(PAINT, lathe([[r, h - 0.05], [r * 0.9, h + 3.0], [r * 0.64, h + 6.4], [r * 0.3, h + 9.4]], 18), hm, fin, { ink: 0.55 });
+  k.add(PAINT, lathe([[r * 0.31, h + 9.3], [r * 0.12, h + 11.2], [0.01, h + 12.2]], 18), hm, C.charcoal, { ink: 0.5 });
+  k.add(PAINT, cyl(r + 0.14, 1.0, r + 0.14, 18), mul(hm, move(0, h - 0.6, 0)), C.charcoal, { ink: false });
+  k.add(PAINT, cyl(r + 0.12, 1.8, r + 0.12, 18), mul(hm, move(0, 12.8, 0)), band, { ink: false });
+  k.add(PAINT, cyl(r + 0.12, 0.6, r + 0.12, 18), mul(hm, move(0, 15.2, 0)), band, { ink: false });
+  for (const a of [0.3, 1.6, 2.9, 4.4, 5.5]) porthole(k, mul(hm, new M4().makeRotationY(a), move(0, 10.2, r - 0.25), new M4().makeRotationX(Math.PI / 2)), 1.45, lit);
+  for (const a of [0.9, 2.3, 3.7, 5.0]) porthole(k, mul(hm, new M4().makeRotationY(a), move(0, 18.0, r - 0.25), new M4().makeRotationX(Math.PI / 2)), 1.1, lit);
+  // Fins on the roof, boosters strapped to the hull on the side away from the deck.
   for (let f = 0; f < 3; f++) {
-    const g = prism([{ x: 0, z: 0 }, { x: 6.6, z: 0 }, { x: 6.6, z: -2.0 }, { x: 2.4, z: -5.6 }, { x: 0, z: -6.2 }], 1.0).rotateX(-Math.PI / 2).translate(r - 0.5, shedH + 0.7, 0.5);
-    k.add(PAINT, g, mul(m, new M4().makeRotationY((f * TAU) / 3 + 0.9)), fin, { ink: 0.45 });
+    const g = prism([{ x: 0, z: 0 }, { x: 6.2, z: 0 }, { x: 6.2, z: -2.0 }, { x: 2.2, z: -6.2 }, { x: 0, z: -7.0 }], 1.0).rotateX(-Math.PI / 2).translate(r - 0.5, shedH + 0.7, 0.5);
+    k.add(PAINT, g, mul(hm, new M4().makeRotationY((f * TAU) / 3 + 2.6)), fin, { ink: 0.45 });
   }
-  // Two boosters stood on the roof beside it, and a tank.
-  for (const a of [2.0, 4.2]) {
-    const at = mul(m, new M4().makeRotationY(a), move(0, shedH + 0.7, r + 3.0));
-    k.add(PAINT, cyl(2.4, 5.6, 2.4, 10), at, C.steelLight, { ink: 0.42 });
-    k.add(PAINT, cyl(2.4, 2.6, 0.3, 10), mul(at, move(0, 5.6, 0)), band, { ink: 0.42 });
-    k.add(PAINT, cyl(2.52, 0.7, 2.52, 10), mul(at, move(0, 2.2, 0)), C.charcoal, { ink: false });
+  for (const a of [-1.9, -2.9]) {
+    const bm = mul(hm, new M4().makeRotationY(a), move(0, shedH + 0.7, r + 2.2));
+    k.add(PAINT, cyl(2.3, 7.2, 2.3, 10), bm, C.steelLight, { ink: 0.42 });
+    k.add(PAINT, cyl(2.3, 2.8, 0.3, 10), mul(bm, move(0, 7.2, 0)), band, { ink: 0.42 });
+    for (const y of [1.6, 5.2]) k.add(PAINT, cyl(2.42, 0.6, 2.42, 10), mul(bm, move(0, y, 0)), C.charcoal, { ink: false });
+    k.add(PAINT, box(1.4, 0.7, 2.6), mul(bm, move(0, 3.4, -1.9)), C.rustDark, { ink: false });
   }
-  const tk = mul(m, new M4().makeRotationY(5.5), move(0, shedH + 0.7, r + 4.4));
-  k.add(PAINT, cyl(2.9, 3.2, 2.9, 12), tk, C.rust, { ink: 0.42 });
-  k.add(PAINT, new THREE.SphereGeometry(2.9, 12, 6, 0, TAU, 0, Math.PI / 2).scale(1, 0.55, 1), mul(tk, move(0, 3.2, 0)), C.rust, { ink: 0.42 });
-  pipe(k, [[0, 4.2, 0], [0, 6.4, -1.6], [0, 6.6, -4.0]].map(([x, y, z]) => { const q = new THREE.Vector3(x, y, z).applyMatrix4(tk); return [q.x, q.y, q.z] as const; }), 0.6);
-  // The deck on top, where the nose used to be: planks, a rope rail, three hatches.
-  const deckY = h + 0.2, deck = mul(m, move(0, deckY, 0)), dr = 11.2;
-  k.add(PAINT, cyl(dr, 1.0, dr, 20), deck, C.wood, { ink: 0.5 });
-  for (const z of [-9, -6, -3, 0, 3, 6, 9]) { const w = Math.sqrt(dr * dr - z * z) * 2 - 0.4; k.add(PAINT, box(w, 0.1, 0.28), mul(deck, move(0, 0.96, z)), C.woodDark, { ink: false }); }
-  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.3; k.add(PAINT, bar([Math.sin(a) * (r - 0.2), deckY - 3.2, Math.cos(a) * (r - 0.2)], [Math.sin(a) * (dr - 1), deckY + 0.1, Math.cos(a) * (dr - 1)], 0.7), m, C.woodDark, { ink: 0.28 }); }
+  // Lashings: rope round the hull, guy ropes down to the corners of the roof.
+  for (const y of [8.7, 19.6]) k.add(PAINT, new THREE.TorusGeometry(r + 0.2, 0.3, 5, 22).rotateX(Math.PI / 2), mul(hm, move(0, y, 0)), C.rope, { ink: false });
+  const ropeTop = (a: number): [number, number, number] => w3(hm, Math.sin(a) * (r + 0.2), 19.6, Math.cos(a) * (r + 0.2));
+  [1, 5].forEach((i) => { const q = SHED[i]!, a = Math.atan2(q.x - at[0], q.z - at[1]), e = w3(m, q.x * 0.97, shedH + 0.8, q.z * 0.97); k.add(PAINT, bar(ropeTop(a), e, 0.36), undefined, C.rope, { ink: false }); });
+  // Machinery on the roof: a tank with its pipe into the hull, a pair of cog wheels, a stove pipe.
+  const tk = mul(m, move(-12.2, shedH + 0.7, 6.4));
+  k.add(PAINT, cyl(2.7, 3.0, 2.7, 12), tk, C.rust, { ink: 0.42 });
+  k.add(PAINT, new THREE.SphereGeometry(2.7, 12, 6, 0, TAU, 0, Math.PI / 2).scale(1, 0.55, 1), mul(tk, move(0, 3.0, 0)), C.rust, { ink: 0.42 });
+  pipe(k, [w3(tk, 0, 4.2, 0), w3(tk, 1.6, 6.6, -1.4), w3(hm, Math.sin(-1.0) * r, 11.4, Math.cos(-1.0) * r)], 0.6);
+  const cog = (x: number, y: number, z: number, rr: number, yaw: number, color: string): void => {
+    const cm = mul(m, move(x, y, z), new M4().makeRotationY(yaw), new M4().makeRotationX(Math.PI / 2));
+    k.add(PAINT, cyl(rr, 0.9, rr, 10), cm, color, { ink: 0.36 });
+    for (let i = 0; i < 8; i++) k.add(PAINT, box(0.9, 0.9, 0.9), mul(cm, new M4().makeRotationY((i / 8) * TAU), move(rr + 0.2, 0, 0)), color, { ink: false });
+    k.add(PAINT, cyl(0.7, 1.5, 0.7, 6), mul(cm, move(0, -0.3, 0)), C.coal, { ink: false });
+  };
+  void cog;
+  k.add(PAINT, cyl(1.1, 5.4, 1.1, 8), mul(m, move(12.4, shedH + 0.7, -6.2)), C.charcoal, { ink: 0.36 });
+  k.add(PAINT, cyl(1.7, 0.9, 0.5, 8), mul(m, move(12.4, shedH + 6.3, -6.2)), C.charcoal, { ink: 0.36 });
+  if (lit) { const q = w3(m, 12.4, shedH + 7.8, -6.2); root.add(smoke(q[0], q[1], q[2], 0.6)); }
+  // The deck beside the hull, on poles: planks, a rope rail, three hatches.
+  const deck = mul(m, move(D.x, D.y, D.z)), dr = D.r;
+  k.add(PAINT, cyl(dr, 1.0, dr, 18), deck, C.wood, { ink: 0.5 });
+  for (const z of [-6, -3, 0, 3, 6]) { const w = Math.sqrt(dr * dr - z * z) * 2 - 0.4; k.add(PAINT, box(w, 0.1, 0.28), mul(deck, move(0, 0.96, z)), C.woodDark, { ink: false }); }
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + 0.5, x = D.x + Math.sin(a) * (dr - 1.4), z = D.z + Math.cos(a) * (dr - 1.4); if (Math.hypot(x - at[0], z - at[1]) > r + 1 && inShed(x, z, 0.8)) k.add(PAINT, bar(w3(m, x + Math.sin(a) * 1.2, shedH + 0.7, z + Math.cos(a) * 1.2), w3(m, x, D.y + 0.1, z), 0.8), undefined, C.woodDark, { ink: 0.3 }); }
   const rail: [number, number, number][] = [];
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; rail.push([Math.sin(a) * (dr - 0.5), deckY + 2.9 + (i % 2) * 0.35, Math.cos(a) * (dr - 0.5)]); if (i % 2 === 0) k.add(PAINT, cyl(0.34, 2.2, 0.34, 5), mul(m, move(Math.sin(a) * (dr - 0.5), deckY + 0.9, Math.cos(a) * (dr - 0.5))), C.woodDark, { ink: 0.2 }); }
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; rail.push([D.x + Math.sin(a) * (dr - 0.5), D.y + 2.9 + (i % 2) * 0.35, D.z + Math.cos(a) * (dr - 0.5)]); if (i % 2 === 0) k.add(PAINT, cyl(0.34, 2.2, 0.34, 5), mul(m, move(D.x + Math.sin(a) * (dr - 0.5), D.y + 0.9, D.z + Math.cos(a) * (dr - 0.5))), C.woodDark, { ink: 0.2 }); }
   k.add(PAINT, tube(rail, 0.2, 4, { closed: true, segs: 36 }), m, C.rope, { ink: false });
   seats(p).forEach((s, i) => hatch(k, seatMatrix(s as Required<Seat>), i >= filled));
   const foot = SHED.map((q) => { const w = new THREE.Vector3(q.x, 0, q.z).applyMatrix4(m); return { x: w.x, z: w.z }; });
   raggedHoles(k, belts, foot, rng, { color: C.bone });
-  roofMarks(k, belts, foot, drape(m, (x, z) => (inShed(x, z, 0.5) && Math.hypot(x, z) > r + 0.9 ? shedH + 0.9 : null), TOP + shedH));
-  // The mast, and the crane that holds up the thing itself.
-  k.add(PAINT, cyl(0.42, 9.5, 0.3, 6), mul(m, move(0, deckY + 0.9, 0)), C.charcoal, { ink: 0.24 });
-  k.add(PAINT, prism([{ x: 0, z: 0 }, { x: 4.6, z: 1.1 }, { x: 0, z: 2.4 }], 0.3).rotateX(Math.PI / 2), mul(m, move(0.3, deckY + 10.4, 0.15)), C.mustard, { ink: 0.28 });
-  const ca = 3.75, cdir: [number, number] = [Math.sin(ca), Math.cos(ca)];
-  const cf = new THREE.Vector3(cdir[0] * (dr - 1.4), deckY + 1, cdir[1] * (dr - 1.4)).applyMatrix4(m), tip = new THREE.Vector3(cdir[0] * 19.5, deckY + 6.2, cdir[1] * 19.5).applyMatrix4(m);
-  k.add(PAINT, bar([cf.x, cf.y, cf.z], [tip.x, tip.y, tip.z], 0.95), undefined, C.woodDark, { ink: 0.32 });
-  k.add(PAINT, bar([cf.x, cf.y + 0.2, cf.z], [(cf.x + tip.x) / 2, tip.y + 1.6, (cf.z + tip.z) / 2], 0.5), undefined, C.woodDark, { ink: 0.2 });
-  k.add(PAINT, bar([(cf.x + tip.x) / 2, tip.y + 1.6, (cf.z + tip.z) / 2], [tip.x, tip.y, tip.z], 0.5), undefined, C.woodDark, { ink: 0.2 });
-  k.add(PAINT, bar([tip.x, tip.y, tip.z], [tip.x, tip.y - 2.6, tip.z], 0.22), undefined, C.rope, { ink: false });
+  roofMarks(k, belts, foot, drape(m, (x, z) => (inShed(x, z, 0.5) && Math.hypot(x - at[0], z - at[1]) > r + 1.1 ? shedH + 0.9 : null), TOP + shedH));
+  // A crane on the deck holds up the thing itself, out over the edge.
+  const ca = Math.atan2(D.x - at[0], D.z - at[1]), cf = w3(m, D.x + Math.sin(ca) * (dr - 1.6), D.y + 1, D.z + Math.cos(ca) * (dr - 1.6)), tip = w3(m, D.x + Math.sin(ca) * (dr + 7.2), D.y + 7.4, D.z + Math.cos(ca) * (dr + 7.2));
+  const mid: [number, number, number] = [(cf[0] + tip[0]) / 2, tip[1] + 1.6, (cf[2] + tip[2]) / 2];
+  k.add(PAINT, bar(cf, tip, 0.95), undefined, C.woodDark, { ink: 0.32 });
+  k.add(PAINT, bar([cf[0], cf[1] + 0.2, cf[2]], mid, 0.5), undefined, C.woodDark, { ink: 0.2 });
+  k.add(PAINT, bar(mid, tip, 0.5), undefined, C.woodDark, { ink: 0.2 });
+  k.add(PAINT, bar(tip, [tip[0], tip[1] - 2.6, tip[2]], 0.22), undefined, C.rope, { ink: false });
   const spin = tesseractFrame(5.8);
   spin.name = 'spin';
-  spin.position.set(tip.x, tip.y - 6.5, tip.z);
+  spin.position.set(tip[0], tip[1] - 6.5, tip[2]);
   spin.rotation.set(0.62, 0, 0.5);
   const hang = new THREE.Group();
   hang.add(spin);
   root.add(hang);
-  // A string of bulbs from the mast to the crane; they burn once the place is run.
-  const top = new THREE.Vector3(0, deckY + 10.2, 0).applyMatrix4(m);
-  for (let i = 1; i < 6; i++) { const t = i / 6, sag = Math.sin(Math.PI * t) * 2.0; k.add(lit ? LAMP : PAINT, new THREE.SphereGeometry(0.66, 6, 5), { x: top.x + (tip.x - top.x) * t, y: top.y + (tip.y - top.y) * t - sag - 0.5, z: top.z + (tip.z - top.z) * t }, lit ? (i % 2 ? C.lamp : '#fff6d0') : C.lampOff, { ink: false }); }
-  k.add(PAINT, tube([[top.x, top.y, top.z], [(top.x + tip.x) / 2, (top.y + tip.y) / 2 - 2.0, (top.z + tip.z) / 2], [tip.x, tip.y, tip.z]], 0.13, 3, { segs: 8 }), undefined, C.coal, { ink: false });
-  // A dish on the far side of the deck.
-  const da = ca + Math.PI - 0.5, dm = mul(m, move(Math.sin(da) * (dr + 0.6), deckY + 3.2, Math.cos(da) * (dr + 0.6)), new M4().makeRotationY(da), new M4().makeRotationX(0.95));
-  k.add(PAINT, bar([Math.sin(da) * (dr - 1), deckY + 0.8, Math.cos(da) * (dr - 1)], [Math.sin(da) * (dr + 0.4), deckY + 3.2, Math.cos(da) * (dr + 0.4)], 0.5), m, C.charcoal, { ink: 0.2 });
+  // An aerial on the nose with Tom's pennant; a string of bulbs from it to the crane, lit once the place is run.
+  const top = w3(hm, 0, h + 16.2, 0);
+  k.add(PAINT, bar(w3(hm, 0, h + 12, 0), top, 0.42), undefined, C.charcoal, { ink: 0.22 });
+  k.add(PAINT, prism([{ x: 0, z: 0 }, { x: 4.6, z: 1.1 }, { x: 0, z: 2.4 }], 0.3).rotateX(Math.PI / 2), move(top[0] + 0.3, top[1], top[2] + 0.15), C.mustard, { ink: 0.28 });
+  for (let i = 1; i < 8; i++) { const t = i / 8, sag = Math.sin(Math.PI * t) * 2.6; k.add(lit ? LAMP : PAINT, new THREE.SphereGeometry(0.66, 6, 5), { x: top[0] + (tip[0] - top[0]) * t, y: top[1] - 2.4 + (tip[1] - top[1] + 2.4) * t - sag - 0.5, z: top[2] + (tip[2] - top[2]) * t }, lit ? (i % 2 ? C.lamp : '#fff6d0') : C.lampOff, { ink: false }); }
+  k.add(PAINT, tube([[top[0], top[1] - 2.4, top[2]], [(top[0] + tip[0]) / 2, (top[1] - 2.4 + tip[1]) / 2 - 2.6, (top[2] + tip[2]) / 2], tip], 0.13, 3, { segs: 8 }), undefined, C.coal, { ink: false });
+  // A dish high on the hull, a ladder from the roof to the deck, one from the ground where no belt is in the way.
+  const da = ca + Math.PI - 0.7, dm = mul(hm, move(Math.sin(da) * (r + 2.4), 16.4, Math.cos(da) * (r + 2.4)), new M4().makeRotationY(da), new M4().makeRotationX(1.0));
+  k.add(PAINT, bar(w3(hm, Math.sin(da) * (r - 0.2), 14.6, Math.cos(da) * (r - 0.2)), w3(hm, Math.sin(da) * (r + 2.2), 16.4, Math.cos(da) * (r + 2.2)), 0.5), undefined, C.charcoal, { ink: 0.2 });
   k.add(PAINT, lathe([[0, 0], [1.6, 0.25], [3.3, 1.25], [3.45, 1.25], [1.6, 0.0], [0, -0.3]], 12), dm, C.steelLight, { ink: 0.3 });
   k.add(PAINT, cyl(0.2, 2.2, 0.2, 4), dm, C.charcoal, { ink: false });
   k.add(PAINT, new THREE.SphereGeometry(0.5, 6, 5), mul(dm, move(0, 2.3, 0)), C.mustard, { ink: 0.2 });
-  // A ladder from the roof up to the deck, one from the ground to the roof where no belt is in the way.
   const ladder = (a: readonly [number, number, number], b: readonly [number, number, number], rungs: number): void => {
     const sx = -(b[2] - a[2]), sz = b[0] - a[0], sl = Math.hypot(sx, sz) || 1, ox = (sx / sl) * 1.1, oz = (sz / sl) * 1.1;
     for (const s of [-1, 1]) k.add(PAINT, bar([a[0] + ox * s, a[1], a[2] + oz * s], [b[0] + ox * s, b[1], b[2] + oz * s], 0.42), undefined, C.wood, { ink: 0.22 });
     for (let i = 1; i < rungs; i++) { const t = i / rungs, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t; k.add(PAINT, bar([x - ox, y, z - oz], [x + ox, y, z + oz], 0.34), undefined, C.wood, { ink: false }); }
   };
-  const l1 = new THREE.Vector3(Math.sin(1.0) * (r + 2.2), shedH + 0.8, Math.cos(1.0) * (r + 2.2)).applyMatrix4(m), l2 = new THREE.Vector3(Math.sin(1.0) * (dr - 0.4), deckY, Math.cos(1.0) * (dr - 0.4)).applyMatrix4(m);
-  ladder([l1.x, l1.y, l1.z], [l2.x, l2.y, l2.z], 6);
-  for (const a of [0.2, 2.9, 5.0]) {
-    const f = { x: Math.sin(a) * (shed + 4.4), z: Math.cos(a) * (shed + 4.4) };
-    if (!land.free(f.x, f.z, 5.6) || !land.free(Math.sin(a) * (shed + 1.5), Math.cos(a) * (shed + 1.5), 5.6)) continue;
-    const t2 = new THREE.Vector3(Math.sin(a) * (shed + 0.5), shedH + 0.8, Math.cos(a) * (shed + 0.5)).applyMatrix4(m);
-    ladder([f.x, TOP - 0.2, f.z], [t2.x, t2.y, t2.z], 5);
-    break;
-  }
-  // The nose cone lies where it fell; crates of spares.
-  const nose = pick(land, variant % 2 ? [{ x: 14, z: 25 }, { x: 25, z: -10 }, { x: -5, z: 27 }] : [{ x: 25, z: -10 }, { x: 14, z: 25 }, { x: -5, z: 27 }], 8);
-  if (nose) {
-    const nm = placed({ x: nose.x, y: TOP + 1.8, z: nose.z, yaw: 0.8 + variant, roll: 1.15 });
-    k.add(PAINT, cyl(4.6, 4.6, 2.3, 14), nm, C.cream, { ink: 0.45 });
-    k.add(PAINT, cyl(2.3, 3.2, 0.2, 14), mul(nm, move(0, 4.6, 0)), fin, { ink: 0.45 });
-  }
-  const spare = pick(land, [{ x: 25, z: -10 }, { x: -6, z: -27 }, { x: 14, z: 25 }].filter(q => !nose || Math.hypot(q.x - nose.x, q.z - nose.z) > 10), 6.5);
+  const la = ca + 1.9;
+  ladder(w3(m, D.x + Math.sin(la) * (dr + 2.6), shedH + 0.8, D.z + Math.cos(la) * (dr + 2.6)), w3(m, D.x + Math.sin(la) * (dr - 0.3), D.y + 0.4, D.z + Math.cos(la) * (dr - 0.3)), 5);
+  // Crates of spares where there is room.
+  const spare = pick(land, [{ x: 25, z: -10 }, { x: -6, z: -27 }, { x: 14, z: 25 }], 6.5);
   if (spare) { crate(k, spare.x, TOP - 0.3, spare.z, 4.4, 0.3); crate(k, spare.x + 0.6, TOP + 3.2, spare.z - 0.3, 3.2, 0.9, C.woodLight); }
-  if (lit) { const q = new THREE.Vector3(Math.sin(5.5) * (r + 4.4), shedH + 5.2, Math.cos(5.5) * (r + 4.4)).applyMatrix4(m); root.add(smoke(q.x, q.y, q.z, 0.55)); }
   for (const f of plan) f(k);
 }
 
@@ -432,7 +439,7 @@ function powerPlant(k: Kit, root: THREE.Group, p: PieceInfo, variant: number, rn
   const bowl: Bowl = { x: 0.5, z: -9.5, r: 14, depth: 0.9, rim: 0.9 };
   const sc = scout(p, belts), board = pick(sc, [{ x: 22, z: 9.5 }, { x: 21, z: -3 }, { x: -20, z: -6 }, { x: 0, z: 24 }], 8, 7) ?? { x: 22, z: 9.5 };
   const land = ground(k, p, sc, seed, [bowl]);
-  craterInk(k, land, bowl, rng, { cracks: 5 });
+  craterInk(k, land, bowl, rng, { cracks: 3 });
   for (const port of p.ports) if (port.role === 'belt') dock(k, port);
   for (const s of p.stubs) chute(k, s);
   const cut = punched(belts), wall = { inkMat: cut.ink, ink: 0.5 };

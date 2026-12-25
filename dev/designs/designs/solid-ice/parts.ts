@@ -6,7 +6,7 @@ import { canvasTexture, numeral, sweepBelt } from '../../lib/solid';
 import { makeRng } from '../../lib/noise';
 import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type Seat } from '../../lib/types';
 import { Kit, TAU, bar, blend, cached, cyl, pathMaterial, prism, tube } from '../_shared-D/kit';
-import { BELT, C, DECAL, GLASS, GLOW, ICE, SIGNS, SOLID, SPEED, TOP, ngon, noShadow, shard } from './world';
+import { BELT, C, DECAL, GLASS, GLOW, SIGNS, SOLID, SPEED, TOP, ngon, noShadow, shard } from './world';
 import { tesseractOfLight } from './pieces';
 
 const M4 = THREE.Matrix4;
@@ -19,12 +19,12 @@ const PERIOD = 11;
 const marks = canvasTexture(256, 128, (g, w, h) => {
   g.clearRect(0, 0, w, h);
   g.fillStyle = '#fff';
-  g.fillRect(0, 0, w, 9); g.fillRect(0, h - 9, w, 9);
-  g.strokeStyle = '#fff'; g.lineWidth = 17; g.lineJoin = 'miter';
+  g.fillRect(0, 0, w, 15); g.fillRect(0, h - 15, w, 15);
+  g.strokeStyle = '#fff'; g.lineWidth = 19; g.lineJoin = 'miter';
   g.beginPath(); g.moveTo(70, 26); g.lineTo(128, h / 2); g.lineTo(70, h - 26); g.stroke();
 }, { repeat: true });
 marks.repeat.set(1 / PERIOD, 1 / (BELT.width - 1.2));
-const bright = cached(color => new THREE.MeshBasicMaterial({ color: blend(color, '#ffffff', 0.72), map: marks, alphaTest: 0.5, toneMapped: false }));
+const bright = cached(color => new THREE.MeshBasicMaterial({ color: blend(color, '#ffffff', 0.86), map: marks, alphaTest: 0.5, toneMapped: false }));
 export function runRibbons(t: number): void { marks.offset.x = -((t * SPEED) / PERIOD) % 1; }
 
 function belt(b: PieceBelt): THREE.Object3D {

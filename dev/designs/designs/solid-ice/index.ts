@@ -39,13 +39,13 @@ function table(g: CanvasRenderingContext2D, px: number): void {
 
 const design: SolidDesign = {
   type: 'solid', id: 'solid-ice', name: 'Frost Moon', group: 'planet',
-  blurb: 'An ice moon at night under an aurora: snow with light running beneath it, buildings of ice and glass whose works glow inside them. Belts are ribbons of coloured light that throw their colour on the snow and stay in sight all the way through the buildings; Control Modules are crystals that light the ice under them.',
+  blurb: 'An ice moon at night under an aurora: dark snow with light running beneath it, buildings cut from faceted ice under caps of snow, with domes and lanterns of glass for their glowing works. Belts are ribbons of coloured light that throw their colour on the snow and run through the buildings in lit bores and glass tubes; Control Modules are crystals that lock into sockets.',
   variants: { blank: 6, plateFact: 3, sphereFact: 3, tesseractFact: 2, powerPlant: 2 },
   look: {
     toneMapping: 'neutral', exposure: 1.0, background: '#05070f', environment: 0.5,
-    sun: { color: '#dfe9ff', intensity: 0.56, az: -40, el: 50 },
-    sky: { color: '#a8f0dc', ground: '#6a5a9a', intensity: 0.33 },
-    fill: { color: '#b98cff', intensity: 0.42, az: 135, el: 26 },
+    sun: { color: '#dfe9ff', intensity: 0.95, az: -40, el: 46 },
+    sky: { color: '#8fe8d0', ground: '#5a4a8a', intensity: 0.24 },
+    fill: { color: '#b07cff', intensity: 0.55, az: 135, el: 24 },
     table: { paint: table, size: 700, roughness: 0.35, metalness: 0.2 },
   },
   beltSize: BELT, beltSurface: FLOAT, beltSpeed: SPEED,

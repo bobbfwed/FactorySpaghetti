@@ -51,13 +51,13 @@ const detail = canvasTexture(512, 512, (g, w) => {
     wrap((dx, dy) => { g.fillStyle = light ? 'rgba(255,255,255,0.5)' : 'rgba(120,100,120,0.10)'; g.beginPath(); g.ellipse(x + dx, y + dy, s, s * (0.5 + r() * 0.4), r() * 3, 0, TAU); g.fill(); });
   }
   // Hatching in threes.
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 16; i++) {
     const x = r() * w, y = r() * w, a = -0.5 + r() * 0.5, l = (1.4 + r() * 1.8) * px;
-    g.strokeStyle = 'rgba(70,52,78,0.42)'; g.lineWidth = 0.22 * px;
+    g.strokeStyle = 'rgba(70,52,78,0.24)'; g.lineWidth = 0.2 * px;
     wrap((dx, dy) => { for (let k = 0; k < 3; k++) { const ox = k * 0.75 * px * Math.sin(a) * -1, oy = k * 0.75 * px * Math.cos(a), ll = l * (1 - k * 0.22); g.beginPath(); g.moveTo(x + dx + ox, y + dy + oy); g.lineTo(x + dx + ox + Math.cos(a) * ll, y + dy + oy + Math.sin(a) * ll); g.stroke(); } });
   }
   // Pebbles and pock marks.
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 22; i++) {
     const x = r() * w, y = r() * w, s = (0.3 + r() * 0.55) * px, pock = r() < 0.45;
     wrap((dx, dy) => {
       g.beginPath(); g.ellipse(x + dx, y + dy, s, s * 0.8, 0, 0, TAU);
@@ -162,8 +162,9 @@ export function ground(k: Kit, p: PieceInfo, sc: Scout, seed: number, bowls: rea
   const c = new THREE.Color(), sand = new THREE.Color(C.sand), dark = new THREE.Color(C.sandDark), lilac = new THREE.Color(C.lilac), scorch = new THREE.Color(C.scorch), light = new THREE.Color('#e9dfcc'), t = new THREE.Color();
   k.add(GROUND, hexGround(p, {
     height, step: 2.9, band: 5,
-    color: (x, z, _y, slope) => {
-      if (slope === 1) return c.set('#9b8e96');
+    color: (x, z, y) => {
+      // Only the foot of the piece's side is dark: its top is the ground's colour, so no line shows between two pieces.
+      if (y < 0.01) return c.set('#8a7d88');
       const v = blot(x, z), d = dip(x, z);
       c.copy(sand).lerp(lilac, smoothstep(0.5, 0.58, v)).lerp(dark, smoothstep(0.42, 0.36, v) * 0.8);
       if (d.rim > 0) c.lerp(light, d.rim * 0.7);
@@ -274,9 +275,11 @@ function petal(a: THREE.Vector3, b: THREE.Vector3, tip: THREE.Vector3, thick: nu
  */
 export function raggedHoles(k: Kit, belts: readonly PieceBelt[], footprint: readonly P2[], rng: () => number, o: { color?: string; lean?: number; height?: number } = {}): void {
   const cx = footprint.reduce((s, q) => s + q.x, 0) / footprint.length, cz = footprint.reduce((s, q) => s + q.z, 0) / footprint.length;
-  for (const belt of belts) for (const c of beltCrossings(footprint, belt)) ragged(k, c, footprint, cx, cz, rng, o);
+  // With three belts or more through one hull the tears are fewer and smaller, or nothing else could be seen.
+  const thin = belts.length >= 3;
+  for (const belt of belts) for (const c of beltCrossings(footprint, belt)) ragged(k, c, footprint, cx, cz, rng, { ...o, thin });
 }
-function ragged(k: Kit, c: Crossing, wall: readonly P2[], cx: number, cz: number, rng: () => number, o: { color?: string; lean?: number; height?: number }): void {
+function ragged(k: Kit, c: Crossing, wall: readonly P2[], cx: number, cz: number, rng: () => number, o: { color?: string; lean?: number; height?: number; thin?: boolean }): void {
   const a = wall[c.side]!, b = wall[(c.side + 1) % wall.length]!, l = Math.hypot(b.x - a.x, b.z - a.z);
   let nx = (b.z - a.z) / l, nz = -(b.x - a.x) / l;
   if ((c.x - cx) * nx + (c.z - cz) * nz < 0) { nx = -nx; nz = -nz; }
@@ -296,7 +299,8 @@ function ragged(k: Kit, c: Crossing, wall: readonly P2[], cx: number, cz: number
     let du = mu, dv = mv - top * 0.55;
     const dl = Math.hypot(du, dv) || 1;
     du /= dl; dv /= dl;
-    const len = 1.2 + rng() * 1.7, bend = 0.5 + rng() * 0.7;
+    const len = (1.2 + rng() * 1.7) * (o.thin ? 0.62 : 1), bend = 0.5 + rng() * 0.7;
+    if (o.thin && i % 2 === 0) continue;
     const tip = at(mu + du * len * Math.cos(bend) + (rng() - 0.5) * 0.8, Math.max(0.2, mv + dv * len * Math.cos(bend)), len * Math.sin(bend) + 0.2);
     k.add(PAINT, petal(at(u0, v0, 0.1), at(u1, v1, 0.1), tip, 0.3), undefined, o.color ?? C.steelLight, { ink: 0.3 });
   }
