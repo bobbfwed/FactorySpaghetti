@@ -201,6 +201,7 @@ function moduleTray(color: string, inTray: readonly number[]): THREE.Object3D {
   g.add(enamel, new THREE.PlaneGeometry(W - 6, L - 6).rotateX(-Math.PI / 2), { y: 1.75 }, E.felt);
   for (let n = 1; n <= 18; n++) { const q = trayPlace(n); g.add(metal, lathe([[8.2, 0], [8.1, 0.3], [7.4, 0.3], [7.3, 0]], 28), { x: q.x, y: 5.3, z: q.z }, M.brass); }
   for (const s of [-1, 1]) g.box(glaze(color), 1.9, 0.5, L - 16, { x: s * (W / 2 - 2.6), y: 5.35 });
+  for (const s of [-1, 1]) { g.box(metal, 0.45, 0.3, L - 16, { x: s * (W / 2 - 4.6), y: 5.3 }, M.brass); g.box(metal, W - 9.2, 0.3, 0.45, { y: 5.3, z: s * (L / 2 - 8) }, M.brass); }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.cylinder(metal, 1.5, 0.5, { x: sx * (W / 2 - 2.6), y: 5.4, z: sz * (L / 2 - 3.6) }, { sides: 12, color: M.brass });
   const out = g.build('tray');
   for (const n of inTray) { const q = trayPlace(n), d = controlModule({ n, color, owner: 'blue' }, null); d.position.set(q.x, 1.8, q.z); out.add(d); }

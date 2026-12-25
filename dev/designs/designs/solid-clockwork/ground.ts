@@ -14,10 +14,9 @@ const data = (relief: number, rough: number, metal: number): string => `rgb(${re
 const BRASS: Ink = ['#cfae66', data(138, 0.32, 1)];
 const BRASS_DIM: Ink = ['#9c7f48', data(132, 0.45, 1)];
 const CUT: Ink = ['#1c1109', data(96, 0.6, 0)];
-const EBONY: Ink = ['#130d09', data(118, 0.3, 0)];
-const CREAM: Ink = ['#f1e8d2', data(140, 0.2, 0)];
-const LINE: Ink = ['#22301e', data(132, 0.3, 0)];
-const glaze = (c: string): Ink => [c, data(140, 0.2, 0)];
+const EBONY: Ink = ['#130d09', data(118, 0.5, 0)];
+const CREAM: Ink = ['#e9dfc6', data(140, 0.42, 0)];
+const LINE: Ink = ['#22301e', data(132, 0.4, 0)];
 const GREEN: Record<Material, string> = { ore: '#92DF7E', plate: '#4CA945', sphere: '#237228', tesseract: '#114218' };
 const walnut = ramp([[0, '#1c1009'], [0.4, '#2d1b10'], [0.72, '#3e2616'], [1, '#523420']]);
 
@@ -37,7 +36,7 @@ class Pen {
 
 function ground(pen: Pen, p: PieceInfo, seed: number): void {
   const g = pen.g;
-  if (pen.d) { g.fillStyle = data(128, 0.46, 0); g.fillRect(-200, -200, 400, 400); return; }
+  if (pen.d) { g.fillStyle = data(128, 0.58, 0); g.fillRect(-200, -200, 400, 400); return; }
   const tone = edgeSymmetricNoise(p, { size: 30, seed, edgeSeed: 911, octaves: 3, band: 12 });
   const figure = seamless(p, fbm(36, seed + 7, 3), fbm(36, 1777, 3), 12), fine = fbm(1.7, 5, 2), streak = fbm(9, 23, 2);
   g.fillStyle = '#2d1b10'; g.fillRect(-200, -200, 400, 400);
@@ -51,17 +50,17 @@ function ground(pen: Pen, p: PieceInfo, seed: number): void {
 function rim(pen: Pen, p: PieceInfo): void {
   const g = pen.g;
   for (const c of p.outline) {
-    pen.circle(c.x, c.z, 4.4); pen.inlay(0.4, BRASS_DIM);
+    pen.circle(c.x, c.z, 4.4); pen.inlay(0.3, BRASS_DIM);
     pen.circle(c.x, c.z, 1.05); pen.fill(CUT); pen.circle(c.x, c.z, 0.8); pen.fill(BRASS);
   }
   for (const e of p.edges) { const x = (e.a.x + e.b.x) / 2, z = (e.a.z + e.b.z) / 2; pen.circle(x, z, 0.95); pen.fill(CUT); pen.circle(x, z, 0.7); pen.fill(BRASS_DIM); }
   for (const q of p.ports) {
     if (q.role !== 'belt') continue;
     // A line of brass from the edge (where the neighbour's meets it) to an eye where the belt's end sits.
-    g.beginPath(); g.moveTo(q.x + q.nx, q.z + q.nz); g.lineTo(q.hole.x, q.hole.z); pen.inlay(0.75);
-    pen.circle(q.hole.x, q.hole.z, 2.95); pen.fill(CUT); pen.circle(q.hole.x, q.hole.z, 2.7); pen.fill(BRASS);
-    pen.circle(q.hole.x, q.hole.z, 2.05); pen.fill(EBONY);
-    pen.circle(q.hole.x, q.hole.z, 0.8); pen.fill(BRASS);
+    g.beginPath(); g.moveTo(q.x + q.nx, q.z + q.nz); g.lineTo(q.hole.x, q.hole.z); pen.inlay(0.5, BRASS_DIM);
+    pen.circle(q.hole.x, q.hole.z, 2.5); pen.fill(CUT); pen.circle(q.hole.x, q.hole.z, 2.3); pen.fill(BRASS_DIM);
+    pen.circle(q.hole.x, q.hole.z, 1.8); pen.fill(EBONY);
+    pen.circle(q.hole.x, q.hole.z, 0.65); pen.fill(BRASS);
   }
 }
 
@@ -184,7 +183,7 @@ export function topOf(p: PieceInfo, variant: number): { material: THREE.MeshStan
     else if (p.mineSlots.length > 0) mine(pen, p);
     else building(pen, p);
   }, true);
-  const material = new THREE.MeshStandardMaterial({ name: 'top', map: painted.color, roughnessMap: painted.data, metalnessMap: painted.data, bumpMap: painted.data, bumpScale: 0.6, roughness: 1, metalness: 1 });
+  const material = new THREE.MeshStandardMaterial({ name: 'top', map: painted.color, roughnessMap: painted.data, metalnessMap: painted.data, bumpMap: painted.data, bumpScale: 0.6, roughness: 1, metalness: 1, envMapIntensity: 0.75 });
   made.set(key, m = { material, painted });
   return m;
 }

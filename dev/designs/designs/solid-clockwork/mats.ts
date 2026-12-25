@@ -14,10 +14,10 @@ export const E = {
 } as const;
 
 export const metal = new THREE.MeshStandardMaterial({ name: 'metal', vertexColors: true, metalness: 1, roughness: 0.34 });
-export const enamel = new THREE.MeshStandardMaterial({ name: 'enamel', vertexColors: true, metalness: 0, roughness: 0.28 });
-export const wood = new THREE.MeshStandardMaterial({ name: 'wood', vertexColors: true, metalness: 0, roughness: 0.62 });
+export const enamel = new THREE.MeshStandardMaterial({ name: 'enamel', vertexColors: true, metalness: 0, roughness: 0.36, envMapIntensity: 0.4 });
+export const wood = new THREE.MeshStandardMaterial({ name: 'wood', vertexColors: true, metalness: 0, roughness: 0.62, envMapIntensity: 0.4 });
 /** The mainspring and the heart of a tesseract: gold that glows. */
-export const ember = new THREE.MeshStandardMaterial({ name: 'ember', color: '#ffc93a', emissive: '#ff9a00', emissiveIntensity: 0.75, metalness: 0.5, roughness: 0.3 });
+export const ember = new THREE.MeshStandardMaterial({ name: 'ember', color: '#ffc93a', emissive: '#ff9a00', emissiveIntensity: 0.55, metalness: 0.5, roughness: 0.3 });
 /** Unlit, for things that glow. */
 export const lamp = new THREE.MeshBasicMaterial({ name: 'lamp', vertexColors: true, toneMapped: false });
 export const glass = new THREE.MeshStandardMaterial({ name: 'glass', color: '#e8f6ff', transparent: true, opacity: 0.2, roughness: 0.03, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide });

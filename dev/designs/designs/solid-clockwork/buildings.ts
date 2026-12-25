@@ -4,11 +4,11 @@
 // the rings of the frame, and an empty ring is a hole you can see the belts through.
 
 import * as THREE from 'three';
-import { Builder, beltDistance, tint, tunnelMaterial } from '../../lib/solid';
+import { Builder, beltCrossings, beltDistance, tint, tunnelMaterial } from '../../lib/solid';
 import type { P2, PieceBelt, PieceInfo, Seat, Stub } from '../../lib/types';
 import { TAU, circle, flatTop, lathe, lying, mapUv, onGround, resample, sides, signShape, standing, sweepLine, tube } from '../_shared-E/kit';
 import { topOf } from './ground';
-import { E, M, ember, enamel, glass, meshPhase, metal, spin, swing, wheel, wood, type WheelOptions } from './mats';
+import { E, M, ember, enamel, glass, lamp, meshPhase, metal, spin, swing, wheel, wood, type WheelOptions } from './mats';
 
 export const TOP = 3;
 /** Underside and top of the frames. */
@@ -133,7 +133,7 @@ function stubs(k: Kit, reach = 0): void {
 /** A wheel hung under a frame at (x, z), turning; its arbor reaches up to the frame. */
 function hung(k: Kit, x: number, z: number, teeth: number, r: number, w: number, phase: number, o: WheelOptions & { color?: string; y?: number; arbor?: number } = {}): THREE.Group {
   const g = new Builder(), y = o.y ?? WHEELS;
-  g.add(metal, wheelOf(teeth, r, 0.9, o.color ?? M.brass, { spokes: o.spokes ?? 5, ...(o.escape ? { escape: true } : {}) }));
+  g.add(metal, wheelOf(teeth, r, 0.9, o.color ?? M.brass, { spokes: o.spokes ?? 5, ...(o.escape ? { escape: true } : {}), ...(o.rim ? { rim: o.rim } : {}) }));
   g.cylinder(metal, Math.max(1, r * 0.2), 1.5, { y: -0.3 }, { sides: 12, color: M.steel });
   g.cylinder(metal, 0.5, (o.arbor ?? UNDER) - y, {}, { sides: 8, color: M.steel });
   const m = spin(g.build(), k.on ? w : 0, phase);
@@ -181,7 +181,8 @@ function plateFactory(k: Kit): void {
   for (const s of seats) seatRing(k, s);
   // The great wheel under its cock, and the pinion it drives.
   const W = { x: 0, z: -9.6 }, side = k.variant % 2 ? -1 : 1, w = 0.42;
-  hung(k, W.x, W.z, 36, 13, w, 0.07, { spokes: k.variant % 2 ? 5 : 6, arbor: DECK });
+  hung(k, W.x, W.z, 36, 13, w, 0.07, k.variant % 2 ? { spokes: 8, arbor: DECK, color: M.rose, rim: 2.4 } : { spokes: 6, arbor: DECK });
+  if (k.variant % 2) for (const x of [-21.4, 21.4]) jewel(b, x, DECK, 2.5, 0.8); else for (const x of [-21.4, 21.4]) screw(b, x, DECK, 2.5, x);
   b.add(metal, plateOf(finger({ x: 0, z: -4 }, W, 6.4, 5), DECK - 0.1, 1), undefined, M.brassDeep);
   jewel(b, W.x, DECK + 0.9, W.z, 1.15);
   screw(b, -1.7, DECK + 0.9, -4.6, 0.6, 0.7); screw(b, 1.7, DECK + 0.9, -4.6, 2, 0.7);
@@ -197,12 +198,12 @@ function plateFactory(k: Kit): void {
 }
 
 /** Sun and planets hung under a three-leaved frame, their cocks on top. Returns the sun. */
-function train(k: Kit, sunTeeth: number, planetTeeth: number, module: number, valleys: readonly number[], w: number): THREE.Group {
+function train(k: Kit, sunTeeth: number, planetTeeth: number, module: number, valleys: readonly number[], w: number, planet: string = M.rose): THREE.Group {
   const rs = (sunTeeth * module) / 2, rp = (planetTeeth * module) / 2, d = rs + rp;
   const sun = hung(k, 0, 0, sunTeeth, rs, w, 0.1, { spokes: 4, color: M.bronze });
   for (const a of valleys) {
     const q = pol(a, d);
-    hung(k, q.x, q.z, planetTeeth, rp, (-w * sunTeeth) / planetTeeth, meshPhase(0, 0, sunTeeth, 0.1, q.x, q.z, planetTeeth), { spokes: 5, arbor: DECK, color: M.rose });
+    hung(k, q.x, q.z, planetTeeth, rp, (-w * sunTeeth) / planetTeeth, meshPhase(0, 0, sunTeeth, 0.1, q.x, q.z, planetTeeth), { spokes: k.variant % 2 ? 3 : 5, arbor: DECK, color: planet });
     k.b.add(metal, plateOf(finger(pol(a, 4.4), pol(a, d + 0.4), 4.4, 3.6), DECK - 0.1, 0.9), undefined, M.brassDeep);
     jewel(k.b, q.x, DECK + 0.8, q.z);
     const s = pol(a, 6.4); screw(k.b, s.x, DECK + 0.8, s.z, a);
@@ -217,24 +218,31 @@ function sphereFactory(k: Kit): void {
   f.holes.push(holeAt(0, 0, 3.7));
   b.add(metal, plateOf(f, UNDER, DECK - UNDER), undefined, M.brass);
   for (const s of seats) seatRing(k, s);
-  const sun = train(k, 24, 18, 7 / 12, [90, 210, 330], 0.5);
+  const second = k.variant % 2 === 1, sun = train(k, 24, 18, 7 / 12, [90, 210, 330], 0.5, second ? M.steel : M.rose);
   perch(k, pol(90, 12));
   // The governor in its glass: two balls flung out as it turns.
   const g = new Builder(), top = DECK - WHEELS + 7.2;
   g.cylinder(metal, 0.42, top, { y: 0.5 }, { sides: 8, color: M.steel });
   g.cylinder(metal, 1.1, 0.7, { y: top - 0.2 }, { sides: 10, color: M.brass });
   g.cylinder(metal, 1.3, 0.6, { y: DECK - WHEELS + 1.6 }, { sides: 10, color: M.brass });
-  for (const s of [-1, 1]) {
-    g.add(metal, tube([{ x: 0, y: top, z: 0 }, { x: s * 1.6, y: top - 1.3, z: 0 }, { x: s * 2.7, y: top - 3.4, z: 0 }], 0.24, { sides: 5 }), undefined, M.steel);
-    g.add(metal, tube([{ x: s * 2.7, y: top - 3.4, z: 0 }, { x: s * 1.2, y: DECK - WHEELS + 2, z: 0 }], 0.2, { sides: 5 }), undefined, M.steel);
-    g.add(metal, new THREE.SphereGeometry(1.25, 14, 10), { x: s * 2.7, y: top - 3.4, z: 0 }, M.brass);
+  for (let i = 0, n = second ? 3 : 2; i < n; i++) {
+    const a = (i * TAU) / n, cx = Math.cos(a), cz = Math.sin(a);
+    g.add(metal, tube([{ x: 0, y: top, z: 0 }, { x: cx * 1.6, y: top - 1.3, z: cz * 1.6 }, { x: cx * 2.7, y: top - 3.4, z: cz * 2.7 }], 0.24, { sides: 5 }), undefined, M.steel);
+    g.add(metal, tube([{ x: cx * 2.7, y: top - 3.4, z: cz * 2.7 }, { x: cx * 1.2, y: DECK - WHEELS + 2, z: cz * 1.2 }], 0.2, { sides: 5 }), undefined, M.steel);
+    g.add(metal, new THREE.SphereGeometry(second ? 1.1 : 1.25, 14, 10), { x: cx * 2.7, y: top - 3.4, z: cz * 2.7 }, second ? M.rose : M.brass);
   }
   sun.add(...g.build().children);
   b.add(metal, lathe([[3.7, 0], [3.7, 0.7], [4.5, 0.7], [4.9, 0.35], [4.9, 0]], 28), { y: DECK - 0.02 }, M.brassDeep);
-  const dome = new THREE.Mesh(lathe([[4.25, 0], [4.25, 4.2], [4.0, 5.6], [3.2, 6.9], [1.9, 7.7], [0.01, 8]], 24).translate(0, DECK + 0.6, 0), glass);
-  dome.userData['shadow'] = false;
-  k.movers.push(dome);
-  b.add(metal, new THREE.SphereGeometry(0.55, 8, 6), { y: DECK + 8.7 }, M.brass);
+  if (second) {
+    // A cage instead of the glass.
+    for (let i = 0; i < 4; i++) { const a = (i * TAU) / 4 + 0.5; b.cylinder(metal, 0.3, 8, { x: 4.3 * Math.cos(a), y: DECK + 0.5, z: 4.3 * Math.sin(a) }, { sides: 6, color: M.brass }); }
+    b.add(metal, new THREE.TorusGeometry(4.3, 0.38, 6, 28).rotateX(Math.PI / 2), { y: DECK + 8.5 }, M.brass);
+  } else {
+    const dome = new THREE.Mesh(lathe([[4.25, 0], [4.25, 4.2], [4.0, 5.6], [3.2, 6.9], [1.9, 7.7], [0.01, 8]], 24).translate(0, DECK + 0.6, 0), glass);
+    dome.userData['shadow'] = false;
+    k.movers.push(dome);
+    b.add(metal, new THREE.SphereGeometry(0.55, 8, 6), { y: DECK + 8.7 }, M.brass);
+  }
   pillars(k, (x, z) => inTrefoil(A, B, 270, x, z, 1.7) && Math.hypot(x, z) > 15.6, 3);
   stubs(k);
 }
@@ -247,14 +255,15 @@ function tesseractFactory(k: Kit): void {
   for (const a of [90, 210, 330]) for (const s of [-34, 34]) { const q = pol(a + s, 13.2); f.holes.push(holeAt(q.x, q.z, 1.25)); }
   b.add(metal, plateOf(f, UNDER, DECK - UNDER), undefined, M.brass);
   for (const s of seats) seatRing(k, s);
-  train(k, 22, 18, 7 / 12, [30, 150, 270], 0.46);
+  const second = k.variant % 2 === 1;
+  train(k, 22, 18, 7 / 12, [30, 150, 270], 0.46, second ? M.steel : M.rose);
   perch(k, pol(30, 12));
   // The great ring the frame rides in, turning slowly round the whole work.
-  const great = spin(new THREE.Mesh(wheelOf(64, 20.3, 1, M.bronze, { bore: 18.7 }), metal), k.on ? 0.1 : 0, 0);
+  const great = spin(new THREE.Mesh(wheelOf(64, 20.3, 1, second ? M.brassDeep : M.bronze, { bore: 18.7 }), metal), k.on ? 0.1 : 0, 0);
   great.position.y = UNDER - 1.05;
   k.movers.push(great);
   // A balance beating on the second cock.
-  const bal = new Builder(), q = pol(150, 15.2);
+  const bal = new Builder(), q = pol(second ? 270 : 150, 15.2);
   bal.add(metal, new THREE.TorusGeometry(3.1, 0.42, 6, 28).rotateX(Math.PI / 2), { y: 0.5 }, M.brass);
   bal.box(metal, 6.2, 0.34, 0.6, { y: 0.33 }, M.brass);
   bal.cylinder(metal, 0.7, 1, {}, { sides: 8, color: M.steel });
@@ -264,13 +273,13 @@ function tesseractFactory(k: Kit): void {
   k.movers.push(balance);
   b.add(metal, tube(Array.from({ length: 40 }, (_, i) => { const a = (i / 40) * TAU * 3, r = 0.5 + (i / 40) * 1.9; return { x: q.x + r * Math.cos(a), y: DECK + 1.05, z: q.z + r * Math.sin(a) }; }), 0.11, { sides: 4, segments: 60 }), undefined, M.blued);
   // An upright wheel on the third.
-  const u = pol(270, 15.6), up = new THREE.Group(), uw = new Builder();
+  const u = pol(second ? 150 : 270, 15.6), up = new THREE.Group(), uw = new Builder();
   uw.add(metal, wheelOf(16, 4, 0.8, M.rose, { spokes: 4 }), { y: -0.4 });
   uw.cylinder(metal, 0.45, 3.2, { y: -1.6 }, { sides: 6, color: M.steel });
-  up.position.set(u.x, DECK + 5.7, u.z); up.rotation.x = Math.PI / 2;
+  up.position.set(u.x, DECK + 5.7, u.z); up.rotation.x = Math.PI / 2; up.rotation.order = 'YXZ'; up.rotation.y = second ? Math.PI / 3 : 0;
   up.add(spin(uw.build(), k.on ? 1.3 : 0, 0.2));
   k.movers.push(up);
-  for (const s of [-1.5, 1.5]) b.add(metal, plateOf(finger({ x: u.x - 1.1, z: u.z + s }, { x: u.x + 1.1, z: u.z + s }, 0.9, 0.9), DECK + 0.6, 5.6, 0.1), undefined, M.brassDeep);
+  for (const s of [-1.5, 1.5]) { const dx = second ? Math.sin(Math.PI / 3) : 0, dz = second ? Math.cos(Math.PI / 3) : 1; b.cylinder(metal, 0.5, 5.6, { x: u.x + dx * s, y: DECK + 0.6, z: u.z + dz * s }, { sides: 6, color: M.brassDeep }); }
 
   // The column: a cone of wheels, then the arms of the orrery, then the sphere of rings.
   const colTop = 21.4, yc = colTop + 8.4;
@@ -306,13 +315,13 @@ function tesseractFactory(k: Kit): void {
   const tip = new THREE.Group();
   tip.position.y = yc; tip.rotation.z = Math.PI / 2;
   const a1 = spin(new THREE.Group(), k.on ? 0.55 : 0, 0.9);
-  a1.add(ring(7.6, M.brassDeep));
+  a1.add(ring(7.6, second ? M.rose : M.brassDeep));
   const tilt2 = new THREE.Group(); tilt2.rotation.z = Math.PI / 2;
   const a2 = spin(new THREE.Group(), k.on ? -0.8 : 0, 1.1);
   a2.add(ring(6.5, M.steel));
   const tilt3 = new THREE.Group(); tilt3.rotation.z = Math.PI / 2;
   const a3 = spin(new THREE.Group(), k.on ? 1.1 : 0, 0.7);
-  a3.add(ring(5.4, M.rose));
+  a3.add(ring(5.4, second ? M.brass : M.rose));
   // The tesseract itself: a cube in a cube, its corners joined, its heart alight.
   const core = new Builder(), o = 2.7, i = 1.35, w = 0.42;
   core.box(ember, i * 2, i * 2, i * 2, { y: -i });
@@ -363,8 +372,15 @@ function powerPlant(k: Kit): void {
   key.add(metal, wheelOf(14, 3.3, 0.8, M.steel, { escape: true }), { y: 4.6 });
   key.cylinder(metal, 0.95, 12.6, { y: 0.6 }, { sides: 10, color: M.steel });
   key.cylinder(metal, 1.6, 1, { y: 5.3 }, { sides: 12, color: M.brass });
-  for (const s of [-1, 1]) key.add(metal, new THREE.TorusGeometry(2.5, 0.72, 8, 22), { x: s * 3.05, y: 15.2, scale: [1, 1.25, 0.8] }, M.brass);
-  key.box(metal, 3.2, 1.5, 1.2, { y: 13.2 }, M.brass);
+  if (k.variant % 2) {
+    // A crank instead of a key.
+    key.add(metal, new THREE.CylinderGeometry(0.75, 0.75, 11, 10).rotateZ(Math.PI / 2), { y: 13.6 }, M.brass);
+    for (const s of [-1, 1]) key.add(metal, new THREE.SphereGeometry(1.7, 12, 10), { x: s * 5.5, y: 13.6 }, M.rose);
+    key.add(metal, new THREE.SphereGeometry(1.4, 12, 10), { y: 13.6 }, M.brass);
+  } else {
+    for (const s of [-1, 1]) key.add(metal, new THREE.TorusGeometry(2.5, 0.72, 8, 22), { x: s * 3.05, y: 15.2, scale: [1, 1.25, 0.8] }, M.brass);
+    key.box(metal, 3.2, 1.5, 1.2, { y: 13.2 }, M.brass);
+  }
   const kk = spin(key.build(), k.on ? -0.5 : 0, 0.6);
   kk.position.y = y0;
   k.movers.push(kk);
@@ -376,6 +392,14 @@ function powerPlant(k: Kit): void {
     pillar(b, metal, P.x, P.z, y0 + 0.2);
   }
   perch(k, pol(300, R + 2));
+  // The barrel hides the belts under it: a light in each belt's colour where it goes in and where it comes out.
+  const rim = Array.from({ length: 36 }, (_, i) => pol(i * 10, R + 3.4));
+  for (const belt of k.belts) for (const c of beltCrossings(rim, belt)) {
+    const d = Math.hypot(c.x, c.z), x = (c.x / d) * (R + 2.2), z = (c.z / d) * (R + 2.2);
+    if (seats.some(q => Math.hypot(q.x - x, q.z - z) < 7.6)) continue;
+    b.cylinder(metal, 1.5, 0.4, { x, y: DECK, z }, { sides: 14, color: M.brassDeep });
+    b.add(lamp, new THREE.SphereGeometry(1.05, 12, 6, 0, TAU, 0, Math.PI / 2), { x, y: DECK + 0.3, z, scale: [1, 0.8, 1] }, belt.color);
+  }
   pillars(k, () => true, 5, [R + 2.15]);
   stubs(k, -1.5);
 }
