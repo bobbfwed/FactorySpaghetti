@@ -308,6 +308,40 @@ h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.12em; text-transform: 
 .settings-summary .kv { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 16px; padding: 10px 2px; border-bottom: 1px solid var(--line); font-size: 14.5px; line-height: 1.35; }
 .settings-summary dt { color: var(--text-2); font-weight: 600; }
 .settings-summary dd { margin: 0 0 0 auto; font-weight: 800; color: var(--text); text-align: right; overflow-wrap: anywhere; }
+/* "Look of the board" (themePicker.ts): the host's choice. Wide: a list in two columns, the picture beside
+   the words. Phone: one row that scrolls sideways, the picture above the words. The chosen look has a
+   tick and a border. */
+.theme-set .k { flex: 1 1 100%; }
+.theme-row { flex: 1 1 100%; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
+.theme-card {
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; min-width: 0; padding: 7px; border-radius: 12px;
+  text-align: left; background: #0d0d0f; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.theme-card:hover { background: #1a1a1d; }
+.theme-card.on { background: #26210f; box-shadow: inset 0 0 0 2px var(--gold); }
+.theme-pic { flex: none; display: block; width: 96px; aspect-ratio: 8 / 5; border-radius: 7px; overflow: hidden; background: #1c1c20; }
+.theme-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.theme-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.3; }
+.theme-words b { font-size: 14.5px; font-weight: 750; color: var(--text); }
+.theme-words small { font-size: 12.5px; font-weight: 500; color: var(--text-2); }
+.theme-tick { display: none; }
+.theme-card.on .theme-tick {
+  position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; display: grid; place-items: center;
+  border-radius: 50%; background: var(--gold); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+.theme-tick .ic { width: 14px; height: 14px; }
+@media (max-width: 719px) {
+  /* No width of its own (0, then all there is), so the row scrolls instead of widening the page. */
+  .theme-set .theme-row { flex: none; width: 0; min-width: 100%; display: flex; align-items: stretch; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 4px; }
+  .theme-set .theme-card { flex: 0 0 122px; flex-direction: column; align-items: stretch; gap: 7px; scroll-snap-align: center; }
+  .theme-set .theme-card .theme-pic { width: 100%; }
+  .theme-set .theme-card .theme-words { padding: 0 3px 2px; flex: none; }
+}
+/* The same look as everyone but the host sees it: nothing that looks pressable. */
+.theme-shown { display: flex; align-items: center; gap: 14px; padding: 12px 2px; }
+.theme-shown .theme-pic { width: 128px; }
+.theme-shown .theme-k { font-size: 14.5px; font-weight: 600; color: var(--text-2); }
+.theme-shown b { font-size: 15.5px; font-weight: 800; }
 .step2 { display: inline-flex; align-items: center; border-radius: 12px; background: #0d0d0f; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
 .stepbtn { width: 44px; height: 44px; color: var(--text); font-weight: 900; font-size: 20px; border-radius: 10px; }
 .stepbtn:disabled { opacity: 0.3; }

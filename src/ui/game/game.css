@@ -660,6 +660,12 @@ html.tg-active #app { min-height: 0; height: 100%; }
 /* The game menu has grown (feel and playtest entries): keep it inside short windows. */
 .tg-menu { max-height: calc(100% - 84px); overflow-y: auto; }
 
+/* The look of the board in the game menu (themePicker.ts): a plain list, the picture beside the words. */
+.tg-menu .tg-theme { display: flex; flex-direction: column; gap: 8px; padding: 10px 6px 8px 12px; font-size: 14.5px; font-weight: 600; }
+.tg-menu .theme-row { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 6px; }
+.tg-menu .theme-card { flex: none; gap: 10px; padding: 5px; }
+.tg-menu .theme-pic { width: 80px; }
+
 /* ---- list items around buttons (a button keeps its role; the wrapper is the list item) ---- */
 .tg-seats > .tg-li { display: flex; flex: 1 1 0; max-width: 400px; min-width: 0; }
 .tg-seats > .tg-li > .tg-plate { flex: 1 1 auto; max-width: none; }

@@ -306,13 +306,13 @@ function stepTimerStepper(ctrl: AppController, st: RoomSettings): HTMLElement {
 }
 
 /** A saved game's timers and the look of the board: the host may change them while the game is on hold; anyone else reads them. */
-function resumeTimers(ctrl: AppController, st: RoomSettings, editable: boolean, isHost: boolean): HTMLElement {
+export function resumeTimers(ctrl: AppController, st: RoomSettings, editable: boolean, isHost: boolean): HTMLElement {
   if (editable) return h('div', { class: 'settings' }, timerSteppers(ctrl, st), themeSetting(ctrl, st, ctrl.state.solo));
   return settingsSummary(isHost ? 'Timers' : 'Timers · set by the host', timerSettingLines(st), themeShown(st));
 }
 
 /** The lobby's settings: the host's controls, or for everyone else what the host has chosen. */
-function settingsBlock(ctrl: AppController, room: Room, isHost: boolean): HTMLElement {
+export function settingsBlock(ctrl: AppController, room: Room, isHost: boolean): HTMLElement {
   const st = room.settings;
   if (!isHost) return settingsSummary('Game settings · set by the host', lobbySettingLines(st), themeShown(st));
   const cfg = (patch: Partial<RoomSettings>): Promise<boolean> => ctrl.configure(patch);
