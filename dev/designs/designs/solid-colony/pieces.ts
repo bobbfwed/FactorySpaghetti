@@ -224,9 +224,12 @@ function signs(b: Builder, p: PieceInfo): void {
     const bolts = boltBoard(p.power), yb = board(b, bolts.x, SIGN.boltZ, bolts.w, 7.4, C.sign);
     for (let i = 0; i < p.power; i++) b.add(lamp, lay(boltShape(6.4), 0.14), { x: bolts.x + (i - (p.power - 1) / 2) * 3.7, y: yb, z: SIGN.boltZ }, C.power);
   } else {
-    const y = board(b, SIGN.plusX, SIGN.plusZ, 10.6, 9.4, C.sign);
-    b.add(lamp, lay(boltShape(7.6), 0.14), { x: SIGN.plusX - 1.8, y, z: SIGN.plusZ }, C.power);
-    b.add(lamp, lay(plusShape(3.4, 0.95), 0.14), { x: SIGN.plusX + 2.8, y, z: SIGN.plusZ - 1.5 }, C.light);
+    // Twice, on both sides of the solar wing: whichever way the table is turned, the wing hides one at most.
+    for (const at of [SIGN.plusZ, -SIGN.plusZ]) {
+      const y = board(b, SIGN.plusX, at, 10.6, 9.4, C.sign);
+      b.add(lamp, lay(boltShape(7.6), 0.14), { x: SIGN.plusX - 1.8, y, z: at }, C.power);
+      b.add(lamp, lay(plusShape(3.4, 0.95), 0.14), { x: SIGN.plusX + 2.8, y, z: at - 1.5 }, C.light);
+    }
   }
 }
 
@@ -592,7 +595,7 @@ function building(p: PieceInfo, variant: number, rng: () => number, belts: reado
   const clear = keepClear(p, MEEPLE), ins = recipeSymbols(p).length;
   if (ins) clear.rect(SIGN.inX, SIGN.inZ, 6.4, ins === 3 ? 6.6 : 4.5);
   if (p.recipe) clear.rect(SIGN.outX, SIGN.outZ, 5, 5).rect(boltBoard(p.power).x, SIGN.boltZ, boltBoard(p.power).w / 2 + 0.7, 4.4);
-  else clear.rect(SIGN.plusX, SIGN.plusZ, 6, 5.4);
+  else clear.rect(SIGN.plusX, SIGN.plusZ, 6, 5.4).rect(SIGN.plusX, -SIGN.plusZ, 6, 5.4);
 
   // Regolith heaped against the walls, parted for belts, stubs and the signs.
   const heapNoise = fbm(9, Math.floor(rng() * 1e6), 3), sides = fbm(30, Math.floor(rng() * 1e6), 2);
