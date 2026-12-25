@@ -185,3 +185,9 @@ export interface SignSpots { readonly inputs: P2; readonly product: P2; readonly
 export function signSpots(p: PieceInfo): SignSpots {
   return { inputs: { x: -26.3, z: -3.6 }, product: { x: 26.3, z: -4.2 }, power: { x: 0, z: -19.4 } };
 }
+
+/** A place given by an edge of the piece: `u` mm along it from its middle (towards its end corner), `d` mm inside it. */
+export function edgePoint(e: { readonly a: P2; readonly b: P2; readonly nx: number; readonly nz: number }, u: number, d: number): P2 {
+  const mx = (e.a.x + e.b.x) / 2, mz = (e.a.z + e.b.z) / 2;
+  return { x: mx - e.nz * u - e.nx * d, z: mz + e.nx * u - e.nz * d };
+}
