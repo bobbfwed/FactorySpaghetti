@@ -127,7 +127,7 @@ const ribs = (g: CanvasRenderingContext2D, y: number, h: number, base: string, l
 const beltMap = canvasTexture(BW, BH, g => rows(g, '#17181c', '#1d1f24', '#101114', (y, h) => ribs(g, y, h, '#2a2c32', '#383b43')), { repeat: true });
 /** What glows in the owner's colour: the rails all along, a running light on them, and an arrow head on the band. */
 const beltGlow = canvasTexture(BW, BH, (g) => {
-  rows(g, '#9a9a9a', '#d8d8d8', '#3a3a3a', (y, h) => { g.fillStyle = '#000000'; g.fillRect(0, y, BW, h + 1); chevron(g, y, h, BW * 0.5, 3.6 * PX, 1.15 * PX, '#f2f2f2'); });
+  rows(g, '#9a9a9a', '#d8d8d8', '#3a3a3a', (y, h) => { g.fillStyle = '#424242'; g.fillRect(0, y, BW, h + 1); g.fillStyle = '#353535'; for (let x = 0; x < BW; x += 30) g.fillRect(x, y, 5, h + 1); chevron(g, y, h, BW * 0.5, 3.6 * PX, 1.15 * PX, '#f2f2f2'); });
   // The running lights, on both rail tops.
   g.fillStyle = '#ffffff';
   for (const mm of [2, 2 + 1.05 + 0.7 + 6.9 + 0.7]) g.fillRect(BW * 0.1, BH - (mm + 1.05) * PX, BW * 0.3, 1.05 * PX);
@@ -163,5 +163,5 @@ export function playerPaint(color: string): THREE.MeshStandardMaterial {
 export const C = {
   white: '#e4e7ea', shell: '#cfd4da', grey: '#a2a9b3', mid: '#7d858f', steel: '#555c66', dark: '#2b2f37', black: '#17191e',
   roof: '#b3b9c2', sign: '#1c2028', glassOff: '#263242',
-  warm: '#ffd9a0', light: '#fff6e2', cold: '#d7f1ff', power: '#ffd21f', red: '#ff5a48', upgrade: '#2f97e8',
+  safety: '#ff6a2a', warm: '#ffd9a0', light: '#fff6e2', cold: '#d7f1ff', power: '#ffd21f', red: '#ff5a48', upgrade: '#2f97e8',
 } as const;

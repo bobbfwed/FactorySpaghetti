@@ -1,12 +1,11 @@
 // Regolith Colony: a near-future lunar base on asteroid A535b88R. See pieces.ts (the board pieces),
 // parts.ts (belts, Control Modules and the other loose parts) and materials.ts.
 
-import * as THREE from 'three';
 import type { SolidDesign } from '../../lib/types';
 import { TOP } from '../_shared-C/kit';
 import { BELT, SPEED, SURFACE, runBelts } from './materials';
 import { parts } from './parts';
-import { ROOF, buildPiece, seats } from './pieces';
+import { MEEPLE, buildPiece, seats } from './pieces';
 
 /** The table: the dark plain the base stands on, under a black sky. */
 function paintTable(g: CanvasRenderingContext2D, px: number): void {
@@ -30,7 +29,7 @@ const design: SolidDesign = {
   look: {
     toneMapping: 'neutral', exposure: 1.02, background: '#050609', environment: 0.5,
     table: { paint: paintTable, size: 520, roughness: 1 },
-    sun: { color: '#fff5e6', intensity: 3.7, az: -58, el: 30 },
+    sun: { color: '#fff5e6', intensity: 4, az: -58, el: 25 },
     sky: { color: '#b9cbee', ground: '#34363d', intensity: 0.34 },
     fill: { color: '#9db6e6', intensity: 0.38, az: 105, el: 30 },
   },
@@ -40,7 +39,7 @@ const design: SolidDesign = {
   moduleSeats: seats,
   meepleSpot: (p, slot) => {
     const s = p.mineSlots[slot];
-    return s ? { x: s.x, z: s.z, y: TOP + 0.75 } : { x: 0, z: 19.6, y: TOP };
+    return s ? { x: s.x, z: s.z, y: TOP + 0.75 } : { ...MEEPLE, y: TOP };
   },
   materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + SURFACE }),
   teleporterY: TOP,
@@ -54,5 +53,4 @@ const design: SolidDesign = {
     }
   },
 };
-void ROOF; void THREE;
 export default design;

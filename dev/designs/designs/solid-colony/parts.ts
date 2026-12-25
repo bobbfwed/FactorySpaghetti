@@ -78,12 +78,12 @@ function material(m: Material): THREE.Object3D {
   const g = new Builder();
   if (m === 'ore') {
     // A lump of raw ore: three-sided, as its symbol is.
-    const lump = new THREE.CylinderGeometry(3.1, 6.6, 4.2, 3, 1).rotateY(Math.PI / 6).translate(0, 2.1, 0);
-    const a = lump.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < a.count; i++) if (a.getY(i) > 3) a.setXYZ(i, a.getX(i) + 0.7, a.getY(i) - (a.getX(i) > 0 ? 0.9 : 0), a.getZ(i) - 0.5);
+    // (A thick three-sided block, its point to the far side as on the symbol: a triangle from above, a slab from any side.)
+    const lump = new THREE.CylinderGeometry(5.4, 8.4, 4.4, 3, 1).rotateY(Math.PI).translate(0, 2.2, 0);
     g.add(facets, lump.toNonIndexed(), {}, GREEN.ore);
-    g.add(facets, new THREE.ConeGeometry(1.3, 3, 4).translate(0, 1.5, 0), { x: -2.2, y: 2, z: 1.4, roll: 0.3 }, '#b9f0a8');
-    g.add(facets, new THREE.ConeGeometry(0.9, 2.2, 4).translate(0, 1.1, 0), { x: 2, y: 2.4, z: -1.4, roll: -0.4, yaw: 1 }, '#a6e894');
+    g.add(facets, new THREE.CylinderGeometry(4.2, 5.3, 0.5, 3, 1).rotateY(Math.PI).translate(0, 4.6, 0), {}, '#b6f0a4');
+    g.add(facets, new THREE.ConeGeometry(1.5, 2.6, 4).translate(0, 1.3, 0), { x: -1.4, y: 4.6, z: 1.2, roll: 0.25 }, '#c9f7bb');
+    g.add(facets, new THREE.ConeGeometry(1.1, 2, 4).translate(0, 1, 0), { x: 1.5, y: 4.6, z: 0.4, roll: -0.3, yaw: 1 }, '#a6e894');
   } else if (m === 'plate') {
     // Two pressed plates, slanted as the symbol is.
     const one = (): THREE.BufferGeometry => lay(roundedPoly([[-3.4, 4.2], [7.6, 4.2], [3.4, -4.2], [-7.6, -4.2]], 0.8), 1.5);

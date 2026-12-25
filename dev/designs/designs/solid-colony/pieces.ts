@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { Builder, beltCrossings, beltDistance, hexGround, sweepBelt, tunnelMaterial, type Crossing } from '../../lib/solid';
 import { clamp, edgeFrame, edgeSymmetricNoise, fbm, makeRng, poissonPoints, portDistance, smoothstep } from '../../lib/noise';
 import type { Material, P2, PieceBelt, PieceInfo, Seat } from '../../lib/types';
-import { GREEN, Roofs, TAU, TOP, bar, boltShape, cutRect, lay, lid, ngon, outside, pathBelt, pathDistance, pipe, plusShape, recipeSymbols, rectShape, roofRibbon, stackedSquares, stubPath, symbolShape, walls } from '../_shared-C/kit';
+import { GREEN, Roofs, TAU, TOP, bar, boltShape, cutRect, keepClear, lay, lid, moved, ngon, outside, pathBelt, pathDistance, pipe, plusShape, recipeSymbols, rectShape, roofRibbon, stackedSquares, stubPath, symbolShape, walls } from '../_shared-C/kit';
 import { C, SURFACE, TROUGH, facets, foil, lamp, paint, regolith, solar, stubMaterial } from './materials';
 
 /** The roof of every building's ground floor: belts pass below it. */
@@ -16,8 +16,6 @@ export const ROOF = 12.4;
 const WALL_TOP = 11.6;
 /** The tunnel a belt gets: clear width, and height above the belt's underside. */
 const TUNNEL = { width: 11.2, height: 8.4 };
-/** Control Module bays on the roof. */
-const BAY_X = [-10, 0, 10] as const, BAY_Z = 7.3;
 
 /** No picture on a shape: the panel texture's corner is plain. */
 function plain<T extends THREE.BufferGeometry>(g: T): T {
@@ -33,17 +31,6 @@ function faceted(g: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 /** Local +x along (dx, dz). */
 const yawOf = (dx: number, dz: number): number => Math.atan2(-dz, dx);
-
-export const groundPlan = (p: PieceInfo, variant: number): P2[] => {
-  switch (p.kind) {
-    case 'plateFact': return variant === 0 ? cutRect(17, 13.6, 6, 4) : cutRect(17, 13.6, 3.2);
-    case 'sphereFact': return variant === 0 ? ngon(16, 16.6, { squash: 0.875, turn: Math.PI / 16 }) : cutRect(16.6, 14.5, 8.5, 5);
-    case 'tesseractFact': return variant === 0 ? cutRect(18, 15, 5) : cutRect(18.4, 14.6, 2.2);
-    default: return cutRect(15.6, 13.2, 4.2);
-  }
-};
-
-export const seats = (_p: PieceInfo): Seat[] => BAY_X.map(x => ({ x, y: ROOF + 1.1, z: BAY_Z, faces: 'fixed' as const }));
 
 // ── Ground ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -100,7 +87,7 @@ function ground(p: PieceInfo, rng: () => number, o: {
   const bowl = (c: Crater, x: number, z: number): { h: number; light: number } => {
     const t = Math.hypot(x - c.x, z - c.z) / c.r;
     if (t > 2.7) return { h: 0, light: 0 };
-    const depth = Math.min(2.3, c.r * 0.26), rim = depth * 0.4 * Math.exp(-(((t - 1) / 0.28) ** 2));
+    const depth = Math.min(2.5, c.r * 0.3), rim = depth * (c.r > 10 ? 0.62 : 0.42) * Math.exp(-(((t - 1) / 0.28) ** 2));
     const a = Math.atan2(z - c.z, x - c.x) + c.turn, ray = Math.max(0, Math.sin(a * 5) * Math.sin(a * 3 + 1)) ** 2;
     return {
       h: (t < 1 ? -depth * (1 - t * t) : 0) + rim,
@@ -142,12 +129,12 @@ function ground(p: PieceInfo, rng: () => number, o: {
 }
 
 /** Stones lying about, clear of belts and connection points. */
-function rocks(b: Builder, p: PieceInfo, rng: () => number, g: GroundPlan, belts: readonly PieceBelt[], n: number, ok: (x: number, z: number) => boolean = () => true, size = 1): void {
-  const pts = poissonPoints(p, rng, 6, { margin: 5, max: n * 3, ok: (x, z) => portDistance(p, x, z) > 8 && ok(x, z) });
+function rocks(b: Builder, p: PieceInfo, rng: () => number, g: GroundPlan, belts: readonly PieceBelt[], n: number, ok: (x: number, z: number, r: number) => boolean = () => true, size = 1): void {
+  const pts = poissonPoints(p, rng, 6, { margin: 5, max: n * 4, ok: (x, z) => portDistance(p, x, z) > 8 });
   let put = 0;
   for (const q of pts) {
     const r = (0.7 + rng() * rng() * 2.2) * size, turn = rng() * TAU, squash = 0.55 + rng() * 0.3, tone = rng();
-    if (put >= n || beltDistance(belts, q.x, q.z) < 6.5 + r) continue;
+    if (put >= n || beltDistance(belts, q.x, q.z) < 6.5 + r || !ok(q.x, q.z, r)) continue;
     put++;
     const s = new THREE.DodecahedronGeometry(r, 0);
     const a = s.getAttribute('position') as THREE.BufferAttribute, j = makeRng(Math.floor(tone * 1e6));
@@ -190,47 +177,60 @@ function arch(w: number, h: number, t: number, r = 2.4): [number, number][] {
 }
 
 /** A hood where a path goes through a wall at distance s: it stands `out` mm proud, its rim lit in `color`. */
-function hood(b: Builder, path: PieceBelt, s: number, entering: boolean, color: string, o: { w?: number; h?: number; out?: number; hull?: string } = {}): void {
+function hood(b: Builder, path: PieceBelt, s: number, entering: boolean, color: string, o: { w?: number; h?: number; out?: number; into?: number; hull?: string } = {}): void {
   const w = o.w ?? TUNNEL.width / 2, h = o.h ?? TUNNEL.height, out = o.out ?? 2.2, dir = entering ? -1 : 1;
-  const a = clamp(s + dir * out, path.s0, path.s1), inner = clamp(s - dir * 2.6, path.s0, path.s1);
+  const a = clamp(s + dir * out, path.s0, path.s1), inner = clamp(s - dir * (o.into ?? 2.6), path.s0, path.s1);
   b.add(paint, plain(sweepBelt(path, arch(w, h, 0.5), { s0: Math.min(a, inner), s1: Math.max(a, inner), caps: true, step: 1.2 })), undefined, o.hull ?? C.grey);
   const rim = clamp(a + dir * 0.12, path.s0 - 0.3, path.s1 + 0.3);
   b.add(lamp, sweepBelt(path, arch(w + 0.1, h + 0.1, 0.42), { s0: Math.min(a - dir * 0.5, rim), s1: Math.max(a - dir * 0.5, rim), caps: true, step: 2 }), undefined, color);
 }
 
+/** A tube all the way along a belt from where it goes into a hull to where it comes out, a rim lit in `color` at each mouth. */
+function tube(b: Builder, belt: PieceBelt, s0: number, s1: number, color: string): void {
+  const w = TUNNEL.width / 2, h = TUNNEL.height, a = clamp(s0 - 2.2, belt.s0, belt.s1), e = clamp(s1 + 2.2, belt.s0, belt.s1);
+  b.add(paint, plain(sweepBelt(belt, arch(w, h, 0.5), { s0: a, s1: e, caps: true, step: 2.2 })), undefined, C.shell);
+  b.add(lamp, sweepBelt(belt, arch(w + 0.1, h + 0.1, 0.42), { s0: a - 0.12, s1: a + 0.5, caps: true, step: 2 }), undefined, color);
+  b.add(lamp, sweepBelt(belt, arch(w + 0.1, h + 0.1, 0.42), { s0: e - 0.5, s1: e + 0.12, caps: true, step: 2 }), undefined, color);
+}
+
 // ── Signs ───────────────────────────────────────────────────────────────────────────────────────
 
+/** Where a meeple stands by a building, and where the signs lie. */
+export const MEEPLE: P2 = { x: 0, z: 19.6 };
+const SIGN = { inX: -27.3, inZ: -3.4, outX: 27.4, outZ: -2.2, boltZ: -11.4, plusX: 27.6, plusZ: -11.5 };
+/** The board of power bolts: its middle and width. */
+const boltBoard = (n: number): { x: number; w: number } => { const w = n * 3.3 + 1.4; return { x: 33 - w / 2, w }; };
+
 /** A sign lying on the ground: a white board in a dark frame. Returns where its face is. */
-function board(b: Builder, x: number, z: number, w: number, d: number, y = TOP): number {
-  b.add(paint, plain(lay(rectShape(w + 1.1, d + 1.1, 1.3), 0.45)), { x, y: y - 0.05, z }, C.dark);
-  b.add(paint, plain(lay(rectShape(w, d, 0.9), 0.3)), { x, y: y + 0.3, z }, C.white);
-  return y + 0.6;
+function board(b: Builder, x: number, z: number, w: number, d: number, face: string = C.white): number {
+  b.add(paint, plain(lay(rectShape(w + 1.1, d + 1.1, 1.3), 0.45)), { x, y: TOP - 0.05, z }, C.dark);
+  b.add(paint, plain(lay(rectShape(w, d, 0.9), 0.3)), { x, y: TOP + 0.3, z }, face);
+  return TOP + 0.6;
 }
 const symbol = (b: Builder, m: Material, x: number, y: number, z: number, size: number): Builder => b.add(lamp, lay(symbolShape(m, size), 0.14), { x, y, z }, GREEN[m]);
 
-/** The symbols of a factory: what goes in (west), what comes out (east). */
-function recipeSigns(b: Builder, p: PieceInfo): void {
-  const ins = recipeSymbols(p);
+/** The symbols of a building: what goes in (west), what comes out and the power it takes (east); a Power Plant's bolt and plus. */
+function signs(b: Builder, p: PieceInfo): void {
+  const ins = recipeSymbols(p), { inX: x, inZ: z } = SIGN;
   if (ins.length) {
-    const y = board(b, -27.3, -3.4, 11.4, ins.length === 3 ? 11.8 : 7.6);
-    if (ins.length === 1) symbol(b, ins[0]!, -27.3, y, -3.4, 6.6);
-    else if (ins.length === 2) { symbol(b, ins[0]!, -30, y, -3.4, 5.1); symbol(b, ins[1]!, -24.5, y, -3.4, 5.1); }
-    else { symbol(b, ins[0]!, -27.3, y, -6.3, 5.3); symbol(b, ins[1]!, -30.1, y, -0.6, 5); symbol(b, ins[2]!, -24.5, y, -0.6, 5); }
+    const y = board(b, x, z, 11.4, ins.length === 3 ? 11.8 : 7.6);
+    if (ins.length === 1) symbol(b, ins[0]!, x, y, z, 6.6);
+    else if (ins.length === 2) { symbol(b, ins[0]!, x - 2.7, y, z, 5.1); symbol(b, ins[1]!, x + 2.8, y, z, 5.1); }
+    else { symbol(b, ins[0]!, x, y, z - 2.9, 5.3); symbol(b, ins[1]!, x - 2.8, y, z + 2.8, 5); symbol(b, ins[2]!, x + 2.8, y, z + 2.8, 5); }
   }
   if (p.recipe) {
-    const y = board(b, 27.4, -3, 8.6, 8.6);
-    symbol(b, p.recipe.product, 27.4, y, -3, p.recipe.product === 'tesseract' ? 7.6 : 6.6);
+    const y = board(b, SIGN.outX, SIGN.outZ, 8.6, 8.6);
+    symbol(b, p.recipe.product, SIGN.outX, y, SIGN.outZ, p.recipe.product === 'tesseract' ? 7.6 : 6.6);
+    const bolts = boltBoard(p.power), yb = board(b, bolts.x, SIGN.boltZ, bolts.w, 6, C.sign);
+    for (let i = 0; i < p.power; i++) b.add(lamp, lay(boltShape(5.3), 0.14), { x: bolts.x + (i - (p.power - 1) / 2) * 3.3, y: yb, z: SIGN.boltZ }, C.power);
+  } else {
+    const y = board(b, SIGN.plusX, SIGN.plusZ, 10.6, 9.4, C.sign);
+    b.add(lamp, lay(boltShape(7.6), 0.14), { x: SIGN.plusX - 1.8, y, z: SIGN.plusZ }, C.power);
+    b.add(lamp, lay(plusShape(3.4, 0.95), 0.14), { x: SIGN.plusX + 2.8, y, z: SIGN.plusZ - 1.5 }, C.light);
   }
 }
 
-/** The power a factory takes: bolts on a dark strip of the roof. */
-function powerSign(b: Builder, n: number, x: number, z: number, size: number): void {
-  const pitch = size * 0.88, d = pitch * n + 1.2;
-  b.add(paint, plain(lay(rectShape(size * 0.78 + 1.1, d, 0.8), 0.3)), { x, y: ROOF, z }, C.sign);
-  for (let i = 0; i < n; i++) b.add(lamp, lay(boltShape(size), 0.14), { x, y: ROOF + 0.3, z: z + (i - (n - 1) / 2) * pitch }, C.power);
-}
-
-// ── Buildings ───────────────────────────────────────────────────────────────────────────────────
+// ── Building blocks ─────────────────────────────────────────────────────────────────────────────
 
 /** Adds shapes and remembers how high they reach. */
 class Works {
@@ -284,7 +284,7 @@ function windows(b: Builder, plan: readonly P2[], y: number, clear: (x: number, 
     for (let k = 0; k < n; k++) {
       const t = l / 2 + (k - (n - 1) / 2) * gap, x = a.x + ux * t, z = a.z + uz * t;
       if (!clear(x, z)) continue;
-      const on = lit && (i * 7 + k * 3) % 5 !== 0;
+      const on = lit ? (i * 7 + k * 3) % 5 !== 0 : (i * 5 + k * 3) % 4 === 0;
       b.box(on ? lamp : paint, size[0], size[1], 0.4, { x: x + nx * 0.05, y, z: z + nz * 0.05, yaw: Math.atan2(nx, nz) }, on ? ((i + k) % 4 === 0 ? C.light : C.warm) : C.glassOff);
     }
   }
@@ -340,234 +340,374 @@ export function tesseract(size: number, t = 0.07, corner = true): THREE.Group {
   return g;
 }
 
+// ── Buildings ───────────────────────────────────────────────────────────────────────────────────
+// Each kind has its own ground plan, height and places for its three Control Modules:
+//   Plate Factory      a low vaulted rolling hall, the bays in a row on its ridge, a mill stand at one end;
+//   Sphere Factory     one great dome straight from the ground, the bays as three turrets round its skirt;
+//   Tesseract Factory  three stepped levels under a caged, turning nested cube, the bays at three heights;
+//   Power Plant        a small dark drum under broad solar wings, the bays in a triangle round the mast.
+
+const VAULT = 2.6, DOME = { r: 15.5, cy: TOP + 0.5 }, L2 = ROOF + 5.4, L3 = L2 + 6;
+const ring = (n: number, r: number, start: number): P2[] => Array.from({ length: n }, (_, i) => ({ x: r * Math.cos(start + (i / n) * TAU), z: r * Math.sin(start + (i / n) * TAU) }));
+
+/** The ground plan of each kind: where its walls stand and belts go in and out. */
+export const groundPlan = (p: PieceInfo): P2[] => {
+  switch (p.kind) {
+    case 'plateFact': return moved(cutRect(14.5, 10.5, 3, 3), 0, 3.5);
+    case 'sphereFact': return ngon(24, 15.45);
+    case 'tesseractFact': return cutRect(19.5, 16.5, 6.5);
+    default: return ngon(16, 11.8, { turn: Math.PI / 16 });
+  }
+};
+
+/** Where the three Control Modules go, the first to be filled first: [x, z, height of the bay's rim]. */
+const BAYS: Readonly<Record<string, readonly (readonly [number, number, number])[]>> = {
+  plateFact: [[-9.8, 3.5, ROOF + VAULT + 1.1], [0, 3.5, ROOF + VAULT + 1.1], [9.8, 3.5, ROOF + VAULT + 1.1]],
+  sphereFact: ring(3, 11.5, Math.PI / 2).map(q => [q.x, q.z, 15.6] as const),
+  tesseractFact: [[-11.5, 10.5, ROOF + 1.1], [12, 9.8, ROOF + 3.9], [0, 5.2, L2 + 1.1]],
+  powerPlant: ring(3, 6.6, Math.PI / 6).map(q => [q.x, q.z, ROOF + 1.1] as const),
+};
+export const seats = (p: PieceInfo): Seat[] => (BAYS[p.kind] ?? []).map(([x, z, y]) => ({ x, y, z, faces: 'fixed' as const }));
+
+interface Ctx {
+  readonly b: Builder; readonly w: Works; readonly roofs: Roofs; readonly belts: readonly PieceBelt[]; readonly on: boolean; readonly variant: number;
+  /** Paint, foil and flat-faced paint that open where belts pass: for everything below the roof of the ground floor. */
+  readonly wall: THREE.Material; readonly foilCut: THREE.Material; readonly facetCut: THREE.Material;
+  /** Clear of belts and of the building's own conveyors: a window may be there. */
+  readonly free: (x: number, z: number) => boolean;
+}
+
+const grown = (plan: readonly P2[], k: number): P2[] => {
+  const cx = plan.reduce((s, q) => s + q.x, 0) / plan.length, cz = plan.reduce((s, q) => s + q.z, 0) / plan.length;
+  return plan.map(q => ({ x: cx + (q.x - cx) * k, z: cz + (q.z - cz) * k }));
+};
+
+/** The ground floor on a plan: a pad, walls that open for belts, foil at the foot, a dark band of windows, a roof with a safety line. */
+function shell(c: Ctx, plan: readonly P2[], o: { hull?: string; roof?: string; rim?: string } = {}): void {
+  c.b.add(paint, plain(lid(plan, TOP + 0.06, 1, 1.07)), undefined, C.steel);
+  c.b.add(c.wall, walls(plan, TOP - 0.5, WALL_TOP, 1 / 7.2), undefined, o.hull ?? C.white);
+  c.b.add(c.wall, plain(walls(grown(plan, 1.006), TOP + 5.2, TOP + 8.1, 1)), undefined, C.dark);
+  c.b.add(c.foilCut, walls(grown(plan, 1.012), TOP - 0.5, TOP + 2.2, 1 / 5));
+  c.b.add(paint, lid(plan, ROOF, 1 / 8.5, 1.03), undefined, o.roof ?? C.roof);
+  c.b.add(paint, plain(walls(grown(plan, 1.03), WALL_TOP, ROOF, 1)), undefined, o.rim ?? C.grey);
+  c.b.add(paint, plain(walls(grown(plan, 1.036), WALL_TOP + 0.2, WALL_TOP + 0.62, 1)), undefined, C.safety);
+  c.roofs.plan(plan, ROOF);
+  windows(c.b, grown(plan, 1.012), TOP + 5.6, c.free, c.on);
+}
+
+/** An upper storey on a plan from y0 to y1: walls, a dark band with lit windows, a roof with its rim and safety line. */
+function storey(c: Ctx, plan: readonly P2[], y0: number, y1: number, o: { hull?: string; roof?: string; gap?: number } = {}): void {
+  c.b.add(paint, walls(plan, y0 - 0.3, y1 - 0.7, 1 / 6), undefined, o.hull ?? C.white);
+  c.b.add(paint, plain(walls(grown(plan, 1.008), y0 + 1.5, y0 + 3.7, 1)), undefined, C.dark);
+  c.b.add(paint, lid(plan, y1, 1 / 7, 1.04), undefined, o.roof ?? C.roof);
+  c.b.add(paint, plain(walls(grown(plan, 1.04), y1 - 0.7, y1, 1)), undefined, C.grey);
+  c.b.add(paint, plain(walls(grown(plan, 1.048), y1 - 0.55, y1 - 0.15, 1)), undefined, C.safety);
+  c.roofs.plan(plan, y1);
+  windows(c.b, grown(plan, 1.016), y0 + 1.75, () => true, c.on, o.gap ?? 3.4, [2.2, 1.7]);
+}
+
+/** Plate Factory: a rolling hall. Ore goes in at one end; at the other a mill stand rolls a bright strip of plate down to the conveyor. */
+function plateHull(c: Ctx, plan: readonly P2[]): void {
+  const zc = 3.5, x0 = -13.6, len = 27.2, flat = 3.7, eave = 8.7;
+  shell(c, plan);
+  // The vault: a low arch across the hall, flat along the ridge where the bays stand.
+  const s = new THREE.Shape();
+  s.moveTo(-eave, 0);
+  for (let i = 1; i <= 6; i++) { const t = (i / 6) * (Math.PI / 2); s.lineTo(-flat - (eave - flat) * Math.cos(t), VAULT * Math.sin(t)); }
+  for (let i = 0; i <= 6; i++) { const t = Math.PI / 2 - (i / 6) * (Math.PI / 2); s.lineTo(flat + (eave - flat) * Math.cos(t), VAULT * Math.sin(t)); }
+  s.closePath();
+  c.b.add(paint, plain(new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }).rotateY(Math.PI / 2)), { x: x0, y: ROOF, z: zc }, C.white);
+  const top = (x: number, z: number): number => {
+    const d = Math.abs(z - zc);
+    return x < x0 || x > x0 + len || d > eave ? -Infinity : ROOF + (d <= flat ? VAULT : VAULT * Math.sqrt(Math.max(0, 1 - ((d - flat) / (eave - flat)) ** 2)));
+  };
+  c.roofs.add(top);
+  // Ribs over it, and a strip of light along each side of the ridge.
+  const ribs = c.variant === 0 ? [-9, 0, 9] : [-11.2, -6.7, -2.2, 2.3, 6.8, 11.3];
+  for (const x of ribs) {
+    const pts: [number, number, number][] = [];
+    for (let i = 0; i <= 16; i++) { const z = zc - eave + (i / 16) * eave * 2; pts.push([x, top(x, z) + 0.05, z]); }
+    c.b.add(paint, plain(pipe(pts, c.variant === 0 ? 0.42 : 0.3, { sides: 5 })), undefined, c.variant === 0 ? C.grey : C.mid);
+  }
+  for (const side of [-1, 1]) c.b.box(c.on ? lamp : paint, len - 3, 0.22, 0.7, { x: 0, y: ROOF + VAULT - 0.05, z: zc + side * (flat + 0.25) }, c.on ? C.warm : C.glassOff);
+  if (c.variant === 1) {
+    c.w.dome(2.5, -0.4, -11.4, zc - 7.2, ROOF + 0.9, C.white, { m: foil, w: 12, h: 6 });
+    mast(c.w, -12.6, zc + 7.6, 5);
+  } else mast(c.w, -12.6, zc - 7.4, 5.5);
+
+  // The mill stand over the output: two housings, two rolls, and the strip of plate that runs down to the conveyor.
+  const mx = 11.9, mz = 11.4, yr = ROOF + 1.5;
+  for (const side of [-1, 1]) {
+    c.w.box(3.6, 6.4, 1.5, mx, mz + side * 3.7, yr - 0.6, C.steel);
+    c.b.box(paint, 3.7, 0.9, 1.6, { x: mx, y: yr + 5.8, z: mz + side * 3.7 }, C.safety);
+    c.b.box(paint, 3.72, 0.3, 1.62, { x: mx, y: yr + 5.1, z: mz + side * 3.7 }, C.white);
+  }
+  for (const [y, r, tint] of [[yr + 1.5, 1.35, C.mid], [yr + 4.2, 1.35, C.grey]] as const) c.b.add(paint, plain(new THREE.CylinderGeometry(r, r, 6, 14).rotateX(Math.PI / 2)), { x: mx, y, z: mz }, tint);
+  const run: (readonly [number, number])[] = [[mx - 0.4, yr + 2.85], [14.6, yr + 2.6], [15.9, yr + 1.4], [16.9, TOP + 9.6], [17.6, TOP + 6], [18.6, TOP + SURFACE + 0.5], [20, TOP + SURFACE + 0.22]];
+  const pos: number[] = [];
+  for (let i = 1; i < run.length; i++) {
+    const [ax, ay] = run[i - 1]!, [bx, by] = run[i]!, za = mz - (mz - 9.1) * ((i - 1) / (run.length - 1)), zb = mz - (mz - 9.1) * (i / (run.length - 1)), h = 2;
+    pos.push(ax, ay, za - h, ax, ay, za + h, bx, by, zb + h, ax, ay, za - h, bx, by, zb + h, bx, by, zb - h);
+  }
+  const strip = new THREE.BufferGeometry();
+  strip.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  strip.computeVertexNormals();
+  c.b.add(lamp, strip, undefined, GREEN.plate);
+  c.roofs.box(mx, mz, 1.8, 4.5, yr + 6.7);
+}
+
+/** Sphere Factory: one great dome. Belts go through it in tubes; the bays are three turrets round its skirt. */
+function sphereHull(c: Ctx, plan: readonly P2[]): void {
+  const { r, cy } = DOME, smooth = c.variant === 1;
+  c.b.add(paint, plain(lid(plan, TOP + 0.06, 1, 1.08)), undefined, C.steel);
+  const g = new THREE.SphereGeometry(r, smooth ? 32 : 20, smooth ? 12 : 8, 0, TAU, 0, Math.acos((TOP - 0.6 - cy) / r));
+  if (smooth) c.b.add(c.wall, plain(g), { y: cy }, C.white);
+  else {
+    // Flat panes: most white, some a shade greyer, a band of dark glass with lit panes in it.
+    const f = g.toNonIndexed(), a = f.getAttribute('position') as THREE.BufferAttribute, tints: number[] = [], lit: number[] = [], rng = makeRng(8), k = new THREE.Color();
+    for (let i = 0; i < a.count; i += 3) {
+      const lo = Math.min(a.getY(i), a.getY(i + 1), a.getY(i + 2)), hi = Math.max(a.getY(i), a.getY(i + 1), a.getY(i + 2)), band = lo > r * 0.77 && hi < r * 0.93, v = rng();
+      k.set(band ? C.dark : v < 0.22 ? C.shell : v < 0.3 ? C.grey : C.white);
+      for (let j = 0; j < 3; j++) tints.push(k.r, k.g, k.b);
+      if (band && (c.on ? v < 0.8 : v < 0.25)) for (let j = 0; j < 3; j++) lit.push(a.getX(i + j) * 1.003, a.getY(i + j) * 1.003, a.getZ(i + j) * 1.003);
+    }
+    f.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
+    f.computeVertexNormals();
+    c.b.add(c.facetCut, f, { y: cy });
+    if (lit.length) { const l = new THREE.BufferGeometry(); l.setAttribute('position', new THREE.Float32BufferAttribute(lit, 3)); l.computeVertexNormals(); c.b.add(lamp, l, { y: cy }, C.warm); }
+  }
+  c.roofs.ball(0, 0, r, cy);
+  // Foil round its foot, a safety line above it.
+  c.b.add(c.foilCut, walls(ngon(24, r + 0.12), TOP - 0.5, TOP + 2.6, 1 / 5));
+  c.b.add(c.wall, plain(walls(ngon(24, r + 0.03), TOP + 2.6, TOP + 3.15, 1)), undefined, C.safety);
+  if (smooth) {
+    // A band of glass, and a ring gantry on struts.
+    c.b.add(c.on ? lamp : paint, plain(new THREE.CylinderGeometry(7.75, 9.6, 1.6, 32, 1, true)), { y: cy + 12.2 + 0.8 }, c.on ? C.warm : C.dark);
+    c.b.add(paint, plain(new THREE.TorusGeometry(14.6, 0.45, 6, 40).rotateX(Math.PI / 2)), { y: 13.6 }, C.grey);
+    for (let i = 0; i < 8; i++) { const t = (i / 8) * TAU + 0.4; c.b.add(paint, plain(bar([Math.cos(t) * 14.6, 13.6, Math.sin(t) * 14.6], [Math.cos(t) * 12.4, 12.4, Math.sin(t) * 12.4], 0.3)), undefined, C.grey); }
+    c.roofs.add((x, z) => (Math.abs(Math.hypot(x, z) - 14.6) < 0.5 ? 14.1 : -Infinity));
+  }
+  // The cap, with its beacon.
+  c.w.drum(2.8, 0.9, 0, 0, cy + r - 0.35, C.grey, { sides: 12 });
+  c.b.add(c.on ? lamp : paint, plain(new THREE.CylinderGeometry(1.8, 1.8, 0.3, 12)), { y: cy + r + 0.65 }, c.on ? C.warm : C.dark);
+  mast(c.w, 2, -1.2, 4.5, cy + r - 0.4);
+  // A turret under each bay.
+  for (const [x, z, y] of BAYS['sphereFact']!) {
+    c.b.add(c.wall, plain(new THREE.CylinderGeometry(3.75, 4.1, y - 1.1 - 6, 20, 1, true).translate(0, (y - 1.1 + 6) / 2, 0)), { x, z }, C.shell);
+    c.b.add(paint, plain(new THREE.CylinderGeometry(3.8, 3.8, 0.45, 20, 1, true)), { x, y: y - 1.6, z }, C.safety);
+  }
+}
+
+/** Tesseract Factory: three stepped levels, a tank and a tower bridged to the top one, pipes, radiators, masts, and the caged cube turning above it all. */
+function tesseractHull(c: Ctx, plan: readonly P2[]): THREE.Object3D {
+  const f = c.variant === 1 ? -1 : 1, cz2 = -2.5, cz3 = -4.7, pane = c.on ? C.warm : C.glassOff;
+  shell(c, plan);
+  storey(c, ngon(8, 12.5, { z: cz2, turn: Math.PI / 8 }), ROOF, L2, { hull: C.shell });
+  storey(c, c.variant === 0 ? ngon(12, 6.2, { z: cz3, turn: Math.PI / 12 }) : ngon(8, 6.4, { z: cz3, turn: Math.PI / 8 }), L2, L3, { gap: 3 });
+  // The crown: a collar, four prongs with a hoop, and the cube turning inside them.
+  c.w.drum(4.4, 1.5, 0, cz3, L3, C.grey, { sides: 12, top: 3.7 });
+  c.b.add(lamp, new THREE.CylinderGeometry(2.6, 3.1, 0.5, 12).translate(0, 0.25, 0), { y: L3 + 1.5, z: cz3 }, c.on ? '#7dffa6' : '#1d5a30');
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + (i * Math.PI) / 2, cs = Math.cos(a), sn = Math.sin(a);
+    const pts: [number, number, number][] = [[cs * 4, L3 + 0.8, cz3 + sn * 4], [cs * 6.8, L3 + 4.2, cz3 + sn * 6.8], [cs * 7.2, L3 + 8.4, cz3 + sn * 7.2], [cs * 5.9, L3 + 12.6, cz3 + sn * 5.9]];
+    c.b.add(paint, plain(pipe(pts, 0.42, { sides: 5 })), undefined, C.white);
+    c.b.add(lamp, new THREE.SphereGeometry(0.55, 8, 6), { x: cs * 5.9, y: L3 + 13, z: cz3 + sn * 5.9 }, c.on ? C.light : C.mid);
+    c.b.add(paint, plain(new THREE.CylinderGeometry(0.55, 0.55, 1.2, 6)), { x: cs * 7.1, y: L3 + 6.6, z: cz3 + sn * 7.1 }, C.safety);
+  }
+  c.b.add(paint, plain(new THREE.TorusGeometry(7.1, 0.3, 5, 36).rotateX(Math.PI / 2)), { y: L3 + 6.6, z: cz3 }, C.grey);
+  const spin = tesseract(7.4, 0.08);
+  spin.position.set(0, L3 + 8.4, cz3);
+  c.roofs.cyl(0, cz3, 4.4, L3 + 2);
+
+  // A foil tank on one side, a tower on the other, each bridged to the top level.
+  const tx = -12.6 * f, sx = 12.4 * f, sz = -10;
+  c.w.drum(4, 6.4, tx, sz, ROOF, C.white, { m: foil, sides: 14 });
+  c.w.dome(4, 0, tx, sz, ROOF + 6.4, C.white, { m: paint, w: 14, h: 5 });
+  c.b.add(paint, plain(new THREE.CylinderGeometry(4.06, 4.06, 0.5, 14, 1, true)), { x: tx, y: ROOF + 4.6, z: sz }, C.safety);
+  c.w.box(7, 8.6, 7.6, sx, sz, ROOF, C.white);
+  c.b.box(paint, 7.1, 1.9, 7.7, { x: sx, y: ROOF + 4.6, z: sz }, C.dark);
+  for (const dz of [-2, 0, 2]) c.b.box(c.on ? lamp : paint, 7.16, 1.2, 1.2, { x: sx, y: ROOF + 4.95, z: sz + dz }, pane);
+  c.b.box(paint, 7.6, 0.5, 8.2, { x: sx, y: ROOF + 8.6, z: sz }, C.grey);
+  mast(c.w, sx + 2 * f, sz - 2.4, 9, ROOF + 9.1);
+  dish(c.w, sx - 1 * f, sz + 1, 2.7, ROOF + 9.1, f > 0 ? 2.2 : -2.2);
+  for (const [x, y] of [[tx, ROOF + 7.6], [sx, ROOF + 7.4]] as const) {
+    const to: [number, number, number] = [Math.sign(x) * 4.6, y, cz3 - 2.6], from: [number, number, number] = [x - Math.sign(x) * 3, y, sz + 1.2];
+    c.b.add(paint, plain(bar(from, to, 1.5)), undefined, C.shell);
+    c.b.add(paint, plain(bar([from[0], y + 1.1, from[2] - 0.7], [to[0], y + 1.1, to[2] - 0.7], 0.22)), undefined, C.safety);
+    c.b.add(paint, plain(bar([from[0], y + 1.1, from[2] + 0.7], [to[0], y + 1.1, to[2] + 0.7], 0.22)), undefined, C.safety);
+  }
+  // Pipes: two fat foil mains from the tank into the second level, a pair of thin ones over its roof to the tower.
+  for (const dz of [-1.3, 1.3]) c.b.add(foil, pipe([[tx + 2 * f, ROOF + 2.4, sz + 3 + dz], [tx + 3 * f, ROOF + 7.8, sz + 5.5 + dz], [-7 * f, L2 + 2.6, cz2 - 1 + dz], [-5 * f, L2 + 3, cz3 + dz * 0.6]], 0.75));
+  for (const dz of [0, 1.2]) c.b.add(paint, plain(pipe([[sx - 2 * f, ROOF + 6, sz + 3.8], [9.6 * f, L2 + 1.6, cz2 + 3 + dz], [7 * f, L2 + 1.2, cz2 + 6 + dz], [2.5 * f, L2 + 1.2, cz2 + 8.5]], 0.36)), undefined, C.grey);
+  // Radiators on the second level, to both sides.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++) c.w.box(0.34, 3.2, 4.6, side * (8 + i * 0.95), cz2 + 0.4, L2, C.white);
+    c.w.box(5.2, 0.45, 5.2, side * 9.9, cz2 + 0.4, L2, C.steel);
+  }
+  // The second bay stands on a foil drum of its own.
+  const [bx, bz, by] = BAYS['tesseractFact']![1]!;
+  c.w.drum(4.4, by - 1.1 - ROOF, bx, bz, ROOF, C.white, { m: foil, sides: 14 });
+  c.b.add(paint, plain(new THREE.CylinderGeometry(4.46, 4.46, 0.45, 14, 1, true)), { x: bx, y: by - 1.5, z: bz }, C.safety);
+  // Small things on the first level: a stack of cells, a lamp post.
+  for (let i = 0; i < 3; i++) c.w.drum(1.3, 2.6, -15.4 + i * 0.2, -1 + i * 3, ROOF, C.white, { sides: 10 });
+  mast(c.w, 15.6, 1.4, 5, ROOF, C.light);
+  return spin;
+}
+
+/** Power Plant: a small dark drum under broad solar wings on a mast. Nothing is made here. */
+function powerHull(c: Ctx, plan: readonly P2[]): void {
+  const glow = c.on ? C.power : '#6d6426', y = ROOF + 7.6;
+  shell(c, plan, { hull: '#6b737e', roof: C.steel, rim: C.dark });
+  c.b.add(lamp, new THREE.RingGeometry(10.6, 11.15, 32).rotateX(-Math.PI / 2), { y: ROOF + 0.04 }, glow);
+  // The mast, a boom through its head, a wing on each end, braced from below.
+  c.w.drum(1.7, y - ROOF + 0.4, 0, 0, ROOF, C.grey, { sides: 10, top: 1.1 });
+  c.b.add(lamp, plain(new THREE.CylinderGeometry(1.5, 1.6, 0.6, 10, 1, true)), { y: ROOF + 3 }, glow);
+  const wing = (x: number, z: number, yaw: number): void => {
+    const ux = Math.cos(yaw), uz = -Math.sin(yaw);
+    for (const k of [-3.9, 3.9]) panel(c.w, x + ux * k, z + uz * k, y + 0.5, 7.5, 10.4, yaw, 0.28, false);
+    c.b.add(paint, plain(bar([0, y, 0], [x + ux * 7.6, y, z + uz * 7.6], 0.7)), undefined, C.grey);
+    c.b.add(paint, plain(bar([ux * 1.2, ROOF + 3.6, uz * 1.2], [x - ux * 2, y - 0.2, z - uz * 2], 0.34)), undefined, C.grey);
+    c.b.add(lamp, new THREE.SphereGeometry(0.45, 8, 6), { x: x + ux * 8, y: y + 0.6, z: z + uz * 8 }, C.red);
+  };
+  wing(19.4, 0, 0); wing(-19.4, 0, Math.PI);
+  if (c.variant === 1) {
+    // A third wing, and radiator fins round the mast.
+    wing(0, -19.4, Math.PI / 2);
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; c.b.box(paint, 2.6, 2.8, 0.22, { x: Math.cos(a) * 2.6, y: ROOF + 4.2, z: -Math.sin(a) * 2.6, yaw: a }, C.white); }
+  }
+  // Cells between the bays, a lit ring on each.
+  for (const q of ring(3, 7.9, Math.PI / 2)) {
+    c.w.drum(1.5, 2.6, q.x, q.z, ROOF, C.white, { sides: 10 });
+    c.b.add(lamp, plain(new THREE.CylinderGeometry(1.54, 1.54, 0.45, 10, 1, true)), { x: q.x, y: ROOF + 1.8, z: q.z }, glow);
+  }
+}
+
 function building(p: PieceInfo, variant: number, rng: () => number, belts: readonly PieceBelt[], filled: number): THREE.Object3D {
-  const b = new Builder(), plan = groundPlan(p, variant), power = p.kind === 'powerPlant', on = filled > 0;
-  const stubs = p.stubs.map(s => ({ stub: s, path: stubPath(s, 4) }));
+  const b = new Builder(), plan = groundPlan(p), power = p.kind === 'powerPlant', dome = p.kind === 'sphereFact', on = filled > 0;
+  const stubs = p.stubs.map(s => ({ stub: s, path: stubPath(s, 9) }));
   // Where each stub meets the wall.
   const meet = stubs.map(({ path }) => { let s = 0; while (s < path.s1 && outside(plan, path.at(s).x, path.at(s).z) > 0) s += 0.2; return s; });
+
+  // What stones, craters and heaps keep off: signs, conveyors, belt points, where things stand.
+  const clear = keepClear(p, MEEPLE), ins = recipeSymbols(p).length;
+  if (ins) clear.rect(SIGN.inX, SIGN.inZ, 6.4, ins === 3 ? 6.6 : 4.5);
+  if (p.recipe) clear.rect(SIGN.outX, SIGN.outZ, 5, 5).rect(boltBoard(p.power).x, SIGN.boltZ, boltBoard(p.power).w / 2 + 0.7, 3.7);
+  else clear.rect(SIGN.plusX, SIGN.plusZ, 6, 5.4);
 
   // Regolith heaped against the walls, parted for belts, stubs and the signs.
   const heapNoise = fbm(9, Math.floor(rng() * 1e6), 3), sides = fbm(30, Math.floor(rng() * 1e6), 2);
   const gp = ground(p, rng, {
-    belts, flat: stubs.map(s => s.path), craters: 3, roll: 0.5,
-    keep: (x, z, r) => outside(plan, x, z) > r * 1.6 + 9 && Math.hypot(x + 27, z + 3) > r + 9 && Math.hypot(x - 27, z + 3) > r + 8,
+    belts, flat: stubs.map(s => s.path), craters: 4, roll: 0.5,
+    keep: (x, z, r) => outside(plan, x, z) > r * 1.6 + 8 && clear.free(x, z, r * 1.7 + 1.5),
     heap: (x, z) => {
       const d = outside(plan, x, z);
-      if (d > 10) return 0;
-      const sign = Math.min(Math.hypot((x + 27.3) / 1.25, z + 3.4), Math.hypot(x - 27.4, z + 3));
-      return (2.2 + 5 * smoothstep(0.3, 0.7, sides(x, z))) * smoothstep(9.5, 0.5, d) ** 1.3 * (0.75 + heapNoise(x, z) * 0.5) * smoothstep(6.5, 10.5, sign);
+      if (d > 10 || dome) return 0;
+      return (2.2 + 5 * smoothstep(0.3, 0.7, sides(x, z))) * smoothstep(9.5, 0.5, d) ** 1.3 * (0.75 + heapNoise(x, z) * 0.5) * smoothstep(1, 5.5, clear.d(x, z));
     },
     shade: (x, z) => -0.1 * smoothstep(9, 1, outside(plan, x, z)),
   });
   b.add(regolith, gp.geometry);
-  rocks(b, p, rng, gp, belts, 5, (x, z) => outside(plan, x, z) > 7 && stubs.every(s => pathDistance(s.path, x, z, 2) > 7) && Math.abs(z + 3.4) + Math.max(0, Math.abs(x) - 22) * 9 > 9.5);
+  rocks(b, p, rng, gp, belts, 5, (x, z, r) => outside(plan, x, z) > 6 + r && clear.free(x, z, r + 1.5));
 
-  // A foundation pad, a little wider than the hull.
-  b.add(paint, plain(lid(plan, TOP + 0.06, 1, 1.07)), undefined, power ? C.dark : C.steel);
-  // The hull's ground floor: its walls open where belts pass; the roof stays whole.
-  const hull = power ? '#737b86' : C.white;
-  const wallMaterial = tunnelMaterial(paint, belts, { width: TUNNEL.width, height: TUNNEL.height, inside: '#101216' });
-  b.add(wallMaterial, walls(plan, TOP - 0.5, WALL_TOP, 1 / 7.2), undefined, hull);
-  // A band of foil along the foot of the wall.
-  b.add(tunnelMaterial(foil, belts, { width: TUNNEL.width, height: TUNNEL.height, inside: '#101216' }), walls(plan.map(q => ({ x: q.x * 1.012, z: q.z * 1.012 })), TOP - 0.5, TOP + 2.1, 1 / 5));
-  b.add(paint, lid(plan, ROOF, 1 / 8.5, 1.03), undefined, power ? C.steel : C.roof);
-  b.add(paint, plain(walls(plan.map(q => ({ x: q.x * 1.03, z: q.z * 1.03 })), WALL_TOP, ROOF, 1)), undefined, power ? C.dark : C.grey);
-  const roofs = new Roofs(TOP).plan(plan, ROOF), w = new Works(b, roofs);
-
-  const clearOfBelts = (x: number, z: number, by = 7.6): boolean => beltDistance(belts, x, z) > by;
+  const cut = { width: TUNNEL.width, height: TUNNEL.height, inside: '#101216' };
+  const roofs = new Roofs(TOP);
+  const c: Ctx = {
+    b, roofs, w: new Works(b, roofs), belts, on, variant,
+    wall: tunnelMaterial(paint, belts, cut), foilCut: tunnelMaterial(foil, belts, cut), facetCut: tunnelMaterial(facets, belts, cut),
+    free: (x, z) => beltDistance(belts, x, z) > 7.6 && stubs.every(s => pathDistance(s.path, x, z, 1) > 7),
+  };
+  let spin: THREE.Object3D | null = null;
+  if (p.kind === 'plateFact') plateHull(c, plan);
+  else if (dome) sphereHull(c, plan);
+  else if (p.kind === 'tesseractFact') spin = tesseractHull(c, plan);
+  else powerHull(c, plan);
 
   // Inputs and the output: the base's own conveyor from the edge into a hooded door.
   stubs.forEach(({ stub, path }, i) => {
-    const input = stub.kind === 'input', len = meet[i]! + 1.5;
+    const input = stub.kind === 'input', len = meet[i]! + (dome ? 3.4 : 1.5);
     const run = pathBelt(input ? [path.at(0), path.at(len)] : [path.at(len), path.at(0)]);
     conveyor(b, run, input ? 1.2 : len - 1.2);
-    hood(b, run, input ? meet[i]! : len - meet[i]!, input, C.light, { w: 5.3, h: 6.4, out: 2, ...(power ? { hull: C.mid } : {}) });
+    hood(b, run, input ? meet[i]! : len - meet[i]!, input, C.light, { w: 5.3, h: 6.4, out: 2, ...(dome ? { into: 3.4 } : {}), ...(power ? { hull: C.mid } : {}) });
     const port = p.ports.find(q => q.pos === stub.pos)!;
     socket(b, port.x, port.z, port.nx, port.nz, C.light);
   });
   for (const q of p.ports) if (q.role === 'belt') socket(b, q.x, q.z, q.nx, q.nz);
 
-  windows(b, plan, TOP + 6.9, (x, z) => clearOfBelts(x, z) && stubs.every(s => pathDistance(s.path, x, z, 1) > 7), on);
-
   // The Control Module bays.
-  BAY_X.forEach((x, i) => {
-    bay(b, x, ROOF, BAY_Z, i < filled);
-    roofs.cyl(x, BAY_Z, 3.75, ROOF + 1.1);
+  (BAYS[p.kind] ?? []).forEach(([x, z, y], i) => {
+    bay(b, x, y - 1.1, z, i < filled);
+    roofs.cyl(x, z, 3.75, y);
   });
 
-  if (p.kind === 'plateFact') plateWorks(w, variant, on);
-  else if (p.kind === 'sphereFact') sphereWorks(w, variant, on);
-  else if (p.kind === 'tesseractFact') tesseractWorks(w, variant, on);
-  else powerWorks(w, variant, on);
-
-  // Belts: a hood where each goes in and comes out, a ribbon of its colour over the roofs between.
+  // Belts: a hood where each goes in and comes out (through the dome: a tube all the way), a ribbon of its colour over the roofs between.
   for (const belt of belts) {
-    const x: Crossing[] = beltCrossings(plan, belt).sort((a, c) => a.s - c.s);
-    for (const c of x) hood(b, belt, c.s, c.entering, belt.color, power ? { hull: C.mid } : {});
+    const x: Crossing[] = beltCrossings(plan, belt).sort((a, k) => a.s - k.s);
+    if (!dome) for (const k of x) hood(b, belt, k.s, k.entering, belt.color, power ? { hull: C.mid } : {});
     for (let i = 0; i + 1 < x.length; i++) {
       if (!x[i]!.entering || x[i + 1]!.entering) continue;
-      b.add(lamp, roofRibbon(belt, x[i]!.s - 0.25, x[i + 1]!.s + 0.25, (px, pz) => Math.max(roofs.y(px, pz), TOP + TUNNEL.height + 0.8), { half: 0.8 }), undefined, belt.color);
+      if (dome) tube(b, belt, x[i]!.s, x[i + 1]!.s, belt.color);
+      b.add(lamp, roofRibbon(belt, x[i]!.s - 0.25, x[i + 1]!.s + 0.25, (px, pz) => Math.max(roofs.y(px, pz), TOP + TUNNEL.height + 0.62), { half: 0.8 }), undefined, belt.color);
     }
   }
 
-  if (p.recipe) recipeSigns(b, p);
-  else {
-    // A Power Plant makes power: the bolt and its plus.
-    const y = board(b, 27.2, -1.5, 11.6, 9.4);
-    b.add(paint, plain(lay(rectShape(11, 8.8, 0.8), 0.1)), { x: 27.2, y, z: -1.5 }, C.sign);
-    b.add(lamp, lay(boltShape(7.6), 0.14), { x: 25.4, y: y + 0.1, z: -1.5 }, C.power);
-    b.add(lamp, lay(plusShape(3.4, 0.95), 0.14), { x: 30, y: y + 0.1, z: -3 }, C.light);
-  }
-
+  signs(b, p);
   const out = b.build(p.kind);
-  if (p.kind === 'tesseractFact') {
-    const t = tesseract(5.6);
-    t.position.set(variant === 0 ? 4 : 8, ROOF + 14.6, variant === 0 ? -5.6 : -6);
-    out.add(t);
-  }
+  if (spin) out.add(spin);
   return out;
-}
-
-/** Plate Factory: one press hall, flat and plain. */
-function plateWorks(w: Works, variant: number, on: boolean): void {
-  powerSign(w.b, 1, -11.6, -6.6, 6.4);
-  if (variant === 0) {
-    w.box(19, 2.5, 6.6, 3.4, -7, ROOF, C.white);
-    for (const z of [-8.6, -5.4]) w.b.box(on ? lamp : paint, 15.5, 0.25, 1.3, { x: 3.4, y: ROOF + 2.5, z }, on ? C.warm : C.glassOff);
-    w.drum(1.5, 3.6, 14.4, -7, ROOF, C.grey, { top: 1.1, sides: 10 });
-    w.b.cylinder(paint, 1.3, 0.3, { x: 14.4, y: ROOF + 3.6, z: -7 }, { sides: 10, color: C.dark });
-  } else {
-    for (const z of [-9.4, -4.2]) w.can({ x: -4.5, z }, { x: 11.5, z }, 2.3, 0.4, ROOF, C.white);
-    w.box(3, 1.2, 9.4, 3.5, -6.8, ROOF, C.grey);
-    w.drum(1.4, 3.2, 14.2, -6.8, ROOF, C.grey, { top: 1, sides: 10 });
-    if (on) for (const z of [-9.4, -4.2]) w.b.box(lamp, 6, 0.2, 0.9, { x: -0.6, y: ROOF + 2.62, z }, C.warm);
-  }
-}
-
-/** Sphere Factory: domes. */
-function sphereWorks(w: Works, variant: number, on: boolean): void {
-  powerSign(w.b, 2, -10.9, -4.6, 5);
-  const pane = on ? C.warm : C.glassOff;
-  if (variant === 0) {
-    const x = 3.6, z = -5;
-    w.drum(9.3, 1.1, x, z, ROOF, C.grey, { sides: 16 });
-    w.dome(9, 1.6, x, z, ROOF + 1.1, C.white, { w: 16, h: 6 });
-    // A lit band of panes round the dome's foot, and its cap.
-    w.b.add(on ? lamp : paint, plain(new THREE.CylinderGeometry(8.86, 9.02, 1, 16, 1, true).translate(0, 0.5, 0)), { x, y: ROOF + 1.2, z }, pane);
-    w.b.cylinder(paint, 1.7, 0.6, { x, y: ROOF + 8.4, z }, { sides: 10, color: C.grey });
-    w.dome(2.3, -0.6, 14.4, 0.4, ROOF + 0.3, C.white, { m: foil, w: 12, h: 6 });
-    w.dome(2.3, -0.6, -6.4, -10.6, ROOF + 0.3, C.white, { m: foil, w: 12, h: 6 });
-    mast(w, -6.4, -2.4, 6.5);
-  } else {
-    w.drum(7.7, 1, 0.4, -5.6, ROOF, C.grey, { sides: 14 });
-    w.dome(7.3, 1.2, 0.4, -5.6, ROOF + 1, C.white);
-    w.drum(5.2, 1, 11.6, -3.4, ROOF, C.grey, { sides: 12 });
-    w.dome(4.8, 0.6, 11.6, -3.4, ROOF + 1, C.white, { w: 12, h: 4 });
-    for (const [x, z, r] of [[0.4, -5.6, 7.32], [11.6, -3.4, 4.82]] as const) w.b.add(on ? lamp : paint, plain(new THREE.CylinderGeometry(r, r + 0.1, 0.8, 14, 1, true).translate(0, 0.4, 0)), { x, y: ROOF + 1, z }, pane);
-    w.dome(2.1, -0.5, -5.2, -11.6, ROOF + 0.3, C.white, { m: foil, w: 12, h: 6 });
-    mast(w, 15.2, -9.6, 5.5);
-  }
-}
-
-/** Tesseract Factory: a stacked tower under a turning nested cube, turrets, pipes, radiators, a dish. */
-function tesseractWorks(w: Works, variant: number, on: boolean): void {
-  powerSign(w.b, 3, -13.2, -5.6, 4.4);
-  const pane = on ? C.warm : C.glassOff, tx = variant === 0 ? 4 : 8, tz = variant === 0 ? -5.6 : -6;
-  // The tower: three tiers, a lit band on each, and four prongs that hold the cube.
-  w.drum(7.6, 5, tx, tz, ROOF, C.white, { sides: 8, top: 6.8 });
-  w.drum(8.1, 0.4, tx, tz, ROOF + 5, C.grey, { sides: 8 });
-  w.drum(4.9, 3.6, tx, tz, ROOF + 5.4, C.shell, { sides: 8, top: 4.3 });
-  w.drum(3.3, 1.5, tx, tz, ROOF + 9, C.grey, { sides: 8 });
-  w.b.add(on ? lamp : paint, plain(new THREE.CylinderGeometry(7.35, 7.5, 1.1, 8, 1, true).translate(0, 0.55, 0)), { x: tx, y: ROOF + 2.6, z: tz }, pane);
-  w.b.add(on ? lamp : paint, plain(new THREE.CylinderGeometry(4.75, 4.85, 0.8, 8, 1, true).translate(0, 0.4, 0)), { x: tx, y: ROOF + 6.8, z: tz }, pane);
-  for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + (i * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a);
-    w.b.add(paint, plain(bar([tx + c * 3, ROOF + 10.3, tz + s * 3], [tx + c * 4.6, ROOF + 13.4, tz + s * 4.6], 0.5)), undefined, C.grey);
-    w.b.add(paint, plain(bar([tx + c * 4.6, ROOF + 13.4, tz + s * 4.6], [tx + c * 3.9, ROOF + 16, tz + s * 3.9], 0.4)), undefined, C.grey);
-    w.b.add(lamp, new THREE.SphereGeometry(0.42, 8, 6), { x: tx + c * 3.9, y: ROOF + 16.2, z: tz + s * 3.9 }, on ? C.light : C.mid);
-  }
-  w.b.add(lamp, new THREE.CylinderGeometry(1.5, 2.2, 0.5, 8).translate(0, 0.25, 0), { x: tx, y: ROOF + 10.5, z: tz }, on ? '#7dffa6' : '#1d5a30');
-  if (variant === 0) {
-    // Turrets wrapped in foil, piped to the tower.
-    for (const [x, z, h] of [[14.2, -10.4, 5.2], [-5, -11.6, 6.4], [-6.2, -1.4, 4]] as const) {
-      w.drum(2.5, h, x, z, ROOF, C.white, { m: foil, sides: 12 });
-      w.dome(2.5, 0, x, z, ROOF + h, C.white, { m: paint, w: 12, h: 4 });
-      w.b.add(paint, plain(pipe([[x, ROOF + h - 1.2, z], [x + (tx - x) * 0.35, ROOF + h + 1.6, z + (tz - z) * 0.35], [x + (tx - x) * 0.72, ROOF + 7.4, z + (tz - z) * 0.72], [tx + (x - tx) * 0.12, ROOF + 7, tz + (z - tz) * 0.12]], 0.5)), undefined, C.grey);
-    }
-    // Radiators.
-    for (let i = 0; i < 6; i++) w.box(0.35, 3.4, 4.6, 11.4 + i * 1.05, -3.2, ROOF, C.white);
-    w.box(7, 0.5, 5, 14, -3.2, ROOF, C.steel);
-    dish(w, -6.2, -1.4, 2.5, ROOF + 4.9, -2.2);
-    mast(w, 16.6, -6.4, 7.5);
-  } else {
-    // A second, lower drum under a dome, piped twice to the tower; radiators fanned out to the west.
-    w.drum(4.8, 3.6, -4.4, -7.4, ROOF, C.white, { sides: 12 });
-    w.dome(4.5, 0.8, -4.4, -7.4, ROOF + 3.6, C.white);
-    w.b.add(on ? lamp : paint, plain(new THREE.CylinderGeometry(4.82, 4.82, 0.8, 12, 1, true).translate(0, 0.4, 0)), { x: -4.4, y: ROOF + 1.8, z: -7.4 }, pane);
-    for (const dz of [-2, 2]) w.b.add(foil, pipe([[-4.4, ROOF + 2.6, -7.4 + dz], [0, ROOF + 6.4, -7 + dz * 1.4], [4, ROOF + 7.4, -6 + dz], [tx - 2, ROOF + 7, tz + dz * 0.5]], 0.6));
-    for (let i = 0; i < 5; i++) w.box(4.4, 3.2, 0.35, 14.4, -11.6 + i * 1.1, ROOF, C.white);
-    w.box(5, 0.5, 5.6, 14.4, -9.4, ROOF, C.steel);
-    w.drum(2.2, 4.6, 15.2, -1.6, ROOF, C.white, { m: foil, sides: 12 });
-    w.dome(2.2, 0, 15.2, -1.6, ROOF + 4.6, C.white, { m: paint, w: 12, h: 4 });
-    dish(w, -8.4, -1.2, 2.4, ROOF, 2.4);
-    mast(w, -0.6, -12.6, 8);
-  }
-}
-
-/** Power Plant: solar wings and a store of charge; nothing is made here. */
-function powerWorks(w: Works, variant: number, on: boolean): void {
-  const glow = on ? C.power : '#6d6426';
-  if (variant === 0) {
-    // Six panels in two rows on the roof, as on the printed piece, and two wings over the north wall.
-    for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) panel(w, -3.2 + i * 7.3, -9.8 + r * 5.6, ROOF + 2.2, 6.6, 4.6, 0, 0.5);
-    for (const s of [-1, 1]) {
-      w.b.add(paint, plain(bar([s * 8.5, ROOF + 0.4, -12.4], [s * 9.5, ROOF + 2.4, -17.4], 0.5)), undefined, C.grey);
-      panel(w, s * 9.5, -18, ROOF + 2.8, 11, 6.4, 0, -0.42, false);
-    }
-    // The store: three cells, a lit ring on each.
-    for (let i = 0; i < 3; i++) {
-      w.drum(1.7, 3.4, -12.2, -10 + i * 3.9, ROOF, C.white, { sides: 12 });
-      w.b.add(lamp, plain(new THREE.CylinderGeometry(1.74, 1.74, 0.5, 12, 1, true)), { x: -12.2, y: ROOF + 2.4, z: -10 + i * 3.9 }, glow);
-    }
-  } else {
-    // A reactor under a ring of radiator fins, a single large wing, two cells.
-    w.drum(4.6, 4.4, 6, -6.6, ROOF, C.white, { sides: 14, top: 4 });
-    w.drum(2.2, 2.6, 6, -6.6, ROOF + 4.4, C.grey, { sides: 12 });
-    w.b.add(lamp, plain(new THREE.CylinderGeometry(4.5, 4.62, 0.6, 14, 1, true)), { x: 6, y: ROOF + 2.2, z: -6.6 }, glow);
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * TAU;
-      w.b.box(paint, 4.6, 0.25, 1.5, { x: 6 + Math.cos(a) * 6, y: ROOF + 6.4, z: -6.6 - Math.sin(a) * 6, yaw: a, roll: -0.16 }, C.white);
-    }
-    w.roofs.cyl(6, -6.6, 8.4, ROOF + 7);
-    w.b.add(paint, plain(bar([-7.5, ROOF + 0.4, -12.2], [-8.5, ROOF + 2.6, -17.2], 0.5)), undefined, C.grey);
-    panel(w, -8.5, -17.6, ROOF + 3, 12.5, 7, 0, -0.42, false);
-    for (let i = 0; i < 2; i++) {
-      w.drum(1.8, 3.4, -11.8, -8.6 + i * 4.4, ROOF, C.white, { sides: 12 });
-      w.b.add(lamp, plain(new THREE.CylinderGeometry(1.84, 1.84, 0.5, 12, 1, true)), { x: -11.8, y: ROOF + 2.4, z: -8.6 + i * 4.4 }, glow);
-    }
-    panel(w, -3.4, -5.4, ROOF + 2, 6, 4.4, 0, 0.5);
-  }
 }
 
 // ── Blank ───────────────────────────────────────────────────────────────────────────────────────
 
+/** A small rover, heading along +x. */
+function rover(b: Builder, x: number, y: number, z: number, yaw: number): void {
+  const at = (g: THREE.BufferGeometry, lx: number, ly: number, lz: number): THREE.BufferGeometry => g.translate(lx, ly, lz).rotateY(yaw).translate(x, y, z);
+  b.add(paint, plain(at(new THREE.BoxGeometry(5.4, 1.3, 3), 0, 1.9, 0)), undefined, C.white);
+  b.add(foil, at(new THREE.BoxGeometry(2, 1.1, 2.2), 1.2, 3.1, 0));
+  b.add(solar, at(new THREE.BoxGeometry(2.6, 0.2, 2.9), -1.3, 2.7, 0));
+  for (const lx of [-2, 0, 2]) for (const lz of [-1.9, 1.9]) b.add(paint, plain(at(new THREE.CylinderGeometry(0.9, 0.9, 0.8, 10).rotateX(Math.PI / 2), lx, 0.9, lz)), undefined, C.dark);
+  b.add(paint, plain(at(new THREE.CylinderGeometry(0.16, 0.16, 2.8, 5), 2, 5, 0.8)), undefined, C.grey);
+  b.add(paint, plain(at(new THREE.BoxGeometry(0.9, 0.7, 1.5), 2.1, 6.6, 0.8)), undefined, C.white);
+  b.add(lamp, at(new THREE.SphereGeometry(0.32, 6, 5), 2.6, 6.6, 0.8), undefined, C.cold);
+}
+
+/** Open ground, five kinds: small craters; one great crater; a field of boulders; a rover and its trail; a ridge. */
 function blank(p: PieceInfo, variant: number, rng: () => number, belts: readonly PieceBelt[]): THREE.Object3D {
-  const b = new Builder();
+  const b = new Builder(), clear = keepClear(p);
+  const trail = variant === 3 ? pathBelt(new THREE.CatmullRomCurve3([[-22, 10], [-12, 1], [-2, 5], [8, -3], [15, -10]].map(([x, z]) => new THREE.Vector3(x!, 0, z!))).getPoints(48).map(v => ({ x: v.x, z: v.z }))) : null;
   const gp = ground(p, rng, {
-    belts, craters: [5, 3, 2, 3, 4][variant] ?? 4, roll: variant === 4 ? 1.5 : 0.9,
-    ...(variant === 1 ? { big: 12.5 } : {}), ...(variant === 3 ? { keep: (x: number, z: number, r: number) => Math.hypot(x - 2, z + 1) > r + 9 } : {}),
-    ...(variant === 4 ? { heap: (x: number, z: number) => 2.4 * Math.exp(-(((x * 0.5 + z * 0.87) / 5.2) ** 2)) * smoothstep(26, 12, Math.abs(x * 0.87 - z * 0.5)) } : {}),
+    belts, craters: [6, 3, 3, 4, 4][variant] ?? 4, roll: variant === 4 ? 1.5 : 0.9, step: 1.9,
+    ...(variant === 1 ? { big: 14 } : {}),
+    keep: (x: number, z: number, r: number) => !trail || pathDistance(trail, x, z, 2) > r * 1.6 + 3,
+    ...(variant === 4 ? { heap: (x: number, z: number) => 2.6 * Math.exp(-(((x * 0.5 + z * 0.87) / 5.2) ** 2)) * smoothstep(26, 12, Math.abs(x * 0.87 - z * 0.5)) } : {}),
   });
   b.add(regolith, gp.geometry);
-  rocks(b, p, rng, gp, belts, [3, 4, 12, 4, 7][variant] ?? 4, undefined, variant === 2 ? 1.5 : 1);
-  if (variant === 3 && beltDistance(belts, 2, -1) > 11) {
-    // A survey station the first crew left: a foil box on legs, a solar panel, a mast.
-    const y = gp.height(2, -1), w = new Works(b, new Roofs());
-    for (const [x, z] of [[-1.6, -1.4], [1.6, -1.4], [-1.6, 1.4], [1.6, 1.4]] as const) b.add(paint, plain(bar([2 + x * 0.7, y + 1.4, -1 + z * 0.7], [2 + x * 1.4, y - 0.2, -1 + z * 1.4], 0.3)), undefined, C.grey);
-    b.box(foil, 3.4, 2, 3, { x: 2, y: y + 1.2, z: -1 });
-    panel(w, 2, -4.6, y + 3, 5.4, 3, 0, -0.5, false);
-    b.add(paint, plain(bar([2, y + 3, -2.4], [2, y + 3, -4.4], 0.3)), undefined, C.grey);
-    mast(w, 3, -0.4, 4.6, y + 3.1, C.light);
+  rocks(b, p, rng, gp, belts, [3, 5, 15, 3, 7][variant] ?? 4, (x, z, r) => clear.free(x, z, r + 1) && (!trail || pathDistance(trail, x, z, 2) > r + 3.2), variant === 2 ? 1.7 : 1);
+  if (trail) {
+    // Two wheel tracks pressed into the dust, and the rover that made them at their end.
+    const pos: number[] = [], tint: number[] = [], k = new THREE.Color();
+    for (let s = 1.5; s < trail.s1 - 4; s += 0.9) {
+      const f = trail.at(s), g = trail.at(s + 0.62);
+      if (beltDistance(belts, f.x, f.z) < 6) continue;
+      k.set(Math.round(s / 0.9) % 2 ? '#6c6d73' : '#7c7d82');
+      for (const side of [-1.9, 1.9]) {
+        const q = [[f, side - 0.5], [f, side + 0.5], [g, side + 0.5], [g, side - 0.5]].map(([e, o]) => { const fr = e as typeof f, off = o as number, px = fr.x - fr.tz * off, pz = fr.z + fr.tx * off; return [px, gp.height(px, pz) + 0.07, pz] as const; });
+        for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...q[i]!); tint.push(k.r, k.g, k.b); }
+      }
+    }
+    if (pos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+      g.computeVertexNormals();
+      b.add(regolith, g);
+    }
+    for (let s = trail.s1; s > 8; s -= 3) {
+      const f = trail.at(s);
+      if (beltDistance(belts, f.x, f.z) < 9.5) continue;
+      rover(b, f.x, gp.height(f.x, f.z), f.z, yawOf(f.tx, f.tz));
+      break;
+    }
   }
   for (const q of p.ports) if (q.role === 'belt') socket(b, q.x, q.z, q.nx, q.nz);
   return b.build('blank');
@@ -586,10 +726,11 @@ function mine(p: PieceInfo, rng: () => number, belts: readonly PieceBelt[]): THR
     const first = t.points[0]!, d = Math.hypot(first.x - pit.x, first.z - pit.z);
     return { pos: t.pos, path: pathBelt([{ x: pit.x + ((first.x - pit.x) * 14) / d, z: pit.z + ((first.z - pit.z) * 14) / d }, ...t.points]) };
   });
-  const pads = p.mineSlots;
+  const pads = p.mineSlots, base = { x: yard.x + 6, z: yard.z - 21 };
+  const clear = keepClear(p, null).disc(pit.x, pit.z, 21).disc(base.x, base.z, 11.5);
   const gp = ground(p, rng, {
-    belts, flat: tracks.map(t => t.path), craters: 5, step: 2.3, roll: 0.6,
-    keep: (x, z, r) => Math.hypot(x - pit.x, z - pit.z) > 22 + r && pads.every(s => Math.hypot(x - s.x, z - s.z) > 12 + r),
+    belts, flat: tracks.map(t => t.path), craters: 6, step: 2.3, roll: 0.6,
+    keep: (x, z, r) => clear.free(x, z, r * 1.7 + 1.5),
     hole: (x, z) => { const d = Math.hypot(x - pit.x, z - pit.z); return d < PIT - 0.4 ? 0.12 : d < 19.4 ? TOP - 0.06 : null; },
     shade: (x, z) => {
       const d = Math.hypot(x - pit.x, z - pit.z);
@@ -662,7 +803,7 @@ function mine(p: PieceInfo, rng: () => number, belts: readonly PieceBelt[]): THR
   }
 
   // What tells the three mines apart at a glance: one, two or three silos at the yard's far end.
-  const base = { x: yard.x + 6, z: yard.z - 21 }, w = new Works(b, new Roofs());
+  const w = new Works(b, new Roofs());
   for (let i = 0; i < n; i++) {
     const x = base.x + (i - (n - 1) / 2) * 6.4, z = base.z + Math.abs(i - (n - 1) / 2) * 1.2;
     if (beltDistance(belts, x, z) < 7.5) continue;
@@ -671,7 +812,7 @@ function mine(p: PieceInfo, rng: () => number, belts: readonly PieceBelt[]): THR
     b.add(foil, new THREE.CylinderGeometry(2.66, 2.66, 1.6, 14, 1, true), { x, y: TOP + 0.9, z });
     b.add(lamp, new THREE.SphereGeometry(0.45, 8, 6), { x, y: TOP + 8.9, z }, C.red);
   }
-  rocks(b, p, rng, gp, belts, 7, (x, z) => Math.hypot(x - pit.x, z - pit.z) > 20 && pads.every(s => Math.hypot(x - s.x, z - s.z) > 12.5) && tracks.every(t => pathDistance(t.path, x, z, 2) > 7) && Math.hypot(x - base.x, z - base.z) > 12);
+  rocks(b, p, rng, gp, belts, 7, (x, z, r) => clear.free(x, z, r + 1.5));
   return b.build(p.kind);
 }
 

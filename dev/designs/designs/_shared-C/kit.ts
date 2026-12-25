@@ -221,6 +221,8 @@ export class Roofs {
     this.tops.push((px, pz) => { const dx = px - x, dz = pz - z, u = dx * c - dz * s, v = dx * s + dz * c; return Math.abs(u) <= hx && Math.abs(v) <= hz ? eaves + (ridge - eaves) * (1 - Math.abs(v) / hz) : -Infinity; });
     return this;
   }
+  /** Anything else: a function that gives the top at a place (-Infinity where it is not). */
+  add(top: (x: number, z: number) => number): this { this.tops.push(top); return this; }
   y(x: number, z: number): number { let h = this.base; for (const t of this.tops) h = Math.max(h, t(x, z)); return h; }
 }
 
@@ -303,3 +305,45 @@ export function shade(hex: string, t: number): THREE.Color {
   const c = new THREE.Color(hex);
   return t >= 0 ? c.lerp(new THREE.Color('#ffffff'), t) : c.lerp(new THREE.Color('#000000'), -t);
 }
+
+// ── Places to keep clear ────────────────────────────────────────────────────────────────────────
+
+/**
+ * What loose scenery (stones, craters, mesas, props) must stay off: signs, the works' own conveyors,
+ * belt points, where material, meeple and Teleporters stand. Each entry gives the distance to it.
+ */
+export class Clear {
+  private readonly tests: ((x: number, z: number) => number)[] = [];
+  disc(x: number, z: number, r: number): this { this.tests.push((px, pz) => Math.hypot(px - x, pz - z) - r); return this; }
+  /** A rectangle with half sizes hx, hz, turned by yaw. */
+  rect(x: number, z: number, hx: number, hz: number, yaw = 0): this {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    this.tests.push((px, pz) => { const dx = px - x, dz = pz - z, u = Math.abs(dx * c - dz * s) - hx, v = Math.abs(dx * s + dz * c) - hz; return u <= 0 && v <= 0 ? Math.max(u, v) : Math.hypot(Math.max(u, 0), Math.max(v, 0)); });
+    return this;
+  }
+  path(b: PieceBelt, half: number): this { this.tests.push((px, pz) => pathDistance(b, px, pz, 1.2) - half); return this; }
+  plan(poly: readonly P2[]): this { this.tests.push((px, pz) => outside(poly, px, pz)); return this; }
+  /** Distance to the nearest of them (negative inside one). */
+  d(x: number, z: number): number { let d = Infinity; for (const t of this.tests) d = Math.min(d, t(x, z)); return d; }
+  free(x: number, z: number, margin = 0): boolean { return this.d(x, z) > margin; }
+}
+
+/**
+ * The places every piece keeps clear: its belt points, inputs and outputs with what stands on them,
+ * the meeple's place, a mine's two slots and its ore tracks.
+ */
+export function keepClear(p: PieceInfo, meeple?: P2 | null): Clear {
+  const c = new Clear();
+  for (const q of p.ports) if (q.role !== 'disabled') c.disc(q.hole.x, q.hole.z, 5.4);
+  for (const s of p.stubs) {
+    c.path(stubPath(s, 2), 6).disc(s.material.x, s.material.z, 8).disc(s.teleporter.x, s.teleporter.z, 8);
+  }
+  const m = meeple === undefined ? p.meeple : meeple;
+  if (m) c.disc(m.x, m.z, 6.5);
+  for (const s of p.mineSlots) c.disc(s.x, s.z, 12);
+  for (const t of p.tracks) c.path(pathBelt(t.points), 6);
+  return c;
+}
+
+/** A ground plan moved by (dx, dz). */
+export const moved = (poly: readonly P2[], dx: number, dz: number): P2[] => poly.map(q => ({ x: q.x + dx, z: q.z + dz }));
