@@ -100,7 +100,7 @@ export class PrintedLook implements Look {
   readonly castsShadow: boolean = false;
   readonly tall: boolean = false;
   readonly cardBack: THREE.Texture | null = null;
-  readonly pending: number = 0;
+  get pending(): number { return this.unbent.size; }
   readonly waiting: number = 0;
   dry = false;
 
@@ -293,6 +293,7 @@ export class PrintedLook implements Look {
     const key = laid.map(b => `${b.id}/${b.ownerId}/${heads?.get(b.id) ?? ''}`).join('|') + '#' + (f?.colorKey ?? '');
     if (key === this.beltKey) return;
     this.beltKey = key;
+    this.unbent.clear();
     if (this.beltMesh) {
       this.root.remove(this.beltMesh);
       this.beltMesh.geometry.dispose();
@@ -305,23 +306,24 @@ export class PrintedLook implements Look {
     this.root.add(this.beltMesh);
   }
 
-  /** Each belt as it was bent last, so that laying one belt does not bend all the others again. */
-  private readonly bent = new Map<string, { key: string; g: THREE.BufferGeometry }>();
+  /** Each belt as it was bent last, near and far, so that laying one belt does not bend all the others again. */
+  private readonly bent = new Map<string, { key: string; near?: THREE.BufferGeometry; far?: THREE.BufferGeometry }>();
+  /** How to bend the belts of the state shown whose other level of detail is still missing (done in `work`). */
+  private readonly unbent = new Map<string, () => void>();
 
   private bentTogether(game: NonNullable<LookFrame['game']>, laid: readonly Belt[], heads: ReadonlyMap<string, number>): THREE.BufferGeometry {
-    const f = this.frame!, lifts = this.places.lifts(game), gs: THREE.BufferGeometry[] = [];
-    const pieces = new Map(game.board.map(p => [p.id, p])), all = new Set(laid.map(b => b.id));
+    const f = this.frame!, lifts = this.places.lifts(game), pieces = new Map(game.board.map(p => [p.id, p])), all = new Set(laid.map(b => b.id));
     for (const id of this.bent.keys()) if (!all.has(id)) this.bent.delete(id);
-    const todo: { belt: Belt; key: string }[] = [];
-    const keyed = laid.map((belt) => {
-      const p = pieces.get(belt.pieceId), lift = lifts.get(belt.id);
-      const key = `${this.far}|${p ? `${p.type}|${p.coord.q},${p.coord.r},${p.rotation ?? 0}` : ''}|${belt.fromPoint}>${belt.toPoint}|${heads.get(belt.id) ?? ''}|${f.colorOf(belt.ownerId).getHexString()}|${lift?.max ? lift.lift.map(v => v.toFixed(3)).join() : ''}`;
-      if (this.bent.get(belt.id)?.key !== key) todo.push({ belt, key });
-      return belt.id;
-    });
-    for (const { belt, key } of todo) this.bent.set(belt.id, { key, g: bendBelts(this.far ? this.beltFar : this.beltBase, game, b => f.colorOf(b), [belt], heads) });
-    for (const id of keyed) gs.push(this.bent.get(id)!.g);
-    return joinBent(gs);
+    const now = this.far ? 'far' : 'near', other = this.far ? 'near' : 'far';
+    return joinBent(laid.map((belt) => {
+      const p = pieces.get(belt.pieceId), lift = lifts.get(belt.id), color = f.colorOf(belt.ownerId);
+      const key = `${p ? `${p.type}|${p.coord.q},${p.coord.r},${p.rotation ?? 0}` : ''}|${belt.fromPoint}>${belt.toPoint}|${heads.get(belt.id) ?? ''}|${color.getHexString()}|${lift?.max ? lift.lift.map(v => v.toFixed(3)).join() : ''}`;
+      let b = this.bent.get(belt.id);
+      if (b?.key !== key) this.bent.set(belt.id, b = { key });
+      const entry = b, bend = (d: 'near' | 'far'): THREE.BufferGeometry => entry[d] ??= bendBelts(d === 'far' ? this.beltFar : this.beltBase, { board: p ? [p] : [], belts: game.belts }, () => color, [belt], heads, lifts);
+      if (!entry[other]) this.unbent.set(belt.id, () => { bend(other); });
+      return bend(now);
+    }));
   }
 
   private away(from: Map<string, THREE.Mesh>, id: string, mesh: THREE.Mesh): void {
@@ -376,7 +378,15 @@ export class PrintedLook implements Look {
   get moving(): number { return this.portals.count; }
   /** Set the portals' swirl time (seconds); a fixed value gives a still frame. */
   setTime(t: number): void { this.portalMat.uniforms['uTime']!.value = t; }
-  work(_ms: number): boolean { return false; }
+  work(ms: number): boolean {
+    const t0 = performance.now();
+    for (const [id, bend] of this.unbent) {
+      if (performance.now() - t0 >= ms) break;
+      this.unbent.delete(id);
+      bend();
+    }
+    return false;
+  }
 
   dispose(): void {
     for (const [id, mesh] of this.dropBelts) this.away(this.dropBelts, id, mesh);
@@ -387,6 +397,8 @@ export class PrintedLook implements Look {
     for (const parts of this.tileParts.values()) for (const p of parts) p.dispose();
     this.atlas.dispose();
     this.beltMesh?.geometry.dispose();
+    this.bent.clear();
+    this.unbent.clear();
     this.root.clear();
   }
 }

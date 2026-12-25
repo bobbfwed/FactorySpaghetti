@@ -101,7 +101,7 @@ export class FlatLook implements Look {
   }
   private readonly failed = new Set<string>();
 
-  get pending(): number { return this.waiting + this.later.length + this.loading.size; }
+  get pending(): number { return this.waiting + this.later.length + this.loading.size + (this.dry ? 0 : this.base.pending); }
   get waiting(): number { let n = 0; for (const k of this.wanted) if (!this.faces.has(k) && !this.failed.has(k)) n++; return n; }
 
   work(ms: number): boolean {
@@ -111,6 +111,7 @@ export class FlatLook implements Look {
       if (next === undefined) break;
       this.load(next);
     }
+    if (!this.dry && this.waiting === 0) this.base.work(Math.max(1, ms - (performance.now() - t0)));
     const news = this.news;
     this.news = false;
     return news;

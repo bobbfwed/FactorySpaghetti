@@ -69,10 +69,10 @@ export function bendBelts(
   /** The belts to draw (default all); which way each points is decided by the whole of `game`. */
   draw: Pick<GameState, 'belts'>['belts'] = game.belts,
   heads: ReadonlyMap<string, number> = beltHeadMap(game),
+  // Arches come from all of `game` (laying order), so a belt drawn alone is arched as on the board.
+  lifts: ReadonlyMap<string, LiftProfile> = beltLifts(game),
 ): THREE.BufferGeometry {
   const items: BeltItem[] = [];
-  // Arches come from all of `game` (laying order), so a belt drawn alone is arched as on the board.
-  const lifts = beltLifts(game);
   for (const b of draw) {
     const piece = game.board.find(p => p.id === b.pieceId);
     if (!piece) continue;
