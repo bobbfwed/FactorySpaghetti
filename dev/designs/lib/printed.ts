@@ -30,7 +30,11 @@ export class Printed {
   private readonly beltMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
   private readonly portalGeo = portalGeometry();
   private readonly portalMat = portalMaterial();
-  constructor(private readonly lib: ModelLib) {}
+  private constructor(private readonly lib: ModelLib) {}
+
+  private static readonly made = new WeakMap<ModelLib, Printed>();
+  /** One set for all the tables of the page. */
+  static of(lib: ModelLib): Printed { let p = Printed.made.get(lib); if (!p) Printed.made.set(lib, p = new Printed(lib)); return p; }
 
   private mat(part: string, base: THREE.MeshStandardMaterial, color: string): THREE.MeshStandardMaterial {
     const k = `${part}|${color}`;

@@ -8,7 +8,7 @@ import {
   MINE_SLOT_MODEL, MODULE_SQUARE, bufferSlotWorld, buildingMeepleWorld, edgeNormal, hexCentreOf, hexCorner, piecePlacement,
   pointCount, pointFrame, pointRole, pointWorld, positionsWithRole, stubLine, teleporterPlacement, worldToModel, type XZ,
 } from '../../../src/table/layout';
-import { PIECE_KINDS, type Edge, type P2, type PieceInfo, type PieceKind, type Port, type Stub } from './types';
+import { PIECE_KINDS, type Track, type Edge, type P2, type PieceInfo, type PieceKind, type Port, type Stub } from './types';
 
 /** A piece of that kind lying at the origin, unturned. */
 export function localPiece(kind: PieceKind): BoardPiece {
@@ -18,6 +18,23 @@ export function localPiece(kind: PieceKind): BoardPiece {
 
 export const kindOf = (p: Pick<BoardPiece, 'type' | 'id'>): PieceKind =>
   (p.type === 'mine' ? (p.id === 'mine-2' || p.id === 'mine-3' ? p.id : 'mine-1') : p.type);
+
+/** Mine 1's three winding tracks, read off the printed piece (docs/reference/current-mine-1-starting.png). */
+const WINDING: Readonly<Record<number, readonly (readonly [number, number])[]>> = {
+  15: [[-20, 3.9], [-3, 9.6], [7, 13.3], [11.4, 18.5], [9.3, 25.2]],
+  17: [[-20, 3.9], [-3, 9.6], [12, 16], [35, 19.8], [52.5, 16], [61, 10], [68.8, 9.1]],
+  23: [[-20, -4.7], [-3, -10.2], [13.2, -18], [24.5, -20.3], [29.2, -25], [25.1, -34.4]],
+};
+function smooth(p: readonly (readonly [number, number])[]): P2[] {
+  const out: P2[] = [], at = (i: number): readonly [number, number] => p[Math.min(p.length - 1, Math.max(0, i))]!;
+  for (let i = 0; i < p.length - 1; i++) for (let j = 0; j < 8; j++) {
+    const t = j / 8, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2);
+    const f = (k: 0 | 1): number => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t);
+    out.push({ x: f(0), z: f(1) });
+  }
+  const e = p[p.length - 1]!;
+  return [...out, { x: e[0], z: e[1] }];
+}
 
 const clean = (v: number): number => (Math.abs(v) < 1e-9 ? 0 : v);
 
@@ -62,6 +79,11 @@ function make(kind: PieceKind): PieceInfo {
       });
     }
   }
+  const tracks = ports.filter(p => p.role === 'ore_output').map((p): Track => {
+    if (WINDING[p.pos]) return { pos: p.pos, points: smooth(WINDING[p.pos]!) };
+    const c = hexCentres[0]!, d = Math.hypot(p.x - c.x, p.z - c.z);
+    return { pos: p.pos, points: [{ x: c.x + ((p.x - c.x) * 15) / d, z: c.z + ((p.z - c.z) * 15) / d }, { x: p.x, z: p.z }] };
+  });
   const building = !mine && kind !== 'blank';
   const recipe = mine ? undefined : FACTORY_RECIPES[kind as keyof typeof FACTORY_RECIPES];
   const n = mine ? Number(kind.slice(-1)) : 0;
@@ -74,6 +96,7 @@ function make(kind: PieceKind): PieceInfo {
       { ...slots[0], what: 'resource', material: (['ore', 'plate', 'sphere'] as const)[n - 1]! },
       { ...slots[1], what: 'upgrade', squares: MINE_UPGRADE_REWARDS[n - 1]! },
     ] : [],
+    tracks,
     power: recipe ? (FACTORY_POWER_COST[recipe.product as 'plate' | 'sphere' | 'tesseract'] as 1 | 2 | 3) : 0,
     recipe: recipe ? { inputs: recipe.inputs, product: recipe.product } : null,
   };

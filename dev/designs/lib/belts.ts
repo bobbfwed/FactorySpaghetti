@@ -19,8 +19,9 @@ import type { BeltEnd, BeltFrame, BeltSize, PieceBelt, PieceInfo, SolidDesign } 
 
 export const DEFAULT_BELT_SIZE: BeltSize = { width: 6.6, height: 1.5 };
 const STEP = 0.5;
-/** Belts are flat this far in from each hole (beltLift.ts LIFT_END). */
+/** Today's belts are flat this far in from each hole (beltLift.ts LIFT_END: the rigid end with its peg). A design's own belt has no peg, so its ramps may begin almost at the tile's edge. */
 const FLAT_END = 3.5;
+const OWN_FLAT_END = -4;
 const CLEARANCE = 0.15;
 
 interface Line { readonly pts: XZ[]; readonly len: number[]; readonly total: number }
@@ -41,36 +42,48 @@ function crossings(k: Line, j: Line): { sk: number; sj: number }[] {
   return out;
 }
 
-const read = (a: readonly number[], len: number, s: number): number => {
-  const f = Math.min(Math.max(s / len, 0), 1) * (a.length - 1), i = Math.min(a.length - 2, Math.floor(f));
-  return a[i]! + (a[i + 1]! - a[i]!) * (f - i);
-};
+function overlap(k: Line, s0: number, s1: number, j: Line, width: number): boolean {
+  for (let s = s0; s <= s1; s += 1) {
+    const p = curveFrameAt(k, s / k.total).p;
+    if (!j.pts.some(q => Math.hypot(q.x - p.x, q.z - p.z) < width)) return false;
+  }
+  return true;
+}
 
-/** Heights above the normal belt place for belts in laying order, sampled evenly along each. `base`: the design's own lift. */
-function heights(lines: readonly Line[], size: BeltSize, base: readonly ((s: number) => number)[]): number[][] {
+type Height = (s: number) => number;
+/** Heights above the normal belt place for belts in laying order. `base`: the design's own lift; `end`: flat up to there from each hole. */
+function heights(lines: readonly Line[], size: BeltSize, base: readonly Height[], end: number): Height[] {
   const level = size.height + CLEARANCE;
-  const out: number[][] = [];
+  const out: Height[] = [];
+  const owns = lines.map((l, i): Height => s => (s <= 0 || s >= l.total ? 0 : Math.max(0, base[i]!(s))));
   lines.forEach((k, ki) => {
-    const n = Math.max(2, Math.ceil(k.total / STEP));
-    const own = Array.from({ length: n + 1 }, (_, i) => Math.max(0, base[ki]!((i / n) * k.total)));
-    const range = (arr: readonly number[], len: number, a: number, b: number): [number, number] => {
+    const own = owns[ki]!;
+    const range = (f: Height, a: number, b: number): [number, number] => {
       let lo = Infinity, hi = -Infinity;
-      for (let s = a; s <= b + 1e-6; s += Math.max(0.05, (b - a) / 40)) { const v = read(arr, len, s); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      for (let s = a; s <= b + 1e-6; s += Math.max(0.05, (b - a) / 40)) { const v = f(s); lo = Math.min(lo, v); hi = Math.max(hi, v); }
       return [lo, hi];
     };
     const tops: { a: number; b: number; h: number }[] = [];
     for (let ji = 0; ji < ki; ji++) {
       const j = lines[ji]!;
-      for (const c of crossings(k, j)) {
+      const met = crossings(k, j).sort((x, y) => x.sk - y.sk);
+      met.forEach((c, m) => {
         const tk = curveFrameAt(k, c.sk / k.total).t, tj = curveFrameAt(j, c.sj / j.total).t;
         const sin = Math.abs(cross(tk.x, tk.z, tj.x, tj.z)), cos = Math.abs(tk.x * tj.x + tk.z * tj.z);
         const most = 1.5 * size.width, half = Math.min(most, ((size.width / 2) * (1 + cos)) / Math.max(sin, 1e-3)) + 0.4;
-        const [jLo, jHi] = range(out[ji]!, j.total, c.sj - half, c.sj + half);
-        const [kLo, kHi] = range(own, k.total, c.sk - half, c.sk + half);
-        if (kHi + level <= jLo) continue; // passes under a bridge
+        const jHi = range(out[ji]!, c.sj - half, c.sj + half)[1], jLo = range(owns[ji]!, c.sj - half, c.sj + half)[0];
+        const [kLo, kHi] = range(own, c.sk - half, c.sk + half);
+        // Under a bridge the design built (not a mere arch), with room for material and one more belt.
+        if (kHi + 2 * level + 4 <= jLo) return;
         const need = jHi + level - kLo;
         if (need > 0.01) tops.push({ a: c.sk - half, b: c.sk + half, h: need });
-      }
+        // Two curves that meet twice and overlap all the way between: this one lies on the other there.
+        const next = met[m + 1];
+        if (next && overlap(k, c.sk, next.sk, j, size.width)) {
+          const h = range(out[ji]!, Math.min(c.sj, next.sj) - 0.4, Math.max(c.sj, next.sj) + 0.4)[1] + level - range(own, c.sk, next.sk)[0];
+          if (h > 0.01) tops.push({ a: c.sk, b: next.sk, h });
+        }
+      });
     }
     // Arches whose ramps would meet become one (as in beltLift.ts).
     const rampOf = (h: number): number => Math.max(5.5, 3 * h);
@@ -81,19 +94,18 @@ function heights(lines: readonly Line[], size: BeltSize, base: readonly ((s: num
       if (cur && t.a - rampOf(t.h) < cur.b + rampOf(cur.h)) { cur.b = Math.max(cur.b, t.b); cur.h = Math.max(cur.h, t.h); } else merged.push({ ...t });
     }
     const arches = merged.map(t => {
-      let a = Math.max(t.a, FLAT_END + 1.5), b = Math.min(t.b, k.total - FLAT_END - 1.5);
+      let a = Math.max(t.a, end + 1.5), b = Math.min(t.b, k.total - end - 1.5);
       if (b < a) a = b = (a + b) / 2;
-      return { a, b, h: t.h, rl: Math.max(1.5, Math.min(rampOf(t.h), a - FLAT_END)), rr: Math.max(1.5, Math.min(rampOf(t.h), k.total - FLAT_END - b)) };
+      return { a, b, h: t.h, rl: Math.max(1.5, Math.min(rampOf(t.h), a - end)), rr: Math.max(1.5, Math.min(rampOf(t.h), k.total - end - b)) };
     });
-    out.push(own.map((v, i) => {
-      const s = (i / n) * k.total;
+    out.push(s => {
       let up = 0;
       for (const x of arches) {
         const e = s < x.a ? (x.a - s) / x.rl : s > x.b ? (s - x.b) / x.rr : 0;
         if (e < 1) up = Math.max(up, (x.h * (1 + Math.cos(Math.PI * e))) / 2);
       }
-      return v + up;
-    }));
+      return own(s) + up;
+    });
   });
   return out;
 }
@@ -159,45 +171,45 @@ export function boardBelts(board: readonly BoardPiece[], belts: readonly Belt[],
   const all = new Array<BoardBelt>(belts.length);
   for (const [pieceId, ids] of onPiece) {
     const piece = pieces.get(pieceId)!, info: PieceInfo = pieceInfo(kindOf(piece));
-    const make = (i: number, index: number, lift: readonly number[]): BoardBelt => {
+    const make = (i: number, index: number, up: Height): BoardBelt => {
       const b = belts[i]!, { curve, line } = lines[i]!, L = line.total, owner = colors[b.ownerId]!;
       const p0 = line.pts[0]!, p1 = line.pts[line.pts.length - 1]!;
       // Beyond the holes the belt runs straight out, square to the edge.
       const n0 = info.ports.find(p => p.pos === dirs[i]!.tail)!, n1 = info.ports.find(p => p.pos === dirs[i]!.head)!;
+      const level = (v: number): { y: number; slope: number } => ({ y: TILE_TOP + up(v), slope: (up(v + 0.25) - up(v - 0.25)) / 0.5 });
       const frame = (s: number): BeltFrame => {
         const v = Math.min(L + POINT_INSET, Math.max(-POINT_INSET, s));
-        if (v <= 0) return { x: p0.x - n0.nx * v, z: p0.z - n0.nz * v, tx: -n0.nx, tz: -n0.nz, y: TILE_TOP, slope: 0 };
-        if (v >= L) return { x: p1.x + n1.nx * (v - L), z: p1.z + n1.nz * (v - L), tx: n1.nx, tz: n1.nz, y: TILE_TOP, slope: 0 };
+        if (v <= 0) return { x: p0.x - n0.nx * v, z: p0.z - n0.nz * v, tx: -n0.nx, tz: -n0.nz, ...level(v) };
+        if (v >= L) return { x: p1.x + n1.nx * (v - L), z: p1.z + n1.nz * (v - L), tx: n1.nx, tz: n1.nz, ...level(v) };
         // The direction is blended between the samples, so swept shapes turn smoothly.
         const f = curveFrameAt(line, v / L), a = curveFrameAt(line, Math.max(0, v - 0.6) / L).t, c = curveFrameAt(line, Math.min(L, v + 0.6) / L).t;
         const m = Math.hypot(a.x + c.x, a.z + c.z) || 1;
-        const y = read(lift, L, v), dy = read(lift, L, v + 0.25) - read(lift, L, v - 0.25);
-        return { x: f.p.x, z: f.p.z, tx: (a.x + c.x) / m, tz: (a.z + c.z) / m, y: TILE_TOP + y, slope: dy / 0.5 };
+        return { x: f.p.x, z: f.p.z, tx: (a.x + c.x) / m, tz: (a.z + c.z) / m, ...level(v) };
       };
       const run = runs[chainOf[i]!]!, first = start[i]!, long = L + 2 * POINT_INSET;
       return {
         id: b.id, pieceId, index, from: dirs[i]!.tail, to: dirs[i]!.head, owner, color: PLAYER_COLOR_HEX[owner], curve, length: L,
-        s0: -POINT_INSET, s1: L + POINT_INSET, at: frame, prev: ends[i]!.prev.end, next: ends[i]!.next.end, chain: chainOf[i]!, chainStart: first, size, lift,
+        s0: -POINT_INSET, s1: L + POINT_INSET, at: frame, prev: ends[i]!.prev.end, next: ends[i]!.next.end, chain: chainOf[i]!, chainStart: first, size, lift: Array.from({ length: Math.ceil(L / STEP) + 1 }, (_, q) => up((q / Math.ceil(L / STEP)) * L)),
         cargo: cargo[runs.indexOf(run)]!.filter(m => m.at >= first && m.at < first + long).map(m => ({ material: m.material, s: m.at - first - POINT_INSET })),
       };
     };
     const base = ids.map((i, k) => {
       if (!design?.beltLift) return () => 0;
-      const flat = make(i, k, [0, 0]), L = flat.length;
+      const flat = make(i, k, () => 0), L = flat.length;
       return (s: number): number => design.beltLift!(info, flat, s) * smoothstep(0, 1, Math.min((s - FLAT_END) / 4, (L - FLAT_END - s) / 4));
     });
-    const lifts = heights(ids.map(i => lines[i]!.line), size, base);
+    const lifts = heights(ids.map(i => lines[i]!.line), size, base, design?.parts?.belt ? OWN_FLAT_END : FLAT_END);
     ids.forEach((i, k) => { all[i] = make(i, k, lifts[k]!); });
   }
   const chains = runs.map((r, id): BeltChain => ({ id, belts: r.ids.map(i => all[i]!), length: r.length, loop: r.loop, cargo: cargo[id]! }));
   return { all, chains, byPiece: new Map([...onPiece].map(([id, ids]) => [id, ids.map(i => all[i]!)])) };
 }
 
-/** Where cargo is on its chain after it has moved: the belt and the distance s along it. */
-export function onChain(c: BeltChain, at: number): { belt: BoardBelt; s: number } {
+/** Where cargo is on its chain after it has moved: the belt, the distance s along it, and its size (it grows in and shrinks away at the chain's ends). */
+export function onChain(c: BeltChain, at: number): { belt: BoardBelt; s: number; end: number } {
   const v = ((at % c.length) + c.length) % c.length;
   let k = 0;
   while (k < c.belts.length - 1 && c.belts[k + 1]!.chainStart <= v) k++;
   const belt = c.belts[k]!;
-  return { belt, s: v - belt.chainStart + belt.s0 };
+  return { belt, s: v - belt.chainStart + belt.s0, end: c.loop ? 1 : Math.max(0.001, smoothstep(1, 8, Math.min(v, c.length - v))) };
 }

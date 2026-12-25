@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { Builder, beltCrossings, canvasTexture, hexGround, numeral, portalFrame, sweepBelt, tunnelMaterial } from '../../lib/solid';
-import { edgeSymmetricNoise } from '../../lib/noise';
+import { edgeSymmetricNoise, smoothstep } from '../../lib/noise';
 import { FACE_VIEWER, type P2, type PieceInfo, type Seat, type SolidDesign } from '../../lib/types';
 
 // Materials are made once and shared: that keeps the draw calls and shader programs few.
@@ -34,7 +34,7 @@ const rail = (color: string): THREE.Material => {
 
 /** The building's footprint: half sizes, and its height. */
 const HALL: Record<string, { hx: number; hz: number; h: number }> = {
-  plateFact: { hx: 15, hz: 13, h: 13 }, sphereFact: { hx: 16, hz: 14, h: 16 }, tesseractFact: { hx: 17, hz: 14, h: 19 }, powerPlant: { hx: 15, hz: 13, h: 13 },
+  plateFact: { hx: 15, hz: 13, h: 13 }, sphereFact: { hx: 16, hz: 14, h: 18 }, tesseractFact: { hx: 17, hz: 14, h: 19 }, powerPlant: { hx: 15, hz: 13, h: 13 },
 };
 const corners = (hx: number, hz: number): P2[] => [{ x: -hx, z: -hz }, { x: hx, z: -hz }, { x: hx, z: hz }, { x: -hx, z: hz }];
 const seats = (p: PieceInfo): Seat[] => [-9.4, 0, 9.4].map(x => ({ x, y: TOP + HALL[p.kind]!.h, z: 4, faces: 'fixed' as const }));
@@ -54,7 +54,7 @@ const design: SolidDesign = {
     const c = new THREE.Color();
     b.add(ground, hexGround(p, {
       height: (x, z) => 3 - (variant === 1 && belts.length === 0 ? 1.6 * Math.max(0, 1 - Math.hypot(x, z) / 14) : 0),
-      color: (x, z) => c.setHSL(0.09, 0.12, 0.42 + n(x, z) * 0.16),
+      color: (x, z) => c.setHSL(0.09, 0.12, 0.42 + n(x, z) * 0.16, THREE.SRGBColorSpace),
     }));
     if (p.mineSlots.length > 0) {
       const [m] = p.hexCentres;
@@ -67,9 +67,12 @@ const design: SolidDesign = {
     if (!hall) return b.build(p.kind);
     // The walls let the belts through; frames stand where they pass.
     const { hx, hz, h } = hall, foot = corners(hx, hz);
-    b.box(tunnelMaterial(wall, belts, { height: 9 }), hx * 2, h - 1.5, hz * 2, { y: TOP });
+    // (They start half a millimetre down in the ground: two faces in one plane would flicker.)
+    b.box(tunnelMaterial(wall, belts, { height: 9 }), hx * 2, h - 1, hz * 2, { y: TOP - 0.5 });
     b.box(roof, hx * 2 + 1.6, 1.5, hz * 2 + 1.6, { y: TOP + h - 1.5 });
-    for (const belt of belts) for (const x of beltCrossings(foot, belt)) b.add(trim, portalFrame(x, { width: BELT.width + 2.4, height: 9 }));
+    for (const belt of belts) for (const x of beltCrossings(foot, belt)) b.add(trim, portalFrame(x, { width: BELT.width + 2.4, height: 9, wall: foot }));
+    // Posts under belts that beltLift raises.
+    if (p.kind === 'sphereFact') for (const belt of belts) for (let s = 5; s < belt.length - 4; s += 8) { const f = belt.at(s); if (f.y > TOP + 1) b.box(dark, 1.4, f.y - TOP, 6, { x: f.x, y: TOP, z: f.z, yaw: Math.atan2(-f.tz, f.tx) }); }
     // Inputs and outputs: a ramp each, an arrow's worth of colour on the outputs.
     for (const s of p.stubs) b.box(s.kind === 'input' ? dark : trim, 8, 0.7, s.length, { x: s.start.x + (s.dir.x * s.length) / 2, y: TOP, z: s.start.z + (s.dir.z * s.length) / 2, yaw: Math.atan2(s.dir.x, s.dir.z) });
     // The power it takes: one light each. The slots for the cartridges, lit when taken.
@@ -109,6 +112,8 @@ const design: SolidDesign = {
       return b.build(m);
     },
   },
+  // In the Sphere Factory belts run 3 mm up, on posts.
+  beltLift: (p, b, s) => (p.kind === 'sphereFact' ? 3 * smoothstep(4, 16, Math.min(s, b.length - s)) : 0),
   moduleSeats: seats,
   meepleSpot: (p, slot) => { const s = p.mineSlots[slot] ?? p.meeple ?? { x: 0, z: 0 }; return { x: s.x, z: s.z, y: p.mineSlots.length > 0 ? TOP + 0.8 : TOP }; },
   materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + 0.7 }),

@@ -90,7 +90,7 @@ export function flatTile(d: FlatDesign, kind: PieceKind, variant: number, anisot
   // The cut: the print darkens a little right at the edge.
   const ctx = face.getContext('2d')!, cut = d.look?.cutLine ?? 0.35;
   hexPath(ctx, info, 0, ROUND);
-  ctx.strokeStyle = `rgba(20,16,14,${cut})`; ctx.lineWidth = 0.7;
+  ctx.strokeStyle = `rgba(20,16,14,${cut})`; ctx.lineWidth = 0.5;
   ctx.stroke();
   const map = new THREE.CanvasTexture(face);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -145,16 +145,17 @@ export function seamCheck(d: FlatDesign): SeamResult[] {
   const diff = (a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: number): number => Math.sqrt([0, 1, 2].reduce((s, k) => s + (a[i * 3 + k]! - b[j * 3 + k]!) ** 2, 0) / 3);
   const round = (v: number): number => Math.round(v * 10) / 10;
   return rows.map(r => {
-    let all = 0, n = 0, worst = 0, ga = 0, gn = 0, gw = 0, mir = 0, at = '';
+    let all = 0, n = 0, worst = 0, ga = 0, gn = 0, gw = 0, mir = 0, mn = 0, at = '';
     r.edges.forEach((e, ei) => {
       for (let i = 0; i < N; i++) {
         const v = diff(e.rgb, i, ref, i);
         all += v; n++; worst = Math.max(worst, v);
         if (!e.ground[i]) continue;
-        ga += v; gn++; mir += diff(e.rgb, i, e.rgb, N - 1 - i);
+        ga += v; gn++;
+        if (e.ground[N - 1 - i]) { mir += diff(e.rgb, i, e.rgb, N - 1 - i); mn++; }
         if (v > gw) { gw = v; at = `edge ${ei}, ${round(-HALF + (2 * HALF * i) / (N - 1))} mm`; }
       }
     });
-    return { piece: r.piece, mean: round(all / n), worst: round(worst), groundMean: round(ga / Math.max(1, gn)), groundWorst: round(gw), mirror: round(mir / Math.max(1, gn)), at };
+    return { piece: r.piece, mean: round(all / n), worst: round(worst), groundMean: round(ga / Math.max(1, gn)), groundWorst: round(gw), mirror: round(mir / Math.max(1, mn)), at };
   });
 }

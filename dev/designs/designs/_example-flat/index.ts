@@ -1,7 +1,7 @@
 // A deliberately plain flat design: proves the interface, and shows the least a design must do.
 // Folders whose name starts with "_" are not listed in the viewer; open with ?design=_example-flat.
 
-import { bolt, css, fillFace, icon, paintField, plus, ramp, stackedSquares, strokeStub } from '../../lib/flat';
+import { bolt, css, fillFace, icon, paintField, plus, polyline, ramp, stackedSquares, strokeStub } from '../../lib/flat';
 import { edgeSymmetricNoise } from '../../lib/noise';
 import type { FlatDesign, Material } from '../../lib/types';
 
@@ -26,8 +26,8 @@ const design: FlatDesign = {
     if (p.mineSlots.length > 0) {
       const c = p.hexCentres[0]!;
       ctx.strokeStyle = '#2a2320'; ctx.lineWidth = 6;
-      for (const q of p.ports) if (q.role === 'ore_output' && q.x < 0) { ctx.beginPath(); ctx.moveTo(c.x, c.z); ctx.lineTo(q.x, q.z); ctx.stroke(); }
-      for (const q of p.ports) if (q.role === 'ore_output' && q.x >= 0) { ctx.beginPath(); ctx.moveTo(c.x, c.z); ctx.quadraticCurveTo(q.x - q.nx * 25, q.z - q.nz * 25, q.x, q.z); ctx.stroke(); }
+      ctx.lineJoin = 'round';
+      for (const t of p.tracks) { polyline(ctx, [c, ...t.points]); ctx.stroke(); }
       ctx.beginPath(); ctx.arc(c.x, c.z, 15, 0, Math.PI * 2); ctx.fillStyle = '#2a2320'; ctx.fill();
       for (const s of p.mineSlots) {
         if (s.what === 'resource') icon(ctx, s.material!, s.x, s.z, 15, { fill: GREEN[s.material!], stroke: '#fff', width: 0.6 });

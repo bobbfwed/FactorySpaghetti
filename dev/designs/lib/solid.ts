@@ -254,18 +254,27 @@ export function beltDistance(belts: readonly PieceBelt[], x: number, z: number):
 /**
  * An upright arch or square frame round a belt where it passes a wall: `width` x `height` clear
  * opening (from the belt's underside), `bar` mm thick, `depth` mm along the belt. Its legs reach
- * down `foot` mm below the belt (default to the table).
+ * down `foot` mm below the belt (default to the table). It stands square to the belt; give `wall`, the
+ * footprint the crossing came from, to lay it flat against that wall instead, as wide as the slanting
+ * opening is there.
  */
-export function portalFrame(c: Crossing, o: { width: number; height: number; bar?: number; depth?: number; round?: boolean; foot?: number }): THREE.BufferGeometry {
-  const bar = o.bar ?? 1.2, depth = o.depth ?? 2, foot = o.foot ?? c.y, w = o.width / 2, W = w + bar;
-  const s = new THREE.Shape(), r = o.round ? w : 0;
+export function portalFrame(c: Crossing, o: { width: number; height: number; bar?: number; depth?: number; round?: boolean; foot?: number; wall?: readonly P2[] }): THREE.BufferGeometry {
+  // The way through it: along the belt, or straight through the wall.
+  let nx = c.tx, nz = c.tz, wider = 1;
+  if (o.wall) {
+    const a = o.wall[c.side]!, b = o.wall[(c.side + 1) % o.wall.length]!, l = Math.hypot(b.x - a.x, b.z - a.z);
+    nx = (b.z - a.z) / l; nz = -(b.x - a.x) / l;
+    wider = 1 / Math.max(0.35, Math.abs(nx * c.tx + nz * c.tz));
+  }
+  const bar = o.bar ?? 1.2, depth = o.depth ?? 2, foot = o.foot ?? c.y, w = (o.width / 2) * wider, W = w + bar;
+  const s = new THREE.Shape(), r = o.round ? Math.min(o.width / 2, o.height) : 0;
   s.moveTo(-W, -foot); s.lineTo(-W, o.height - r);
-  if (o.round) s.absarc(0, o.height - r, W, Math.PI, 0, true); else { s.lineTo(-W, o.height + bar); s.lineTo(W, o.height + bar); }
+  if (o.round) s.absellipse(0, o.height - r, W, r + bar, Math.PI, 0, true); else { s.lineTo(-W, o.height + bar); s.lineTo(W, o.height + bar); }
   s.lineTo(W, -foot); s.lineTo(w, -foot); s.lineTo(w, o.height - r);
-  if (o.round) s.absarc(0, o.height - r, w, 0, Math.PI, false); else { s.lineTo(w, o.height); s.lineTo(-w, o.height); }
+  if (o.round) s.absellipse(0, o.height - r, w, r, 0, Math.PI, false); else { s.lineTo(w, o.height); s.lineTo(-w, o.height); }
   s.lineTo(-w, -foot); s.closePath();
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -depth / 2);
-  return g.rotateY(Math.atan2(c.tx, c.tz)).translate(c.x, c.y, c.z);
+  return g.rotateY(Math.atan2(nx, nz)).translate(c.x, c.y, c.z);
 }
 
 const TUNNEL_POINTS = 20;

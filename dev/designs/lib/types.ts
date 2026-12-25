@@ -55,6 +55,9 @@ export interface Stub {
   readonly teleporter: { readonly x: number; readonly z: number; readonly yaw: number };
 }
 
+/** Mines: the way ore takes from the disc in the rayed hex (radius 15 mm) to one exit, as printed today. */
+export interface Track { readonly pos: number; /** A smooth line, from the disc's rim to the tile's edge. On mine 1 three of them wind through the second hex, clear of the two mine slots. */ readonly points: readonly P2[] }
+
 export interface MineSlot { readonly x: number; readonly z: number; readonly what: 'resource' | 'upgrade'; readonly material?: Material; readonly squares?: number }
 
 /** Everything a design needs to know about a piece, in the model frame. */
@@ -75,6 +78,7 @@ export interface PieceInfo {
   readonly meeple: P2 | null;
   /** Mines: where a meeple is set for the resource (mine 1 ore, 2 plate, 3 sphere) and for the upgrade (2, 3, 4 squares). */
   readonly mineSlots: readonly MineSlot[];
+  readonly tracks: readonly Track[];
   /** Power Tokens a factory costs to run (0 on everything else; a Power Plant makes power). */
   readonly power: 0 | 1 | 2 | 3;
   readonly recipe: { readonly inputs: readonly (readonly Material[])[]; readonly product: Material } | null;

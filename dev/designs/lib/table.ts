@@ -63,12 +63,13 @@ export class DesignTable {
   private readonly solid: SolidDesign | null;
   private readonly printed: Printed;
   private readonly env: THREE.Texture | null = null;
+  private groundMap: THREE.Texture | null = null;
   private lastAz = NaN;
   private lastT = NaN;
 
   constructor(private readonly renderer: THREE.WebGLRenderer, lib: ModelLib, private readonly design: Design | null, readonly stage: Stage) {
     this.solid = design?.type === 'solid' ? design : null;
-    this.printed = new Printed(lib);
+    this.printed = Printed.of(lib);
     const base = design ? (design.type === 'flat' ? FLAT_LOOK : SOLID_LOOK) : GAME_LOOK, own = design?.look ?? {};
     this.look = { ...base, ...own, sun: { ...base.sun, ...own.sun }, sky: { ...base.sky, ...own.sky }, fill: { ...base.fill, ...own.fill } };
     this.bounds = stageBounds(stage);
@@ -120,6 +121,7 @@ export class DesignTable {
       map.wrapS = map.wrapT = THREE.RepeatWrapping;
       map.repeat.setScalar(12000 / (t.size ?? 600));
     } else if (!t.color) map = woodTexture();
+    this.groundMap = map;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), new THREE.MeshStandardMaterial({ map, color: map ? '#ffffff' : t.color ?? '#ffffff', roughness: t.roughness ?? 0.82, metalness: t.metalness ?? 0 }));
     m.rotation.x = -Math.PI / 2;
     m.position.y = -0.05;
@@ -211,14 +213,18 @@ export class DesignTable {
     }
 
     // Material riding on the belts.
+    const byId = new Map(stage.board.map(p => [p.id, p]));
     const speed = solid?.beltSpeed ?? 0, surface = solid?.beltSurface ?? (solid?.beltSize?.height ?? 1.5);
     for (const c of belts.chains) for (const g of c.cargo) {
       const x = this.material(g.material);
-      this.put(x.key, x.what, x.make, (_az, t, out) => {
-        const { belt, s } = onChain(c, g.at + speed * t), f = belt.at(s), pl: Placement = places.get(belt.pieceId)!;
-        const w = modelToWorld(pl, f.x, f.z), pitch = new THREE.Matrix4().makeRotationZ(Math.atan(f.slope));
+      this.put(x.key, x.what, x.make, (az, t, out) => {
+        const { belt, s, end } = onChain(c, g.at + speed * t), f = belt.at(s), pl: Placement = places.get(belt.pieceId)!;
+        // It would hide the numbers of modules that lie flat on the tile: it goes under them, unseen.
+        const p = byId.get(belt.pieceId)!, w = modelToWorld(pl, f.x, f.z), off = stage.shift.get(p.id) ?? { x: 0, z: 0 };
+        const hid = !solid?.moduleSeats && p.claims.some((_, i) => { const m = modulePose(stage, p, i, az); return Math.hypot(m.x + off.x - w.x, m.z + off.z - w.z) < 9 * m.s + 7; });
+        const pitch = new THREE.Matrix4().makeRotationZ(Math.atan(f.slope));
         // Local +x along the travel.
-        return out.copy(T(w.x, f.y + surface + 0.03, w.z, pl.yaw + Math.atan2(-f.tz, f.tx), BUFFER_MATERIAL_SCALE)).multiply(pitch);
+        return out.copy(T(w.x, f.y + surface + 0.03, w.z, pl.yaw + Math.atan2(-f.tz, f.tx), BUFFER_MATERIAL_SCALE * (hid ? 0.001 : end))).multiply(pitch);
       });
     }
 
@@ -329,10 +335,11 @@ export class DesignTable {
     return { minX: b.minX - m, maxX: b.maxX + m, minZ: b.minZ - m, maxZ: b.maxZ + m };
   }
 
+  /** Frees the graphics memory (geometry a design keeps for itself is simply sent again when next drawn). */
   dispose(): void {
-    this.scene.traverse(o => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh) m.dispose(); });
-    // Geometry and materials of the design are its own; textures of faces go with their materials.
-    for (const p of this.protos.values()) if (this.design?.type === 'flat' && p.what === 'fixed') p.root.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.map instanceof THREE.CanvasTexture && m.map.image instanceof HTMLCanvasElement && m.map.image.width > 900) m.map.dispose(); });
+    this.scene.traverse(o => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh) m.dispose(); if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
+    if (this.design?.type === 'flat') for (const [k, p] of this.protos) if (k.startsWith('tile|')) p.root.traverse(o => { ((o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined)?.map?.dispose(); });
+    this.groundMap?.dispose();
     this.sun.shadow.map?.dispose();
     this.env?.dispose();
     this.scene.clear();

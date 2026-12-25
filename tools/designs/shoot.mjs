@@ -46,8 +46,9 @@ try {
   server = await createServer({
     root, configFile: false, base: './', cacheDir, logLevel: 'error', clearScreen: false,
     define: { __APP_VERSION__: '"designs"' },
-    // Everything the designs import is found before the page opens, so it never reloads half way.
-    optimizeDeps: { entries: ['dev/designs/main.ts', 'dev/designs/designs/*/index.ts'] },
+    // Nothing is searched for: a design somebody else is half way through writing cannot stop this
+    // run, and the page never reloads for a newly found library (three/addons are served as they are).
+    optimizeDeps: { noDiscovery: true, include: ['three'] },
     server: { port: await freePort(), host: '127.0.0.1', watch: null, hmr: false },
   });
   await server.listen();
