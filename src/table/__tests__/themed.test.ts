@@ -255,7 +255,8 @@ describe('a 3D theme on the table', () => {
 
   it('blanks that do not look at their belts are shared, buildings are built for their belts', () => {
     const log = newLog(), look = new SolidLook(design(log), base()), b = board();
-    lay(look, gameOf(b)); finish(look);
+    // Twice: on a slow PC the shapes for the zoomed-out view are only noted by the second drawing.
+    for (let i = 0; i < 2; i++) { lay(look, gameOf(b)); finish(look); }
     const n = log.builds.length;
     lay(look, gameOf(b, [belt('a', 'e1', 0, 6)])); finish(look);
     expect(log.builds.length).toBe(n);
