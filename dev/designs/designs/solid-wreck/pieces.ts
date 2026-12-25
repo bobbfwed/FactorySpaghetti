@@ -9,7 +9,7 @@ import { Kit, TAU, bar, box, cyl, disc, faceted, lathe, pathBelt, prism, stroke,
 import { sweepBelt } from '../../lib/solid';
 import {
   C, CLOTH, DECAL, HOLE, INK, LAMP, PAINT, SIGNS, TOP, chute, clothProfile, conveyorFrame, craterInk, dock, drape, ground, hatch, inHex, prop, punched, raggedHoles, rock, roofMarks,
-  seatMatrix, seatOn, sign, smoke, stubDistance, type Bowl, type Land, type Sign,
+  scout, seatMatrix, seatOn, sign, smoke, stubDistance, type Bowl, type Land, type Scout, type Sign,
 } from './world';
 
 type Rng = () => number;
@@ -100,22 +100,25 @@ function hopper(k: Kit, s: Stub, lift = 0): [number, number, number] {
 }
 
 /** Where a thing can go: the first of the places that no belt and no chute runs over. */
-function pick<T extends { x: number; z: number }>(land: Land, places: readonly T[], margin = 7): T | null {
-  return places.find(q => land.free(q.x, q.z, margin) && inHex(q, 4)) ?? null;
+function pick<T extends { x: number; z: number }>(land: Scout, places: readonly T[], margin = 7, r = 0): T | null {
+  const q = places.find(c => land.free(c.x, c.z, margin) && inHex(c, 4)) ?? null;
+  if (q && r > 0) land.flats.push({ x: q.x, z: q.z, r });
+  return q;
 }
 
 /** The symbols beside the inputs and the output, and the bolts it costs to run. */
-function signs(k: Kit, p: PieceInfo, land: Land, taken: P2[] = []): void {
-  const size = 7.6;
+type Plan = ((k: Kit) => void)[];
+function signs(p: PieceInfo, land: Scout): Plan {
+  const size = 7.6, plan: Plan = [];
   const place = (cands: P2[], what: Sign, s = size, board: string | null = C.woodLight): void => {
-    const ok = (q: P2, m: number): boolean => land.free(q.x, q.z, m) && inHex(q, 5.5) && taken.every(t => Math.hypot(t.x - q.x, t.z - q.z) > s + 1.5);
+    const ok = (q: P2, m: number): boolean => land.free(q.x, q.z, m) && inHex(q, 5.5);
     const at = cands.find(q => ok(q, s * 0.6 + 4.6)) ?? cands.find(q => ok(q, 3.5)) ?? cands[0]!;
-    taken.push(at);
-    sign(k, what, at.x, TOP, at.z, s, 0, board);
+    land.flats.push({ x: at.x, z: at.z, r: s * 0.75 });
+    plan.push(k => sign(k, what, at.x, TOP, at.z, s, 0, board));
   };
   const beside = (st: Stub): P2[] => {
     const out: P2[] = [];
-    for (const d of [st.length - 6.5, st.length - 11, st.length - 2]) for (const side of [-1, 1]) for (const off of [9.6, 11.5]) out.push({ x: st.start.x + st.dir.x * d + st.dir.z * side * off, z: st.start.z + st.dir.z * d - st.dir.x * side * off });
+    for (const d of [st.length - 10.5, st.length - 13, st.length - 7]) for (const side of [-1, 1]) for (const off of [9.6, 11.5]) out.push({ x: st.start.x + st.dir.x * d + st.dir.z * side * off, z: st.start.z + st.dir.z * d - st.dir.x * side * off });
     return out;
   };
   const inputs = p.stubs.filter(s => s.kind === 'input'), output = p.stubs.find(s => s.kind === 'output');
@@ -126,12 +129,15 @@ function signs(k: Kit, p: PieceInfo, land: Land, taken: P2[] = []): void {
   if (p.power > 0) {
     const n = p.power, w = n * 5.2 + 1.4;
     const rows: P2[] = [{ x: -15.5, z: 19 }, { x: 15.5, z: 19 }, { x: 14, z: -20 }, { x: -6, z: -22 }, { x: 0, z: 26 }, { x: -20, z: -8 }, { x: 20, z: -8 }];
-    const ok = (q: P2, m: number): boolean => land.free(q.x, q.z, m) && land.free(q.x - w / 2, q.z, m - 2) && land.free(q.x + w / 2, q.z, m - 2) && inHex({ x: Math.abs(q.x) + w / 2, z: q.z }, 3.5) && taken.every(t => Math.hypot(t.x - q.x, t.z - q.z) > w / 2 + 5);
+    const ok = (q: P2, m: number): boolean => land.free(q.x, q.z, m) && land.free(q.x - w / 2, q.z, m - 2) && land.free(q.x + w / 2, q.z, m - 2) && inHex({ x: Math.abs(q.x) + w / 2, z: q.z }, 3.5);
     const at = rows.find(q => ok(q, 6.6)) ?? rows.find(q => ok(q, 4)) ?? rows[0]!;
-    taken.push(at);
-    k.box(PAINT, w, 0.5, 7.2, { x: at.x, y: TOP - 0.02, z: at.z }, C.charcoal, { ink: 0.32 });
-    for (let i = 0; i < n; i++) k.add(DECAL, SIGNS.quad('bolt', 6.4), { x: at.x + (i - (n - 1) / 2) * 5.2, y: TOP + 0.55, z: at.z }, undefined, { ink: false });
+    for (const dx of [-w / 4, w / 4]) land.flats.push({ x: at.x + dx, z: at.z, r: w / 4 + 2.2 });
+    plan.push((k) => {
+      k.box(PAINT, w, 0.5, 7.2, { x: at.x, y: TOP - 0.02, z: at.z }, C.charcoal, { ink: 0.32 });
+      for (let i = 0; i < n; i++) k.add(DECAL, SIGNS.quad('bolt', 6.4), { x: at.x + (i - (n - 1) / 2) * 5.2, y: TOP + 0.55, z: at.z }, undefined, { ink: false });
+    });
   }
+  return plan;
 }
 
 /** A round window: lit once somebody runs the place. */
@@ -149,13 +155,16 @@ function blank(k: Kit, p: PieceInfo, variant: number, rng: Rng, belts: readonly 
   if (big) bowls.push({ ...big, depth: 1.1, rim: 0.9 });
   const lets = variant === 1 ? 1 : variant === 0 ? 3 : 2;
   for (let i = 0; i < lets; i++) { const q = spot(21), r = 2.6 + rng() * 2.6; if (!big || Math.hypot(q.x - big.x, q.z - big.z) > big.r + r + 3) bowls.push({ ...q, r, depth: 0.7, rim: 0.5 }); }
-  const land = ground(k, p, belts, seed, bowls);
+  const land = ground(k, p, scout(p, belts), seed, bowls);
   for (const b of bowls) if (b.r > 6 || land.free(b.x, b.z, b.r + 4.6)) craterInk(k, land, b, rng, { cracks: b.r > 6 ? 5 : 1 });
   for (const port of p.ports) if (port.role === 'belt') dock(k, port);
   const clear = (q: P2, r: number): boolean => land.free(q.x, q.z, r + 5) && bowls.every(b => Math.hypot(b.x - q.x, b.z - q.z) > b.r + r);
   // The find of this piece.
   const f = spot(13), yaw = rng() * TAU, y = TOP;
-  if (variant === 2 && clear(f, 4)) {
+  if (variant === 0 && clear(f, 5)) {
+    // The cross Tom was aiming at. He missed.
+    k.add(DECAL, SIGNS.quad('cross', 10.5), { x: f.x, y: land.height(f.x, f.z) + 0.2, z: f.z, yaw }, undefined, { ink: false });
+  } else if (variant === 2 && clear(f, 4)) {
     tyre(k, f.x, y + 1.0, f.z, 2.6, { yaw, pitch: 0.25 });
     k.box(PAINT, 9, 0.5, 1.8, { x: f.x + 4, y, z: f.z + 3.4, yaw: yaw + 0.5 }, C.wood, { ink: 0.3 });
     k.cyl(PAINT, 0.5, 0.5, { x: f.x - 3.5, y, z: f.z - 2.5 }, C.steel, { ink: 0.25, sides: 6 });
@@ -178,7 +187,7 @@ function blank(k: Kit, p: PieceInfo, variant: number, rng: Rng, belts: readonly 
 function plateFactory(k: Kit, root: THREE.Group, p: PieceInfo, variant: number, rng: Rng, belts: readonly PieceBelt[], filled: number): void {
   const seed = Math.floor(rng() * 1e6), { m, l, h, d } = PLATE, lit = filled > 0;
   const bowl: Bowl = { x: 0, z: 2.6, r: 23.5, depth: 0.9, rim: 0.9 };
-  const land = ground(k, p, belts, seed, [bowl]);
+  const sc = scout(p, belts), plan = signs(p, sc), land = ground(k, p, sc, seed, [bowl]);
   craterInk(k, land, bowl, rng, { cracks: 5 });
   for (const port of p.ports) if (port.role === 'belt') dock(k, port);
   for (const s of p.stubs) chute(k, s, { into: 1.4 });
@@ -223,7 +232,7 @@ function plateFactory(k: Kit, root: THREE.Group, p: PieceInfo, variant: number, 
     if (q) flag(k, q.x, TOP, q.z, 9, 1);
   }
   for (const sx of [-1, 1]) { const f: [number, number, number] = [sx * 9, TOP, -14.6]; if (land.free(f[0], f[2], 5.6)) prop(k, f, [sx * 9, TOP + 8, -8.2]); }
-  signs(k, p, land);
+  for (const f of plan) f(k);
 }
 
 // ── Sphere Factory: the capsule ─────────────────────────────────────────────────────────────────
@@ -233,7 +242,7 @@ const capR = (y: number): number => 16 - (y - 4.7) * 0.876;
 function sphereFactory(k: Kit, root: THREE.Group, p: PieceInfo, variant: number, rng: Rng, belts: readonly PieceBelt[], filled: number): void {
   const seed = Math.floor(rng() * 1e6), { m, r } = CAPSULE, lit = filled > 0;
   const bowl: Bowl = { x: 0, z: 0, r: 21.5, depth: 1.0, rim: 1.0 };
-  const land = ground(k, p, belts, seed, [bowl]);
+  const sc = scout(p, belts), plan = signs(p, sc), land = ground(k, p, sc, seed, [bowl]);
   craterInk(k, land, bowl, rng, { cracks: 6 });
   for (const port of p.ports) if (port.role === 'belt') dock(k, port);
   for (const s of p.stubs) chute(k, s, { into: 2.4 });
@@ -283,7 +292,7 @@ function sphereFactory(k: Kit, root: THREE.Group, p: PieceInfo, variant: number,
   const fall = pick(land, variant % 3 === 1 ? [{ x: 20, z: 20 }, { x: -22, z: -15 }] : [{ x: -22, z: -15 }, { x: 20, z: 20 }, { x: 24, z: -9 }], 8.5);
   if (fall && (!tank || Math.hypot(fall.x - tank.x, fall.z - tank.z) > 13)) { const top = new THREE.Vector3(0, 16.6, 0).applyMatrix4(m); parachute(k, land, fall.x, fall.z, 6.0, 0.8 + variant, [top.x, top.y, top.z]); }
   if (lit) { const q = new THREE.Vector3(-1.5, 18.4, -1.5).applyMatrix4(m); root.add(smoke(q.x, q.y, q.z, 0.62)); }
-  signs(k, p, land, tank ? [tank] : []);
+  for (const f of plan) f(k);
 }
 
 // ── Tesseract Factory: the rocket ───────────────────────────────────────────────────────────────
@@ -305,7 +314,7 @@ export function tesseractFrame(size: number, o: { ink?: number; glow?: boolean }
 function tesseractFactory(k: Kit, root: THREE.Group, p: PieceInfo, variant: number, rng: Rng, belts: readonly PieceBelt[], filled: number): void {
   const seed = Math.floor(rng() * 1e6), { m, r, h, shed, shedH } = ROCKET, lit = filled > 0;
   const bowl: Bowl = { x: 0, z: 0, r: 21.5, depth: 1.0, rim: 1.1 };
-  const land = ground(k, p, belts, seed, [bowl]);
+  const sc = scout(p, belts), plan = signs(p, sc), land = ground(k, p, sc, seed, [bowl]);
   craterInk(k, land, bowl, rng, { cracks: 7 });
   for (const port of p.ports) if (port.role === 'belt') dock(k, port);
   for (const s of p.stubs) chute(k, s, { into: 1.8 });
@@ -396,18 +405,16 @@ function tesseractFactory(k: Kit, root: THREE.Group, p: PieceInfo, variant: numb
     break;
   }
   // The nose cone lies where it fell; crates of spares.
-  const taken: P2[] = [];
   const nose = pick(land, variant % 2 ? [{ x: 14, z: 25 }, { x: 25, z: -10 }, { x: -5, z: 27 }] : [{ x: 25, z: -10 }, { x: 14, z: 25 }, { x: -5, z: 27 }], 8);
   if (nose) {
-    taken.push(nose);
     const nm = placed({ x: nose.x, y: TOP + 1.8, z: nose.z, yaw: 0.8 + variant, roll: 1.15 });
     k.add(PAINT, cyl(4.6, 4.6, 2.3, 14), nm, C.cream, { ink: 0.45 });
     k.add(PAINT, cyl(2.3, 3.2, 0.2, 14), mul(nm, move(0, 4.6, 0)), fin, { ink: 0.45 });
   }
   const spare = pick(land, [{ x: 25, z: -10 }, { x: -6, z: -27 }, { x: 14, z: 25 }].filter(q => !nose || Math.hypot(q.x - nose.x, q.z - nose.z) > 10), 6.5);
-  if (spare) { taken.push(spare); crate(k, spare.x, TOP - 0.3, spare.z, 4.4, 0.3); crate(k, spare.x + 0.6, TOP + 3.2, spare.z - 0.3, 3.2, 0.9, C.woodLight); }
+  if (spare) { crate(k, spare.x, TOP - 0.3, spare.z, 4.4, 0.3); crate(k, spare.x + 0.6, TOP + 3.2, spare.z - 0.3, 3.2, 0.9, C.woodLight); }
   if (lit) { const q = new THREE.Vector3(Math.sin(5.5) * (r + 4.4), shedH + 5.2, Math.cos(5.5) * (r + 4.4)).applyMatrix4(m); root.add(smoke(q.x, q.y, q.z, 0.55)); }
-  signs(k, p, land, taken);
+  for (const f of plan) f(k);
 }
 
 // ── Power Plant: the satellite ──────────────────────────────────────────────────────────────────
@@ -423,7 +430,8 @@ function powerPlant(k: Kit, root: THREE.Group, p: PieceInfo, variant: number, rn
   const seed = Math.floor(rng() * 1e6), { m, l, d } = DESK;
   const sat = placed({ x: 0.5, y: 2.2, z: -9.5, yaw: 0.3 + variant * 0.22, roll: 0.2, pitch: -0.1 });
   const bowl: Bowl = { x: 0.5, z: -9.5, r: 14, depth: 0.9, rim: 0.9 };
-  const land = ground(k, p, belts, seed, [bowl]);
+  const sc = scout(p, belts), board = pick(sc, [{ x: 22, z: 9.5 }, { x: 21, z: -3 }, { x: -20, z: -6 }, { x: 0, z: 24 }], 8, 7) ?? { x: 22, z: 9.5 };
+  const land = ground(k, p, sc, seed, [bowl]);
   craterInk(k, land, bowl, rng, { cracks: 5 });
   for (const port of p.ports) if (port.role === 'belt') dock(k, port);
   for (const s of p.stubs) chute(k, s);
@@ -490,7 +498,7 @@ function powerPlant(k: Kit, root: THREE.Group, p: PieceInfo, variant: number, rn
     k.add(filled > 0 ? LAMP : PAINT, box(0.2, 2.4, 3.6), { x: ex - 1.3, y: TOP + 1.9, z: ez }, filled > 0 ? '#ffb347' : C.coal, { ink: false });
     k.add(PAINT, cyl(0.9, 2.6, 0.9, 8), { x: ex + 2.4, y: TOP + 5.1, z: ez - 1.4 }, C.charcoal, { ink: 0.3 });
   }
-  sign(k, 'boltPlus', ...((): [number, number, number] => { const q = pick(land, [{ x: 22, z: 9.5 }, { x: 21, z: -3 }, { x: -20, z: -6 }, { x: 0, z: 24 }], 8) ?? { x: 22, z: 9.5 }; return [q.x, TOP, q.z]; })(), 9.5, 0, C.charcoal);
+  sign(k, 'boltPlus', board.x, TOP, board.z, 9.5, 0, C.charcoal);
   if (filled > 0) { const q = new THREE.Vector3(-3, 9, 2).applyMatrix4(sat); root.add(smoke(q.x, q.y, q.z, 0.5)); }
 }
 
@@ -503,7 +511,9 @@ function mine(k: Kit, root: THREE.Group, p: PieceInfo, rng: Rng, belts: readonly
   const trackD = (x: number, z: number): number => { let dd = Infinity; for (const t of p.tracks) for (let i = 1; i < t.points.length; i++) { const a = t.points[i - 1]!, b = t.points[i]!, l2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2, u = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / l2)); dd = Math.min(dd, Math.hypot(x - a.x - (b.x - a.x) * u, z - a.z - (b.z - a.z) * u)); } return dd; };
   const slotsFlat = p.mineSlots.map(s => ({ x: s.x, z: s.z, r: 10 }));
   const usable = bowls.filter((b, i) => i === 0 || (trackD(b.x, b.z) > b.r + 6 && slotsFlat.every(s => Math.hypot(s.x - b.x, s.z - b.z) > s.r + b.r + 2)));
-  const land = ground(k, p, belts, seed, usable, slotsFlat);
+  const sc = scout(p, belts);
+  sc.flats.push(...slotsFlat);
+  const land = ground(k, p, sc, seed, usable);
   const y = (q: P2): number => land.height(q.x, q.z) + 0.16;
   // The pit: its rim and three terraces in pen, ore lying about.
   for (let j = 0; j < 4; j++) {

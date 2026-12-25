@@ -122,19 +122,25 @@ export function stubDistance(p: PieceInfo, x: number, z: number): number {
   return d;
 }
 
-export interface Land { height(x: number, z: number): number; free(x: number, z: number, margin?: number): boolean; /** Distance to the nearest belt. */ near(x: number, z: number): number }
-
-/** The dusty ground of a piece, with craters; flat under belts and chutes. Gives back how high it is anywhere. */
-export function ground(k: Kit, p: PieceInfo, belts: readonly PieceBelt[], seed: number, bowls: readonly Bowl[] = [], flat: readonly { x: number; z: number; r: number }[] = []): Land {
-  const blot = edgeSymmetricNoise(p, { size: 26, seed, edgeSeed: 9001, octaves: 3, band: 9 });
-  const fine = edgeSymmetricNoise(p, { size: 9, seed: seed + 5, edgeSeed: 9002, octaves: 2, band: 9 });
+/** What is in the way on a piece: belts, chutes, and round places kept flat and clear (signs, floors). */
+export interface Scout { /** Distance to the nearest belt. */ near(x: number, z: number): number; free(x: number, z: number, margin?: number): boolean; readonly flats: { x: number; z: number; r: number }[] }
+export interface Land extends Scout { height(x: number, z: number): number }
+export function scout(p: PieceInfo, belts: readonly PieceBelt[]): Scout {
   // The belts as points, measured once: asking each belt where it is costs far more.
-  const pts: number[] = [];
+  const pts: number[] = [], flats: { x: number; z: number; r: number }[] = [];
   for (const b of belts) for (let s = b.s0; s <= b.s1; s += 1.1) { const f = b.at(s); pts.push(f.x, f.z); }
   const near = (x: number, z: number): number => { let d = 1e9; for (let i = 0; i < pts.length; i += 2) { const dx = pts[i]! - x, dz = pts[i + 1]! - z, q = dx * dx + dz * dz; if (q < d) d = q; } return Math.sqrt(d); };
+  return { near, flats, free: (x, z, margin = 6.5) => near(x, z) > margin && stubDistance(p, x, z) > margin && flats.every(f => Math.hypot(x - f.x, z - f.z) > f.r + margin - 4.5) };
+}
+
+/** The dusty ground of a piece, with craters; flat under belts and chutes. Gives back how high it is anywhere. */
+export function ground(k: Kit, p: PieceInfo, sc: Scout, seed: number, bowls: readonly Bowl[] = []): Land {
+  const near = sc.near, flat = sc.flats;
+  const blot = edgeSymmetricNoise(p, { size: 26, seed, edgeSeed: 9001, octaves: 3, band: 9 });
+  const fine = edgeSymmetricNoise(p, { size: 9, seed: seed + 5, edgeSeed: 9002, octaves: 2, band: 9 });
   const way = (x: number, z: number): number => {
     let w = smoothstep(4.8, 9, Math.min(near(x, z), stubDistance(p, x, z)));
-    for (const f of flat) w = Math.min(w, smoothstep(f.r, f.r + 4, Math.hypot(x - f.x, z - f.z)));
+    for (const f of flat) w = Math.min(w, smoothstep(f.r, f.r + 3, Math.hypot(x - f.x, z - f.z)));
     return w;
   };
   const dip = (x: number, z: number): { h: number; floor: number; rim: number; tint: string | undefined } => {
@@ -156,7 +162,8 @@ export function ground(k: Kit, p: PieceInfo, belts: readonly PieceBelt[], seed: 
   const c = new THREE.Color(), sand = new THREE.Color(C.sand), dark = new THREE.Color(C.sandDark), lilac = new THREE.Color(C.lilac), scorch = new THREE.Color(C.scorch), light = new THREE.Color('#e9dfcc'), t = new THREE.Color();
   k.add(GROUND, hexGround(p, {
     height, step: 2.9, band: 5,
-    color: (x, z) => {
+    color: (x, z, _y, slope) => {
+      if (slope === 1) return c.set('#9b8e96');
       const v = blot(x, z), d = dip(x, z);
       c.copy(sand).lerp(lilac, smoothstep(0.5, 0.58, v)).lerp(dark, smoothstep(0.42, 0.36, v) * 0.8);
       if (d.rim > 0) c.lerp(light, d.rim * 0.7);
@@ -164,11 +171,7 @@ export function ground(k: Kit, p: PieceInfo, belts: readonly PieceBelt[], seed: 
       return c;
     },
   }), undefined, undefined, { ink: false });
-  return {
-    height,
-    free: (x, z, margin = 6.5) => near(x, z) > margin && stubDistance(p, x, z) > margin,
-    near,
-  };
+  return { ...sc, height };
 }
 
 /** A crater's pen line: a wobbly ring, a second arc inside it and a few cracks running out. */
