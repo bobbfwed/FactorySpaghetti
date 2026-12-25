@@ -79,7 +79,7 @@ export function themedStage(renderer: THREE.WebGLRenderer, design: Design, o: St
     scene,
     toneMapping: TONE[L.toneMapping ?? 'none'],
     exposure: L.exposure ?? 1,
-    fit(b: Bounds) {
+    fit(b: Bounds): void {
       // The smallest box along the light that holds everything on this part of the table.
       const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2, far = Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 400;
       sun.target.position.set(cx, 0, cz);
@@ -96,8 +96,8 @@ export function themedStage(renderer: THREE.WebGLRenderer, design: Design, o: St
       cam.near = Math.max(1, -box.max.z - 20); cam.far = -box.min.z + 20;
       cam.updateProjectionMatrix();
     },
-    restored() { env?.dispose(); surround(); },
-    dispose() {
+    restored(): void { env?.dispose(); surround(); },
+    dispose(): void {
       env?.dispose();
       map?.dispose();
       ground?.geometry.dispose();

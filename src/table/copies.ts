@@ -21,7 +21,7 @@ export function printedCopies(lib: ModelLib, beltBase: THREE.BufferGeometry): Co
       made.push(mat);
       return { geometry: p.geometry, mat, player: true };
     });
-    return { parts, dispose: () => { for (const m of made) m.dispose(); } };
+    return { parts, dispose: (): void => { for (const m of made) m.dispose(); } };
   };
   const beltMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
   return {
@@ -38,7 +38,7 @@ export function printedCopies(lib: ModelLib, beltBase: THREE.BufferGeometry): Co
       });
       if (items.length === 0) return { parts: [], dispose: () => undefined };
       const geometry = bendBeltItems(beltBase, items);
-      return { parts: [{ geometry, mat: beltMaterial, player: true }], dispose: () => { geometry.dispose(); } };
+      return { parts: [{ geometry, mat: beltMaterial, player: true }], dispose: (): void => { geometry.dispose(); } };
     },
   };
 }
@@ -52,7 +52,7 @@ export function cloneMaterial<T extends THREE.Material>(m: T): T {
   if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) {
     c.onBeforeCompile = m.onBeforeCompile;
     const key = m.customProgramCacheKey();
-    c.customProgramCacheKey = () => key;
+    c.customProgramCacheKey = (): string => key;
   }
   return c;
 }

@@ -121,7 +121,7 @@ export const tunnelLayers = (): number => used - free.length * 2;
 
 /** Until the texture has been sent once, everything in it is sent together. */
 let uploaded = false;
-texture.onUpdate = () => { uploaded = true; };
+texture.onUpdate = (): void => { uploaded = true; };
 
 /** Frees the graphics memory; the maps are sent again when something with openings is drawn. */
 export function restTunnels(): void { texture.dispose(); texture.clearLayerUpdates(); uploaded = false; texture.needsUpdate = true; }
@@ -165,7 +165,7 @@ bool inTunnel() {
   return false;
 }
 `;
-  m.onBeforeCompile = (shader, renderer) => {
+  m.onBeforeCompile = (shader, renderer): void => {
     before(shader, renderer);
     shader.uniforms['uTunnelMap'] = uniform;
     shader.vertexShader = `varying vec3 vPiece;\nattribute vec2 ${TUNNEL_ATTRIBUTE};\nflat varying vec2 vTunnel;\n${shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvPiece = position;\nvTunnel = ${TUNNEL_ATTRIBUTE};`)}`;
@@ -173,5 +173,5 @@ bool inTunnel() {
     if (shade) t = t.replace('#include <opaque_fragment>', `if (!gl_FrontFacing) outgoingLight = vec3(${f(s.inside.r)}, ${f(s.inside.g)}, ${f(s.inside.b)});\n#include <opaque_fragment>`);
     shader.fragmentShader = t;
   };
-  m.customProgramCacheKey = () => `${key}|tunnel${s.openTop}${s.round}${f(s.below)},${f(s.half)},${f(s.height)},${s.inside.getHexString()}${shade}`;
+  m.customProgramCacheKey = (): string => `${key}|tunnel${s.openTop}${s.round}${f(s.below)},${f(s.half)},${f(s.height)},${s.inside.getHexString()}${shade}`;
 }

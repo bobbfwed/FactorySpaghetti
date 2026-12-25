@@ -348,7 +348,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   const dropThemed = (t: Themed | null): void => { t?.look.dispose(); t?.stage.dispose(); };
   const pause = (ms: number): Promise<void> => new Promise(resolve => { window.setTimeout(resolve, ms); });
   const themes = new ThemeSwitch<Themed | null>({
-    async prepare(id, alive) {
+    async prepare(id, alive): Promise<Themed | null> {
       const { loadLook } = await import('./themed');
       if (!alive()) return null;
       const next = await loadLook(id, renderer, table.printed, { shadowSize: touchDevice() ? 2048 : 4096, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), cameraDistance: CAMERA_DISTANCE }, alive);
@@ -381,7 +381,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       }
       return next;
     },
-    show(_id, next) {
+    show(_id, next): void {
       const old = themed;
       themed = next;
       const look = next?.look ?? table.printed;
@@ -400,7 +400,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       invalidate();
     },
     drop: dropThemed,
-    failed(id, error) {
+    failed(id, error): void {
       // eslint-disable-next-line no-console
       console.warn(`The look "${id}" could not be loaded; the table keeps the one it has.`, error);
     },

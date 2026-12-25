@@ -357,7 +357,7 @@ export class SolidLook implements Look {
     const key = `piece|${face}|${filled}|${on.map(b => `${b.from}>${b.to}${b.owner}${b.prev.joins}${b.prev.color ?? ''}${b.next.joins}${b.next.color ?? ''}`).join(',')}`;
     return {
       key,
-      make: (d) => {
+      make: (d): THREE.Object3D => {
         // Told by whether it is looked at at all: a blank without belts in its art is shared.
         let looked = false;
         const seen = new Proxy<readonly PieceBelt[]>(on, { get: (t, k, r): unknown => { looked = true; return Reflect.get(t, k, r) as unknown; } });
@@ -486,7 +486,7 @@ export class SolidLook implements Look {
         parts.push({ geometry: l.geometry, mat: l.material, player: false });
       }
     }
-    return { parts, dispose: () => { for (const p of parts) p.geometry.dispose(); for (const t of tunnels) releaseTunnel(t); } };
+    return { parts, dispose: (): void => { for (const p of parts) p.geometry.dispose(); for (const t of tunnels) releaseTunnel(t); } };
   }
 
   copyPiece(piece: PieceLike): MadeParts { return this.copy([{ root: this.pieceKey(piece, [], 0).make(this.detail) }]); }

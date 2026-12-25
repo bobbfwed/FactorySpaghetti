@@ -48,7 +48,7 @@ export function printedStage(): Stage {
     scene,
     toneMapping: THREE.ACESFilmicToneMapping,
     exposure: 1.05,
-    fit(b) {
+    fit(b): void {
       const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
       const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) * 0.6 + 120;
       sun.position.set(cx - span * 0.55, span * 1.6, cz + span * 0.7);
@@ -59,7 +59,7 @@ export function printedStage(): Stage {
       cam.updateProjectionMatrix();
       sun.target.updateMatrixWorld();
     },
-    dispose() {
+    dispose(): void {
       wood.dispose();
       ground.geometry.dispose();
       ground.material.dispose();

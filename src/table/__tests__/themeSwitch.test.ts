@@ -12,10 +12,10 @@ function setup(): {
 } {
   const log: string[] = [], loads: { id: ThemeId; ok(): void; no(): void; alive(): boolean }[] = [];
   const sw = new ThemeSwitch<Fake>({
-    prepare: (id, alive) => new Promise((ok, no) => { loads.push({ id, alive, ok: () => { ok({ id }); }, no: () => { no(new Error('offline')); } }); }),
-    show: (id, look) => { log.push(`show ${id}${look ? '' : ' (printed)'}`); },
-    drop: (l) => { log.push(`drop ${l.id}`); },
-    failed: (id) => { log.push(`failed ${id}`); },
+    prepare: (id, alive): Promise<Fake> => new Promise((ok, no) => { loads.push({ id, alive, ok: () => { ok({ id }); }, no: () => { no(new Error('offline')); } }); }),
+    show: (id, look): void => { log.push(`show ${id}${look ? '' : ' (printed)'}`); },
+    drop: (l): void => { log.push(`drop ${l.id}`); },
+    failed: (id): void => { log.push(`failed ${id}`); },
   });
   return { sw, log, loads };
 }
