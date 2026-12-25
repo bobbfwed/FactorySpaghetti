@@ -169,7 +169,7 @@ function blank(ctx: Ctx, p: PieceInfo, variant: number, rng: Rng): void {
 function tablecloth(ctx: CanvasRenderingContext2D, px: number): void {
   const n = 16, s = px / n;
   ctx.fillStyle = '#e6dccb'; ctx.fillRect(0, 0, px, px);
-  ctx.fillStyle = 'rgba(150,62,48,0.3)';
+  ctx.fillStyle = 'rgba(150,62,48,0.25)';
   for (let i = 0; i < n; i += 2) { ctx.fillRect(i * s, 0, s, px); ctx.fillRect(0, i * s, px, s); }
   // The weave.
   ctx.globalAlpha = 0.07;

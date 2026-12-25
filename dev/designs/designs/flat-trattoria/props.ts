@@ -266,9 +266,9 @@ export function garlicBulb(ctx: Ctx, x: number, z: number, r: number, turn = 0):
       for (let i = 0; i <= 6; i++) { const a = (i * TAU) / 6, b = a - TAU / 12; if (i === 0) ctx.moveTo(r, 0); else ctx.quadraticCurveTo(Math.cos(b) * r * 1.22, Math.sin(b) * r * 1.22, Math.cos(a) * r, Math.sin(a) * r); }
       ctx.closePath();
     };
-    halo(ctx, SHADOW, 1, () => { p(); ctx.fillStyle = '#d9cdb8'; ctx.fill(); });
-    p(); ctx.fillStyle = radial(ctx, 0, 0, 0, r * 1.15, [[0, '#fffdf6'], [0.55, '#f1e9da'], [1, '#cbbda4']]); ctx.fill();
-    ctx.strokeStyle = '#8f7d63'; ctx.lineWidth = 0.22; ctx.stroke();
+    halo(ctx, 'rgba(74,48,20,0.7)', 1.2, () => { p(); ctx.fillStyle = '#d9cdb8'; ctx.fill(); });
+    p(); ctx.fillStyle = radial(ctx, 0, 0, 0, r * 1.15, [[0, '#fffdf6'], [0.5, '#efe5d2'], [1, '#bda98a']]); ctx.fill();
+    ctx.strokeStyle = '#7a6748'; ctx.lineWidth = 0.3; ctx.stroke();
     ctx.strokeStyle = 'rgba(160,120,150,0.5)'; ctx.lineWidth = 0.22;
     ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = (i * TAU) / 6; ctx.moveTo(Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2); ctx.lineTo(Math.cos(a) * r * 0.98, Math.sin(a) * r * 0.98); } ctx.stroke();
     fillCircle(ctx, 0, 0, r * 0.2, '#b9a27c'); fillCircle(ctx, 0, 0, r * 0.1, '#7d6a4a');
@@ -278,8 +278,8 @@ export function garlicClove(ctx: Ctx, x: number, z: number, len: number, turn: n
   at(ctx, x, z, turn, () => {
     const p = (): void => { ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.bezierCurveTo(-len * 0.3, -len * 0.42, len * 0.3, -len * 0.3, len / 2, 0); ctx.bezierCurveTo(len * 0.3, len * 0.26, -len * 0.3, len * 0.3, -len / 2, 0); ctx.closePath(); };
     halo(ctx, SHADOW, 0.7, () => { p(); ctx.fillStyle = '#e6dcc8'; ctx.fill(); });
-    p(); ctx.fillStyle = linear(ctx, -len / 2, 0, len / 2, 0, [[0, '#f6efe0'], [0.6, '#fbf6ea'], [1, '#d8b9bd']]); ctx.fill();
-    ctx.strokeStyle = '#8f7d63'; ctx.lineWidth = 0.2; ctx.stroke();
+    p(); ctx.fillStyle = linear(ctx, -len / 2, 0, len / 2, 0, [[0, '#efe4cf'], [0.6, '#fbf6ea'], [1, '#cfa3aa']]); ctx.fill();
+    ctx.strokeStyle = '#7a6748'; ctx.lineWidth = 0.26; ctx.stroke();
   });
 }
 

@@ -215,19 +215,20 @@ function tesseractStation(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
   for (const q of flutes) { fillCircle(ctx, q.x, q.z, 1.95, radial(ctx, q.x, q.z, 0, 1.95, [[0, rim.shine], [0.5, rim.light], [0.9, rim.mid], [1, rim.dark]])); strokeCircle(ctx, q.x, q.z, 1.95, rgba(rim.dark, 0.8), 0.16); }
   box(ctx, 0, 0, RX * 2, RZ * 2, 5); ctx.fillStyle = rim.dark; ctx.fill();
   // The rim, rounded over.
-  for (const [inset, c] of [[0, rim.dark], [0.35, rim.mid], [0.8, rim.light], [1.15, rim.shine], [1.45, rim.light], [1.85, rim.mid], [2.3, rim.dark]] as const) { box(ctx, 0, 0, (RX - inset) * 2, (RZ - inset) * 2, 5 - inset * 0.6); ctx.fillStyle = c; ctx.fill(); }
+  for (const [inset, c] of [[0, rim.dark], [0.3, rim.mid], [0.65, rim.light], [0.95, rim.shine], [1.25, rim.light], [1.6, rim.mid], [1.95, rim.dark]] as const) { box(ctx, 0, 0, (RX - inset) * 2, (RZ - inset) * 2, 5 - inset * 0.6); ctx.fillStyle = c; ctx.fill(); }
   // The layers, cut away in steps down to... up to the crust: pasta, ragù, béchamel, green pasta, cheese.
-  const layers = v === 0 ? ['#e2b955', '#9a4226', '#f4e8c8', '#86a552', '#efc65a', '#a04a2a'] : ['#f4e8c8', '#86a552', '#e2b955', '#9a4226', '#efc65a', '#86a552'];
+  const layers = v === 0 ? ['#e6bd58', '#a8492b', '#f6ecd0', '#7fa34c', '#e9c15c'] : ['#f6ecd0', '#7fa34c', '#e6bd58', '#a8492b', '#f6ecd0'];
   layers.forEach((c, i) => {
-    const inset = 2.55 + i * 1.02;
+    const inset = 2.2 + i * 1.3;
     box(ctx, 0, 0, (RX - inset) * 2, (RZ - inset) * 2, Math.max(1.4, 4 - i * 0.4)); ctx.fillStyle = c; ctx.fill();
     ctx.strokeStyle = 'rgba(70,36,14,0.45)'; ctx.lineWidth = 0.16; ctx.stroke();
   });
   // The four struts from the outer corners to the inner ones: the cube within the cube.
   ctx.lineCap = 'round';
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    metalBar(ctx, { x: sx * (RX - 1.6), z: sz * (RZ - 1.6) }, { x: sx * 15.4, z: sz * 13.4 }, 1.5, rim);
-    knob(ctx, sx * (RX - 2.3), sz * (RZ - 2.3), 1.7, BRASS);
+    metalBar(ctx, { x: sx * (RX - 1.6), z: sz * (RZ - 1.6) }, { x: sx * 15.4, z: sz * 13.4 }, 1.9, BRASS);
+    halo(ctx, 'rgba(50,30,10,0.6)', 0.6, () => knob(ctx, sx * (RX - 2.5), sz * (RZ - 2.5), 2.3, BRASS));
+    fillCircle(ctx, sx * (RX - 2.5), sz * (RZ - 2.5), 0.8, rim.dark); knob(ctx, sx * (RX - 2.5), sz * (RZ - 2.5), 0.6, COPPER);
   }
   // Rivets round the rim.
   for (let i = -5; i <= 5; i++) { if (Math.abs(i) < 3) continue; for (const s of [-1, 1]) knob(ctx, i * 3.9, s * (RZ - 1.15), 0.42, rim); }
@@ -282,7 +283,7 @@ function flame(ctx: Ctx, a: number, r0: number, r1: number, w: number): void {
 
 function powerStation(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
   // The enamelled hob.
-  const hob = (g = 0): void => { if (v === 0) { ctx.beginPath(); ctx.arc(0, 0, 26.2 - g, 0, TAU); } else box(ctx, 0, 0, 51 - g * 2, 47 - g * 2, 10 - g * 0.5); };
+  const hob = (g = 0): void => { if (v === 0) { ctx.beginPath(); ctx.arc(0, 0, 26.2 - g, 0, TAU); } else box(ctx, 0, 0, 49.4 - g * 2, 45.4 - g * 2, 15.5 - g * 0.6); };
   halo(ctx, 'rgba(60,40,20,0.6)', 2.4, () => { hob(); ctx.fillStyle = '#c9c4b8'; ctx.fill(); });
   hob(); ctx.fillStyle = radial(ctx, 0, 0, 8, 27, [[0, '#ffffff'], [0.7, '#f6f3ea'], [1, '#d9d3c4']]); ctx.fill();
   ctx.strokeStyle = STEEL.dark; ctx.lineWidth = 0.35; ctx.stroke();
