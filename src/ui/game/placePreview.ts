@@ -5,9 +5,11 @@
 //
 // What is being placed and its rotation come from the play controller's view (`placing`, set by the
 // same placing flow that lights the spaces), never from the rules here. The picture is drawn once per
-// piece, rotation and camera direction by the Game Guide's shared offscreen renderer (one WebGL
-// context made on demand, see guide/figures/jobs.ts) and kept; until it is ready, or when it cannot be
-// drawn, the panel shows the piece's icon. Information only: nothing here makes a move.
+// piece, rotation and camera direction and kept: in the 3D-printed look by the Game Guide's shared
+// offscreen renderer (one WebGL context made on demand, see guide/figures/jobs.ts), in any other look
+// by the table itself (Table.pictureOf), so it is the piece the player is about to see on the board.
+// Until it is ready, or when it cannot be drawn, the panel shows the piece's icon. Information only:
+// nothing here makes a move.
 //
 // The same panel, on desktop, shows the dice of the turn's roll from the roll to the end of that
 // turn, on every player's turn (the piece is always placed before the roll, so the two never need
@@ -22,11 +24,11 @@ import type { GameState, PieceType } from '../../engine/state';
 import type { PlayView } from '../../play';
 import { andList, pieceName } from '../../play/words';
 import type { Target } from '../../table/types';
+import { DEFAULT_THEME, type ThemeId } from '../../themes';
 import { h } from '../dom';
 import type { IconName } from '../icons';
 import { icon } from '../icons';
 import type { FigureJob, Rendered } from '../guide/figures/jobs';
-import { jobKey } from '../guide/figures/jobs';
 import { figureCache } from '../guide/figures/mount';
 import type { Ctx } from './context';
 import { seatHex, seatName } from './context';
@@ -48,6 +50,8 @@ export interface PlacingInfo {
   readonly type: PieceType;
   /** Which Mine (mine-1 … mine-3) when a Mine is placed; null otherwise. */
   readonly mineId: string | null;
+  /** Which piece it is: a look may have several versions of a kind, and shows this one's. */
+  readonly pieceId: string;
   /** 0-5, as the engine counts it. */
   readonly rotation: number;
   /** In the rulebook's words: "Sphere Factory", "Blank tile", "Mine 2". */
@@ -77,7 +81,7 @@ export function placingInfo(view: PlayView, game: GameState): PlacingInfo | null
   const mineId = p.pieceType === 'mine' ? (game.pendingMineIds[0] ?? game.unplacedMines[0]?.id ?? null) : null;
   const name = p.pieceType === 'mine' ? mineName(mineId) : capital(pieceName(p.pieceType));
   return {
-    type: p.pieceType, mineId, rotation: ((Math.round(p.rotation) % 6) + 6) % 6, name,
+    type: p.pieceType, mineId, pieceId: mineId ?? p.pieceId ?? (p.pieceType === 'mine' ? 'mine-1' : 'to-place'), rotation: ((Math.round(p.rotation) % 6) + 6) % 6, name,
     label: `Piece to place: ${name}`, icon: PIECE_ICON[p.pieceType],
   };
 }
@@ -91,6 +95,19 @@ export function turnOf(azimuth: number): number {
   const t = ((-azimuth / (Math.PI / 3)) % 6 + 6) % 6;
   const r = Math.round(t * 1000) / 1000;
   return r >= 6 ? 0 : r;
+}
+
+/** A picture the table draws in the look it shows (Table.pictureOf). `turn` as turnOf counts it. */
+export interface LookJob {
+  readonly t: 'look'; readonly look: ThemeId; readonly type: PieceType; readonly id: string;
+  readonly rotation: number; readonly turn: number; readonly w: number; readonly h: number;
+}
+export type PreviewJob = FigureJob | LookJob;
+const jobKey = (job: PreviewJob): string => JSON.stringify(job);
+
+/** The same picture in a look other than the 3D-printed one. */
+export function lookJob(info: PlacingInfo, turn: number, look: ThemeId): LookJob {
+  return { t: 'look', look, type: info.type, id: info.pieceId, rotation: info.rotation, turn, w: PIC_W, h: PIC_H };
 }
 
 /** The picture to draw: the piece alone on the table, at its rotation, seen from the camera's direction. */
@@ -140,6 +157,9 @@ export function diceInfo(game: GameState, o: { me: number | null; phone: boolean
 
 export type PicState = { readonly k: 'loading' } | { readonly k: 'ready'; readonly url: string } | { readonly k: 'failed' };
 
+/** So many pictures drawn by the table are kept; the oldest goes first (the guide's renderer keeps its own). */
+export const LOOK_PICTURES = 24;
+
 /**
  * Asks for each picture once and remembers how it went. `get` never makes the game wait: the
  * answer arrives later (onChange), and a failure (no WebGL, a model missing) is remembered too.
@@ -152,15 +172,37 @@ export type PicState = { readonly k: 'loading' } | { readonly k: 'ready'; readon
 export class PreviewPictures {
   private readonly states = new Map<string, PicState>();
   /** Pictures asked for, in order (for tests and checks), including those still waiting. */
-  readonly asked: FigureJob[] = [];
+  readonly asked: PreviewJob[] = [];
   /** Pictures handed to the renderer, in order. */
-  readonly sent: FigureJob[] = [];
+  readonly sent: PreviewJob[] = [];
   private busy = false;
-  private waiting: FigureJob | null = null;
+  private waiting: PreviewJob | null = null;
+  /** The look's pictures there are, oldest first: their key and address. They are this class's to let go of. */
+  private readonly own = new Map<string, string>();
+  private over = false;
 
-  constructor(private readonly get: (job: FigureJob) => Promise<Rendered | null>, private readonly onChange: () => void) {}
+  constructor(private readonly get: (job: PreviewJob) => Promise<Rendered | null>, private readonly onChange: () => void, private readonly release: (url: string) => void = url => URL.revokeObjectURL(url)) {}
 
-  request(job: FigureJob): PicState {
+  /** The table shows another look: the pictures of the look before go, and what failed in it may be tried again. */
+  forgetLooks(): void {
+    for (const key of [...this.states.keys()]) if (key.startsWith('{"t":"look"') && this.states.get(key)!.k !== 'loading') this.states.delete(key);
+    for (const url of this.own.values()) this.release(url);
+    this.own.clear();
+  }
+
+  dispose(): void { this.over = true; this.forgetLooks(); }
+
+  private keep(key: string, url: string): void {
+    this.own.set(key, url);
+    for (const [k, old] of this.own) {
+      if (this.own.size <= LOOK_PICTURES) break;
+      this.own.delete(k);
+      this.states.delete(k);
+      this.release(old);
+    }
+  }
+
+  request(job: PreviewJob): PicState {
     const key = jobKey(job);
     const known = this.states.get(key);
     if (known) return known;
@@ -175,7 +217,7 @@ export class PreviewPictures {
     return loading;
   }
 
-  private send(job: FigureJob): void {
+  private send(job: PreviewJob): void {
     const key = jobKey(job);
     this.busy = true;
     this.sent.push(job);
@@ -185,6 +227,10 @@ export class PreviewPictures {
       (r): PicState => (r ? { k: 'ready', url: r.url } : { k: 'failed' }),
       (): PicState => ({ k: 'failed' }),
     ).then(next => {
+      if (job.t === 'look' && next.k === 'ready') {
+        if (this.over) { this.release(next.url); return; }
+        this.keep(key, next.url);
+      }
       this.states.set(key, next);
       this.busy = false;
       const w = this.waiting;
@@ -292,7 +338,11 @@ export interface PreviewHost {
   point(t: Target): { x: number; y: number } | null;
   /** Draw the interface again (a picture arrived, the camera turned). */
   redraw(): void;
-  /** Draws a picture; null when it cannot. Default: the guide's shared offscreen renderer. */
+  /** The look the table shows now. */
+  look(): ThemeId;
+  /** Draws a picture in that look; the address of it, or null when it cannot. */
+  lookPicture(job: LookJob): Promise<string | null>;
+  /** Draws a picture of a 3D-printed piece; null when it cannot. Default: the guide's shared offscreen renderer. */
   picture?(job: FigureJob): Promise<Rendered | null>;
 }
 
@@ -309,17 +359,23 @@ export class PlacePreview {
   private last: { piece: string; url: string } | null = null;
   /** The camera direction the shown picture was asked for (null when nothing is shown). */
   private shownTurn: number | null = null;
+  /** The look the pictures are of. */
+  private look: ThemeId = DEFAULT_THEME;
   private pos: { x: number; y: number } | null = null;
   private turnTimer: ReturnType<typeof setTimeout> | null = null;
   /** Lit spaces of the last drawing (to keep clear of). */
   private targets: readonly Target[] = [];
 
   constructor(private readonly host: PreviewHost) {
-    this.pics = new PreviewPictures(job => (host.picture ? host.picture(job) : figureCache().get(job)), () => host.redraw());
+    this.pics = new PreviewPictures((job) => {
+      // (Asked for while the table still showed another look: too late, that look is gone.)
+      if (job.t === 'look') return job.look !== host.look() ? Promise.resolve(null) : host.lookPicture(job).then(url => (url === null ? null : { url, marks: [] }));
+      return host.picture ? host.picture(job) : figureCache().get(job);
+    }, () => host.redraw());
   }
 
   /** Pictures asked for so far (checks). */
-  get asked(): readonly FigureJob[] { return this.pics.asked; }
+  get asked(): readonly PreviewJob[] { return this.pics.asked; }
 
   /** The panel for this drawing: the piece to place, else the dice of this turn's roll, else null. */
   view(ctx: Ctx): HTMLElement | null {
@@ -339,8 +395,10 @@ export class PlacePreview {
     this.targets = ctx.view.targets;
     const turn = turnOf(this.host.azimuth());
     this.shownTurn = turn;
-    const st = this.pics.request(previewJob(info, turn));
-    const piece = `${info.type}|${info.mineId ?? ''}`;
+    const look = this.host.look();
+    if (look !== this.look) { this.look = look; this.last = null; this.pics.forgetLooks(); }
+    const st = this.pics.request(look === DEFAULT_THEME ? previewJob(info, turn) : lookJob(info, turn, look));
+    const piece = `${info.type}|${look === DEFAULT_THEME ? info.mineId ?? '' : info.pieceId}`;
     if (st.k === 'ready') this.last = { piece, url: st.url };
     // While the next rotation is drawn, the last picture of the same piece stays (dimmed).
     const url = st.k === 'ready' ? st.url : st.k === 'loading' && this.last?.piece === piece ? this.last.url : null;
@@ -414,6 +472,8 @@ export class PlacePreview {
   /** Every table frame: when the camera has turned to a new direction (and stopped), draw the piece from there. */
   onFrame(): void {
     if (this.shownTurn === null) return;
+    // The table has changed its look: the picture follows at once.
+    if (this.host.look() !== this.look) { this.host.redraw(); return; }
     if (turnOf(this.host.azimuth()) === this.shownTurn) {
       if (this.turnTimer) { clearTimeout(this.turnTimer); this.turnTimer = null; }
       return;
@@ -425,5 +485,6 @@ export class PlacePreview {
   dispose(): void {
     if (this.turnTimer) clearTimeout(this.turnTimer);
     this.turnTimer = null;
+    this.pics.dispose();
   }
 }

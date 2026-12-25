@@ -244,7 +244,7 @@ export class Overlay {
     // The piece it stands for, so that it looks the same once it is placed.
     const mineId = game?.pendingMineIds[0] ?? game?.unplacedMines[0]?.id ?? 'mine-2';
     const pile = game ? revealedStack(game) : null, drawn = pile === null ? undefined : game!.stacks[pile].pieces[0];
-    const id = ghost?.pieceType === 'mine' ? mineId : drawn && drawn.type === ghost?.pieceType ? drawn.id : 'ghost';
+    const id = ghost?.pieceType === 'mine' ? mineId : ghost?.pieceId ? ghost.pieceId : drawn && drawn.type === ghost?.pieceType ? drawn.id : 'ghost';
     const key = ghost ? `${ghost.pieceType}|${ghost.valid}|${id}|${this.ghostMade?.parts.standIn ? this.copies.newer ?? 0 : ''}` : '';
     if (key !== this.ghostKey) {
       if (this.ghostGroup) { this.root.remove(this.ghostGroup); this.ghostGroup = null; }

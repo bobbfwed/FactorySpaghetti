@@ -76,7 +76,8 @@ export interface Look {
   // ── Copies for ghosts, previews and planned routes ──
   /** Goes up when something arrived that copies made before may lack (missing: nothing ever does). */
   readonly newer?: number;
-  copyPiece(piece: PieceLike): MadeParts;
+  /** `detail`: 'near' for a picture of its own; missing: as the table shows its pieces now. */
+  copyPiece(piece: PieceLike, detail?: 'near'): MadeParts;
   copyMeeple(color: THREE.Color): MadeParts;
   /** Belts not laid yet, in table millimetres, one set of parts per call. `color`: '#rrggbb'. */
   copyBelts(game: GameState | null, segs: readonly PlannedBelt[], which: (i: number) => boolean, color: THREE.Color): MadeParts;

@@ -23,6 +23,7 @@ import { PreviewLayer, placedBetween } from './preview';
 import { printedStage, type Stage } from './stage';
 import { ThemeSwitch } from './themeSwitch';
 import type { ThemedLook } from './themed';
+import type { Portrait } from './themed/portrait';
 import { ACROSS_FLATS, HEX_RADIUS, TILE_TOP, asideCandidates, axialToWorld, boardBounds, stackHeight, tableBounds, worldToAxial, type Bounds, type XZ } from './layout';
 import type { AnimStep } from './transition';
 import { FrameHold, frameAll, frameArea, framingTableOf, freshView, keepInView as keepAreaInView, shownGame, sideAnchor, turnPivot, turnRefitArea, type FramingTable, type ShownGame } from './framing';
@@ -352,10 +353,10 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
 
   // ── The look (setTheme) ──
   /** `losses`: how often the graphics context had been lost when its stage was made. */
-  type Themed = { look: ThemedLook; stage: Stage; losses: number };
+  type Themed = { look: ThemedLook; stage: Stage; portrait: Portrait; losses: number };
   let losses = 0;
   let themed: Themed | null = null;
-  const dropThemed = (t: Themed | null): void => { t?.look.dispose(); t?.stage.dispose(); };
+  const dropThemed = (t: Themed | null): void => { t?.portrait.dispose(); t?.look.dispose(); t?.stage.dispose(); };
   const pause = (ms: number): Promise<void> => new Promise(resolve => { window.setTimeout(resolve, ms); });
   const themes = new ThemeSwitch<Themed | null>({
     async prepare(id, alive): Promise<Themed | null> {
@@ -785,6 +786,10 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       return () => { animEndListeners.delete(fn); };
     },
     setTheme: (id) => themes.set(id),
+    theme: () => themes.shown,
+    pictureOf(piece, view) {
+      return themed?.portrait.draw(piece, view, [table.root, overlay.root, previews.root], () => contextLost, rig.elevation) ?? Promise.resolve(null);
+    },
     setPlayerColors(next) {
       colors = next.length > 0 ? next : DEFAULT_COLORS;
       table.setColors(colors.map(c => PLAYER_COLOR_HEX[c]));
@@ -998,6 +1003,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       themes.dispose();
       if (buildTimer !== undefined) window.clearTimeout(buildTimer);
       previews.dispose();
+      themed?.portrait.dispose();
       table.dispose();
       themed?.stage.dispose();
       themed = null;

@@ -495,7 +495,7 @@ export class SolidLook implements Look {
     return { parts, dispose: (): void => { for (const p of parts) p.geometry.dispose(); for (const t of tunnels) releaseTunnel(t); } };
   }
 
-  copyPiece(piece: PieceLike): MadeParts { return this.copy([{ root: this.pieceKey(piece, [], 0).make(this.detail) }]); }
+  copyPiece(piece: PieceLike, detail: Detail = this.detail): MadeParts { return this.copy([{ root: this.pieceKey(piece, [], 0).make(detail) }]); }
 
   copyMeeple(color: THREE.Color): MadeParts {
     const own = this.design.parts?.meeple;

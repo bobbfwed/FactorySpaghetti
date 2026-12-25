@@ -410,6 +410,7 @@ export class PreviewLayer {
     const kind = preview.k === 'piece' ? 'piece' : 'meeple';
     const model = preview.k === 'piece' ? this.pieceModel(preview, scene.game) : 'meeple';
     const pieceId = preview.k === 'piece' ? this.pieceShown(preview, scene) : null;
+    const like: PieceLike = { type: preview.k === 'piece' ? preview.pieceType : 'blank', id: preview.k === 'piece' ? this.likeId(preview, pieceId, model, scene.game) : 'preview' };
     if (cur && cur.kind === kind && cur.model === model) {
       // Same thing, somewhere else: glide (a piece) or hop (a meeple) from where it is now.
       const at = this.pose(cur, now, scene);
@@ -420,10 +421,11 @@ export class PreviewLayer {
       cur.dur = MOVE_MS;
       cur.arc = kind === 'piece' ? 10 : 22;
       if (pieceId) cur.pieceId = pieceId;
+      // Another piece of the same kind (the next one of Overstock Supplies): it may look different.
+      if (cur.like.id !== like.id) this.reshape({ ...cur, like }, colorOf(playerId));
       return;
     }
     if (cur) this.drop(cur);
-    const like = { type: preview.k === 'piece' ? preview.pieceType : 'blank', id: pieceId ?? (preview.k === 'piece' && preview.pieceType === 'mine' ? model : 'preview') } as const;
     const e = this.create(playerId, kind, model, like, colorOf(playerId));
     e.target = preview;
     e.t0 = now;
@@ -468,6 +470,12 @@ export class PreviewLayer {
     if (p.pieceType === 'mine') return scene.game?.pendingMineIds[0] ?? null;
     const rev = scene.revealed();
     return rev && rev.type === p.pieceType ? rev.id : null;
+  }
+
+  /** The id a previewed piece's look follows from: its own where that is known, so that it looks the same once it is placed. */
+  private likeId(p: Extract<Preview, { k: 'piece' }>, shown: string | null, model: string, game: GameState | null): string {
+    const next = game?.overstockPieces?.[0];
+    return shown ?? p.pieceId ?? (p.pieceType === 'mine' ? model : next?.type === p.pieceType ? next.id : 'preview');
   }
 
   private pieceModel(p: Extract<Preview, { k: 'piece' }>, game: GameState | null): string {
