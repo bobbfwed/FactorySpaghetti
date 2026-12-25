@@ -24,17 +24,15 @@ const marks = canvasTexture(256, 128, (g, w, h) => {
   g.beginPath(); g.moveTo(70, 26); g.lineTo(128, h / 2); g.lineTo(70, h - 26); g.stroke();
 }, { repeat: true });
 marks.repeat.set(1 / PERIOD, 1 / (BELT.width - 1.2));
-const body = cached(color => new THREE.MeshBasicMaterial({ color, toneMapped: false }));
 const bright = cached(color => new THREE.MeshBasicMaterial({ color: blend(color, '#ffffff', 0.72), map: marks, alphaTest: 0.5, toneMapped: false }));
-const deep = cached(color => new THREE.MeshBasicMaterial({ color: blend(color, '#05070f', 0.45), toneMapped: false }));
 export function runRibbons(t: number): void { marks.offset.x = -((t * SPEED) / PERIOD) % 1; }
 
 function belt(b: PieceBelt): THREE.Object3D {
   const k = new Kit(), hw = BELT.width / 2 - 0.6;
   // Loose ends run out to a point; joined ones go on.
   const a = b.prev.joins === 'none' ? b.s0 + 5 : b.s0, e = b.next.joins === 'none' ? b.s1 - 5 : b.s1;
-  k.add(deep(b.color), sweepBelt(b, [[-hw, 0.45], [-hw, 0.8], [hw, 0.8], [hw, 0.45]], { s0: a, s1: e, step: 2 }));
-  k.add(body(b.color), sweepBelt(b, [[-hw, 0.82], [hw, 0.82]], { s0: a, s1: e, step: 2, closed: false }));
+  k.add(GLOW, sweepBelt(b, [[-hw, 0.45], [-hw, 0.8], [hw, 0.8], [hw, 0.45]], { s0: a, s1: e, step: 2 }), undefined, blend(b.color, '#05070f', 0.45));
+  k.add(GLOW, sweepBelt(b, [[-hw, 0.82], [hw, 0.82]], { s0: a, s1: e, step: 2, closed: false }), undefined, b.color);
   k.add(bright(b.color), sweepBelt(b, [[-hw, 0.9], [hw, 0.9]], { s0: a, s1: e, step: 2, closed: false }));
   for (const [end, s, dir] of [[b.prev, b.s0, 1], [b.next, b.s1, -1]] as const) {
     if (end.joins !== 'none') continue;
@@ -42,9 +40,9 @@ function belt(b: PieceBelt): THREE.Object3D {
     const tri = new THREE.BufferGeometry(), p0 = [f.x + nx * hw, f.y + 0.82, f.z + nz * hw], p1 = [f.x - nx * hw, f.y + 0.82, f.z - nz * hw], p2 = [tipAt.x, tipAt.y + 0.82, tipAt.z];
     tri.setAttribute('position', new THREE.Float32BufferAttribute(dir > 0 ? [...p0, ...p2, ...p1] : [...p0, ...p1, ...p2], 3));
     tri.computeVertexNormals();
-    k.add(body(b.color), tri);
+    k.add(GLOW, tri, undefined, b.color);
     // The crystal it springs from.
-    k.add(SOLID, new THREE.OctahedronGeometry(1.5, 0).scale(1, 1.2, 1), { x: tipAt.x, y: tipAt.y + 1.4, z: tipAt.z, yaw: 0.6 }, C.silver);
+    k.add(GLOW, new THREE.OctahedronGeometry(1.5, 0).scale(1, 1.2, 1), { x: tipAt.x, y: tipAt.y + 1.4, z: tipAt.z, yaw: 0.6 }, blend(b.color, '#ffffff', 0.75));
   }
   const g = k.build('ribbon');
   for (const c of g.children) c.userData['shadow'] = false;
@@ -177,7 +175,8 @@ function material(m: Material): THREE.Object3D {
     const corners: [number, number, number][] = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map((z): [number, number, number] => [x * a, y * a, z * a])));
     for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) if ([0, 1, 2].filter(q => corners[i]![q] !== corners[j]![q]).length === 1) t.add(DARK, bar(corners[i]!, corners[j]!, 0.62));
     for (const c of corners) t.add(DARK, bar(c, [c[0] * 0.36, c[1] * 0.36, c[2] * 0.36], 0.3));
-    t.add(GLOW, new THREE.BoxGeometry(a * 0.72, a * 0.72, a * 0.72), undefined, '#d9ffcf');
+    t.add(GLOW, new THREE.BoxGeometry(a * 0.92, a * 0.92, a * 0.92), undefined, '#d9ffcf');
+    for (const c of corners) t.add(GLOW, new THREE.OctahedronGeometry(0.5, 0), { x: c[0], y: c[1], z: c[2] }, '#8fe89a');
     const g = t.build('turn');
     g.position.y = 6.6;
     g.rotation.set(0.62, 0, 0.5);
@@ -200,14 +199,15 @@ function powerToken(): THREE.Object3D {
   return k.build('token');
 }
 
+const TRAY = new THREE.MeshPhysicalMaterial({ color: '#cfe2f3', roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.3, flatShading: true, envMapIntensity: 1.2 });
 function startingPlayer(): THREE.Object3D {
   // First light: a tall needle of ice with a star turning over it.
   const k = new Kit(), root = new THREE.Group();
   k.add(SOLID, cyl(12, 2.4, 13.5, 6), undefined, C.navy);
   k.add(GLOW, new THREE.RingGeometry(10.2, 11.2, 6).rotateX(-Math.PI / 2), { y: 2.44, yaw: Math.PI / 6 }, C.gold);
-  k.add(ICE, new THREE.LatheGeometry([[6.2, 2.2], [7.0, 6], [4.6, 22], [0.01, 31]].map(([x, y]) => new THREE.Vector2(x, y)), 6));
-  for (let i = 0; i < 3; i++) { const a = (i * TAU) / 3 + 0.5; k.add(ICE, shard(2.4, 12), { x: Math.cos(a) * 7.4, y: 2, z: Math.sin(a) * 7.4, yaw: -a, roll: 0.0, pitch: 0.0 }); }
-  k.add(GLOW, new THREE.LatheGeometry([[1.3, 4], [1.6, 9], [1.0, 20], [0.01, 26]].map(([x, y]) => new THREE.Vector2(x, y)), 6), undefined, '#fff1b0');
+  k.add(TRAY, new THREE.LatheGeometry([[6.2, 2.2], [7.0, 6], [4.6, 22], [0.01, 31]].map(([x, y]) => new THREE.Vector2(x, y)), 6));
+  for (let i = 0; i < 3; i++) { const a = (i * TAU) / 3 + 0.5; k.add(TRAY, shard(2.6, 13), { x: Math.cos(a) * 7.6, y: 2, z: Math.sin(a) * 7.6, yaw: -a }); }
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + TAU / 12; k.add(GLOW, bar([Math.cos(a) * 6.6, 6, Math.sin(a) * 6.6], [Math.cos(a) * 4.4, 22, Math.sin(a) * 4.4], 0.34), undefined, '#ffe9a0'); k.add(GLOW, bar([Math.cos(a) * 4.4, 22, Math.sin(a) * 4.4], [0, 31.2, 0], 0.3), undefined, '#ffe9a0'); }
   const g = k.build('needle');
   noShadow(g);
   root.add(g);
@@ -222,7 +222,6 @@ function startingPlayer(): THREE.Object3D {
 }
 
 const cell = (n: number): { x: number; z: number } => ({ x: ((n - 1) % 3 - 1) * 25, z: (Math.floor((n - 1) / 3) - 2.5) * 22.4 });
-const TRAY = new THREE.MeshPhysicalMaterial({ color: '#cfe2f3', roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.3, flatShading: true, envMapIntensity: 1.2 });
 function moduleTray(color: string, inTray: readonly number[]): THREE.Object3D {
   const k = new Kit(), root = new THREE.Group(), w = 80, d = 140;
   // A slab of ice with eighteen sockets; its near edge wears the owner's colour.

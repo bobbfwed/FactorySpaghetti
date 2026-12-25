@@ -43,14 +43,15 @@ type Plan = ((k: Kit) => void)[];
 function signs(p: PieceInfo, land: Scout): Plan {
   const size = 7.4, plan: Plan = [];
   const place = (cands: P2[], what: Sign, s = size): void => {
-    const ok = (q: P2, m: number): boolean => land.free(q.x, q.z, m) && inHex(q, 5.5);
+    const studs = (q: P2): boolean => p.ports.every(o => o.role !== 'belt' || Math.hypot(o.hole.x + o.nx * 1.2 - q.x, o.hole.z + o.nz * 1.2 - q.z) > s * 0.62 + 2.6);
+    const ok = (q: P2, m: number): boolean => land.free(q.x, q.z, m) && inHex(q, 5.5) && studs(q);
     const at = cands.find(q => ok(q, s * 0.6 + 4.4)) ?? cands.find(q => ok(q, 3.5)) ?? cands[0]!;
     land.flats.push({ x: at.x, z: at.z, r: s * 0.75 });
     plan.push(k => sign(k, what, at.x, TOP, at.z, s));
   };
   const beside = (st: Stub): P2[] => {
     const out: P2[] = [];
-    for (const d of [st.length - 10.5, st.length - 13, st.length - 7]) for (const side of [-1, 1]) for (const off of [9.4, 11.5]) out.push({ x: st.start.x + st.dir.x * d + st.dir.z * side * off, z: st.start.z + st.dir.z * d - st.dir.x * side * off });
+    for (const d of [st.length - 10.5, st.length - 13, st.length - 7, st.length - 4]) for (const side of [-1, 1]) for (const off of [9.4, 11.5, 13.5]) out.push({ x: st.start.x + st.dir.x * d + st.dir.z * side * off, z: st.start.z + st.dir.z * d - st.dir.x * side * off });
     return out;
   };
   const inputs = p.stubs.filter(s => s.kind === 'input'), output = p.stubs.find(s => s.kind === 'output');

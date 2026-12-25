@@ -161,12 +161,12 @@ export function ground(root: THREE.Group, p: PieceInfo, belts: readonly PieceBel
     const x = pos.getX(i), z = pos.getZ(i);
     if (pos.getY(i) < 0.01) continue; // the skirt's foot
     let r = 0, gg = 0, b = 0;
-    const v = Math.pow(vein(x, z), 5) * 0.3;
+    const v = Math.pow(vein(x, z), 4) * 0.42;
     r += veinC.r * v; gg += veinC.g * v; b += veinC.b * v;
     // A ribbon's light stops short of the seam, except where the ribbon itself runs on across it.
     let cross = 0;
     for (let j = 0; j < sc.joints.length; j += 2) cross = Math.max(cross, smoothstep(9, 4, Math.hypot(sc.joints[j]! - x, sc.joints[j + 1]! - z)));
-    const edgeD = edgeFrame(p, x, z).d, reach = Math.max(cross, smoothstep(0.5, 5.5, edgeD));
+    const edgeD = edgeFrame(p, x, z).d, reach = Math.max(cross, smoothstep(0.3, 3.6, edgeD));
     sc.pts.forEach((l, k) => {
       let d = 1e9;
       for (let j = 0; j < l.length; j += 2) { const dx = l[j]! - x, dz = l[j + 1]! - z, q = dx * dx + dz * dz; if (q < d) d = q; }
