@@ -1,5 +1,6 @@
-// The interface between the design viewer (/dev/designs.html) and the designs in ../designs/<id>/.
-// Read ../README.md first: it is the one-page guide. Nothing here is part of the game's build.
+// The interface between a design (a theme of the game, ../<id>/, or one of the viewer's own in
+// dev/designs/designs/<id>/) and what draws it: the game's table (src/table/themed/) and the design
+// viewer (/dev/designs.html). Read dev/designs/README.md first: it is the one-page guide.
 //
 // THE MODEL FRAME, used everywhere below: millimetres; x right and z down as seen from above, y up;
 // the origin is the piece's centre (a mine: midway between its two hexes, the rayed hex at
@@ -15,6 +16,14 @@ export type { Material, PointRole, PlayerColor, BeltCurve };
 
 export type PieceKind = 'blank' | 'plateFact' | 'sphereFact' | 'tesseractFact' | 'powerPlant' | 'mine-1' | 'mine-2' | 'mine-3';
 export const PIECE_KINDS: readonly PieceKind[] = ['blank', 'plateFact', 'sphereFact', 'tesseractFact', 'powerPlant', 'mine-1', 'mine-2', 'mine-3'];
+
+/**
+ * How much of a thing to build. 'far' is for the zoomed-out board, where a tile is under about 115 px
+ * wide: the same silhouette, colours, signs and numbers with far fewer triangles (at most about 1,500
+ * a building, 2,500 a Tesseract Factory or Mine, 150 a blank, 120 a belt, 100 any small part), and no
+ * tunnelMaterial (a simple dark opening is enough). Missing: 'near'.
+ */
+export type Detail = 'near' | 'far';
 
 export interface P2 { readonly x: number; readonly z: number }
 
@@ -210,23 +219,23 @@ export interface ModuleFace { readonly n: number; readonly color: string; readon
  */
 export interface Parts {
   /** The belt itself, in the piece's model frame: follow b.at(s) from b.s0 to b.s1. Today: 6.6 wide, 1.5 high. */
-  belt?(b: PieceBelt, p: PieceInfo): THREE.Object3D;
+  belt?(b: PieceBelt, p: PieceInfo, detail?: Detail): THREE.Object3D;
   /** Origin at the seat; +z towards the reader, so the number's top is at -z (lying) or +y (standing). seat null: lying loose or in the tray. Today: 16 x 16 x 2. */
-  controlModule?(m: ModuleFace, seat: Seat | null): THREE.Object3D;
+  controlModule?(m: ModuleFace, seat: Seat | null, detail?: Detail): THREE.Object3D;
   /** Origin at the feet, facing +z. Today: 18 x 18, 6 high (lying flat). */
-  meeple?(color: string): THREE.Object3D;
+  meeple?(color: string, detail?: Detail): THREE.Object3D;
   /** Origin at the middle of its foot on the stub, +x towards the building. Today: 11.3 x 7.8, 8.9 high. */
-  teleporter?(color: string, buffer: 'input' | 'output'): THREE.Object3D;
+  teleporter?(color: string, buffer: 'input' | 'output', detail?: Detail): THREE.Object3D;
   /** Origin at the bottom centre. Drawn at 0.8 on stubs and belts, so draw it at the printed size: about 12 to 16 across, 4 high (Tesseract 9.5 across, 11.5 high). */
-  material?(m: Material): THREE.Object3D;
+  material?(m: Material, detail?: Detail): THREE.Object3D;
   /** Today: 22 across, 2.4 high. */
-  powerToken?(): THREE.Object3D;
+  powerToken?(detail?: Detail): THREE.Object3D;
   /** Today: 33 x 33, 41 high. */
-  startingPlayer?(): THREE.Object3D;
+  startingPlayer?(detail?: Detail): THREE.Object3D;
   /** A player's 18 places, empty ones visible, with the modules `inTray` in it. Missing: today's tray, holding your modules. Today: 81 x 142, 10 high. */
-  moduleTray?(color: string, inTray: readonly number[]): THREE.Object3D;
+  moduleTray?(color: string, inTray: readonly number[], detail?: Detail): THREE.Object3D;
   /** 16 mm cube, `value` up. */
-  die?(value: number): THREE.Object3D;
+  die?(value: number, detail?: Detail): THREE.Object3D;
   /** The back of a Leverage card, 63 x 88 mm: w x h pixels. */
   cardBack?(ctx: CanvasRenderingContext2D, w: number, h: number): void;
 }
@@ -240,9 +249,10 @@ export interface SolidDesign extends DesignBase {
    * Build the piece in the model frame. `belts` are the belts lying on it now, in laying order.
    * `filled`: how many Control Modules stand on it (0-3), so slots can be drawn empty or lit.
    * The result is kept and reused for every piece with the same of all these, so it must depend on
-   * nothing else (of the belts: not on `cargo`, `chainStart` or `id`).
+   * nothing else (of the belts: not on `cargo`, `chainStart` or `id`). A piece whose build never
+   * looks at `belts` (a blank should not) is shared by all pieces of its kind and variant.
    */
-  build(p: PieceInfo, variant: number, rng: () => number, belts: readonly PieceBelt[], filled: number): THREE.Object3D;
+  build(p: PieceInfo, variant: number, rng: () => number, belts: readonly PieceBelt[], filled: number, detail?: Detail): THREE.Object3D;
   readonly parts?: Parts;
   /** Size of the design's belts (default 6.6 x 1.5): sets how high a belt arches over one it crosses, and the corridor of tunnelMaterial. */
   readonly beltSize?: BeltSize;
@@ -272,6 +282,12 @@ export interface SolidDesign extends DesignBase {
    * for each different object once a frame; every copy on the table follows. Find things by name.
    */
   update?(root: THREE.Object3D, t: number, what: Animated): void;
+  /**
+   * Optional, the cheap way to move things: called once for every drawn frame in which things move,
+   * with the time in seconds, to set uniforms or texture offsets of shared materials (running belts,
+   * light). The game slows t to a stop when nothing happens for a while, so every t must look right.
+   */
+  tick?(t: number): void;
 }
 
 export type Design = FlatDesign | SolidDesign;
