@@ -488,7 +488,7 @@ function mine(p: PieceInfo, rng: Rng, detail: Detail): THREE.Group {
   const green: IceOptions & { far: boolean } = { base: C.oreBase, top: C.oreTop, cap: false, far, glow: 0.3 };
   // The lode stands on a lens of dark green ice inside a ring of frost; the ring is open where the tracks leave it.
   pool(bag, c0.x, c0.z, 22, '#6fcf80', 0.3, far);
-  bag.solid(new THREE.CircleGeometry(15.3, far ? 14 : 28).rotateX(-Math.PI / 2), { x: c0.x, y: TOP + 0.04, z: c0.z }, '#1b3f44', { glow: 0.3, rough: 0 });
+  bag.solid(new THREE.CircleGeometry(15.3, far ? 14 : 28).rotateX(-Math.PI / 2), { x: c0.x, y: TOP + 0.02, z: c0.z }, '#1b3f44', { glow: 0.3, rough: 0 });
   if (!far) for (const rr of [11.2, 7.2]) bag.glow(new THREE.RingGeometry(rr - 0.14, rr + 0.14, 36).rotateX(-Math.PI / 2), { x: c0.x, y: TOP + 0.07, z: c0.z }, '#5fae78');
   const N = far ? 24 : 40, prof: [number, number][] = [[14.9, -0.1], [15.5, 1.7], [17.0, 1.9], [18.4, -0.1]], ring: [V3, V3, V3, V3][] = [];
   for (let i = 0; i < N; i++) {

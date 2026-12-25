@@ -477,9 +477,10 @@ const OPEN = { half: 3.9, top: 5.4, bar: 0.55 } as const;
 /**
  * Where a belt or a channel goes into a building: a dark opening under a round arch of light, laid
  * on the wall and bent round its corners. No shader: the belt simply runs into the wall behind it.
- * `foot` is the building's plan, `c` where the line crosses it.
+ * `foot` is the building's plan, `c` where the line crosses it; `layer`: openings that overlap on a
+ * wall lie one over the other in this order, never in one plane.
  */
-export function opening(bag: Bag, foot: readonly P2[], c: Crossing, frame: THREE.ColorRepresentation, far: boolean, rise?: { top: number; color: THREE.ColorRepresentation }): void {
+export function opening(bag: Bag, foot: readonly P2[], c: Crossing, frame: THREE.ColorRepresentation, far: boolean, rise?: { top: number; color: THREE.ColorRepresentation }, layer = 0): void {
   const n = foot.length, cx = foot.reduce((s, q) => s + q.x, 0) / n, cz = foot.reduce((s, q) => s + q.z, 0) / n;
   const side = (i: number): { a: P2; dx: number; dz: number; l: number; nx: number; nz: number } => {
     const a = foot[((i % n) + n) % n]!, b = foot[(((i + 1) % n) + n) % n]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, dx = (b.x - a.x) / l, dz = (b.z - a.z) / l;
@@ -511,7 +512,7 @@ export function opening(bag: Bag, foot: readonly P2[], c: Crossing, frame: THREE
   for (let k = 1; k < list.length; k++) {
     const t0 = list[k - 1]!, t1 = list[k]!;
     if (t1 - t0 < 1e-4) continue;
-    const m = at((t0 + t1) / 2), s = side(m.i), u0 = m.u - (t1 - t0) / 2, u1 = m.u + (t1 - t0) / 2, out = 0.14;
+    const m = at((t0 + t1) / 2), s = side(m.i), u0 = m.u - (t1 - t0) / 2, u1 = m.u + (t1 - t0) / 2, out = 0.14 + layer * 0.03;
     const P = (u: number, y: number): [number, number, number] => [s.a.x + s.dx * u + s.nx * out, y, s.a.z + s.dz * u + s.nz * out];
     // Facing outwards whichever way the plan runs.
     const fwd = -s.dz * s.nx + s.dx * s.nz > 0;
@@ -532,7 +533,8 @@ export function opening(bag: Bag, foot: readonly P2[], c: Crossing, frame: THREE
 }
 /** An opening for every place a belt goes into a building or comes out of it: its arch and the wall over it in the belt's own colour. */
 export function portals(bag: Bag, belts: readonly PieceBelt[], foot: readonly P2[], far: boolean, wallTop: number): void {
-  for (const b of belts) for (const c of beltCrossings(foot, b)) opening(bag, foot, c, blend(b.color, '#ffffff', 0.5), far, { top: wallTop, color: blend(b.color, '#eaf2ff', 0.12) });
+  let layer = 0;
+  for (const b of belts) for (const c of beltCrossings(foot, b)) opening(bag, foot, c, blend(b.color, '#ffffff', 0.5), far, { top: wallTop, color: blend(b.color, '#eaf2ff', 0.12) }, ++layer);
 }
 /** An input or output: a channel from the tile's edge to the building's wall, arrows of light on its floor, an opening where it goes in. */
 export function channel(bag: Bag, stub: Stub, foot: readonly P2[], far: boolean): void {

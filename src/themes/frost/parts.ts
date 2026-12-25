@@ -25,14 +25,16 @@ function belt(b: PieceBelt, p?: PieceInfo, detail: Detail = 'near'): THREE.Objec
   // Loose ends run out to a point; joined ones go on.
   const a = b.prev.joins === 'none' ? b.s0 + 5 : b.s0, e = b.next.joins === 'none' ? b.s1 - 5 : b.s1;
   const step = far ? Math.max(6, (e - a) / 14) : 2.2, dark = blend(b.color, '#05070f', 0.45);
-  const top = sweepBelt(b, [[-hw, 0.9], [hw, 0.9]], { s0: a, s1: e, step, closed: false }), uv = top.getAttribute('uv') as THREE.BufferAttribute;
+  // Ribbons that brush each other without crossing lie one over the other, never in one plane.
+  const over = 0.9 + b.index * 0.02;
+  const top = sweepBelt(b, [[-hw, over], [hw, over]], { s0: a, s1: e, step, closed: false }), uv = top.getAttribute('uv') as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i++) uv.setY(i, ribbonV(uv.getY(i) / (2 * hw)));
   bag.ribbon(tinted(top, b.color));
-  if (!far) for (const side of [[[-hw, 0.4], [-hw, 0.9]], [[hw, 0.9], [hw, 0.4]]] as const) bag.ribbon(tinted(sweepBelt(b, side, { s0: a, s1: e, step, closed: false }), dark, [0, RIBBON_PLAIN]));
+  if (!far) for (const side of [[[-hw, 0.4], [-hw, over]], [[hw, over], [hw, 0.4]]] as const) bag.ribbon(tinted(sweepBelt(b, side, { s0: a, s1: e, step, closed: false }), dark, [0, RIBBON_PLAIN]));
   for (const [end, s, dir] of [[b.prev, b.s0, 1], [b.next, b.s1, -1]] as const) {
     if (end.joins !== 'none') continue;
     const f = b.at(s + dir * 5), tipAt = b.at(s + dir * 0.6), nx = -f.tz, nz = f.tx;
-    const tri = new THREE.BufferGeometry(), p0 = [f.x + nx * hw, f.y + 0.9, f.z + nz * hw], p1 = [f.x - nx * hw, f.y + 0.9, f.z - nz * hw], p2 = [tipAt.x, tipAt.y + 0.9, tipAt.z];
+    const tri = new THREE.BufferGeometry(), p0 = [f.x + nx * hw, f.y + over, f.z + nz * hw], p1 = [f.x - nx * hw, f.y + over, f.z - nz * hw], p2 = [tipAt.x, tipAt.y + over, tipAt.z];
     tri.setAttribute('position', new THREE.Float32BufferAttribute(dir > 0 ? [...p0, ...p2, ...p1] : [...p0, ...p1, ...p2], 3));
     bag.ribbon(tinted(tri, b.color, [0, RIBBON_PLAIN]));
     // The crystal it springs from.
@@ -54,7 +56,7 @@ function belt(b: PieceBelt, p?: PieceInfo, detail: Detail = 'near'): THREE.Objec
   };
   {
     const c = blend(b.color, '#ffffff', 0.15), across: [number, number][] = far ? [[hw - 0.4, 1], [hw + SPILL, 0]] : [[hw - 0.4, 1], [hw + 0.9, 0.5], [hw + SPILL, 0]];
-    const n = Math.max(1, Math.ceil((b.s1 - b.s0) / (far ? Math.max(6, (b.s1 - b.s0) / 14) : 2.6))), pos: number[] = [], col: number[] = [], y = TOP + 0.07;
+    const n = Math.max(1, Math.ceil((b.s1 - b.s0) / (far ? Math.max(6, (b.s1 - b.s0) / 14) : 2.6))), pos: number[] = [], col: number[] = [], y = TOP + 0.1; // over the floors of channels (0.07), under their arrows
     let f0 = b.at(b.s0), k0 = power(b.s0);
     for (let i = 1; i <= n; i++) {
       const s = b.s0 + ((b.s1 - b.s0) * i) / n, f1 = b.at(s), k1 = power(s);
