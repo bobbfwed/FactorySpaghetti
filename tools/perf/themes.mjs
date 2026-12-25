@@ -93,6 +93,54 @@ try {
       if (shots.includes('turn')) { await page.evaluate(async () => { await window.__shot.turn(2); }); await snap(page, `${theme}-turn`); }
       await page.close();
     }
+    // Close pictures of the late board: everything that lights up or is only planned, and material on its way.
+    if (shots.includes('close')) {
+      const page = await open(`spaghetti.html?show=table&theme=${theme}`, () => window.__ready === true);
+      const at = await page.evaluate(async () => {
+        const s = window.__shot, g = s.game, id = s.areas()[4].pieceId;
+        await s.frame({ piece: id, tiles: 15 });
+        return { id, near: s.pieces().filter(p => p.x > 100 && p.x < innerWidth - 100 && p.y > 100 && p.y < innerHeight - 100).map(p => p.id) };
+      });
+      await snap(page, `${theme}-close`);
+      const step = async (name, act) => { await page.evaluate(act, at); await page.waitForTimeout(80); await snap(page, `${theme}-${name}`); };
+      await step('close-lit', ({ near }) => {
+        const { table: t, game: g } = window.__shot, on = g.board.filter(p => near.includes(p.id)), out = [];
+        on.forEach((p, i) => {
+          if (p.type === 'mine') out.push({ kind: 'mineSlot', pieceId: p.id, slot: 0 }, { kind: 'mineSlot', pieceId: p.id, slot: 1 });
+          else if (p.type === 'blank') for (let k = 0; k < 12; k++) out.push({ kind: 'point', pieceId: p.id, point: k });
+          else if (i % 3 === 0) out.push({ kind: 'piece', pieceId: p.id });
+          else for (const b of ['input', 'output']) if (p[b]) out.push({ kind: 'buffer', pieceId: p.id, buffer: b });
+        });
+        for (const b of g.belts.filter(b => near.includes(b.pieceId)).slice(0, 3)) out.push({ kind: 'belt', beltId: b.id });
+        t.setTargets(out, 'purple');
+      });
+      await step('close-route', ({ near }) => {
+        const { table: t, game: g } = window.__shot, on = g.board.filter(p => near.includes(p.id) && p.type !== 'mine');
+        t.setTargets([], 'blue');
+        const free = p => { const used = new Set(g.belts.filter(b => b.pieceId === p.id).flatMap(b => [b.fromPoint, b.toPoint])); return [...Array(12).keys()].filter(k => !used.has(k)); };
+        const seg = on.map((p, i) => { const f = free(p); return f.length > 5 ? { pieceId: p.id, from: f[1], to: f[f.length - 2], tier: ['own', 'buy', 'cant'][i % 3] } : null; }).filter(Boolean);
+        t.setRoute(seg.slice(0, Math.ceil(seg.length / 2)), 'orange');
+        t.setTipLine(seg.slice(Math.ceil(seg.length / 2)), true);
+      });
+      await step('close-flow', ({ near }) => {
+        const { table: t, game: g } = window.__shot;
+        t.setRoute(null, 'orange'); t.setTipLine(null, true);
+        // The chain of belts through the middle, as a way for material: from belt to belt.
+        const steps = [];
+        for (const p of g.board.filter(p => near.includes(p.id) && p.claims.length > 0)) {
+          steps.push({ kind: 'pulse', pieceId: p.id, owner: p.claims[0].ownerId, at: 0, dur: 4000 }, { kind: 'module', pieceId: p.id, index: 0, owner: p.claims[0].ownerId, upgrade: false, at: 0, dur: 5000 });
+          if (p.output && p.type !== 'powerPlant') steps.push({ kind: 'appear', pieceId: p.id, buffer: 'output', slot: 0, material: 'plate', at: 0, dur: 3000 });
+        }
+        for (const b of g.belts.filter(b => near.includes(b.pieceId))) {
+          const a = t.at ? null : null, piece = g.board.find(p => p.id === b.pieceId);
+          const path = window.__shot.beltPath(piece, b);
+          steps.push({ kind: 'flow', material: 'sphere', path, toPieceId: 'none', slot: 0, fromPieceId: null, at: 0, dur: 4000 });
+        }
+        t.animateTo(g, steps, 1);
+        return new Promise(r => setTimeout(r, 1500));
+      });
+      await page.close();
+    }
     const game = async (name, query, act) => {
       if (!shots.includes(name)) return;
       const page = await open(`table.html?hud=0&theme=${theme}&bot=greedy&seed=7&${query}`, () => window.__ready === true);
@@ -103,12 +151,12 @@ try {
     await game('mid', 'round=9');
     await game('end', 'end=1');
     await game('ghost', 'round=6&stop=place&ghost=1&targets=1&zoom=2.2&focus=ghost');
-    await game('bad', 'round=6&stop=place&zoom=2', () => { const x = window.__harness, g = x.game.state, r = x.revealedStack(g), p = g.board.find(q => q.type === 'blank'); x.table.setGhost({ pieceType: g.stacks[r].pieces[0].type, q: p.coord.q, r: p.coord.r, rotation: 1, valid: false }); });
+    await game('bad', 'round=6&stop=place&zoom=2', () => { const x = window.__harness, g = x.game.state, p = g.board.find(q => q.type === 'blank'); x.table.setGhost({ pieceType: 'sphereFact', q: p.coord.q, r: p.coord.r, rotation: 1, valid: false }); });
     await game('route', 'round=9&zoom=1.6', () => { window.__harness.showRoute(4); });
     await game('targets', 'round=9&targets=1&zoom=1.6');
     await game('tele', 'round=9&teleporters=1&materials=1&zoom=2.4');
-    await game('reveal', 'round=8&stop=place');
-    await game('preview', 'round=8&stop=place&zoom=1.6', () => { const x = window.__harness; x.previewPiece(1); const b = x.game.state.board.find(p => p.type !== 'mine' && p.type !== 'blank'); x.previewMeeple(2, b.id, null); x.previewMeeple(3, 'mine-1', 1); return new Promise(r => setTimeout(r, 900)); });
+    await game('reveal', 'round=8', async () => { const x = window.__harness; x.playUntil(g => x.revealedStack(g) !== null); await new Promise(r => setTimeout(r, 900)); });
+    await game('preview', 'round=8&zoom=1.6', () => { const x = window.__harness; x.playUntil(g => x.revealedStack(g) !== null); x.previewPiece(); const b = x.game.state.board.find(p => p.type !== 'mine' && p.type !== 'blank'); x.previewMeeple(2, b.id, null); x.previewMeeple(3, 'mine-1', 1); return new Promise(r => setTimeout(r, 900)); });
     await game('transition', 'round=9&zoom=1.6', async () => {
       const x = window.__harness, t = x.table;
       for (let i = 0; i < 60; i++) {

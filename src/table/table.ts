@@ -324,6 +324,8 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
 
   // ── A theme's shapes, made in slices between the frames ──
   let buildTimer: number | undefined;
+  /** The last slice changed nothing on the table (pictures still on their way). */
+  let idleBuild = false;
   /** Go on building what the look still lacks: what the table waits for first, the other level of detail when nothing moves. */
   function buildOn(): void {
     if (buildTimer !== undefined || disposed || contextLost || table.look.pending === 0) return;
@@ -334,16 +336,17 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       if (disposed || contextLost) return;
       // Many pieces at once (a game just opened): larger slices, so they are all there soon.
       const ms = urgent ? (table.look.waiting > 12 && !moving ? BUILD_MANY_MS : BUILD_MS) : BUILD_IDLE_MS;
-      if (table.look.work(ms)) { pilesDirty = true; invalidate(); }
+      idleBuild = !table.look.work(ms);
+      if (!idleBuild) { pilesDirty = true; invalidate(); }
       buildOn();
-    }, urgent ? 0 : moving ? 250 : 20);
+    }, urgent ? (idleBuild ? 15 : 0) : moving ? 250 : 20);
   }
 
   // ── The look (setTheme) ──
   type Themed = { look: ThemedLook; stage: Stage };
   let themed: Themed | null = null;
   const dropThemed = (t: Themed | null): void => { t?.look.dispose(); t?.stage.dispose(); };
-  const pause = (): Promise<void> => new Promise(resolve => { window.setTimeout(resolve, 0); });
+  const pause = (ms: number): Promise<void> => new Promise(resolve => { window.setTimeout(resolve, ms); });
   const themes = new ThemeSwitch<Themed | null>({
     async prepare(id, alive) {
       const { loadLook } = await import('./themed');
@@ -358,7 +361,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
         for (let round = 0; round < 20 && alive(); round++) {
           if (game) table.layOut(look, performance.now(), rig.azimuth); else look.warm();
           if (look.waiting === 0) break;
-          while (look.waiting > 0 && alive()) { look.work(BUILD_MANY_MS); await pause(); }
+          while (look.waiting > 0 && alive()) await pause(look.work(BUILD_MANY_MS) ? 0 : 10);
         }
         look.dry = false;
         if (alive() && !contextLost) {

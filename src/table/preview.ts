@@ -195,6 +195,10 @@ export class PreviewLayer {
   private behind(part: LookPart, opacity: number, made: Made): THREE.Mesh {
     const mat = seeThrough(part.mat, opacity);
     mat.depthFunc = THREE.GreaterDepth;
+    // Only behind something that stands well in front of it (about 4 mm), not behind its own upper side.
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = 0;
+    mat.polygonOffsetUnits = -6000;
     made.mats.push(mat);
     const m = new THREE.Mesh(part.geometry, mat);
     m.renderOrder = 7;

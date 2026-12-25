@@ -13,6 +13,7 @@ import { packSaveFile, toSave } from '../src/session/save';
 import { localStorageStore, writeSave } from '../src/session/store';
 import type { PlayerColor, Table, Target } from '../src/table/types';
 import { themeOf } from '../src/themes';
+import { beltCurve, sampleCurve } from '../src/table/layout';
 
 declare const __APP_VERSION__: string;
 
@@ -176,6 +177,8 @@ async function tableMode(): Promise<void> {
     /** How many board cells fit in the window now (for checks). */
     tilesInView: (): number => { const r = rect(); return (r.width * r.height) / cellArea(); },
     table, themeMs, game: g,
+    /** The printed way along a belt, as a transition's flow step has it. */
+    beltPath: (piece: Parameters<typeof beltCurve>[0], b: { fromPoint: number; toPoint: number }) => sampleCurve(beltCurve(piece, b.fromPoint, b.toPoint), 12).pts,
   };
   (window as unknown as { __shot?: unknown }).__shot = shot;
   await shot.ready();
