@@ -131,7 +131,7 @@ function teleporter(color: string, buffer: 'input' | 'output'): THREE.Object3D {
   // Half a ball over the conveyor, its open mouth towards the building: a shell from behind, a
   // lit ring from the side, a glowing field from the front.
   void buffer;
-  const y = 4.2, shell = (r: number): THREE.BufferGeometry => new THREE.SphereGeometry(r, 24, 14, 0, Math.PI).rotateY(-Math.PI).translate(1.6, y, 0);
+  const y = 4.2, shell = (r: number): THREE.BufferGeometry => new THREE.SphereGeometry(r, 24, 14, 0, Math.PI).rotateY(-Math.PI / 2).translate(1.6, y, 0);
   g.add(frame, shell(5.3));
   g.add(paint, plain(shell(4.7).scale(1, 1, 1)), {}, C.black);
   for (const s of [-1, 1]) g.box(frame, 6.2, 1.3, 1.5, { x: -0.6, z: s * 5.25 });
@@ -140,7 +140,8 @@ function teleporter(color: string, buffer: 'input' | 'output'): THREE.Object3D {
   for (const [a, c, at] of [[3.1, 3.6, 1.3], [1.5, 2, 1.4]] as const) g.add(lamp, new THREE.RingGeometry(a, c, 26).rotateY(Math.PI / 2).translate(at, y, 0), {}, '#ffffff');
   g.add(lamp, new THREE.TorusGeometry(5.05, 0.3, 6, 30).rotateY(Math.PI / 2).translate(2.3, y, 0), {}, shade(color, 0.5).getStyle());
   // Three ribs over its back.
-  for (const a of [-0.9, 0, 0.9]) g.add(paint, plain(new THREE.TorusGeometry(5.36, 0.3, 6, 16, Math.PI).rotateZ(0).rotateX(a).rotateY(Math.PI / 2).rotateY(Math.PI / 2).translate(1.6, y, 0)), {}, C.white);
+  g.add(paint, plain(new THREE.TorusGeometry(5.36, 0.3, 6, 12, Math.PI / 2).rotateZ(Math.PI / 2).translate(1.6, y, 0)), {}, C.white);
+  g.add(paint, plain(new THREE.TorusGeometry(5.36, 0.3, 6, 16, Math.PI).rotateX(Math.PI / 2).rotateY(-Math.PI / 2).translate(1.6, y, 0)), {}, C.white);
   return g.build('teleporter');
 }
 
