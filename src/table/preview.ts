@@ -106,12 +106,22 @@ function translucentPair(geometry: THREE.BufferGeometry, mat: THREE.Material, or
   const color = new THREE.Mesh(geometry, mat);
   color.renderOrder = order + 1;
   if (!solid) return [color];
-  const depth = new THREE.Mesh(geometry, DEPTH_ONLY);
+  const depth = new THREE.Mesh(geometry, depthOnly(mat));
   depth.renderOrder = order;
   return [depth, color];
 }
 
 const DEPTH_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false });
+const cutOuts = new Map<string, THREE.Material>();
+/** The depth-only copy's material: a cut-out picture (a symbol on a clear square) leaves its clear parts out here too. */
+function depthOnly(mat: THREE.Material): THREE.Material {
+  const map = (mat as THREE.MeshBasicMaterial).map;
+  if (!map || mat.alphaTest <= 0) return DEPTH_ONLY;
+  const key = `${map.uuid}|${mat.alphaTest}|${mat.side}`;
+  let m = cutOuts.get(key);
+  if (!m) cutOuts.set(key, m = new THREE.MeshBasicMaterial({ colorWrite: false, map, alphaTest: mat.alphaTest, side: mat.side }));
+  return m;
+}
 
 export class PreviewLayer {
   readonly root = new THREE.Group();
