@@ -6,7 +6,7 @@ import type { SolidDesign } from '../../lib/types';
 import { TOP } from '../_shared-C/kit';
 import { BELT, SPEED, SURFACE, runBelts } from './materials';
 import { parts } from './parts';
-import { buildPiece, seats } from './pieces';
+import { MEEPLE, buildPiece, seats } from './pieces';
 
 /** The table: the canyon floor at dusk, in bands of strata. */
 function paintTable(g: CanvasRenderingContext2D, px: number): void {
@@ -55,7 +55,7 @@ const design: SolidDesign = {
   moduleSeats: seats,
   meepleSpot: (p, slot) => {
     const s = p.mineSlots[slot];
-    return s ? { x: s.x, z: s.z, y: TOP + 1.05 } : { x: 0, z: 19.5, y: TOP };
+    return s ? { x: s.x, z: s.z, y: TOP + 1.05 } : { ...MEEPLE, y: TOP };
   },
   materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + SURFACE }),
   teleporterY: TOP,

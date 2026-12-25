@@ -4,13 +4,13 @@
 import * as THREE from 'three';
 import { canvasTexture } from '../../lib/solid';
 
-/** The frontier's conveyor: a tray of painted iron slats, 9.5 mm wide, on short timber trestles. */
-export const BELT = { width: 9.5, height: 2.4 };
+/** The frontier's conveyor: a tray of painted iron slats, 8 mm wide, on short timber trestles. */
+export const BELT = { width: 8, height: 2.4 };
 export const SURFACE = 2.0;
 export const SPEED = 12;
 /** Across the conveyor, left to right as it runs: beam, its top, down to the slats, the slats, up, top, beam. The tray hangs 1.5 mm up, on trestles. */
-export const TRAY: readonly (readonly [number, number])[] = [[-4.75, 1.5], [-4.75, 2.4], [-3.8, 2.4], [-3.8, SURFACE], [3.8, SURFACE], [3.8, 2.4], [4.75, 2.4], [4.75, 1.5]];
-const ACROSS = 0.9 + 0.95 + 0.4 + 7.6 + 0.4 + 0.95 + 0.9, ALONG = 12;
+export const TRAY: readonly (readonly [number, number])[] = [[-4, 1.5], [-4, 2.4], [-3.2, 2.4], [-3.2, SURFACE], [3.2, SURFACE], [3.2, 2.4], [4, 2.4], [4, 1.5]];
+const ACROSS = 0.9 + 0.8 + 0.4 + 6.4 + 0.4 + 0.8 + 0.9, ALONG = 12;
 
 /** Rock, timber, painted iron, dust: one flat-shaded material, every colour through the vertices. */
 export const flat = new THREE.MeshStandardMaterial({ name: 'flat', vertexColors: true, flatShading: true, roughness: 0.88, metalness: 0 });
@@ -24,14 +24,14 @@ function slats(g: CanvasRenderingContext2D, o: { beam: string; top: string; rive
   const strip = (mm: number): [number, number] => { const y = BH - (v + mm) * PX; v += mm; return [y, mm * PX]; };
   const fill = (r: [number, number], c: string): void => { g.fillStyle = c; g.fillRect(0, r[0], BW, r[1] + 1); };
   const rivets = (r: [number, number]): void => { fill(r, o.top); g.fillStyle = o.rivet; for (let x = 20; x < BW; x += 40) { g.beginPath(); g.arc(x, r[0] + r[1] / 2, 4.2, 0, 7); g.fill(); } };
-  fill(strip(0.9), o.beam); rivets(strip(0.95)); fill(strip(0.4), o.gap);
-  const band = strip(7.6);
+  fill(strip(0.9), o.beam); rivets(strip(0.8)); fill(strip(0.4), o.gap);
+  const band = strip(6.4);
   fill(band, o.gap);
   // Five slats to 12 mm; an arrow head is cut out of every run of five.
   for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? o.slat2 : o.slat; g.fillRect(i * 48 + 4, band[0] + 3, 40, band[1] - 6); }
   g.strokeStyle = o.arrow; g.lineWidth = 1.25 * PX; g.lineJoin = 'miter';
   g.beginPath(); g.moveTo(BW * 0.5 - 2.1 * PX, band[0] + band[1] * 0.17); g.lineTo(BW * 0.5 + 2.1 * PX, band[0] + band[1] / 2); g.lineTo(BW * 0.5 - 2.1 * PX, band[0] + band[1] * 0.83); g.stroke();
-  fill(strip(0.4), o.gap); rivets(strip(0.95)); fill(strip(0.9), o.beam);
+  fill(strip(0.4), o.gap); rivets(strip(0.8)); fill(strip(0.9), o.beam);
 }
 /** A player's belt, in greys: the material's colour paints it. Slats light, beams and gaps dark, the arrow head dark. */
 const beltMap = canvasTexture(BW, BH, g => slats(g, { beam: '#3d3d3d', top: '#4c4c4c', rivet: '#e8e8e8', slat: '#ffffff', slat2: '#e2e2e2', gap: '#2a2a2a', arrow: '#3a3a3a' }), { repeat: true });

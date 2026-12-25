@@ -17,8 +17,8 @@ const tint = (hex: string, t: number): THREE.Color => { const c = new THREE.Colo
 function belt(b: PieceBelt): THREE.Object3D {
   const g = new Builder();
   g.add(beltMaterial(b.color), sweepBelt(b, TRAY, { closed: false }));
-  // A trestle bent every 6 mm of the chain; where the belt climbs over another they grow tall.
-  for (let u = Math.ceil((b.chainStart - 3) / 6) * 6 + 3; u < b.chainStart + (b.s1 - b.s0); u += 6) {
+  // A trestle bent every 8 mm of the chain; where the belt climbs over another they grow tall.
+  for (let u = Math.ceil((b.chainStart - 4) / 8) * 8 + 4; u < b.chainStart + (b.s1 - b.s0); u += 8) {
     const s = b.s0 + u - b.chainStart;
     if (s > b.s0 + 1.6 && s < b.s1 - 1.6) bent(g, b, s);
   }
@@ -27,11 +27,11 @@ function belt(b: PieceBelt): THREE.Object3D {
     if (!loose) {
       // Joined: an iron strap across, bolted with brass.
       g.box(flat, BELT.width + 0.5, 1.2, 0.6, { x: f.x, y: f.y + 1.4, z: f.z, yaw }, C.iron);
-      for (const side of [-1, 1]) g.box(brass, 0.7, 0.5, 0.7, { x: f.x - f.tz * side * 4.3, y: f.y + 2.5, z: f.z + f.tx * side * 4.3, yaw });
+      for (const side of [-1, 1]) g.box(brass, 0.7, 0.5, 0.7, { x: f.x - f.tz * side * 3.6, y: f.y + 2.5, z: f.z + f.tx * side * 3.6, yaw });
       continue;
     }
     // Loose: a timber buffer, a cream board across it.
-    for (const side of [-1, 1]) g.box(flat, 1.1, 4.6, 1.1, { x: f.x - f.tz * side * 3.9, y: TOP - 0.05, z: f.z + f.tx * side * 3.9, yaw }, C.timberDark);
+    for (const side of [-1, 1]) g.box(flat, 1.1, 4.6, 1.1, { x: f.x - f.tz * side * 3.3, y: TOP - 0.05, z: f.z + f.tx * side * 3.3, yaw }, C.timberDark);
     g.box(flat, BELT.width + 1.2, 1.7, 0.7, { x: f.x - f.tx * dir * 0.5, y: f.y + 2.5, z: f.z - f.tz * dir * 0.5, yaw }, C.cream);
     g.box(flat, 2.2, 1.74, 0.74, { x: f.x - f.tx * dir * 0.5, y: f.y + 2.5, z: f.z - f.tz * dir * 0.5, yaw }, C.roof);
   }
@@ -77,10 +77,10 @@ const ball = new THREE.MeshStandardMaterial({ name: 'ball', color: GREEN.sphere,
 function material(m: Material): THREE.Object3D {
   const g = new Builder();
   if (m === 'ore') {
-    // Raw ore: a three-sided lump of red rock, green crystals breaking out of it.
-    g.add(flat, new THREE.CylinderGeometry(3.4, 6.6, 2.4, 3, 1).rotateY(Math.PI / 6).translate(0, 1.2, 0), {}, C.rock);
-    const shard = (r: number, h: number, x: number, z: number, roll: number, pitch: number, c: string): Builder => g.add(flat, new THREE.ConeGeometry(r, h, 4).translate(0, h / 2, 0), { x, y: 1.4, z, roll, pitch }, c);
-    shard(2.3, 5, 0.2, -0.4, 0.1, 0.1, GREEN.ore); shard(1.6, 3.8, -2.4, 1.6, 0.5, 0.2, '#a6e894'); shard(1.5, 3.4, 2.6, 1.4, -0.5, 0.25, '#84d470'); shard(1.2, 3, 0.4, -2.8, 0, -0.6, '#b4eea2');
+    // Raw ore: one great three-sided crystal, light green, on a thin foot of red rock; its point to the far side, as on the symbol.
+    g.add(flat, new THREE.CylinderGeometry(8.2, 8.6, 0.9, 3, 1).rotateY(Math.PI).translate(0, 0.45, 0), {}, C.rock);
+    g.add(flat, new THREE.CylinderGeometry(3.4, 7.8, 4.6, 3, 1).rotateY(Math.PI).translate(0, 3.1, 0), {}, GREEN.ore);
+    g.add(flat, new THREE.ConeGeometry(3.4, 2.2, 3, 1).rotateY(Math.PI).translate(0, 6.5, 0), {}, '#b4eea2');
   } else if (m === 'plate') {
     // A rolled plate, slanted as its symbol is, riveted at the corners.
     const cut: [number, number][] = [[-3.2, 4.3], [7.8, 4.3], [3.2, -4.3], [-7.8, -4.3]];
