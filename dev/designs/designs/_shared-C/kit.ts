@@ -215,6 +215,12 @@ export class Roofs {
     this.tops.push((px, pz) => { const t = (px - a.x) * ux + (pz - a.z) * uz, d = Math.abs((px - a.x) * uz - (pz - a.z) * ux); return t >= 0 && t <= l && d < r ? cy + Math.sqrt(r * r - d * d) : -Infinity; });
     return this;
   }
+  /** A ridged roof on a box: the ridge runs along its x (before turning), from `eaves` up to `ridge`. */
+  gable(x: number, z: number, hx: number, hz: number, eaves: number, ridge: number, yaw = 0): this {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    this.tops.push((px, pz) => { const dx = px - x, dz = pz - z, u = dx * c - dz * s, v = dx * s + dz * c; return Math.abs(u) <= hx && Math.abs(v) <= hz ? eaves + (ridge - eaves) * (1 - Math.abs(v) / hz) : -Infinity; });
+    return this;
+  }
   y(x: number, z: number): number { let h = this.base; for (const t of this.tops) h = Math.max(h, t(x, z)); return h; }
 }
 
