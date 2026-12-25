@@ -7,17 +7,18 @@
 // Also Tutorial mode's suggested line of belts, as an outline (tipLine.ts).
 
 import * as THREE from 'three';
-import type { BoardPiece, GameState } from '../engine/state';
+import type { GameState } from '../engine/state';
 import type { Preview, RoutePreview, RouteSegment, RouteTier } from './types';
-import { partsOf, type ModelLib } from './models';
-import { bendBeltItems, type BeltItem, type TableScene } from './scene';
+import { printedCopies, seeThrough, type Copies } from './copies';
+import type { LookPart, MadeParts, PieceLike } from './look';
+import type { ModelLib } from './models';
+import type { TableScene } from './scene';
 import { softRing } from './overlay';
 import { orientRoute } from './beltArrows';
 import { tipLineGeometry, tipLineMaterial, type TipSegment } from './tipLine';
-import { plannedLifts, type LiftProfile } from './beltLift';
 import {
-  HEX_RADIUS, PENDING_MINE_LIFT, TILE_TOP, axialToWorld, buildingMeepleWorld, ghostPlacement,
-  minePileAt, mineSlotWorld, modelFor, pieceCells, pointCount, pointWorld, type XZ,
+  HEX_RADIUS, PENDING_MINE_LIFT, TILE_TOP, axialToWorld, ghostPlacement,
+  minePileAt, modelFor, pieceCells, pointCount, pointWorld, type XZ,
 } from './layout';
 
 /** Height a previewed piece floats above the table: clearly not placed yet. */
@@ -32,6 +33,7 @@ const ROUTE_BUY_COLOR = new THREE.Color(0xe8b730);
 const ROUTE_CANT_COLOR = new THREE.Color(0x9a968e);
 /** A route segment the player cannot afford yet fades in and out over this period. */
 const CANT_PERIOD_MS = 1800;
+const TIER_OPACITY: Readonly<Record<RouteTier, number>> = { own: 1, buy: 0.92, cant: 0.35 };
 /** A route only looked at (hovering an end point) is drawn at this share of a planned route's opacity. */
 const FAINT = 0.45;
 /** Another player's route: planned (waiting for Place), and only looked at. */
@@ -46,6 +48,8 @@ interface SeatRoute {
   /** What is built (segments, look, colour, start, piece places); '' to rebuild. */
   key: string;
   objects: THREE.Object3D[];
+  /** What was made for them, to be let go with them. */
+  made: Made | null;
   marker: THREE.MeshBasicMaterial | null;
   /** The state and preview the key was last worked out for (nothing to do while both are the same). */
   builtFor?: { game: GameState | null; preview: RoutePreview } | null;
@@ -67,6 +71,8 @@ interface Entry {
   readonly playerId: number;
   readonly kind: 'piece' | 'meeple';
   readonly model: string;
+  /** The piece it looks like. */
+  readonly like: PieceLike;
   /** What is previewed now; null while it goes away. */
   target: Preview | null;
   /** Where the piece came from: the drawn piece above its pile, or a mine lying on its pile. */
@@ -78,7 +84,8 @@ interface Entry {
    */
   pieceId: string | null;
   readonly group: THREE.Group;
-  readonly mats: THREE.MeshStandardMaterial[];
+  readonly mats: THREE.Material[];
+  readonly parts: MadeParts;
   readonly glow: THREE.Mesh;
   from: Pose;
   /** Fixed end pose while going away (else the target's pose, worked out each frame). */
@@ -88,8 +95,12 @@ interface Entry {
   arc: number;
 }
 
+/** See-through materials and shapes made for one thing shown. */
+interface Made { readonly mats: THREE.Material[]; readonly parts: MadeParts[] }
+const drop = (m: Made | null): void => { for (const x of m?.mats ?? []) x.dispose(); for (const x of m?.parts ?? []) x.dispose(); };
+
 /** Depth-first translucency: a depth-only copy draws first, so only the front surface is blended. */
-function translucentPair(geometry: THREE.BufferGeometry, mat: THREE.MeshStandardMaterial, order: number): [THREE.Mesh, THREE.Mesh] {
+function translucentPair(geometry: THREE.BufferGeometry, mat: THREE.Material, order: number): [THREE.Mesh, THREE.Mesh] {
   const depth = new THREE.Mesh(geometry, DEPTH_ONLY);
   depth.renderOrder = order;
   const color = new THREE.Mesh(geometry, mat);
@@ -110,11 +121,14 @@ export class PreviewLayer {
   private routeColor = new THREE.Color(0xffffff);
   private routeKey = '';
   private readonly routeMeshes: THREE.Mesh[] = [];
+  private routeMade: Made | null = null;
+  /** The see-through materials of belts that cannot be paid for yet (they fade in and out), with their full opacity. */
+  private cantMats: THREE.Material[] = [];
   private readonly routeMats: Record<RouteTier, THREE.MeshStandardMaterial>;
   /** The same tiers, lighter: a route only looked at (the pointer over an end point), not yet planned. */
   private readonly faintMats: Record<RouteTier, THREE.MeshStandardMaterial>;
   private faint = false;
-  private cantShown = false;
+  private get cantShown(): boolean { return this.cantMats.length > 0; }
 
   // Tutorial mode's suggested line (see setTipLine): two passes of one geometry, the second for what
   // something on the board stands in front of.
@@ -127,7 +141,11 @@ export class PreviewLayer {
   private readonly seatRoutes = new Map<number, SeatRoute>();
   private readonly seatMats: { planned: THREE.MeshStandardMaterial; looking: THREE.MeshStandardMaterial };
 
-  constructor(private readonly lib: ModelLib, private readonly beltBase: THREE.BufferGeometry) {
+  /** Where things are and what they look like in the look shown (Table.setTheme). */
+  private copies: Copies;
+
+  constructor(lib: ModelLib, beltBase: THREE.BufferGeometry) {
+    this.copies = printedCopies(lib, beltBase);
     this.hexGlowGeo = softRing(6, [[0, 0.1], [0.78, 0.14], [0.9, 0.85], [0.97, 0.85], [1.1, 0]], HEX_RADIUS);
     this.spotGlowGeo = softRing(28, [[0, 0.3], [0.6, 0.4], [0.8, 0.85], [1, 0]], 12);
     const make = (opacity: number): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({
@@ -135,11 +153,52 @@ export class PreviewLayer {
     });
     // Three tiers that must read apart at a glance: own belts solid in the seat colour, belts to buy
     // solid gold (the colour of prices and the buy button), belts for later grey and faint.
-    this.routeMats = { own: make(1), buy: make(0.92), cant: make(0.35) };
-    this.faintMats = { own: make(FAINT * 1), buy: make(FAINT * 0.92), cant: make(FAINT * 0.35) };
+    this.routeMats = { own: make(TIER_OPACITY.own), buy: make(TIER_OPACITY.buy), cant: make(TIER_OPACITY.cant) };
+    this.faintMats = { own: make(FAINT * TIER_OPACITY.own), buy: make(FAINT * TIER_OPACITY.buy), cant: make(FAINT * TIER_OPACITY.cant) };
     // Another player's plan: always see-through in their colour, never mistaken for a laid belt.
     this.seatMats = { planned: make(SEAT_PLANNED_OPACITY), looking: make(SEAT_LOOKING_OPACITY) };
     this.root.add(...this.tipMeshes);
+  }
+
+  /** Another look: everything shown is made again from its shapes. */
+  setLook(copies: Copies, colorOf: (id: number) => THREE.Color): void {
+    this.copies = copies;
+    this.routeKey = '';
+    this.tipKey = '';
+    for (const r of this.seatRoutes.values()) r.key = '';
+    for (const e of [...this.entries.values()]) {
+      const next = { ...e, ...this.shape(e.kind, e.like, colorOf(e.playerId)) };
+      this.root.remove(e.group);
+      dropEntry(e);
+      this.entries.set(e.playerId, next);
+    }
+  }
+
+  /**
+   * The meshes of planned belts. In the printed look each tier has one material (the belt model takes
+   * its colour from the vertices); a theme's own belts keep theirs, made see-through.
+   */
+  private beltMeshes(parts: readonly LookPart[], printed: THREE.MeshStandardMaterial, opacity: number, made: Made, order = 8): THREE.Mesh[] {
+    return parts.flatMap((part): THREE.Mesh[] => {
+      if (!this.copies.places.seated) {
+        if (opacity < 1) return translucentPair(part.geometry, printed, order);
+        return [shaded(new THREE.Mesh(part.geometry, printed))];
+      }
+      if (opacity >= 1) return [shaded(new THREE.Mesh(part.geometry, part.mat)), this.behind(part, 0.3, made)];
+      const mat = seeThrough(part.mat, opacity);
+      made.mats.push(mat);
+      return [...translucentPair(part.geometry, mat, order), this.behind(part, opacity * 0.3, made)];
+    });
+  }
+
+  /** The part of a planned belt that runs through a building of a 3D theme, faintly through its walls. */
+  private behind(part: LookPart, opacity: number, made: Made): THREE.Mesh {
+    const mat = seeThrough(part.mat, opacity);
+    mat.depthFunc = THREE.GreaterDepth;
+    made.mats.push(mat);
+    const m = new THREE.Mesh(part.geometry, mat);
+    m.renderOrder = 7;
+    return m;
   }
 
   // ── Tutorial mode's suggested line ─────────────────────────────────────────────────────────────
@@ -162,7 +221,7 @@ export class PreviewLayer {
     if (this.tipKey !== '' && this.tipFor?.game === game && this.tipFor.tip === this.tip) return;
     this.tipFor = { game, tip: this.tip };
     this.tipKey = 'built';
-    const g = this.tip ? tipLineGeometry(game, this.tip) : null;
+    const g = this.tip ? tipLineGeometry(game, this.tip, this.copies.places) : null;
     const old = this.tipMeshes[0]!.geometry;
     for (const m of this.tipMeshes) { m.visible = g !== null; if (g) m.geometry = g; }
     if (g) old.dispose();
@@ -189,7 +248,7 @@ export class PreviewLayer {
       return;
     }
     if (cur) { cur.preview = preview; cur.color = color.clone(); cur.key = ''; return; }
-    this.seatRoutes.set(playerId, { preview, color: color.clone(), key: '', objects: [], marker: null });
+    this.seatRoutes.set(playerId, { preview, color: color.clone(), key: '', objects: [], made: null, marker: null });
   }
 
   /**
@@ -213,7 +272,8 @@ export class PreviewLayer {
   }
 
   private dropSeatRoute(playerId: number, r: SeatRoute): void {
-    for (const o of r.objects) { this.root.remove(o); if (o instanceof THREE.Mesh && o.geometry !== this.spotGlowGeo) o.geometry.dispose(); }
+    for (const o of r.objects) this.root.remove(o);
+    drop(r.made);
     r.marker?.dispose();
     this.seatRoutes.delete(playerId);
   }
@@ -237,12 +297,14 @@ export class PreviewLayer {
         + '#' + beltsUnder(game, segs);
       if (key === r.key) continue;
       r.key = key;
-      for (const o of r.objects) { this.root.remove(o); if (o instanceof THREE.Mesh && o.geometry !== this.spotGlowGeo) o.geometry.dispose(); }
+      for (const o of r.objects) this.root.remove(o);
+      drop(r.made);
       r.objects = [];
+      r.made = null;
       if (segs.length > 0) {
-        const lifts = plannedLifts(game, segs);
-        const geo = bendBeltItems(this.beltBase, segs.map((s, i) => withLift({ piece: board.find(b => b.id === s.pieceId)!, from: s.from, to: s.to, color: r.color }, lifts[i])));
-        r.objects.push(...translucentPair(geo, p.planned ? this.seatMats.planned : this.seatMats.looking, 8));
+        const parts = this.copies.copyBelts(game, segs, () => true, r.color);
+        r.made = { mats: [], parts: [parts] };
+        r.objects.push(...this.beltMeshes(parts.parts, p.planned ? this.seatMats.planned : this.seatMats.looking, p.planned ? SEAT_PLANNED_OPACITY : SEAT_LOOKING_OPACITY, r.made));
       }
       if (start) {
         // The chosen start point: a glow in the player's colour, like a lit point but theirs.
@@ -284,30 +346,18 @@ export class PreviewLayer {
       + '#' + beltsUnder(game, segs);
     if (key === this.routeKey) return;
     this.routeKey = key;
-    for (const m of this.routeMeshes) { this.root.remove(m); m.geometry.dispose(); }
+    for (const m of this.routeMeshes) this.root.remove(m);
+    drop(this.routeMade);
     this.routeMeshes.length = 0;
-    this.cantShown = false;
-    // The planned belts are the newest on their pieces: they arch over the belts already there.
-    const lifts = plannedLifts(game, segs);
+    this.cantMats = [];
+    const made: Made = this.routeMade = { mats: [], parts: [] };
     for (const tier of ['own', 'buy', 'cant'] as const) {
       const color = tier === 'own' ? this.routeColor : tier === 'buy' ? ROUTE_BUY_COLOR : ROUTE_CANT_COLOR;
-      const items: BeltItem[] = segs.flatMap((s, i) => s.tier !== tier ? [] : [withLift({
-        piece: board.find(b => b.id === s.pieceId)!, from: s.from, to: s.to, color,
-      }, lifts[i])]);
-      if (items.length === 0) continue;
-      const geo = bendBeltItems(this.beltBase, items);
-      if (this.faint) {
-        this.routeMeshes.push(...translucentPair(geo, this.faintMats[tier], 8));
-        if (tier === 'cant') this.cantShown = true;
-      } else if (tier === 'own') {
-        const m = new THREE.Mesh(geo, this.routeMats.own);
-        m.castShadow = true;
-        m.receiveShadow = true;
-        this.routeMeshes.push(m);
-      } else {
-        this.routeMeshes.push(...translucentPair(geo, this.routeMats[tier], 8));
-        if (tier === 'cant') this.cantShown = true;
-      }
+      const parts = this.copies.copyBelts(game, segs, i => segs[i]!.tier === tier, color);
+      made.parts.push(parts);
+      const opacity = TIER_OPACITY[tier] * (this.faint ? FAINT : 1), before = made.mats.length;
+      this.routeMeshes.push(...this.beltMeshes(parts.parts, (this.faint ? this.faintMats : this.routeMats)[tier], opacity, made));
+      if (tier === 'cant' && parts.parts.length > 0) this.cantMats = this.copies.places.seated ? made.mats.slice(before) : [this.routeMats.cant, this.faintMats.cant];
     }
     for (const m of this.routeMeshes) this.root.add(m);
   }
@@ -346,7 +396,8 @@ export class PreviewLayer {
       return;
     }
     if (cur) this.drop(cur);
-    const e = this.create(playerId, kind, model, colorOf(playerId));
+    const like = { type: preview.k === 'piece' ? preview.pieceType : 'blank', id: pieceId ?? (preview.k === 'piece' && preview.pieceType === 'mine' ? model : 'preview') } as const;
+    const e = this.create(playerId, kind, model, like, colorOf(playerId));
     e.target = preview;
     e.t0 = now;
     e.dur = APPEAR_MS;
@@ -397,18 +448,21 @@ export class PreviewLayer {
     return modelFor({ type: p.pieceType, id: p.pieceType === 'mine' ? mineId : 'preview' });
   }
 
-  private create(playerId: number, kind: 'piece' | 'meeple', model: string, color: THREE.Color): Entry {
+  /** The see-through piece or meeple itself. */
+  private shape(kind: 'piece' | 'meeple', like: PieceLike, color: THREE.Color): { group: THREE.Group; mats: THREE.Material[]; parts: MadeParts } {
     const group = new THREE.Group();
-    const mats: THREE.MeshStandardMaterial[] = [];
-    for (const part of partsOf(this.lib, model)) {
-      const m = part.mat.clone();
-      m.transparent = true;
-      m.depthWrite = false;
-      m.opacity = kind === 'piece' ? PIECE_OPACITY : MEEPLE_OPACITY;
-      if (part.material === 'player') m.color.copy(color);
-      mats.push(m);
+    const parts = kind === 'piece' ? this.copies.copyPiece(like) : this.copies.copyMeeple(color);
+    const mats = parts.parts.map((part) => {
+      const m = seeThrough(part.mat, kind === 'piece' ? PIECE_OPACITY : MEEPLE_OPACITY);
       group.add(...translucentPair(part.geometry, m, 11));
-    }
+      return m;
+    });
+    group.visible = false;
+    this.root.add(group);
+    return { group, mats, parts };
+  }
+
+  private create(playerId: number, kind: 'piece' | 'meeple', model: string, like: PieceLike, color: THREE.Color): Entry {
     const glowMat = new THREE.MeshBasicMaterial({
       color, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false,
       polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide,
@@ -420,18 +474,17 @@ export class PreviewLayer {
     glow2.renderOrder = 6;
     glow2.visible = false;
     glow.add(glow2);
-    group.visible = false;
     glow.visible = false;
-    this.root.add(group, glow);
+    this.root.add(glow);
     return {
-      playerId, kind, model, target: null, origin: null, pieceId: null, group, mats, glow,
+      playerId, kind, model, like, target: null, origin: null, pieceId: null, ...this.shape(kind, like, color), glow,
       from: { x: 0, y: 0, z: 0, yaw: 0, fade: 0 }, leaveTo: null, t0: 0, dur: 1, arc: 0,
     };
   }
 
   private drop(e: Entry): void {
     this.root.remove(e.group, e.glow);
-    for (const m of e.mats) m.dispose();
+    dropEntry(e);
     (e.glow.material as THREE.Material).dispose();
     this.entries.delete(e.playerId);
   }
@@ -459,8 +512,8 @@ export class PreviewLayer {
     }
     const piece = game?.board.find(b => b.id === t.pieceId);
     if (!piece) return null;
-    const at = meepleSpot(piece, t.slot);
-    return { x: at.x, y: TILE_TOP + 0.6, z: at.z, yaw: az, fade: 1 };
+    const at = this.copies.places.meeple(piece, t.slot);
+    return { x: at.x, y: at.y + 0.55, z: at.z, yaw: az, fade: 1 };
   }
 
   /**
@@ -509,6 +562,7 @@ export class PreviewLayer {
       const o = 0.15 + 0.3 * (0.5 - 0.5 * Math.cos((2 * Math.PI * now) / CANT_PERIOD_MS));
       this.routeMats.cant.opacity = o;
       this.faintMats.cant.opacity = o * FAINT;
+      if (this.copies.places.seated) for (const m of this.cantMats) m.opacity = o * (this.faint ? FAINT : 1) * (m.depthFunc === THREE.GreaterDepth ? 0.3 : 1);
     }
     let hidePile = false;
     let hideMine: string | null = null;
@@ -544,7 +598,7 @@ export class PreviewLayer {
         if (cells[1]) second.position.set(cells[1].x - cells[0]!.x, 0, cells[1].z - cells[0]!.z);
       } else if (t?.k === 'meeple') {
         const tp = this.targetPose(e, scene, az);
-        if (tp) e.glow.position.set(tp.x, TILE_TOP + 0.5, tp.z);
+        if (tp) e.glow.position.set(tp.x, tp.y - 0.1, tp.z);
       }
     }
     scene.hidePileTop = hidePile;
@@ -605,7 +659,7 @@ export class PreviewLayer {
   dispose(): void {
     for (const e of [...this.entries.values()]) this.drop(e);
     for (const [id, r] of [...this.seatRoutes]) this.dropSeatRoute(id, r);
-    for (const m of this.routeMeshes) m.geometry.dispose();
+    drop(this.routeMade);
     this.tipMeshes[0]!.geometry.dispose();
     for (const m of this.tipMats) m.dispose();
     for (const m of [...Object.values(this.routeMats), ...Object.values(this.faintMats), ...Object.values(this.seatMats)]) m.dispose();
@@ -629,11 +683,5 @@ function beltsUnder(game: GameState | null, segs: readonly { readonly pieceId: s
   return game.belts.filter(b => pieces.has(b.pieceId)).map(b => b.id).join(',');
 }
 
-/** A belt to draw, arched when its profile lifts it anywhere. */
-function withLift(item: BeltItem, lift: LiftProfile | undefined): BeltItem {
-  return lift && lift.max > 0 ? { ...item, lift } : item;
-}
-
-function meepleSpot(piece: BoardPiece, slot: 0 | 1 | null): XZ {
-  return piece.type === 'mine' ? mineSlotWorld(piece, slot ?? 0) : buildingMeepleWorld(piece);
-}
+const shaded = (m: THREE.Mesh): THREE.Mesh => { m.castShadow = true; m.receiveShadow = true; return m; };
+const dropEntry = (e: Entry): void => { for (const m of e.mats) m.dispose(); e.parts.dispose(); };

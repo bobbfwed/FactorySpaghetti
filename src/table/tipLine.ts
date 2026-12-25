@@ -12,8 +12,9 @@
 import * as THREE from 'three';
 import type { GameState } from '../engine/state';
 import { orientRoute } from './beltArrows';
-import { BELT_WIDTH, liftAtFraction, plannedLifts } from './beltLift';
-import { BELT_THICKNESS, POINT_INSET, TILE_TOP, beltCurve, curveFrameAt, pointCount, pointNormal, pointWorld, sampleCurve, type XZ } from './layout';
+import { BELT_WIDTH, liftAtFraction } from './beltLift';
+import { PRINTED_PLACES, type Places } from './places';
+import { POINT_INSET, TILE_TOP, beltCurve, curveFrameAt, pointCount, pointNormal, pointWorld, sampleCurve, type XZ } from './layout';
 
 /** The Tip's light blue and its dark rim (ui/game/tutor.css --tip, --tip-ink). */
 export const TIP_COLOR = 0x62e2ff;
@@ -24,8 +25,8 @@ export const TIP_PITCH = 11;
 export const TIP_SPEED = 0.45;
 /** Half the ribbon's width: the outline runs just outside a belt's own edges (mm). */
 const HALF = BELT_WIDTH / 2 + 2.4;
-/** Height of the ribbon over the tile: just over the chain of a laid belt (mm). */
-const RISE = TILE_TOP + BELT_THICKNESS + 0.35;
+/** Height of the ribbon over the top of a laid belt (mm). */
+const RISE = 0.35;
 /** Ribbon cross-sections along each belt. */
 const STEPS = 40;
 /** Two belt ends closer than this meet at a shared edge (mm): the line goes on there. */
@@ -68,10 +69,11 @@ export function tipBelts(game: GameState | null, segments: readonly TipSegment[]
  * The line as one flat geometry: position, and `tip` = (across -1..1 of the ribbon's half width,
  * along in repeats of the pattern, 0 ribbon / 1 solid light blue / 2 dark rim). Null without a belt.
  */
-export function tipLineGeometry(game: GameState | null, segments: readonly TipSegment[]): THREE.BufferGeometry | null {
+export function tipLineGeometry(game: GameState | null, segments: readonly TipSegment[], places: Places = PRINTED_PLACES): THREE.BufferGeometry | null {
   const belts = tipBelts(game, segments);
   if (belts.length === 0 || !game) return null;
-  const lifts = plannedLifts(game, belts.map(b => ({ pieceId: b.pieceId, from: b.tail, to: b.head })));
+  const base = TILE_TOP + places.beltTop + RISE, widen = (places.beltWidth - BELT_WIDTH) / 2, half = HALF + widen;
+  const lifts = places.planned(game, belts.map(b => ({ pieceId: b.pieceId, from: b.tail, to: b.head })));
   const pos: number[] = [], tip: number[] = [], index: number[] = [];
   const vertex = (x: number, y: number, z: number, a: number, b: number, c: number): number => {
     pos.push(x, y, z); tip.push(a, b, c);
@@ -91,21 +93,21 @@ export function tipLineGeometry(game: GameState | null, segments: readonly TipSe
       let { x, z } = f.p, t = f.t;
       if (s < 0) { x -= nt.x * s; z -= nt.z * s; t = { x: -nt.x, z: -nt.z }; }
       if (s > len) { x += nh.x * (s - len); z += nh.z * (s - len); t = { x: nh.x, z: nh.z }; }
-      const y = RISE + liftAtFraction(lifts[k]!, s / len);
+      const y = base + liftAtFraction(lifts[k]!, s / len);
       const along = (i / STEPS) * repeats;
-      const l = vertex(x + t.z * HALF, y, z - t.x * HALF, -1, along, 0);
-      const r = vertex(x - t.z * HALF, y, z + t.x * HALF, 1, along, 0);
+      const l = vertex(x + t.z * half, y, z - t.x * half, -1, along, 0);
+      const r = vertex(x - t.z * half, y, z + t.x * half, 1, along, 0);
       if (i > 0) index.push(l - 2, l, r - 2, r - 2, l, r);
     }
     if (b.starts) {
       const c = pointWorld(piece, b.tail);
-      ring(vertex, index, c, RISE + 0.05, RING + 1, 0, 2);
-      ring(vertex, index, c, RISE + 0.1, RING, RING - 2.6, 1);
+      ring(vertex, index, c, base + 0.05, RING + 1, 0, 2);
+      ring(vertex, index, c, base + 0.1, RING, RING - 2.6, 1);
     }
     if (b.ends) {
       const c = pointWorld(piece, b.head);
-      arrow(vertex, index, c, nh, RISE + 0.05, HEAD.half + 1.8, HEAD.length + 3, -1.1, 2);
-      arrow(vertex, index, c, nh, RISE + 0.1, HEAD.half, HEAD.length, 0, 1);
+      arrow(vertex, index, c, nh, base + 0.05, HEAD.half + 1.8, HEAD.length + 3, -1.1, 2);
+      arrow(vertex, index, c, nh, base + 0.1, HEAD.half, HEAD.length, 0, 1);
     }
   });
   const g = new THREE.BufferGeometry();

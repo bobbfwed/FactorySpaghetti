@@ -213,7 +213,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
   let portalTime = (performance.now() / 1000) % 3600;
   let portalClockAt = performance.now();
   const portalsMove = (): boolean => portalsRun({
-    portals: table.portalCount, visible: document.visibilityState === 'visible', swirl: portalsSwirl(), disposed, contextLost, covered,
+    portals: table.movingCount, visible: document.visibilityState === 'visible', swirl: portalsSwirl(), disposed, contextLost, covered,
     awake: portalAwake(performance.now() - activeAt),
   });
   /** The same for Tutorial mode's suggested line of belts (tipLine.ts): it moves, and rests, with the portals. */

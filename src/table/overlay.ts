@@ -5,16 +5,19 @@ import * as THREE from 'three';
 import type { GameState } from '../engine/state';
 import type { PointRole } from '../engine/config';
 import type { Ghost, Target } from './types';
-import { InstancedPart } from './scene';
+import { cloneMaterial, printedCopies, type Copies } from './copies';
+import { InstancedPart } from './instancedPart';
 import { partsOf, type ModelLib } from './models';
 import {
-  BELT_THICKNESS, CARD, HEX_RADIUS, TILE_TOP, beltCurve, bufferSlotWorld, ghostPlacement, mineSlotWorld, modelFor,
-  pieceCells, pointCount, pointRole, pointWorld, sampleCurve, curveFrameAt, axialToWorld, teleporterPlacement,
+  CARD, HEX_RADIUS, TILE_TOP, beltCurve, ghostPlacement,
+  pieceCells, pointCount, pointRole, pointWorld, revealedStack, sampleCurve, curveFrameAt, axialToWorld,
   type SideLayout,
 } from './layout';
 import type { SideHeights } from './pick';
 import { teleporterOn } from '../engine/rules/teleporters';
-import { beltLift, liftAtFraction } from './beltLift';
+import { liftAtFraction } from './beltLift';
+import type { MadeParts } from './look';
+import { liftOf } from './places';
 
 /** Flat ring geometry with soft alpha: rings[i] = [radius factor, alpha]; `sides` 6 = pointy-top hex. */
 export function softRing(sides: number, rings: ReadonlyArray<readonly [number, number]>, radius: number): THREE.BufferGeometry {
@@ -120,10 +123,13 @@ export class Overlay {
   private readonly markers: InstancedPart;
   private ghostGroup: THREE.Group | null = null;
   private ghostKey = '';
-  private readonly ghostMaterials = new Map<string, THREE.MeshStandardMaterial>();
+  private ghostMade: { parts: MadeParts; mats: THREE.Material[] } | null = null;
+  /** Where things are and what a piece looks like in the look shown (Table.setTheme). */
+  private copies: Copies;
   debug = false;
 
-  constructor(private readonly lib: ModelLib) {
+  constructor(lib: ModelLib) {
+    this.copies = printedCopies(lib, partsOf(lib, 'belt')[0]!.geometry);
     this.glowMaterial = new THREE.MeshBasicMaterial({
       color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false,
       polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide,
@@ -142,6 +148,13 @@ export class Overlay {
     this.markers = new InstancedPart(this.root, disc, new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, toneMapped: false }), { colors: true, order: 20 }, 256);
   }
 
+  /** Another look: the ghost is made again; call setTargets afterwards. */
+  setLook(copies: Copies, game: GameState | null, ghost: Ghost | null): void {
+    this.setGhost(null, game);
+    this.copies = copies;
+    this.setGhost(ghost, game);
+  }
+
   setTargets(game: GameState | null, side: SideLayout, h: SideHeights, targets: readonly Target[], color: string): void {
     this.glowMaterial.color.set(color);
     this.hexGlow.begin(); this.spotGlow.begin(); this.rectGlow.begin(); this.pileBand.begin(); this.pileWall.begin();
@@ -150,6 +163,7 @@ export class Overlay {
   }
 
   private addGlow(game: GameState | null, side: SideLayout, h: SideHeights, t: Target): void {
+    const places = this.copies.places;
     const spot = (x: number, y: number, z: number, r: number): void => this.spotGlow.push(m4(x, y, z, r));
     if (t.kind === 'cell') { const c = axialToWorld(t); this.hexGlow.push(m4(c.x, 0.35, c.z)); return; }
     if (t.kind === 'stack') {
@@ -172,8 +186,8 @@ export class Overlay {
       const len = s.len[s.len.length - 1]!;
       const n = Math.max(2, Math.round(len / 3));
       // On the chain's top, over its arches too (beltLift.ts).
-      const lift = beltLift(game, b.id);
-      for (let i = 0; i <= n; i++) { const f = curveFrameAt(s, i / n); spot(f.p.x, TILE_TOP + BELT_THICKNESS + 0.2 + liftAtFraction(lift, i / n), f.p.z, 4.5); }
+      const lift = liftOf(places, game, b.id);
+      for (let i = 0; i <= n; i++) { const f = curveFrameAt(s, i / n); spot(f.p.x, TILE_TOP + places.beltTop + 0.2 + liftAtFraction(lift, i / n), f.p.z, 4.5); }
       return;
     }
     const piece = game.board.find(p => p.id === t.pieceId);
@@ -195,15 +209,15 @@ export class Overlay {
         // the output is part of it (tapping it picks it): light it too.
         for (let i = 0; i < buf.slots.length; i++) {
           if (t.slot !== undefined && i !== t.slot) continue;
-          const p = bufferSlotWorld(piece, t.buffer, i); spot(p.x, TILE_TOP + 0.5, p.z, 8);
-          if (teleporterOn(buf, i) !== null) { const q = teleporterPlacement(piece, t.buffer, i); spot(q.x, TILE_TOP + 0.5, q.z, 8); }
+          const p = places.material(piece, t.buffer, i); spot(p.x, p.y + 0.45, p.z, 8);
+          if (teleporterOn(buf, i) !== null) { const q = places.teleporter(piece, t.buffer, i); spot(q.x, q.y + 0.5, q.z, 8); }
         }
         return;
       }
       case 'mineSlot': {
         if (piece.type !== 'mine') return;
-        const p = mineSlotWorld(piece, t.slot);
-        spot(p.x, TILE_TOP + 0.5, p.z, 13);
+        const p = places.meeple(piece, t.slot);
+        spot(p.x, p.y + 0.45, p.z, 13);
         return;
       }
     }
@@ -227,49 +241,53 @@ export class Overlay {
   }
 
   setGhost(ghost: Ghost | null, game: GameState | null): void {
-    const key = ghost ? `${ghost.pieceType}|${ghost.valid}|${game?.pendingMineIds[0] ?? game?.unplacedMines[0]?.id ?? ''}` : '';
+    // The piece it stands for, so that it looks the same once it is placed.
+    const mineId = game?.pendingMineIds[0] ?? game?.unplacedMines[0]?.id ?? 'mine-2';
+    const pile = game ? revealedStack(game) : null, drawn = pile === null ? undefined : game!.stacks[pile].pieces[0];
+    const id = ghost?.pieceType === 'mine' ? mineId : drawn && drawn.type === ghost?.pieceType ? drawn.id : 'ghost';
+    const key = ghost ? `${ghost.pieceType}|${ghost.valid}|${id}` : '';
     if (key !== this.ghostKey) {
       if (this.ghostGroup) { this.root.remove(this.ghostGroup); this.ghostGroup = null; }
+      for (const m of this.ghostMade?.mats ?? []) m.dispose();
+      this.ghostMade?.parts.dispose();
+      this.ghostMade = null;
       this.ghostKey = key;
       if (ghost) {
-        const mineId = game?.pendingMineIds[0] ?? game?.unplacedMines[0]?.id ?? 'mine-2';
-        const model = modelFor({ type: ghost.pieceType, id: ghost.pieceType === 'mine' ? mineId : 'ghost' });
-        const g = new THREE.Group();
-        // Translucent copy of the model, red-tinted when the placement is not legal.
-        for (const part of partsOf(this.lib, model)) {
-          const mesh = new THREE.Mesh(part.geometry, this.ghostMaterial(part.mat, ghost.valid));
+        const g = new THREE.Group(), parts = this.copies.copyPiece({ type: ghost.pieceType, id });
+        // Translucent copy of the piece, red-tinted when the placement is not legal.
+        const mats = parts.parts.map((part) => {
+          const m = ghostMaterial(part.mat, ghost.valid), mesh = new THREE.Mesh(part.geometry, m);
           mesh.renderOrder = 10; // after the target glow, which lies underneath
           g.add(mesh);
-        }
+          return m;
+        });
+        this.ghostMade = { parts, mats };
         this.ghostGroup = g;
         this.root.add(g);
       }
     }
     if (ghost && this.ghostGroup) {
-      const mineId = game?.pendingMineIds[0] ?? game?.unplacedMines[0]?.id ?? 'mine-2';
       const pl = ghostPlacement(ghost.pieceType, ghost.q, ghost.r, ghost.rotation, mineId);
       this.ghostGroup.position.set(pl.x, 7, pl.z);
       this.ghostGroup.rotation.set(0, pl.yaw, 0);
     }
   }
 
-  private ghostMaterial(src: THREE.MeshStandardMaterial, valid: boolean): THREE.MeshStandardMaterial {
-    const k = `${src.uuid}|${valid}`;
-    let m = this.ghostMaterials.get(k);
-    if (!m) {
-      m = src.clone();
-      m.transparent = true;
-      m.opacity = valid ? 0.88 : 0.75;
-      m.depthWrite = false;
-      if (!valid) { m.color.lerp(new THREE.Color(0xff2d2d), 0.65); m.emissive = new THREE.Color(0x550000); }
-      else { m.emissive = new THREE.Color(0x2a3a2a); }
-      this.ghostMaterials.set(k, m);
-    }
-    return m;
-  }
-
   dispose(): void {
-    for (const m of this.ghostMaterials.values()) m.dispose();
+    this.setGhost(null, null);
     this.root.clear();
   }
+}
+
+function ghostMaterial(src: THREE.Material, valid: boolean): THREE.Material {
+  const m = cloneMaterial(src);
+  m.transparent = true;
+  m.opacity = valid ? 0.88 : 0.75;
+  m.depthWrite = false;
+  const lit = m as THREE.MeshStandardMaterial;
+  if (!valid) lit.color?.lerp(new THREE.Color(0xff2d2d), 0.65);
+  if (lit.emissive) { lit.emissive = new THREE.Color(valid ? 0x2a3a2a : 0x550000); lit.emissiveMap = null; lit.emissiveIntensity = 1; }
+  const glass = m as THREE.MeshPhysicalMaterial;
+  if (glass.isMeshPhysicalMaterial) glass.transmission = 0;
+  return m;
 }

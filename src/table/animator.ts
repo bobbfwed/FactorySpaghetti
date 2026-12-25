@@ -8,11 +8,11 @@
 import * as THREE from 'three';
 import type { BoardPiece, GameState, Material } from '../engine/state';
 import {
-  BUFFER_MATERIAL_SCALE, DIE_SIZE, HEX_RADIUS, PENDING_MINE_LIFT, TILE_TOP, asidePileAt, axialToWorld, boardBounds,
-  bufferSlotWorld, buildingMeepleWorld, minePileAt, mineSlotWorld, piecePlacement, portalWorld, revealedPose,
-  revealedStack, stackHeight, type SideLayout, type XZ,
+  BELT_THICKNESS, BUFFER_MATERIAL_SCALE, DIE_SIZE, HEX_RADIUS, PENDING_MINE_LIFT, TILE_TOP, asidePileAt, axialToWorld, boardBounds,
+  minePileAt, piecePlacement, revealedPose, revealedStack, stackHeight, type SideLayout, type XZ,
 } from './layout';
-import { pointAlong } from './flowPath';
+import { pointAlong, type FlowPoint } from './flowPath';
+import { PRINTED_PLACES, type Places, type XYZ } from './places';
 import { isTableStep, type AnimStep, type Buf } from './transition';
 
 /**
@@ -183,6 +183,11 @@ export class Animator implements SceneFx {
   private readonly ringGeo = new THREE.RingGeometry(0.78, 1, RING_SEGMENTS);
   private readonly glowGeo = new THREE.CircleGeometry(1, RING_SEGMENTS);
 
+  /** Where things stand on the pieces in the look shown (places.ts). Set it between transitions. */
+  places: Places = PRINTED_PLACES;
+  /** The drawn way of each material travelling now, as the look's belts carry it. */
+  private readonly ways = new Map<Timed, readonly FlowPoint[]>();
+
   constructor(private readonly root: THREE.Object3D, private readonly colorOf: (player: number) => THREE.Color) {
     this.ringGeo.rotateX(-Math.PI / 2);
     this.glowGeo.rotateX(-Math.PI / 2);
@@ -210,6 +215,7 @@ export class Animator implements SceneFx {
     this.steps = steps.filter(isTableStep).map(s => ({ ...s, t0: now + s.at * k, t1: now + (s.at + Math.max(1, s.dur)) * k }));
     this.endAt = this.steps.reduce((m, s) => Math.max(m, s.t1), now);
     if (k === 0) this.steps = [];
+    this.ways.clear();
     this.aside = this.steps.some(s => s.kind === 'setAside' || (s.kind === 'place' && s.aside !== undefined))
       ? opts?.aside ?? asidePileAt(side, boardBounds(next.board)) : null;
     this.update(now);
@@ -219,6 +225,7 @@ export class Animator implements SceneFx {
   finish(): void {
     this.held = false;
     this.steps = [];
+    this.ways.clear();
     this.extraList = [];
     for (const r of this.rings) r.visible = false;
   }
@@ -243,47 +250,49 @@ export class Animator implements SceneFx {
         // A material that came out of a portal just now is not there before it has come out; from
         // then on it lies in the input at full size until its use-up step starts.
         if (piece && !(s.late && p <= 0 && !this.emerged(s))) {
-          const at = bufferSlotWorld(piece, s.buffer, s.slot);
+          const at = this.places.material(piece, s.buffer, s.slot);
           const k = p <= 0 ? 1 : 1 - easeInOut(p);
-          this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + 0.05 + 4 * Math.sin(Math.PI * clamp01(p)), z: at.z, yaw: piecePlacement(piece).yaw, s: 0.8 * k });
+          this.extraList.push({ material: s.material, x: at.x, y: at.y + 4 * Math.sin(Math.PI * clamp01(p)), z: at.z, yaw: piecePlacement(piece).yaw, s: at.s * k });
         }
       } else if (s.kind === 'portalIn' && p > 0 && p < 1) {
         // Out of the glowing end of the Teleporter, along its stub, into the input.
         const piece = this.prev?.board.find(b => b.id === s.pieceId);
         if (piece) {
-          const from = portalWorld(piece, 'input', s.slot), to = bufferSlotWorld(piece, 'input', s.slot);
+          const from = this.places.portal(piece, 'input', s.slot), to = this.places.material(piece, 'input', s.slot);
           const e = easeOut(p);
           this.extraList.push({
-            material: s.material, x: from.x + (to.x - from.x) * e, y: from.y + (TILE_TOP + 0.05 - from.y) * e + 3 * Math.sin(Math.PI * e), z: from.z + (to.z - from.z) * e,
-            yaw: piecePlacement(piece).yaw, s: BUFFER_MATERIAL_SCALE * (0.15 + 0.85 * easeOut(clamp01(p / 0.6))),
+            material: s.material, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e + 3 * Math.sin(Math.PI * e), z: from.z + (to.z - from.z) * e,
+            yaw: piecePlacement(piece).yaw, s: to.s * (0.15 + 0.85 * easeOut(clamp01(p / 0.6))),
           });
         }
       } else if (s.kind === 'portalOut' && p > 0 && p < 1) {
         // The product pops up in the output, then goes into the portal of the Teleporter there.
         const piece = this.next?.board.find(b => b.id === s.pieceId) ?? this.prev?.board.find(b => b.id === s.pieceId);
         if (piece) {
-          const from = bufferSlotWorld(piece, 'output', 0), to = portalWorld(piece, 'output', 0);
+          const from = this.places.material(piece, 'output', 0), to = this.places.portal(piece, 'output', 0);
           const pop = clamp01(p / 0.3), go = easeInOut(clamp01((p - 0.3) / 0.7));
           this.extraList.push({
-            material: s.material, x: from.x + (to.x - from.x) * go, y: TILE_TOP + 0.05 + (to.y - TILE_TOP) * go + 3 * Math.sin(Math.PI * go), z: from.z + (to.z - from.z) * go,
-            yaw: piecePlacement(piece).yaw, s: BUFFER_MATERIAL_SCALE * Math.max(0.01, easeBack(pop)) * (1 - 0.85 * go),
+            material: s.material, x: from.x + (to.x - from.x) * go, y: from.y + (to.y - from.y) * go + 3 * Math.sin(Math.PI * go), z: from.z + (to.z - from.z) * go,
+            yaw: piecePlacement(piece).yaw, s: from.s * Math.max(0.01, easeBack(pop)) * (1 - 0.85 * go),
           });
         }
       } else if (s.kind === 'leave' && p < 1) {
         // Lifted out of its buffer and away (to a player, or to the bank).
         const piece = this.prev?.board.find(b => b.id === s.pieceId) ?? this.next?.board.find(b => b.id === s.pieceId);
         if (piece) {
-          const at = bufferSlotWorld(piece, s.buffer, s.slot);
+          const at = this.places.material(piece, s.buffer, s.slot);
           const e = easeInOut(clamp01(p));
-          this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + 0.05 + 26 * e, z: at.z, yaw: piecePlacement(piece).yaw + e * 2, s: BUFFER_MATERIAL_SCALE * (1 - clamp01((p - 0.35) / 0.65)) });
+          this.extraList.push({ material: s.material, x: at.x, y: at.y + 26 * e, z: at.z, yaw: piecePlacement(piece).yaw + e * 2, s: at.s * (1 - clamp01((p - 0.35) / 0.65)) });
         }
       } else if (s.kind === 'slide' && p < 1) {
         // Moving aside on its stub (a teleporter landing there): drawn here until it arrives.
         const piece = this.next?.board.find(b => b.id === s.pieceId);
         const e = easeInOut(clamp01(p));
+        const old = this.prev?.board.find(b => b.id === s.pieceId);
+        const a: XYZ = old ? this.places.material(old, s.buffer, s.slot) : { ...s.from, y: TILE_TOP }, z = piece ? this.places.material(piece, s.buffer, s.slot) : { ...s.to, y: a.y, s: BUFFER_MATERIAL_SCALE };
         this.extraList.push({
-          material: s.material, x: s.from.x + (s.to.x - s.from.x) * e, y: TILE_TOP + 0.05 + 3 * Math.sin(Math.PI * e),
-          z: s.from.z + (s.to.z - s.from.z) * e, yaw: piece ? piecePlacement(piece).yaw : 0, s: BUFFER_MATERIAL_SCALE,
+          material: s.material, x: a.x + (z.x - a.x) * e, y: a.y + (z.y - a.y) * e + 3 * Math.sin(Math.PI * e),
+          z: a.z + (z.z - a.z) * e, yaw: piece ? piecePlacement(piece).yaw : 0, s: z.s,
         });
       } else if (s.kind === 'flow' && p <= 0) {
         // Until it sets off it still lies where it was: in the input it leaves (going back, #59), or
@@ -292,12 +301,12 @@ export class Animator implements SceneFx {
         const piece = s.fromPieceId ? this.prev?.board.find(b => b.id === s.fromPieceId) : undefined;
         const lay = s.toBuffer !== undefined || !!piece?.output?.slots.includes(s.material);
         const at = s.path[0];
-        if (piece && at && lay) this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + 0.05, z: at.z, yaw: piecePlacement(piece).yaw, s: BUFFER_MATERIAL_SCALE });
+        if (piece && at && lay) this.extraList.push({ material: s.material, ...this.restAt(piece, at), yaw: piecePlacement(piece).yaw });
       } else if (s.kind === 'flow' && p > 0 && p < 1) {
         const e = easeInOut(p);
-        const at = pointAlong(s.path, e);
+        const at = pointAlong(this.wayOf(s), e);
         // Drawn a little larger than a buffered piece, hopping along the belt (over its arches), so it can be followed.
-        this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + 1.5 + (at.lift ?? 0) + 4 * Math.abs(Math.sin(Math.PI * 4 * e)), z: at.z, yaw: e * 6, s: 1.1 });
+        this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + BELT_THICKNESS + (at.lift ?? 0) + 4 * Math.abs(Math.sin(Math.PI * 4 * e)), z: at.z, yaw: e * 6, s: 1.1 });
       } else if (s.kind === 'pulse' && p > 0 && p < 1) {
         const piece = this.next?.board.find(b => b.id === s.pieceId);
         if (piece) ring = this.drawPulse(ring, piece, s.owner, p);
@@ -307,6 +316,25 @@ export class Animator implements SceneFx {
     }
     for (let i = ring; i < this.rings.length; i++) this.rings[i]!.visible = false;
     return true;
+  }
+
+  /** Where a material lies that is still in the buffer slot at `at` (the printed place of one of the piece's slots). */
+  private restAt(piece: BoardPiece, at: XZ): XYZ & { s: number } {
+    let best = { x: at.x, y: TILE_TOP + 0.05, z: at.z, s: BUFFER_MATERIAL_SCALE }, d = 1;
+    for (const which of ['input', 'output'] as const) (piece[which]?.slots ?? []).forEach((_, i) => {
+      const q = PRINTED_PLACES.material(piece, which, i), k = Math.hypot(q.x - at.x, q.z - at.z);
+      if (k < d) { d = k; best = this.places.material(piece, which, i); }
+    });
+    return best;
+  }
+
+  /** The way of a travelling material on the belts as they are drawn (worked out once a step). */
+  private wayOf(s: Timed & { kind: 'flow' }): readonly FlowPoint[] {
+    if (this.places === PRINTED_PLACES || !this.next) return s.path;
+    let w = this.ways.get(s);
+    // A belt or piece that is gone by now was there before.
+    if (!w) this.ways.set(s, w = this.places.flow(s.toBuffer !== undefined && this.prev ? this.prev : this.next, s.path));
+    return w;
   }
 
   /** A late use-up step's material has finished coming out of its portal (no portal step: not yet). */
@@ -467,7 +495,7 @@ export class Animator implements SceneFx {
       if (s.kind === 'regroup' && s.pieceId === pieceId) {
         const p = this.progress(s), was = s.claims.find(c => c.to === index);
         const piece = this.prev?.board.find(b => b.id === pieceId);
-        if (p < 1 && was && piece && this.prev) {
+        if (p < 1 && was && piece && this.prev && !this.places.seated) {
           const t = easeInOut(p);
           out = { y: 3 * Math.sin(Math.PI * t), s: 1, from: { game: this.prev, piece, index: was.from, t } };
         }
@@ -527,15 +555,15 @@ export class Animator implements SceneFx {
       const pl = this.next?.players[player];
       const piece = pl?.meepleOnPieceId ? this.next?.board.find(b => b.id === pl.meepleOnPieceId) : undefined;
       if (!pl || !piece) return null;
-      const to = meepleSpot(piece, pl.meepleSlotIndex);
+      const to = this.places.meeple(piece, pl.meepleSlotIndex);
       const fromPiece = s.fromPieceId ? this.prev?.board.find(b => b.id === s.fromPieceId) : undefined;
-      const from = fromPiece ? meepleSpot(fromPiece, s.fromSlot) : null;
+      const from = fromPiece ? this.places.meeple(fromPiece, s.fromSlot) : null;
       if (!from) {
         if (p <= 0) return 'hide';
-        return { x: to.x, y: TILE_TOP + 50 * Math.pow(1 - easeOut(p), 2), z: to.z };
+        return { x: to.x, y: to.y + 50 * Math.pow(1 - easeOut(p), 2), z: to.z };
       }
       const e = easeInOut(p);
-      return { x: from.x + (to.x - from.x) * e, y: TILE_TOP + 0.05 + 26 * Math.sin(Math.PI * e), z: from.z + (to.z - from.z) * e };
+      return { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e + 26 * Math.sin(Math.PI * e), z: from.z + (to.z - from.z) * e };
     }
     return null;
   }
@@ -650,8 +678,3 @@ export class Animator implements SceneFx {
     this.glowGeo.dispose();
   }
 }
-
-function meepleSpot(piece: BoardPiece, slot: number | null): XZ {
-  return piece.type === 'mine' ? mineSlotWorld(piece, slot ?? 0) : buildingMeepleWorld(piece);
-}
-

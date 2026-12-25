@@ -5,12 +5,13 @@ import type { BoardPiece, GameState } from '../engine/state';
 import type { Target } from './types';
 import {
   BELT_THICKNESS, CARD, HEX_RADIUS, APOTHEM, TELEPORTER_HEIGHT, TELEPORTER_SCALE, TILE_TOP, beltCurve, bezierAt,
-  bufferAnchorWorld, bufferSlotWorld, distanceToCurve, mineSlotWorld, pieceCells, piecePlacement, pointCount, pointRole,
-  pointWorld, portalWorld, teleporterPlacement, worldToAxial, axialToWorld, type SideLayout,
+  distanceToCurve, pieceCells, piecePlacement, pointCount, pointRole,
+  pointWorld, worldToAxial, axialToWorld, type SideLayout,
 } from './layout';
 import { teleporterOn } from '../engine/rules/teleporters';
 import { onModule } from './modulePlace';
-import { LIFT_LEVEL, beltLift, beltLifts, closestOnBelt, liftAt, liftAtFraction } from './beltLift';
+import { LIFT_LEVEL, closestOnBelt, liftAt, liftAtFraction } from './beltLift';
+import { PRINTED_PLACES, liftOf, type Places } from './places';
 
 export interface V3 { readonly x: number; readonly y: number; readonly z: number }
 
@@ -73,10 +74,12 @@ const R_SLOT_MAX = 40;
  * when the camera is known (a Mine's meeple points are measured on screen then). `az`: the
  * camera's azimuth, when known (the Control Modules face the viewer): a tap on a module that lies
  * away from the middle of its tile, out of the belts' way or on top of them, means its building.
+ * `places`: where the look shown has these things (places.ts).
  */
 export function boardCandidates(
   game: Pick<GameState, 'board' | 'belts'>, x: number, z: number, beltAt: { x: number; z: number } = { x, z },
   teleporterAt: { x: number; z: number } = { x, z }, screenDist?: (x: number, z: number) => number, az?: number,
+  places: Places = PRINTED_PLACES,
 ): Candidate[] {
   const cell = worldToAxial(x, z);
   const piece = pieceAt(game.board, cell.q, cell.r);
@@ -92,13 +95,13 @@ export function boardCandidates(
     const bias = role === 'input_buffer' || role === 'output_buffer' ? 0.2 : 0;
     if (d < R_POINT) out.push({ target: { kind: 'point', pieceId: piece.id, point: pos }, score: d / R_POINT + bias });
   }
-  const lifts = beltLifts(game);
+  const lifts = places.lifts(game), reach = Math.max(R_BELT, places.beltWidth / 2 + 0.2);
   for (const b of game.belts) {
     if (b.pieceId !== piece.id) continue;
     const lift = lifts.get(b.id);
     if (!lift || lift.max <= 0) {
       const d = distanceToCurve(beltCurve(piece, b.fromPoint, b.toPoint), beltAt.x, beltAt.z);
-      if (d < R_BELT) out.push({ target: { kind: 'belt', beltId: b.id }, score: d / R_BELT + 0.05 });
+      if (d < reach) out.push({ target: { kind: 'belt', beltId: b.id }, score: d / reach + 0.05 });
       continue;
     }
     // A belt arching over others (beltLift.ts) is hit where the tap ray crosses its raised top:
@@ -112,23 +115,24 @@ export function boardCandidates(
       hit = closestOnBelt(line, x + (beltAt.x - x) * k, z + (beltAt.z - z) * k);
     }
     up = liftAt(lift, (hit.s / hit.len) * lift.len);
-    if (hit.d >= R_BELT) continue;
+    if (hit.d >= reach) continue;
     // Where it lies over another belt, a tap on it means this belt, not the one underneath (the
     // higher of two raised belts wins).
-    const score = hit.d / R_BELT + 0.05;
+    const score = hit.d / reach + 0.05;
     out.push({ target: { kind: 'belt', beltId: b.id }, score: up >= LIFT_LEVEL / 2 ? Math.min(score, 0.05) - up * 0.01 : score });
   }
   for (const which of ['input', 'output'] as const) {
     const buf = which === 'input' ? piece.input : piece.output;
     if (!buf || piece.type === 'mine') continue;
     // The buffer's own anchor (between its slots, used for popovers) counts too.
-    const anchor = bufferAnchorWorld(piece, which);
+    const spots = buf.slots.map((_, i) => places.material(piece, which, i)), n = Math.max(1, spots.length);
+    const anchor = { x: spots.reduce((a, p) => a + p.x, 0) / n, z: spots.reduce((a, p) => a + p.z, 0) / n };
     let best = Math.hypot(anchor.x - x, anchor.z - z);
     for (let i = 0; i < buf.slots.length; i++) {
-      const s = bufferSlotWorld(piece, which, i);
+      const s = spots[i]!;
       // A teleporter stands on the stub of its own input (or of the output), its material beside
       // it; a tap on either means that input. It is hit-tested where the tap ray crosses its mid-height.
-      const t = teleporterOn(buf, i) !== null ? teleporterPlacement(piece, which, i) : null;
+      const t = teleporterOn(buf, i) !== null ? places.teleporter(piece, which, i) : null;
       const d = Math.min(Math.hypot(s.x - x, s.z - z), t ? Math.hypot(t.x - teleporterAt.x, t.z - teleporterAt.z) : Infinity);
       best = Math.min(best, d);
       // Each input is also a target of its own (where a teleporter goes, #55). It ranks just after
@@ -146,7 +150,7 @@ export function boardCandidates(
   if (piece.type === 'mine') {
     // The two meeple points are closer together than two finger-sized circles: each takes the
     // part of the Mine nearer to it (on screen when known), so neither swallows the other.
-    const at = [0, 1].map(slot => mineSlotWorld(piece, slot));
+    const at = [0, 1].map(slot => places.meeple(piece, slot));
     const mm = at.map(s => Math.hypot(s.x - x, s.z - z));
     const px = screenDist ? at.map(s => screenDist(s.x, s.z)) : null;
     const slot = (px ? px[1]! < px[0]! : mm[1]! < mm[0]!) ? 1 : 0;
@@ -160,7 +164,7 @@ export function boardCandidates(
   }
   // Before the belt under the module or the buffer beside it (a lit target still wins, see choose).
   const at = (h: number): { x: number; z: number } => ({ x: x + ((beltAt.x - x) * h) / BELT_THICKNESS, z: z + ((beltAt.z - z) * h) / BELT_THICKNESS });
-  const module = az !== undefined && onModule(game, piece, az, at);
+  const module = az !== undefined && !places.seated && onModule(game, piece, az, at);
   out.push({ target: { kind: 'piece', pieceId: piece.id }, score: module ? -1 : 1 });
   return out.sort((a, b) => a.score - b.score);
 }
@@ -266,7 +270,7 @@ export function rayBox(o: V3, dir: V3, min: V3, max: V3): number | null {
 }
 
 /** Where a target is on the table (for popovers and glow), or null if it does not exist. */
-export function targetAnchor(game: GameState | null, side: SideLayout, h: SideHeights, t: Target): V3 | null {
+export function targetAnchor(game: GameState | null, side: SideLayout, h: SideHeights, t: Target, places: Places = PRINTED_PLACES): V3 | null {
   if (t.kind === 'cell') {
     const c = axialToWorld({ q: t.q, r: t.r });
     return { x: c.x, y: 0, z: c.z };
@@ -283,14 +287,14 @@ export function targetAnchor(game: GameState | null, side: SideLayout, h: SideHe
     const piece = b && game.board.find(p => p.id === b.pieceId);
     if (!b || !piece) return null;
     const m = bezierAt(beltCurve(piece, b.fromPoint, b.toPoint), 0.5);
-    return { x: m.x, y: BELT_PICK_Y + liftAtFraction(beltLift(game, b.id), 0.5), z: m.z };
+    return { x: m.x, y: TILE_TOP + places.beltTop + liftAtFraction(liftOf(places, game, b.id), 0.5), z: m.z };
   }
   const piece = game.board.find(p => p.id === t.pieceId);
   if (!piece) return null;
   switch (t.kind) {
     case 'piece': {
       const pl = piecePlacement(piece);
-      return { x: pl.x, y: TILE_TOP, z: pl.z };
+      return { x: pl.x, y: places.top(piece), z: pl.z };
     }
     case 'point': {
       if (t.point < 0 || t.point >= pointCount(piece)) return null;
@@ -301,14 +305,15 @@ export function targetAnchor(game: GameState | null, side: SideLayout, h: SideHe
       const buf = t.buffer === 'input' ? piece.input : piece.output;
       if (!buf) return null;
       if (t.slot !== undefined && (t.slot < 0 || t.slot >= buf.slots.length)) return null;
-      if (t.portal) return portalWorld(piece, t.buffer, t.slot ?? 0);
-      const p = t.slot === undefined ? bufferAnchorWorld(piece, t.buffer) : bufferSlotWorld(piece, t.buffer, t.slot);
-      return { x: p.x, y: TILE_TOP + 3, z: p.z };
+      if (t.portal) return places.portal(piece, t.buffer, t.slot ?? 0);
+      const all = (t.slot === undefined ? Array.from({ length: Math.max(1, buf.slots.length) }, (_, i) => i) : [t.slot]).map(i => places.material(piece, t.buffer, i));
+      const mean = (k: 'x' | 'y' | 'z'): number => all.reduce((a, p) => a + p[k], 0) / all.length;
+      return { x: mean('x'), y: mean('y') + 2.95, z: mean('z') };
     }
     case 'mineSlot': {
       if (piece.type !== 'mine') return null;
-      const p = mineSlotWorld(piece, t.slot);
-      return { x: p.x, y: TILE_TOP, z: p.z };
+      const p = places.meeple(piece, t.slot);
+      return { x: p.x, y: p.y - 0.05, z: p.z };
     }
   }
 }
