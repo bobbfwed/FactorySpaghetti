@@ -105,7 +105,7 @@ function anemone(k: Kit, x: number, z: number, r: number, color: string, tip: st
   const y = k.y(x, z) - 0.3, h = r * 0.55;
   k.b.add(matt, lathe([[r * 0.42, 0], [r * 0.36, h * 0.6], [r * 0.5, h]], 12), { x, y, z }, color);
   k.b.add(matt, new THREE.CircleGeometry(r * 0.5, 12).rotateX(-Math.PI / 2), { x, y: y + h - 0.05, z }, tip);
-  const c = sway(meshOf(matt, crown(r, Math.round(9 + r * 1.2), color, tip, k.rng).map(g => [g, null] as const)), k.on ? 1.1 + ph * 0.2 : 0, 0.09, ph, ph > 1.5 ? 'x' : 'z');
+  const c = sway(meshOf(matt, crown(r, Math.round(8 + r * 0.9), color, tip, k.rng).map(g => [g, null] as const)), k.on ? 1.1 + ph * 0.2 : 0, 0.09, ph, ph > 1.5 ? 'x' : 'z');
   c.position.set(x, y + h - 0.2, z);
   k.movers.push(c);
   for (let i = 0; i < pearls; i++) { const a = (i / Math.max(1, pearls)) * TAU + ph; k.b.add(wet, new THREE.SphereGeometry(r * 0.2, 10, 8), { x: x + (pearls > 1 ? Math.cos(a) * r * 0.2 : 0), y: y + h + r * 0.14, z: z + (pearls > 1 ? Math.sin(a) * r * 0.2 : 0) }, R.pearl); }

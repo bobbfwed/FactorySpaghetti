@@ -59,8 +59,10 @@ function belt(b: PieceBelt): THREE.Object3D {
   }
   if (tail) {
     const f = b.at(b.s0 + 7), yaw = Math.atan2(-f.tx, -f.tz);
-    g.add(hide(b.color), new THREE.ConeGeometry(1, 1, 12).rotateX(Math.PI / 2).translate(0, 0, 0.5), { x: f.x, y: f.y, z: f.z, yaw, scale: [3.8, 2.4, 6] });
-    g.add(hide(b.color), new THREE.CylinderGeometry(0.2, 2.7, 3.4, 3).rotateX(Math.PI / 2), { x: f.x - f.tx * 6.2, y: f.y + 0.5, z: f.z - f.tz * 6.2, yaw, scale: [1, 0.25, 1] });
+    // The body narrows and ends in a forked fin, wide at the back: a tail, not an arrow.
+    g.add(hide(b.color), new THREE.CylinderGeometry(0.36, 1, 1, 12).rotateX(Math.PI / 2).translate(0, 0, 0.5), { x: f.x, y: f.y, z: f.z, yaw, scale: [3.8, 2.4, 4.4] });
+    const fin = new THREE.Shape([[0, 0.4], [-3.1, -3.4], [0, -2.5], [3.1, -3.4]].map(([x, y]) => new THREE.Vector2(x, y)));
+    g.add(hide(b.color), lying(fin, 0.5), { x: f.x - f.tx * 3.5, y: f.y + 0.35, z: f.z - f.tz * 3.5, yaw });
   }
   return g.build('eel');
 }

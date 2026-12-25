@@ -101,7 +101,7 @@ export function crown(r: number, n: number, color: string, tip: string, rng: () 
   const out: THREE.BufferGeometry[] = [];
   for (let k = 0; k < rings; k++) for (let i = 0; i < n - k * 3; i++) {
     const a = (i / (n - k * 3)) * TAU + k * 0.4 + rng() * 0.25, lean = 0.95 - k * 0.42 + rng() * 0.2, len = r * (0.95 - k * 0.2) * (0.85 + rng() * 0.3), base = r * (0.34 - k * 0.16);
-    const g = new THREE.CylinderGeometry(0.07 * r, 0.125 * r, len, 5, 2).translate(0, len / 2, 0), c = g.getAttribute('position') as THREE.BufferAttribute, cols = new Float32Array(c.count * 3), c0 = new THREE.Color(color), c1 = new THREE.Color(tip), cc = new THREE.Color();
+    const g = new THREE.CylinderGeometry(0.095 * r, 0.16 * r, len, 5, 2).translate(0, len / 2, 0), c = g.getAttribute('position') as THREE.BufferAttribute, cols = new Float32Array(c.count * 3), c0 = new THREE.Color(color), c1 = new THREE.Color(tip), cc = new THREE.Color();
     for (let v = 0; v < c.count; v++) { const tt = c.getY(v) / len; cc.copy(c0).lerp(c1, tt * tt); cols.set([cc.r, cc.g, cc.b], v * 3); c.setX(v, c.getX(v) + tt * tt * len * 0.22); }
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     g.applyMatrix4(new THREE.Matrix4().makeRotationY(-a).multiply(new THREE.Matrix4().makeTranslation(base, 0, 0)).multiply(new THREE.Matrix4().makeRotationZ(-lean)));

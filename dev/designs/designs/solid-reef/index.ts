@@ -22,7 +22,7 @@ function caustics(seed: number): THREE.CanvasTexture {
   // A net of light: the outline of every cell of a jittered grid, soft and bright where lines meet.
   const pt = Array.from({ length: n * n }, (_, i) => ({ x: ((i % n) - 0.5 + (rng() - 0.5) * 0.9) * cell, y: (Math.floor(i / n) - 0.5 + (rng() - 0.5) * 0.9) * cell }));
   g.lineJoin = 'round'; g.lineCap = 'round';
-  for (const [w, a, blur] of [[9, 0.22, 7], [2.6, 0.5, 1.2]] as const) {
+  for (const [w, a, blur] of [[9, 0.24, 7], [2.6, 0.7, 0.9]] as const) {
     g.strokeStyle = `rgba(235,255,250,${a})`; g.lineWidth = w; g.filter = blur ? `blur(${blur}px)` : 'none';
     g.beginPath();
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {

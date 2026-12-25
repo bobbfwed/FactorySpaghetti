@@ -99,9 +99,9 @@ export interface Top {
 
 const sandRamp = ramp([[0, '#9c8a66'], [0.35, '#b8a57c'], [0.7, '#cdbb92'], [1, '#ddceaa']]);
 const ROCKS: Record<string, ReturnType<typeof ramp>> = {
-  plateFact: ramp([[0, '#7d6c62'], [0.5, '#a08c7c'], [1, '#bfab97']]),
-  sphereFact: ramp([[0, '#84696c'], [0.5, '#a98b8a'], [1, '#c9aca6']]),
-  tesseractFact: ramp([[0, '#8d8580'], [0.5, '#b6aea4'], [1, '#d9d2c4']]),
+  plateFact: ramp([[0, '#7a6549'], [0.5, '#a48a62'], [1, '#c8b086']]),
+  sphereFact: ramp([[0, '#86606c'], [0.5, '#b2848e'], [1, '#d6aab0']]),
+  tesseractFact: ramp([[0, '#7f8794'], [0.5, '#b4bac2'], [1, '#e6e6e2']]),
   powerPlant: ramp([[0, '#25232b'], [0.5, '#35323c'], [1, '#494550']]),
 };
 const mixRgb = (a: Rgb, b: Rgb, t: number): Rgb => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -139,7 +139,7 @@ function paint(g: Ctx, p: PieceInfo, variant: number, seed: number, t: Omit<Top,
       // The cliff shows its beds; the top carries crusts of pink, ochre and pale, in cells.
       const bed = 0.5 + 0.5 * Math.sin(h * 2.3 + k * 5);
       let rock = rockRamp(clamp(lerp(0.12 + 0.5 * bed + 0.2 * (k - 0.5), 0.3 + 0.45 * k + 0.25 * cell.id, on)));
-      if (!power && on > 0.5) { if (cell.id > 0.7) rock = mixRgb(rock, pink, 0.5); else if (cell.id < 0.14) rock = mixRgb(rock, ochre, 0.4); else if (cell.id > 0.4 && cell.id < 0.52) rock = mixRgb(rock, pale, 0.55); }
+      if (!power && on > 0.5) { const tintA = p.kind === 'plateFact' ? ochre : p.kind === 'sphereFact' ? pink : hex('#bfe6e0'); if (cell.id > 0.68) rock = mixRgb(rock, tintA, 0.55); else if (cell.id > 0.4 && cell.id < 0.52) rock = mixRgb(rock, pale, 0.55); }
       rock = mixRgb(rock, power ? [255, 150, 40] : [86, 70, 72], (power ? 0.55 : 0.22 * on) * smoothstep(0.07, 0.01, cell.f2 - cell.f1));
       col = mixRgb(col, rock, smoothstep(0.05, 1.4, h));
     }
@@ -157,9 +157,9 @@ function paint(g: Ctx, p: PieceInfo, variant: number, seed: number, t: Omit<Top,
   // A burrow at each belt point: this is where an eel can come up.
   for (const q of p.ports) {
     if (q.role !== 'belt') continue;
-    const gr = g.createRadialGradient(q.hole.x, q.hole.z, 0.3, q.hole.x, q.hole.z, 3.4);
-    gr.addColorStop(0, 'rgba(66,50,38,0.9)'); gr.addColorStop(0.36, 'rgba(104,84,60,0.8)'); gr.addColorStop(0.56, 'rgba(240,230,204,0.9)'); gr.addColorStop(1, 'rgba(240,230,204,0)');
-    g.beginPath(); g.arc(q.hole.x, q.hole.z, 3.4, 0, TAU); g.fillStyle = gr; g.fill();
+    const gr = g.createRadialGradient(q.hole.x, q.hole.z, 0.2, q.hole.x, q.hole.z, 3.2);
+    gr.addColorStop(0, 'rgba(84,66,48,0.8)'); gr.addColorStop(0.32, 'rgba(120,98,70,0.6)'); gr.addColorStop(0.52, 'rgba(240,230,204,0.75)'); gr.addColorStop(1, 'rgba(240,230,204,0)');
+    g.beginPath(); g.arc(q.hole.x, q.hole.z, 3.2, 0, TAU); g.fillStyle = gr; g.fill();
   }
   // Arrows of little shells along the channels.
   const arrows = (line: readonly P2[], outward: boolean, every: number, from: number): void => {
