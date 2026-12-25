@@ -92,8 +92,7 @@ export function cup(b: Builder, x: number, y: number, z: number, turn: number, e
   const back = 5.4, hx = x - Math.sin(turn) * back, hz = z - Math.cos(turn) * back;
   b.add(wet, valve(10.4, 0.9, 1.5, 9, R.pearl, R.lip, 16, 5), { x: hx, y: y + 1.45, z: hz, yaw: turn });
   b.add(matt, blob(2.3, 1.5, 1.4, 0.1, 3, 1), { x: hx, y: y + 0.5, z: hz, yaw: turn }, R.shellWarm);
-  // Empty: three seed pearls where the big one will lie.
-  if (empty) for (const [dx, dz, r] of [[0, 0.6, 1.05], [-1.7, -0.6, 0.8], [1.6, -0.8, 0.7]] as const) b.add(wet, new THREE.SphereGeometry(r, 10, 8), { x: x + dx * Math.cos(turn) + dz * Math.sin(turn), y: y + 0.45 + r * 0.7, z: z - dx * Math.sin(turn) + dz * Math.cos(turn) }, R.pearl);
+  void empty;
 }
 
 /** An anemone's crown of tentacles, about the origin, reaching out to about `r`. */

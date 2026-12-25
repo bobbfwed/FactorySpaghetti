@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { makeRng } from '../../lib/noise';
 import type { SolidDesign } from '../../lib/types';
-import { TOP } from './ground';
+import { GROOVE, TOP } from './ground';
 import { animate } from './life';
 import { SPEED, parts, runBelts } from './parts';
 import { BELT, buildPiece, perchOf, seatsOf } from './pieces';
@@ -41,7 +41,7 @@ function caustics(seed: number): THREE.CanvasTexture {
 function scenery(scene: THREE.Scene): void {
   lights.length = 0;
   for (const [i, seed] of [3].entries()) {
-    const l = new THREE.SpotLight('#e9fff6', 2.6, 0, 0.5, 0.25, 0);
+    const l = new THREE.SpotLight('#e2fffb', 2.3, 0, 0.5, 0.25, 0);
     l.position.set(i ? 90 : -70, 1500, i ? -60 : 80);
     l.target.position.set(0, 0, 0);
     l.map = caustics(seed);
@@ -66,8 +66,8 @@ const design: SolidDesign = {
   blurb: 'A sea floor of rippled sand under moving light: buildings grown on rock (a clam press, a pearl garden, a coral palace, a glowing vent), ribbon eels for belts that swim through arches in the rock, and pearls in open clams for Control Modules.',
   variants: { blank: 5, plateFact: 2, sphereFact: 2, tesseractFact: 2, powerPlant: 2 },
   look: {
-    table: { color: '#0c3a4b', roughness: 0.96 }, background: '#062430', toneMapping: 'neutral', exposure: 1, environment: 0.3,
-    sun: { color: '#fff6e2', intensity: 1.15, az: -32, el: 62 }, sky: { color: '#bfe9f5', ground: '#3f6f78', intensity: 0.5 }, fill: { color: '#9fdcff', intensity: 0.15, az: 127, el: 31 },
+    table: { color: '#0a4558', roughness: 0.96 }, background: '#052c3a', toneMapping: 'neutral', exposure: 1, environment: 0.3,
+    sun: { color: '#fff6e4', intensity: 1.1, az: -32, el: 62 }, sky: { color: '#c2f0f2', ground: '#4c8c8e', intensity: 0.48 }, fill: { color: '#9fe8ff', intensity: 0.15, az: 127, el: 31 },
     scenery,
   },
   beltSize: BELT, beltSurface: 2.3, beltSpeed: SPEED,
@@ -79,8 +79,8 @@ const design: SolidDesign = {
     if (s) return { x: s.x, z: s.z, y: TOP + 0.1 };
     return perchOf(p) ?? { x: 0, z: 0, y: TOP };
   },
-  materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + 0.1 }),
-  teleporterY: TOP,
+  materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP - GROOVE + 0.1 }),
+  teleporterY: TOP - GROOVE + 0.1,
   update(root, t, what) {
     if (what === 'belt') runBelts(t); else animate(root, t);
     if (t !== last) {

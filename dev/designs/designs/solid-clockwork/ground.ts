@@ -50,17 +50,14 @@ function ground(pen: Pen, p: PieceInfo, seed: number): void {
 function rim(pen: Pen, p: PieceInfo): void {
   const g = pen.g;
   for (const c of p.outline) {
-    pen.circle(c.x, c.z, 4.4); pen.inlay(0.3, BRASS_DIM);
-    pen.circle(c.x, c.z, 1.05); pen.fill(CUT); pen.circle(c.x, c.z, 0.8); pen.fill(BRASS);
+    pen.circle(c.x, c.z, 0.95); pen.fill(CUT); pen.circle(c.x, c.z, 0.7); pen.fill(BRASS_DIM);
   }
-  for (const e of p.edges) { const x = (e.a.x + e.b.x) / 2, z = (e.a.z + e.b.z) / 2; pen.circle(x, z, 0.95); pen.fill(CUT); pen.circle(x, z, 0.7); pen.fill(BRASS_DIM); }
   for (const q of p.ports) {
     if (q.role !== 'belt') continue;
     // A line of brass from the edge (where the neighbour's meets it) to an eye where the belt's end sits.
-    g.beginPath(); g.moveTo(q.x + q.nx, q.z + q.nz); g.lineTo(q.hole.x, q.hole.z); pen.inlay(0.5, BRASS_DIM);
-    pen.circle(q.hole.x, q.hole.z, 2.5); pen.fill(CUT); pen.circle(q.hole.x, q.hole.z, 2.3); pen.fill(BRASS_DIM);
-    pen.circle(q.hole.x, q.hole.z, 1.8); pen.fill(EBONY);
-    pen.circle(q.hole.x, q.hole.z, 0.65); pen.fill(BRASS);
+    g.beginPath(); g.moveTo(q.x + q.nx, q.z + q.nz); g.lineTo(q.hole.x, q.hole.z); pen.inlay(0.4, BRASS_DIM);
+    pen.circle(q.hole.x, q.hole.z, 2.05); pen.fill(CUT); pen.circle(q.hole.x, q.hole.z, 1.85); pen.fill(BRASS_DIM);
+    pen.circle(q.hole.x, q.hole.z, 1.45); pen.fill(EBONY);
   }
 }
 
@@ -139,15 +136,24 @@ function building(pen: Pen, p: PieceInfo): void {
     // The least valuable in front, as on the printed piece.
     [...ins].reverse().forEach((m, i) => sign(pen, m, PLAQUE.inputs.x, PLAQUE.inputs.z + (i - (n - 1) / 2) * gap, size));
   }
+  // What it costs to run, or that it makes power: yellow bolts on black enamel, large enough to count from afar.
+  const dark = (x: number, z: number, w: number, h: number, from: number, to: number): void => {
+    g.save(); pen.pill(x, z, w, h); g.clip();
+    g.beginPath(); g.rect(x - w, z + from, w * 2, to - from); pen.fill(EBONY);
+    g.beginPath(); g.moveTo(x - w, z + to); g.lineTo(x + w, z + to); pen.stroke(BRASS, 0.45);
+    g.restore();
+  };
   if (p.recipe) {
-    const k = p.power, { x, z } = PLAQUE.product;
-    plaque(pen, x, z, 10.4, 16.4);
-    sign(pen, p.recipe.product, x, z + 3.4, 8.8);
-    if (!pen.d) for (let i = 0; i < k; i++) bolt(g, x + (i - (k - 1) / 2) * 3.1, z - 4.6, 5.4, { fill: '#ffcf14', stroke: '#3a2a08', width: 0.38 });
+    const k = p.power, { x, z } = PLAQUE.product, size = k === 3 ? 6 : 7, step = k === 3 ? 3.3 : 4.1;
+    plaque(pen, x, z, 10.6, 17.6);
+    dark(x, z, 10.6, 17.6, -9, -0.9);
+    sign(pen, p.recipe.product, x, z + 3.9, 8.6);
+    if (!pen.d) for (let i = 0; i < k; i++) bolt(g, x + (i - (k - 1) / 2) * step, z - 4.7, size, { fill: '#ffcc00', stroke: '#ffb400', width: 0.2 });
   } else if (p.kind === 'powerPlant') {
     const { x, z } = PLAQUE.product;
-    plaque(pen, x, z, 10.4, 16.4);
-    if (!pen.d) { bolt(g, x - 0.6, z + 1.6, 11.5, { fill: '#ffcf14', stroke: '#3a2a08', width: 0.5 }); plus(g, x + 2.4, z - 5, 4.2, '#20160a', 1.1); }
+    plaque(pen, x, z, 10.6, 17.6);
+    dark(x, z, 10.6, 17.6, -9, 9);
+    if (!pen.d) { bolt(g, x - 0.5, z + 1.8, 13, { fill: '#ffcc00', stroke: '#ffb400', width: 0.25 }); plus(g, x + 2.6, z - 5.4, 4.4, '#f1e8d2', 1.2); }
   }
 }
 
