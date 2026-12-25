@@ -1,0 +1,207 @@
+{
+ "design": "flat-circuit",
+ "pxPerMm": 10,
+ "bleed": 3,
+ "source": "556d2f8500a23058",
+ "sourceFiles": [
+  "src/themes/lib/face.ts",
+  "src/themes/lib/flat.ts",
+  "src/themes/lib/noise.ts",
+  "src/themes/mainboard/chips.ts",
+  "src/themes/mainboard/index.ts",
+  "src/themes/mainboard/parts.ts",
+  "src/themes/mainboard/routing.ts",
+  "src/themes/shared-mainboard/kit.ts"
+ ],
+ "faces": [
+  {
+   "file": "blank-0.webp",
+   "kind": "blank",
+   "variant": 0,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "blank-1.webp",
+   "kind": "blank",
+   "variant": 1,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "blank-2.webp",
+   "kind": "blank",
+   "variant": 2,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "blank-3.webp",
+   "kind": "blank",
+   "variant": 3,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "blank-4.webp",
+   "kind": "blank",
+   "variant": 4,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "blank-5.webp",
+   "kind": "blank",
+   "variant": 5,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "plateFact-0.webp",
+   "kind": "plateFact",
+   "variant": 0,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "plateFact-1.webp",
+   "kind": "plateFact",
+   "variant": 1,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "plateFact-2.webp",
+   "kind": "plateFact",
+   "variant": 2,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "sphereFact-0.webp",
+   "kind": "sphereFact",
+   "variant": 0,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "sphereFact-1.webp",
+   "kind": "sphereFact",
+   "variant": 1,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "sphereFact-2.webp",
+   "kind": "sphereFact",
+   "variant": 2,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "tesseractFact-0.webp",
+   "kind": "tesseractFact",
+   "variant": 0,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "tesseractFact-1.webp",
+   "kind": "tesseractFact",
+   "variant": 1,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "tesseractFact-2.webp",
+   "kind": "tesseractFact",
+   "variant": 2,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "powerPlant-0.webp",
+   "kind": "powerPlant",
+   "variant": 0,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "powerPlant-1.webp",
+   "kind": "powerPlant",
+   "variant": 1,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "powerPlant-2.webp",
+   "kind": "powerPlant",
+   "variant": 2,
+   "w": 748,
+   "h": 864,
+   "mmW": 74.849,
+   "mmH": 86.428
+  },
+  {
+   "file": "mine-1-0.webp",
+   "kind": "mine-1",
+   "variant": 0,
+   "w": 1437,
+   "h": 864,
+   "mmW": 143.698,
+   "mmH": 86.428
+  },
+  {
+   "file": "mine-2-0.webp",
+   "kind": "mine-2",
+   "variant": 0,
+   "w": 1437,
+   "h": 864,
+   "mmW": 143.698,
+   "mmH": 86.428
+  },
+  {
+   "file": "mine-3-0.webp",
+   "kind": "mine-3",
+   "variant": 0,
+   "w": 1437,
+   "h": 864,
+   "mmW": 143.698,
+   "mmH": 86.428
+  }
+ ]
+}
