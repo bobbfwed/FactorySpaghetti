@@ -136,7 +136,8 @@ function teleporter(color: string): THREE.Object3D {
     const a = (i / 9) * TAU + TAU / 18, cy = y + Math.cos(a) * r, cz = Math.sin(a) * r;
     k.add(gem(color), shard(1.25, 3.8).translate(0, -1.2, 0).rotateX(a), { x: 0, y: cy, z: cz });
   }
-  k.add(gem(color), new THREE.TorusGeometry(r, 0.7, 6, 18).rotateY(Math.PI / 2), { y });
+  for (const s of [-1, 1]) k.add(gem(color), new THREE.TorusGeometry(r, 0.62, 6, 18).rotateY(Math.PI / 2), { x: s * 1.5, y });
+  for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; k.add(gem(color), bar([-1.5, y + Math.cos(a) * r, Math.sin(a) * r], [1.5, y + Math.cos(a) * r, Math.sin(a) * r], 0.9)); }
   for (const s of [-1, 1]) k.add(SOLID, new THREE.CylinderGeometry(1.6, 2.2, 1.6, 6).translate(0, 0.8, 0), { z: s * 4.4 }, C.navy);
   const g = k.build('arch');
   for (const c of g.children) c.userData['shadow'] = false;

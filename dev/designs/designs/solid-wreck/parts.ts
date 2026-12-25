@@ -143,8 +143,9 @@ const swirlTex = canvasTexture(256, 256, (g, w) => {
 const swirl = cached(color => new THREE.MeshBasicMaterial({ map: swirlTex, color: blend(color, '#ffffff', 0.35), side: THREE.DoubleSide }));
 function teleporter(color: string): THREE.Object3D {
   const k = new Kit(INK, 0.4), root = new THREE.Group(), y = 6.5, r = 5.0;
-  k.add(PAINT, new THREE.TorusGeometry(r, 1.15, 8, 20).rotateY(Math.PI / 2), { y }, color);
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.2; k.add(PAINT, cyl(0.5, 0.5, 0.5, 6).rotateZ(-Math.PI / 2), { x: 1.05, y: y + Math.sin(a) * r, z: Math.cos(a) * r }, C.cream, { ink: false }); }
+  k.add(PAINT, new THREE.TorusGeometry(r, 1.15, 8, 20).rotateY(Math.PI / 2).scale(2.5, 1, 1), { y }, color);
+  for (const s of [-1, 1]) k.add(PAINT, new THREE.TorusGeometry(r + 0.75, 0.42, 5, 20).rotateY(Math.PI / 2), { x: s * 2.1, y }, C.cream, { ink: false });
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.2; k.add(PAINT, cyl(0.5, 0.5, 0.5, 6).rotateZ(-Math.PI / 2), { x: 2.8, y: y + Math.sin(a) * r, z: Math.cos(a) * r }, C.cream, { ink: false }); }
   for (const s of [-1, 1]) {
     k.add(PAINT, box(3.2, 2.0, 2.2), { x: 0, y: 0, z: s * 5.3 }, C.charcoal, { ink: 0.35 });
     k.add(PAINT, bar([-4.4, 0, s * 5.0], [-0.6, y - 1.2, s * 4.7], 0.8), undefined, C.woodDark, { ink: 0.28 });
