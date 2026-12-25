@@ -228,7 +228,7 @@ export function drawMine(ctx: Ctx, p: PieceInfo, rng: Rng): void {
   for (const s of p.mineSlots) { strokeCircle(ctx, s.x, s.z, 12.2, C.silk, 0.26); }
   const term: P2 = num === 1 ? { x: 44.5, z: -23 } : { x: 31, z: -24.5 };
   // Two broad lanes carry the power from the terminal to the coil.
-  if (num > 1) traces(ctx, [[{ x: term.x - 2.3, z: term.z + 2 }, { x: term.x - 2.3, z: -15.5 }, { x: -6.5, z: -15.5 }, { x: -17.4, z: -9.2 }], [{ x: term.x + 2.3, z: term.z + 2 }, { x: term.x + 2.3, z: -13.4 }, { x: -6, z: -13.4 }, { x: -16.4, z: -7.4 }]], 1.25);
+  if (num > 1) traces(ctx, [[{ x: term.x - 2.3, z: term.z + 2 }, { x: term.x - 2.3, z: -15.5 }, { x: -6.5, z: -15.5 }, { x: -19.6, z: -8 }], [{ x: term.x + 2.3, z: term.z + 2 }, { x: term.x + 2.3, z: -13.4 }, { x: -6, z: -13.4 }, { x: -18.9, z: -6 }]], 1.25);
   terminal(ctx, term.x, term.z, 0, num);
   if (num > 1) {
     // Smoothing capacitors: as many as the mine's number.
