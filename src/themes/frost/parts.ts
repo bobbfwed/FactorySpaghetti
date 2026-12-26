@@ -11,7 +11,7 @@ import { makeRng } from '../lib/noise';
 import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type PieceInfo, type Seat, type Stub } from '../lib/types';
 import { symbolShape } from '../shared-colony/kit';
 import { TAU, bar, blend, pathMaterial, prism } from '../shared-frost/kit';
-import { GATE, footprintOf, ways } from './plan';
+import { footprintOf, insetOf, ways } from './plan';
 import { BELT, Bag, C, HALO, PERIOD, RIBBON_PLAIN, TOP, channel, shard, strip, tinted, type Detail, type Sign } from './world';
 
 const M4 = THREE.Matrix4;
@@ -40,7 +40,7 @@ function belt(b: PieceBelt, _p?: PieceInfo, detail: Detail = 'near'): THREE.Obje
 /** The ribbon of an input or output. With a Teleporter on it, it comes out of the ring (or goes into it), and there is only snow from there to the edge. */
 function way(p: PieceInfo, stub: Stub, teleporter: boolean, detail: Detail = 'near'): THREE.Object3D {
   const bag = new Bag();
-  channel(bag, stub.kind === 'input', ways(p)[p.stubs.indexOf(stub)]!, footprintOf(p.kind)!, detail === 'far', teleporter ? GATE.inset : 0);
+  channel(bag, stub.kind === 'input', ways(p)[p.stubs.indexOf(stub)]!, footprintOf(p.kind)!, detail === 'far', teleporter ? insetOf(p) : 0);
   return bag.build('way');
 }
 /** Closes off an end that connects to nothing: a bar of pale ice across the ribbon, between two crystals. */
@@ -132,7 +132,7 @@ function teleporter(color: string, _buffer?: 'input' | 'output', detail: Detail 
   if (!far) {
     // Crystals grown out of the top of the ring; its foot is let into the snow, between two posts.
     for (const a of [-0.8, 0, 0.8]) { bag.solid(shard(1.2, 3.6).translate(0, -1.0, 0).rotateX(a), { y: y + Math.cos(a) * r, z: Math.sin(a) * r }, color, GEM); }
-    for (const s of [-1, 1]) bag.solid(new THREE.CylinderGeometry(1.2, 1.5, 1.8, 6).translate(0, 0.9, 0), { z: s * 4.1 }, C.navy);
+    for (const s of [-1, 1]) bag.solid(new THREE.CylinderGeometry(1.1, 1.3, 1.8, 6).translate(0, 0.9, 0), { z: s * 4.1 }, C.navy);
   }
   return bag.build('arch');
 }

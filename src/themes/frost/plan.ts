@@ -43,9 +43,11 @@ export function ways(p: PieceInfo): readonly PieceBelt[] {
   return made;
 }
 
-/** A Teleporter stands across a way, its middle this far in from the tile's edge, so that bare snow shows between them. Material comes out of its middle. */
-export const GATE = { inset: 8.2, portal: 1 };
+/** A Teleporter stands across a way, its middle `insetOf` in from the tile's edge, so that bare snow shows between them. Material comes out of its middle. It reaches `back` towards the edge, `front` towards the building and `half` to each side. */
+export const GATE = { portal: 1, back: 2.2, front: 2.2, half: 5.4 };
+/** On the Tesseract Factory, where two ways in come together, a little less, so that two of them stand clear of each other. */
+export const insetOf = (p: Pick<PieceInfo, 'kind'>): number => (p.kind === 'tesseractFact' ? 7.2 : 8.2);
 export function teleporterSpot(p: PieceInfo, stub: Stub): { x: number; z: number; yaw: number; portal: number } {
-  const f = ways(p)[p.stubs.indexOf(stub)]!.at(GATE.inset);
+  const f = ways(p)[p.stubs.indexOf(stub)]!.at(insetOf(p));
   return { x: f.x, z: f.z, yaw: Math.atan2(-f.tz, f.tx), portal: GATE.portal };
 }

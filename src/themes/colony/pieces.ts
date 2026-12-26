@@ -16,7 +16,7 @@ import type { Detail, Material, P2, PieceBelt, PieceInfo, Port, Stub } from '../
 import { GREEN, TAU, TOP, boltShape, keepClear, lid, ngon, outside, pathBelt, pathDistance, plusShape, recipeSymbols, rectShape, reversed, stackedSquares, symbolShape, walls, type Clear } from '../shared-colony/kit';
 import { beltRoom, groundOf, type Ground, type GroundSpec } from './ground';
 import { BELT, C, FINISH, PANEL, SOLAR, SURFACE, ground as groundMaterial } from './materials';
-import { DOME, GATE, groundPlan, ways } from './plan';
+import { DOME, GATE, groundPlan, insetOf, ways } from './plan';
 import { Kit, box, cap, crossFace, cyl, disc, flat, ring, rod, stone, sweep, ties, trough } from './shapes';
 import { BAYS, ROOF, VAULT, around } from './seats';
 
@@ -467,7 +467,7 @@ const roofOf = (p: PieceInfo): { roof?: number } => (p.kind === 'sphereFact' ? {
  */
 export function way(p: PieceInfo, stub: Stub, teleporter: boolean, detail?: Detail): THREE.Object3D {
   const k = new Kit(detail), { run, input, at, start, path } = doorways(p).find(d => d.stub === stub)!, len = path.s1;
-  const h = hoodAt(run, at, input, massOf(p), { ...DOORWAY, ...roofOf(p) }), edge = teleporter ? GATE.inset + GATE.portal - 0.4 : 0;
+  const h = hoodAt(run, at, input, massOf(p), { ...DOORWAY, ...roofOf(p) }), edge = teleporter ? insetOf(p) + GATE.portal - 0.4 : 0;
   const from = input ? edge : h ? h.to - 2.2 : at, to = input ? (h ? h.from + 2.2 : at) : len - edge;
   trough(k.belt, run, C.conveyor, k.far, { s0: from, s1: to, start });
   if (!k.far) ties(k.belt, run, input ? edge : h?.to ?? at, input ? h?.from ?? at : len - edge, start);
