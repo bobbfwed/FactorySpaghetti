@@ -420,11 +420,15 @@ export function pool(bag: Bag, x: number, z: number, r: number, color: THREE.Col
 
 // ── Where belts are ─────────────────────────────────────────────────────────────────────────────
 
+const wayPoints = new Map<string, readonly number[]>();
 /** Distance to the nearest input or output. */
 export function stubDistance(p: PieceInfo, x: number, z: number): number {
+  // Asked very often: the ways' points are worked out once for a kind.
+  let pts = wayPoints.get(p.kind);
+  if (!pts) wayPoints.set(p.kind, pts = ways(p).flatMap(w => Array.from({ length: Math.ceil(w.length) + 1 }, (_, i) => w.at(i))).flatMap(f => [f.x, f.z]));
   let d = Infinity;
-  for (const w of ways(p)) for (let s = 0; s <= w.length; s += 1) { const f = w.at(s); d = Math.min(d, Math.hypot(f.x - x, f.z - z)); }
-  return d;
+  for (let i = 0; i < pts.length; i += 2) { const dx = pts[i]! - x, dz = pts[i + 1]! - z, q = dx * dx + dz * dz; if (q < d) d = q; }
+  return Math.sqrt(d);
 }
 export interface Scout { near(x: number, z: number): number; free(x: number, z: number, margin?: number): boolean; readonly taken: { x: number; z: number; r: number }[] }
 /** Where the belts and channels of a piece are, for placing signs clear of them. */

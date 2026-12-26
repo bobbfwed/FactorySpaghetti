@@ -57,25 +57,28 @@ interface Hood { readonly from: number; readonly to: number }
  * The hood where a path goes into a building (or comes out of it) near distance `at`: an arch that
  * stands proud of the wall, its rim lit in `rim`, a dark door inside it. It reaches from before the
  * place its first corner touches the building to where its last corner is inside, so it fits a wall
- * met at a slant and a dome alike. Returns the stretch of the path it covers.
+ * met at a slant and a dome alike (`roof`: under a flat roof, how high that is: a hood may rise over it). Returns the stretch of the path it covers.
  */
-function hood(k: Kit, path: PieceBelt, at: number, entering: boolean, rim: string, mass: Mass, o: { w?: number; h?: number; shell?: string } = {}): Hood | null {
+function hood(k: Kit, path: PieceBelt, at: number, entering: boolean, rim: string, mass: Mass, o: { w?: number; h?: number; shell?: string; roof?: number } = {}): Hood | null {
   const w = o.w ?? DOOR.w, h = o.h ?? DOOR.h, W = w + 0.55, H = h + 0.55, dir = entering ? 1 : -1;
   const touch = (s: number, all: boolean): boolean => {
     const f = path.at(s);
+    // Seven places across, so a corner of the wall between two of them does not stand in the door.
     let n = 0;
-    for (const u of [-W, 0, W]) {
+    for (let i = -3; i <= 3; i++) {
+      const u = (W * i) / 3;
       const x = f.x - f.tz * u, z = f.z + f.tx * u;
-      if (all) { if (mass(x, z, f.y + 0.6) && mass(x, z, f.y + H)) n++; } else if (mass(x, z, f.y + 0.6)) return true;
+      if (all) { if (mass(x, z, f.y + 0.6) && mass(x, z, o.roof ? Math.min(o.roof, f.y + H) : f.y + H)) n++; } else if (mass(x, z, f.y + 0.6)) return true;
     }
-    return n === 3;
+    return n === 7;
   };
   let first: number | null = null, last: number | null = null;
-  for (let i = -20; i <= 30; i++) {
+  for (let i = -20; i <= 40; i++) {
     const s = at + dir * i * 0.5;
     if (s < path.s0 || s > path.s1) continue;
     if (first === null && touch(s, false)) first = i;
-    if (first !== null && touch(s, true)) { last = i; break; }
+    // No longer than 6 mm into the wall: along a corner it would grow to a shed on the roof.
+    if (first !== null && (touch(s, true) || i >= first + 12)) { last = i; break; }
   }
   if (first === null) return null;
   const lo = path.s0 + 0.25, hi = path.s1 - 0.25;
@@ -506,14 +509,17 @@ function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], fi
   const mass: Mass = dome
     ? (x: number, z: number, y: number): boolean => x * x + z * z + (y - DOME.cy) ** 2 < DOME.r * DOME.r
     : (x: number, z: number, y: number): boolean => y < ROOF && outside(wide, x, z) < 0;
-  const shellColour = dome ? C.shell : power ? C.mid : C.grey;
+  const cover = { shell: dome ? C.shell : power ? C.mid : C.grey, ...(dome ? {} : { roof: ROOF - 0.2 }) };
 
+  // Where the belts pass the walls: a way that comes in at the same place goes in by the belt's door, which stands over it.
+  const gates = belts.flatMap(b => beltCrossings(wide, b));
   // Inputs and the output: the base's own conveyor, a belt but for its colour, from the edge into a hooded door.
   stubs.forEach(({ stub, path }, i) => {
     const input = stub.kind === 'input', len = path.s1;
     // The way the material goes; its arrow heads are counted from the edge, as a belt's are from edge to edge.
     const run = input ? path : reversed(path), at = input ? meet[i]! : len - meet[i]!, start = input ? 0 : -len;
-    const h = hood(k, run, at, input, C.light, mass, { w: 4.8, h: 6.4, shell: shellColour });
+    const door = run.at(at), shared = gates.some(g => Math.hypot(g.x - door.x, g.z - door.z) < 6.5);
+    const h = shared ? null : hood(k, run, at, input, C.light, mass, { w: 4.8, h: 6.4, ...cover });
     const seen = h ? (input ? h.from + 2.2 : h.to - 2.2) : at;
     trough(k.belt, run, C.conveyor, k.far, input ? { s0: 0, s1: seen, start } : { s0: seen, s1: len, start });
     if (!k.far) ties(k.belt, run, input ? 0 : (h?.to ?? at), input ? (h?.from ?? at) : len, start);
@@ -531,7 +537,7 @@ function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], fi
     const x: Crossing[] = beltCrossings(wide, belt).sort((a, b) => a.s - b.s);
     for (let i = 0; i + 1 < x.length; i++) {
       if (!x[i]!.entering || x[i + 1]!.entering) continue;
-      const a = hood(k, belt, x[i]!.s, true, belt.color, mass, { shell: shellColour }), b = hood(k, belt, x[i + 1]!.s, false, belt.color, mass, { shell: shellColour });
+      const a = hood(k, belt, x[i]!.s, true, belt.color, mass, cover), b = hood(k, belt, x[i + 1]!.s, false, belt.color, mass, cover);
       if (!a || !b) continue;
       const over = (s: number): number => ((s >= a.from && s <= a.to) || (s >= b.from && s <= b.to) ? belt.at(s).y + DOOR.h + 0.55 : -Infinity);
       ribbon(k, belt, a.from + 0.1, b.to - 0.1, (px, pz, s) => Math.max(roofs.y(px, pz), over(s)), belt.color);

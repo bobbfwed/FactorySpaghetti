@@ -2,6 +2,7 @@
 // no drawing here.
 
 import { stubWay } from '../lib/pieceInfo';
+import { within } from '../lib/solid';
 import type { P2, PieceBelt, PieceInfo, PieceKind } from '../lib/types';
 import { TOP, cutRect, moved, ngon, wayPath } from '../shared-colony/kit';
 
@@ -36,3 +37,28 @@ export const groundPlan = (p: PieceInfo, far = false): readonly P2[] => {
     default: return ngon(far ? 10 : 16, 11.8, { turn: Math.PI / 16 });
   }
 };
+
+/** A conveyor's height with room to spare, how near (middle to middle) two of them touch, and how long a belt takes to climb over one. */
+const CLIMB = 2.2, TOUCH = 8.8, RAMP = 6.5;
+const spans = new WeakMap<PieceBelt, readonly (readonly [number, number])[]>();
+/** A belt that crosses an input or output of the building it lies by goes over it, as it goes over another belt. */
+export function overWays(p: PieceInfo, belt: PieceBelt, s: number): number {
+  if (p.stubs.length === 0) return 0;
+  let list = spans.get(belt);
+  if (!list) {
+    // The stretches of the belt that would lie in a way, outside the building.
+    const plan = groundPlan(p), made: [number, number][] = [];
+    for (const w of ways(p)) {
+      const line = Array.from({ length: Math.ceil(w.length) }, (_, i) => w.at(i)).filter(f => !within(plan, f));
+      let from: number | null = null;
+      for (let q = 0; q <= belt.length + 0.5; q += 0.5) {
+        const f = belt.at(q), on = q <= belt.length && line.some(o => (o.x - f.x) ** 2 + (o.z - f.z) ** 2 < TOUCH * TOUCH);
+        if (on) from ??= q; else if (from !== null) { made.push([from, q]); from = null; }
+      }
+    }
+    spans.set(belt, list = made);
+  }
+  let up = 0;
+  for (const [a, b] of list) { const d = Math.max(a - s, s - b, 0) / RAMP; if (d < 1) up = Math.max(up, (CLIMB * (1 + Math.cos(Math.PI * d))) / 2); }
+  return up;
+}

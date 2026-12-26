@@ -337,10 +337,11 @@ function joins(): Stage {
   pairs.forEach(([a, pa, b, pb, text], i) => {
     set(-34 + (i % 3) * 158, 172 + Math.floor(i / 3) * 104, [piece(a, 0, 0, right(pa), own()), piece(b, 1, 0, left(pb), own())], text);
   });
-  // Two Mines, exits against exits.
+  // Two Mines, exits against exits, and belts at the end of a Mine that has no exits there.
   const m2 = piece('mine-2', 0, 0, 0), dir = pieceCells(m2)[1]!;
-  set(-34 + 2 * 158 + 172, 276, [m2, { ...piece('mine-3', -dir.q, -dir.r, 0), rotation: 1 }], 'Two Mines');
-  section('buildings', -72, 560, 128, 320);
+  const lean = set(-34 + 2 * 158 + 172, 276, [m2, { ...piece('mine-3', -dir.q, -dir.r, 0), rotation: 1 }, piece('blank', dir.q * 2, dir.r * 2)], 'Two Mines; belts at an end without exits')[2]!;
+  belts.push(belt(lean, 0, 7, 2), belt(lean, 1, 4, 0));
+  section('buildings', -72, 632, 128, 320);
 
   // Belts into every kind of input, and out of an output: straight and curved.
   const into: readonly (readonly [PieceKind, number, number, string])[] = [
@@ -366,7 +367,6 @@ function joins(): Stage {
   const c = row(2, 'Two players', blank2()); belts.push(belt(c[0]!, 1, 6, 0), belt(c[1]!, 1, 9, 1));
   const d = row(3, "Another player's building", [piece('blank', 0, 0), piece('plateFact', 1, 0, 0, { claims: [[1, 7]] })]); belts.push(belt(d[0]!, 0, 7, 0), belt(d[0]!, 9, 6, 0));
   const e = row(4, "Nobody's building", [piece('blank', 0, 0), piece('sphereFact', 1, 0, 0)]); belts.push(belt(e[0]!, 0, 7, 0), belt(e[0]!, 2, 6, 1));
-  const f = row(5, 'A Mine without an exit there', [{ ...piece('mine-2', 0, 0, 0), id: 'mine-2b' }, piece('blank', dir.q * 2, dir.r * 2)]); belts.push(belt(f[1]!, 0, 7, 2), belt(f[1]!, 1, 4, 0));
   section('ends', -72, 546, 668, 860);
   return { ...none, note: 'Every pair of ways that can meet', mineCount: 3, board, belts, players: NO_PLAYERS, shift, labels, sections, cargoEvery: 0, el: 60 };
 }
