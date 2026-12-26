@@ -569,7 +569,7 @@ function mine(ctx: Ctx, p: PieceInfo, rng: () => number): void {
     return { pts: [...line, { x: c.x + (a.x - c.x) * 0.8, z: c.z + (a.z - c.z) * 0.8 }], dir: -1, width, ore: 10 };
   }));
   // A boom over the pit with its cab on the rim, between two conveyors.
-  ctx.save(); ctx.translate(c.x, c.z); ctx.rotate([Math.PI, (7 * Math.PI) / 6, (3 * Math.PI) / 2][n - 1]!);
+  ctx.save(); ctx.translate(c.x, c.z); ctx.rotate(((n + 2) * Math.PI) / 3);
   standing(ctx, 1.2, 0.6, () => { ctx.fillStyle = C.hazard; ctx.fillRect(2, -1, 24, 2); });
   ctx.strokeStyle = '#2a2b2d'; ctx.lineWidth = 0.24;
   ctx.beginPath(); for (let x = 2; x < 25; x += 2) { ctx.moveTo(x, -1); ctx.lineTo(x + 1, 1); ctx.lineTo(x + 2, -1); } ctx.stroke();
