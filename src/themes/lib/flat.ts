@@ -200,7 +200,8 @@ export function runOn(pts: readonly P2[], before: number, after: number): P2[] {
     }
     return l.slice(-2);
   };
-  return grow(grow(pts, before).reverse(), after).reverse();
+  const line = pts.filter((q, i) => i === 0 || Math.hypot(q.x - pts[i - 1]!.x, q.z - pts[i - 1]!.z) > 1e-6); // a point twice has no direction
+  return grow(grow(line, before).reverse(), after).reverse();
 }
 
 export interface WayPoint extends P2 { readonly tx: number; readonly tz: number; /** mm from the line's start. */ readonly s: number }
