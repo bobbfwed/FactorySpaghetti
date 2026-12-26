@@ -8,6 +8,7 @@ import { createMemoryHub } from '../../net/memory';
 import type { SaveStore } from '../../session/store';
 import { memoryStore } from '../../session/store';
 import { VirtualClock, settled } from '../../online/__tests__/helpers';
+import { NEW_GAME_THEME } from '../../themes';
 import { AppController, THEME_KEY } from '../controller';
 
 interface World { hub: MemoryHub; clock: VirtualClock }
@@ -30,26 +31,26 @@ describe('the host\'s last look', () => {
     const w = world();
     const a = device(w, 'Ann');
     await settled(w, a.ctrl.host());
-    expect(a.ctrl.room!.settings.theme).toBe('survey');
+    expect(a.ctrl.room!.settings.theme).toBe(NEW_GAME_THEME);
     expect(a.identity.get(THEME_KEY)).toBeNull();
-    expect(await settled(w, a.ctrl.setTheme('colony'))).toBe(true);
-    expect(a.identity.get(THEME_KEY)).toBe('colony');
+    expect(await settled(w, a.ctrl.setTheme('survey'))).toBe(true);
+    expect(a.identity.get(THEME_KEY)).toBe('survey');
 
     const b = device(w, 'Bea');
     b.identity.set(THEME_KEY, 'frost');
     await settled(w, b.ctrl.join(a.ctrl.state.online!.code));
-    expect(b.ctrl.room!.settings.theme).toBe('colony');
+    expect(b.ctrl.room!.settings.theme).toBe('survey');
     // A guest cannot choose, and a refused choice is not remembered.
-    expect(await settled(w, b.ctrl.setTheme('survey'))).toBe(false);
+    expect(await settled(w, b.ctrl.setTheme('colony'))).toBe(false);
     expect(b.identity.get(THEME_KEY)).toBe('frost');
     b.ctrl.leave();
     a.ctrl.leave();
 
     await settled(w, a.ctrl.host());
-    expect(a.ctrl.room!.settings.theme).toBe('colony');
+    expect(a.ctrl.room!.settings.theme).toBe('survey');
     a.ctrl.leave();
     await settled(w, a.ctrl.solo());
-    expect(a.ctrl.room!.settings).toMatchObject({ theme: 'colony', stepTimeoutMs: 0 });
+    expect(a.ctrl.room!.settings).toMatchObject({ theme: 'survey', stepTimeoutMs: 0 });
   });
 
   it('something unknown stored on the device is the look of new games; the 3D-printed one chosen before stays', async () => {
@@ -57,7 +58,7 @@ describe('the host\'s last look', () => {
     const a = device(w, 'Ann');
     a.identity.set(THEME_KEY, 'volcano');
     await settled(w, a.ctrl.host());
-    expect(a.ctrl.room!.settings.theme).toBe('survey');
+    expect(a.ctrl.room!.settings.theme).toBe(NEW_GAME_THEME);
     a.ctrl.leave();
     a.identity.set(THEME_KEY, 'printed');
     await settled(w, a.ctrl.host());
