@@ -192,7 +192,7 @@ function oldPicture(el: HTMLCanvasElement, table: () => HTMLCanvasElement | null
       ctx ??= el.getContext('2d', { alpha: false });
       try { ctx?.drawImage(from, 0, 0); } catch { /* the graphics context is lost: no picture, no fade */ }
     },
-    cover: () => { if (el.width > 1) { el.style.transition = 'none'; el.style.opacity = '1'; } },
+    cover: (): void => { if (el.width > 1) { el.style.transition = 'none'; el.style.opacity = '1'; } },
     fade: (ms, done): (() => void) => {
       el.style.transition = `opacity ${ms}ms ease-in-out`;
       el.style.opacity = '0';

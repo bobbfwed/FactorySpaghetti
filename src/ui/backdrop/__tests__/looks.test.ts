@@ -40,14 +40,14 @@ function rig(hold: ThemeId[] = []): Rig {
   const r = { clock, asked: [] as Rig['asked'], next: [] as ThemeId[], bad: new Set<ThemeId>(), slow: new Map<ThemeId, () => void>(), may: { now: true }, opened: { n: 0 } };
   const turn = new LookTurn({
     clock,
-    show: async (id, inTurn) => {
+    show: async (id, inTurn): Promise<boolean> => {
       r.asked.push([id, inTurn, clock.t]);
       if (hold.includes(id)) await new Promise<void>(res => { r.slow.set(id, res); });
       return !r.bad.has(id);
     },
-    next: id => r.next.push(id),
-    mayTurn: () => r.may.now,
-    opened: () => { r.opened.n++; },
+    next: (id): void => { r.next.push(id); },
+    mayTurn: (): boolean => r.may.now,
+    opened: (): void => { r.opened.n++; },
   }, () => STAY);
   return { ...r, turn };
 }
@@ -206,16 +206,16 @@ describe('one look fading into the next', () => {
     let ready: (ok: boolean) => void = () => undefined, faded: () => void = () => undefined;
     const frame = (): void => { log.push('frame'); for (const fn of [...frames]) fn(); };
     const d = new Dissolve({
-      show: (id) => { log.push(`ask ${id}`); return new Promise(res => { ready = res; }); },
-      onFrame: (fn) => { frames.add(fn); return () => { frames.delete(fn); }; },
+      show: (id): Promise<boolean> => { log.push(`ask ${id}`); return new Promise(res => { ready = res; }); },
+      onFrame: (fn): (() => void) => { frames.add(fn); return (): void => { frames.delete(fn); }; },
       renderNow: frame,
-      whenDrawn: (fn) => { const f = (): void => { frames.delete(f); fn(); }; frames.add(f); return () => { frames.delete(f); }; },
+      whenDrawn: (fn): (() => void) => { const f = (): void => { frames.delete(f); fn(); }; frames.add(f); return (): void => { frames.delete(f); }; },
       picture: {
-        copy: () => log.push('copy'), cover: () => log.push('cover'), drop: () => log.push('drop'),
-        fade: (ms, done) => { log.push(`fade ${ms}`); faded = done; return () => { faded = (): void => undefined; }; },
+        copy: (): void => { log.push('copy'); }, cover: (): void => { log.push('cover'); }, drop: (): void => { log.push('drop'); },
+        fade: (ms, done): (() => void) => { log.push(`fade ${ms}`); faded = done; return (): void => { faded = (): void => undefined; }; },
       },
     });
-    return { d, log, frame, ready: async (ok = true) => { ready(ok); await tick(); }, faded: () => faded() };
+    return { d, log, frame, ready: async (ok = true): Promise<void> => { ready(ok); await tick(); }, faded: (): void => faded() };
   }
 
   it('the picture on the screen covers the table at the change, and fades once the new look is drawn', async () => {
