@@ -3,6 +3,8 @@
 import type { GameState, PieceType } from '../engine/state';
 import type { AnimStep } from './transition';
 import type { ThemeId } from '../themes';
+import type { WebGLRenderer } from 'three';
+import type { ModelLib } from './models';
 
 // The player colours are defined once, in session/playerColors.ts.
 import type { PlayerColor } from '../session/playerColors';
@@ -218,6 +220,8 @@ export interface Table {
    * uncovered. Frames asked for by anything else (an animation, a resize) are still drawn.
    */
   setCovered(on: boolean): void;
+  /** The table's renderer and models, for the guide's and the introduction's pictures (studio.ts). */
+  share?(): TableRenderer;
   // ── Additions (development aids) ──
   /** Draw a small marker on every connection point, coloured by engine role. */
   setDebugPoints(on: boolean): void;
@@ -227,6 +231,24 @@ export interface Table {
   look?(): { readonly pending: number; readonly waiting: number; report?(): unknown };
   /** Draw one frame now (synchronously) — for screenshots and measurements. */
   renderNow(): void;
+}
+
+/** What the studio (studio.ts) draws its pictures with: the table's own, so there is one graphics context and one copy of every look's materials. */
+export interface TableRenderer {
+  readonly renderer: WebGLRenderer;
+  readonly lib: ModelLib;
+  /** Folder of the model files (TableOptions.modelsBase). */
+  readonly modelsBase: string;
+  /** The graphics context is gone. */
+  lost(): boolean;
+  /** How often it was lost so far. */
+  losses(): number;
+  /** The look the table draws with now. */
+  theme(): ThemeId;
+  /** Something else was drawn into the visible canvas, which is covered. */
+  soil(): void;
+  /** The table's own picture is put back at once if something else was drawn over it: call it when the cover goes, before the page is painted. */
+  clean(): void;
 }
 
 export interface TableOptions {

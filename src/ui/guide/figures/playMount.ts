@@ -1,5 +1,5 @@
 // Brings the animated examples of a page to life (render.ts draws their boxes and step lists):
-// a picture drawn by the guide's one renderer through the shared cache (jobs.ts view()), the
+// a picture drawn by the table's renderer in the look of the game, through the shared cache (jobs.ts view()), the
 // side panel built with the game screen's own HTML (the Control Module tray, Power Tokens and
 // materials, the dice and what the roll did), tokens flying between them as in the game, the
 // controls and the step list. The playback itself is figures/player.ts.
@@ -16,8 +16,8 @@ import type { TrayEntry } from '../../../play';
 import type { TableEvent } from '../../../session/room';
 import { DUR, type AnimStep, type Carried } from '../../../table/transition';
 import { PLAYER_COLOR_HEX, type Ghost, type Target } from '../../../table/types';
-import { BUFFER_MATERIAL_SCALE, MODULE_SIZE, TILE_TOP, piecePlacement } from '../../../table/layout';
-import { modulePlace } from '../../../table/modulePlace';
+import { BUFFER_MATERIAL_SCALE } from '../../../table/layout';
+import { UNSAID_THEME, type ThemeId } from '../../../themes';
 import { h } from '../../dom';
 import { COLORS, icon } from '../../icons';
 import { BONUS_TESSERACT_NAME } from '../content/facts';
@@ -34,7 +34,7 @@ import {
 import { Coordinator, Player, type Clock, type Motion, type PlayStage, type PlayerUi } from './player';
 import { markTone } from './render';
 import { PILE_CAP, held, pileKinds, pilePiece, placePoint, travelFrames, usedUpFrames, wellEl, type PileKind } from './piles';
-import type { Callout, CalloutAt, FigColor, PlayExample } from './types';
+import type { Callout, FigColor, PlayExample } from './types';
 import { PLAYER_COLOR_NAME } from '../../../session/playerColors';
 
 const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
@@ -112,7 +112,7 @@ export class DomStage implements PlayStage {
 
   constructor(
     private readonly ex: PlayExample, private readonly tl: Timeline, private readonly pic: HTMLElement,
-    sideEl: HTMLElement | null, private readonly cache: FigureCache,
+    sideEl: HTMLElement | null, private readonly cache: FigureCache, private readonly look: ThemeId = UNSAID_THEME,
   ) {
     this.colors = tl.colors.map(c => PLAYER_COLOR_HEX[c]);
     this.layout = playLayout(ex, tl);
@@ -135,7 +135,7 @@ export class DomStage implements PlayStage {
 
   private acquire(): Promise<PlayView | null> {
     if (this.view?.alive) return Promise.resolve(this.view);
-    this.asking ??= this.cache.view().then(v => { this.view = v; this.asking = null; return v; }, () => { this.asking = null; return null; });
+    this.asking ??= this.cache.view(this.look, statesOf(this.tl), this.colors).then(v => { this.view = v; this.asking = null; return v; }, () => { this.asking = null; return null; });
     return this.asking;
   }
 
@@ -356,29 +356,10 @@ export class DomStage implements PlayStage {
 
   /** Where a building's (single) Control Module sits on the picture and how wide it is drawn, in flight-layer pixels (`perMm`: pixels per millimetre there). */
   private modulePoint(v: PlayView, pieceId: string, game: GameState): { at: Point; w: number; h: number; perMm: number } | null {
-    const p = (at: CalloutAt): Point | null => {
-      const f = v.where(at, game);
-      if (!f) return null;
-      const a = this.pic.getBoundingClientRect(), b = this.fxEl.getBoundingClientRect();
-      return { x: a.left - b.left + f.x * a.width, y: a.top - b.top + f.y * a.height };
-    };
-    const c = p(this.moduleAt(game, pieceId)), x0 = p({ piece: pieceId, centre: true, dx: -MODULE_SIZE / 2 }), x1 = p({ piece: pieceId, centre: true, dx: MODULE_SIZE / 2 });
-    const z0 = p({ piece: pieceId, centre: true, dz: -MODULE_SIZE / 2 }), z1 = p({ piece: pieceId, centre: true, dz: MODULE_SIZE / 2 });
-    if (!c || !x0 || !x1 || !z0 || !z1) return null;
-    const on = game.board.find(b => b.id === pieceId);
-    const s = on ? modulePlace(game, on, 1).s : 1;
-    // The module is turned to face the viewer: its width on screen is the length of a module's edge.
-    // Its depth is seen at a slant: as tall on screen as an edge running into the picture.
-    const w = Math.hypot(x1.x - x0.x, z1.x - z0.x);
-    return { at: c, w: w * s, h: Math.hypot(x1.y - x0.y, z1.y - z0.y) * s, perMm: w / MODULE_SIZE };
-  }
-
-  /** Where the table puts a building's (single) Control Module: the middle of the piece unless a belt is in the way (modulePlace.ts). */
-  private moduleAt(game: GameState, pieceId: string): Extract<CalloutAt, { centre: true }> {
-    const piece = game.board.find(b => b.id === pieceId);
-    const mid = piece && piecePlacement(piece), at = piece && modulePlace(game, piece, 1);
-    if (!mid || !at || (at.x === mid.x && at.z === mid.z && at.y === TILE_TOP)) return { piece: pieceId, centre: true };
-    return { piece: pieceId, centre: true, dx: at.x - mid.x, dz: at.z - mid.z, dy: at.y - TILE_TOP };
+    const m = v.module(pieceId, game);
+    if (!m) return null;
+    const a = this.pic.getBoundingClientRect(), b = this.fxEl.getBoundingClientRect();
+    return { at: { x: a.left - b.left + m.x * a.width, y: a.top - b.top + m.y * a.height }, w: m.w * a.width, h: m.h * a.height, perMm: m.mm * a.width };
   }
 
   /** The game's flights of a move: Power Tokens and materials, and an upgraded module going home. */
@@ -886,10 +867,10 @@ function bindUi(fig: HTMLElement, player: () => Player | null): (ui: PlayerUi) =
 }
 
 /**
- * Bring the examples inside `root` to life. Returns a function that stops them all (call it when
+ * Bring the examples inside `root` to life, in a look. Returns a function that stops them all (call it when
  * the page is replaced or the guide closes): no frame, timer or observer survives it.
  */
-export function mountPlays(root: HTMLElement, scroller: HTMLElement | null, c: FigureCache = figureCache(), opts: { motion?: Motion; clock?: Clock } = {}): () => void {
+export function mountPlays(root: HTMLElement, scroller: HTMLElement | null, look: ThemeId, c: FigureCache = figureCache(), opts: { motion?: Motion; clock?: Clock } = {}): () => void {
   const figs = [...root.querySelectorAll<HTMLElement>('figure.g-play[data-play]')];
   if (!figs.length) return () => undefined;
   const motion = opts.motion ?? playMotion();
@@ -908,7 +889,7 @@ export function mountPlays(root: HTMLElement, scroller: HTMLElement | null, c: F
     }
     const pic = fig.querySelector<HTMLElement>('.g-playpic');
     if (!pic) continue;
-    const stage = new DomStage(ex, tl, pic, fig.querySelector<HTMLElement>('.g-pside'), c);
+    const stage = new DomStage(ex, tl, pic, fig.querySelector<HTMLElement>('.g-pside'), c, look);
     stages.push(stage);
     let player: Player | null = null;
     const onUi = bindUi(fig, () => player);

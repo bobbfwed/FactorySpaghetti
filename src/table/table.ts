@@ -33,7 +33,7 @@ import { PORTAL_STILL_TIME, portalAdvance, portalAwake, portalsRun } from './por
 import { FrameCap } from './frameCap';
 import { pileFadeAt, startPileFade, type PileFade } from './pileFade';
 import { PLAYER_COLOR_IDS } from '../session/playerColors';
-import { PLAYER_COLOR_HEX, type Ghost, type PlayerColor, type Table, type TableOptions, type TableStats, type Target } from './types';
+import { PLAYER_COLOR_HEX, type Ghost, type PlayerColor, type Table, type TableOptions, type TableRenderer, type TableStats, type Target } from './types';
 
 const DEFAULT_COLORS: readonly PlayerColor[] = PLAYER_COLOR_IDS;
 const TAP_SLOP_PX = 7;
@@ -743,6 +743,24 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     return true;
   }
 
+  // ── The studio (studio.ts) draws with this renderer too ──
+  let soiled = false;
+  const shared: TableRenderer = {
+    renderer, lib, modelsBase: opts?.modelsBase ?? './models',
+    lost: () => contextLost || disposed,
+    losses: () => losses,
+    theme: () => themes.shown,
+    soil() { soiled = true; },
+    clean() {
+      if (!soiled) return;
+      soiled = false;
+      if (disposed || contextLost) return;
+      // The studio may have needed a larger canvas than the page shows.
+      resize();
+      if (canvas.isConnected) draw(performance.now());
+    },
+  };
+
   const api: Table = {
     setGame(next) {
       stopAnimation();
@@ -785,6 +803,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       animEndListeners.add(fn);
       return () => { animEndListeners.delete(fn); };
     },
+    share: () => shared,
     setTheme: (id) => themes.set(id),
     theme: () => themes.shown,
     pictureOf(piece, view) {

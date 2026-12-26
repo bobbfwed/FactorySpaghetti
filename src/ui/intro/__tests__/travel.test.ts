@@ -69,7 +69,7 @@ function whereOf(at: unknown): { x: number; y: number } {
   return { x: (hsh % 97) / 100, y: ((hsh >> 3) % 89) / 100 };
 }
 function cache(): FigureCache {
-  const view: PlayView = { alive: true, ratio: 1, use: () => undefined, show: () => undefined, animate: () => undefined, draw: () => false, where: (at: unknown) => whereOf(at) } as unknown as PlayView;
+  const view: PlayView = { alive: true, ratio: 1, use: () => undefined, show: () => undefined, animate: () => undefined, draw: () => false, where: (at: unknown) => whereOf(at), module: (id: string) => ({ ...whereOf({ piece: id, centre: true }), w: 0.05, h: 0.05, mm: 0.003 }) } as unknown as PlayView;
   const r: FigureRenderer = { render: async () => null, stage: async () => view, dispose: () => undefined };
   return new FigureCache(async () => r, { setTimer: () => 0, clearTimer: () => undefined });
 }

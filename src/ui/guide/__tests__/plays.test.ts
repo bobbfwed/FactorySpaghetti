@@ -614,7 +614,7 @@ describe('the example player', () => {
 });
 
 describe('the shared renderer and the examples', () => {
-  const view = (): PlayView => ({ alive: true, ratio: 1, use: vi.fn(), show: vi.fn(), animate: vi.fn(), draw: vi.fn(() => false), where: vi.fn(() => null) });
+  const view = (): PlayView => ({ alive: true, ratio: 1, use: vi.fn(), show: vi.fn(), animate: vi.fn(), draw: vi.fn(() => false), where: vi.fn(() => null), module: vi.fn(() => null) });
   it('hands out the live view of the one renderer, keeps it while an example plays, and gives it back after', async () => {
     const timers: (() => void)[] = [];
     const r: FigureRenderer & { disposed: number } = { disposed: 0, render: async (): Promise<null> => null, stage: async (): Promise<PlayView> => view(), dispose: (): void => { r.disposed++; } };

@@ -15,7 +15,8 @@ import { replayView } from './replayView';
 import { reportDialogView } from './reportDialog';
 import { closeConfirm, refreshConfirm } from './confirmDialog';
 import { onViewChange, preferredView } from './viewPref';
-import { setGuideHost } from './guide/open';
+import { setGuideHost, setGuideLook } from './guide/open';
+import { lookOnScreen } from './guide/look';
 import { onIntroOpen, setIntroHost } from './intro/open';
 import { syncIntroAtStart } from './intro/gameStart';
 import { createChatDock } from './chat/chatDock';
@@ -73,6 +74,8 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
     const next = keyFor(screen);
     // Behind the lobby and the solo set-up, the board in the look chosen there.
     backdrop.setLook(screen === 'lobby' ? themeOf(ctrl.room?.settings.theme) : null);
+    // The game guide's pictures: the look of the game this screen is about.
+    setGuideLook(lookOnScreen(ctrl));
     if (next !== key || !view) {
       // A question belongs to the screen it was asked on.
       closeConfirm();

@@ -18,7 +18,7 @@ import { CLOSED, currentPage, offersContents, reduce } from './state';
 import { toDom } from './vdom';
 import { mountFigures, releaseFigures } from './figures/mount';
 import { mountPlays } from './figures/playMount';
-import { setGuideOpen } from './open';
+import { guideLook, onGuideLook, setGuideOpen } from './open';
 import { claimIntroPop, isIntroOpen, openIntro } from '../intro/open';
 
 const HISTORY_KEY = 'fsGuide';
@@ -37,6 +37,8 @@ let opener: HTMLElement | null = null;
 /** The guide was opened at a topic from outside (an information card's link), not at its contents. */
 let openedAtTopic = false;
 let listening = false;
+/** Stops listening for another look of the board (the host changes it while the guide is open). */
+let offLook = (): void => undefined;
 /** Stops watching the shown page's pictures and stops its animated examples (figures/mount.ts, playMount.ts). */
 let unmountFigures = (): void => undefined;
 
@@ -172,6 +174,26 @@ function build(host: HTMLElement): void {
   host.append(root);
 }
 
+/** The page's text and pictures, in the look of the current game. */
+function showPage(topic: string | null): void {
+  main!.replaceChildren(toDom(renderPage(GUIDE, topic)));
+  unmountFigures();
+  const look = guideLook();
+  const stopPictures = mountFigures(main!, body, look);
+  const stopPlays = mountPlays(main!, body, look);
+  unmountFigures = (): void => { stopPlays(); stopPictures(); };
+}
+
+/** Another look while the guide is open: the same page in it, where the reader is. */
+function lookChanged(): void {
+  const cur = currentPage(state);
+  if (!state.open || !cur || !main || !body) return;
+  const y = body.scrollTop, focused = main.contains(document.activeElement);
+  showPage(cur.topic);
+  body.scrollTop = y;
+  if (focused) main.querySelector<HTMLElement>('.g-title')?.focus({ preventScroll: true });
+}
+
 function sync(): void {
   if (!state.open) {
     if (root) {
@@ -182,6 +204,7 @@ function sync(): void {
       root = body = main = side = null;
       shownKey = '';
       document.documentElement.classList.remove('guide-open');
+      offLook();
       setGuideOpen(false);
       window.removeEventListener('keydown', onKey, true);
       // The popstate listener stays: the history.go() sent by Close arrives after this.
@@ -197,11 +220,7 @@ function sync(): void {
   if (key === shownKey) return;
   shownKey = key;
 
-  main.replaceChildren(toDom(renderPage(GUIDE, cur.topic)));
-  unmountFigures();
-  const stopPictures = mountFigures(main, body);
-  const stopPlays = mountPlays(main, body);
-  unmountFigures = (): void => { stopPlays(); stopPictures(); };
+  showPage(cur.topic);
   side.replaceChildren(toDom(renderSideList(GUIDE, cur.topic)));
   const backBtn = root.querySelector<HTMLElement>('.g-back');
   const onContents = cur.topic === null && state.stack.length === 1;
@@ -233,6 +252,7 @@ export function showGuide(host: HTMLElement, target: string | null = null): void
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     build(host);
     document.documentElement.classList.add('guide-open');
+    offLook = onGuideLook(lookChanged);
     setGuideOpen(true);
     window.addEventListener('keydown', onKey, true);
     if (!listening) { window.addEventListener('popstate', onPopState); listening = true; }

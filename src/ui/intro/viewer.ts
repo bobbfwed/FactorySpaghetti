@@ -6,7 +6,8 @@
 // step's finished picture; Play again repeats the step. Nothing advances by itself.
 //
 // Board pictures are the guide's animated examples (figures/playMount.ts DomStage: the game's own
-// TableScene, Animator, tray, Power Tokens and dice, drawn by the guide's one offscreen renderer),
+// TableScene, Animator, tray, Power Tokens and dice, drawn by the table's renderer), always in the
+// introduction's own look (look.ts), whatever the game's;
 // flat pictures are the game's own HTML pieces (flat.ts). Part of the introduction's chunk, loaded
 // with import() by open.ts.
 
@@ -24,6 +25,7 @@ import { buildIntro, type BuiltIntro, type BuiltStep } from './build';
 import { introGroup } from './winning';
 import type { IntroGroup } from './types';
 import { INTRO } from './content';
+import { INTRO_LOOK } from './look';
 import { MaterialPictures, flatDuration, flatPicture } from './flat';
 import { clampStep, navKey, navLabels } from './nav';
 import { PartRunner, boardParts } from './runner';
@@ -533,7 +535,7 @@ export class IntroView {
     const portrait = pic.clientWidth > 0 && pic.clientWidth < pic.clientHeight * 0.9;
     const turn = this.intro.boards[n]!.portraitTurn;
     if (portrait && turn !== undefined) ex.turn = turn;
-    const stage = new DomStage(ex, timeline, pic, ex.side ? side : null, this.cache ?? NO_3D);
+    const stage = new DomStage(ex, timeline, pic, ex.side ? side : null, this.cache ?? NO_3D, INTRO_LOOK);
     // The stage draws every move, flight and lit part at the runner's scale: the introduction's (speed.ts).
     const runner = new PartRunner({ stage, clock: this.clock, motion: this.motion, slowdown: INTRO_SLOWDOWN, reading: (): number | null => this.readingMs(), ...boardParts(this.intro.boards[n]!) });
     const mount: BoardMount = { board: n, wrap, pic, ex, stage, runner, ok: this.cache ? null : false };

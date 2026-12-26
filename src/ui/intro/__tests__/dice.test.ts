@@ -210,7 +210,7 @@ beforeAll(async () => {
 afterAll(() => uninstall());
 
 function cache(): FigureCache {
-  const view: PlayView = { alive: true, ratio: 1, use: vi.fn(), show: vi.fn(), animate: vi.fn(), draw: vi.fn(() => false), where: vi.fn(() => ({ x: 0.5, y: 0.5 })) };
+  const view: PlayView = { alive: true, ratio: 1, use: vi.fn(), show: vi.fn(), animate: vi.fn(), draw: vi.fn(() => false), where: vi.fn(() => ({ x: 0.5, y: 0.5 })), module: vi.fn(() => ({ x: 0.5, y: 0.5, w: 0.05, h: 0.05, mm: 0.003 })) };
   const r: FigureRenderer = { render: async () => null, stage: async () => view, dispose: () => undefined };
   return new FigureCache(async () => r, { setTimer: () => 0, clearTimer: () => undefined });
 }

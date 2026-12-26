@@ -6,6 +6,7 @@ import type { GameState } from '../../../engine/state';
 import type { AnimStep } from '../../../table/transition';
 import type { Ghost, Target } from '../../../table/types';
 import type { PlayLayout } from './play';
+import { UNSAID_THEME, type ThemeId } from '../../../themes';
 
 /** A 3D picture to draw: one model, or a staged scene. Sizes are CSS pixels. */
 export type FigureJob =
@@ -15,6 +16,8 @@ export type FigureJob =
 /** A drawn picture: an image address and where each marker sits (fractions of width and height). */
 export interface Rendered {
   readonly url: string;
+  /** The look it was drawn in (missing: the one asked for): another one stands in for a look that cannot be had. */
+  readonly look?: ThemeId;
   readonly marks: readonly { readonly x: number; readonly y: number }[];
 }
 
@@ -37,12 +40,15 @@ export interface PlayOverlay {
   readonly route?: readonly { readonly pieceId: string; readonly from: number; readonly to: number }[];
 }
 
+/** Where a Control Module is on the picture: its middle, its width and its height as seen, and how wide a millimetre is there (all in picture widths, but `y` and `h` in heights). */
+export interface ModuleOnPicture { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly mm: number }
+
 /**
- * A live view for the animated examples, drawn by the same renderer (one WebGL context for the
- * whole guide) with the game's own TableScene and Animator. One example uses it at a time.
+ * A live view for the animated examples in one look, drawn by the table's renderer with the game's
+ * own TableScene and Animator. One example uses it at a time.
  */
 export interface PlayView {
-  /** False once the renderer has been given back (the guide closed or sat idle): ask again. */
+  /** False once it has been let go (the guide closed or sat idle, or the graphics context was lost): ask again. */
   readonly alive: boolean;
   /** Switch to an example's look (colours, frame); the next show starts it afresh. */
   use(look: PlayLook): void;
@@ -54,15 +60,17 @@ export interface PlayView {
   draw(now: number, out: CanvasRenderingContext2D): boolean;
   /** Where a marker or a table target is on the picture, as fractions of its width and height. */
   where(at: CalloutAt | Target, game: GameState): { x: number; y: number } | null;
+  /** Where the look draws a building's first Control Module (or would, were it there). */
+  module(pieceId: string, game: GameState): ModuleOnPicture | null;
   /** Device pixels per CSS pixel the view draws at. */
   readonly ratio: number;
 }
 
 /** Draws pictures. Returns null when it cannot (no WebGL, a model missing or failing to load). */
 export interface FigureRenderer {
-  render(job: FigureJob): Promise<Rendered | null>;
-  /** The live view for animated examples (null when the table's models cannot be drawn). */
-  stage?(): Promise<PlayView | null>;
+  render(job: FigureJob, look: ThemeId): Promise<Rendered | null>;
+  /** The live view for animated examples in a look, with everything ready that these states show (null when 3D cannot be drawn). */
+  stage?(look: ThemeId, states: readonly GameState[], colors: readonly string[]): Promise<PlayView | null>;
   dispose(): void;
 }
 
@@ -103,7 +111,12 @@ export function modelPlan(job: Extract<FigureJob, { t: 'model' }>, available: Re
   return job.orElse ? 'orElse' : 'none';
 }
 
+/** The pictures of so many looks are kept (the guide's and the introduction's), besides the 3D-printed one's. */
+export const LOOKS_KEPT = 2;
+
 export interface CacheOptions {
+  /** Lets go of a picture (its address is not used any more). */
+  readonly revoke?: (url: string) => void;
   /** Dispose the renderer after this long without a picture to draw (ms). */
   readonly idleMs?: number;
   readonly setTimer?: (fn: () => void, ms: number) => unknown;
@@ -111,12 +124,14 @@ export interface CacheOptions {
 }
 
 /**
- * Renders each picture once per session, one at a time, with one renderer made on demand and
+ * Renders each picture once per session and look, one at a time, with one renderer made on demand and
  * disposed after a quiet spell or when the guide closes. A failure is remembered as null (the
- * picture then shows its fallback) and is never thrown.
+ * picture then shows its fallback) and is never thrown. A picture in which another look stands in is
+ * shown until the guide closes, then asked for again.
  */
 export class FigureCache {
-  private readonly done = new Map<string, Promise<Rendered | null>>();
+  /** By look (the one asked for last comes last), then by picture. */
+  private readonly done = new Map<ThemeId, Map<string, Promise<Rendered | null>>>();
   private renderer: Promise<FigureRenderer | null> | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private pending = 0;
@@ -125,6 +140,7 @@ export class FigureCache {
   private readonly idleMs: number;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
   private readonly clearTimer: (t: unknown) => void;
+  private readonly revoke: (url: string) => void;
   /** How many pictures have been drawn (for tests and checks). */
   renders = 0;
 
@@ -132,39 +148,59 @@ export class FigureCache {
     this.idleMs = opts.idleMs ?? 20000;
     this.setTimer = opts.setTimer ?? ((fn, ms): unknown => setTimeout(fn, ms));
     this.clearTimer = opts.clearTimer ?? ((t): void => clearTimeout(t as ReturnType<typeof setTimeout>));
+    this.revoke = opts.revoke ?? ((url): void => URL.revokeObjectURL(url));
   }
 
-  /** The picture for a job: drawn the first time, from memory after that. */
-  get(job: FigureJob): Promise<Rendered | null> {
-    const key = jobKey(job);
-    const hit = this.done.get(key);
+  /** The pictures of a look; those of the look not asked for the longest go. The 3D-printed one's stay (ui/game/placePreview.ts keeps their addresses). */
+  private of(look: ThemeId): Map<string, Promise<Rendered | null>> {
+    const mine = this.done.get(look) ?? new Map<string, Promise<Rendered | null>>();
+    this.done.delete(look);
+    this.done.set(look, mine);
+    const others = [...this.done.keys()].filter(l => l !== UNSAID_THEME);
+    for (const old of others.slice(0, Math.max(0, others.length - LOOKS_KEPT))) {
+      for (const p of this.done.get(old)!.values()) void p.then(r => { if (r) this.revoke(r.url); });
+      this.done.delete(old);
+    }
+    return mine;
+  }
+
+  /** The picture for a job in a look: drawn the first time, from memory after that. */
+  get(job: FigureJob, look: ThemeId = UNSAID_THEME): Promise<Rendered | null> {
+    const key = jobKey(job), done = this.of(look);
+    const hit = done.get(key);
     if (hit) return hit;
     this.pending++;
     this.stopIdle();
-    const p = this.queue.then(() => this.draw(job)).catch(() => null).finally(() => {
+    const p = this.queue.then(() => this.draw(job, look)).catch(() => null).then((r) => {
+      // Not in the look asked for: only until the guide closes.
+      if (r?.look && r.look !== look) this.strays.push({ done, key, url: r.url });
+      return r;
+    }).finally(() => {
       this.pending--;
       if (this.pending === 0) this.startIdle();
     });
     this.queue = p;
-    this.done.set(key, p);
+    done.set(key, p);
     return p;
   }
+  private strays: { done: Map<string, Promise<Rendered | null>>; key: string; url: string }[] = [];
 
   /** Already drawn (or failed), without drawing. */
-  peek(job: FigureJob): Promise<Rendered | null> | undefined {
-    return this.done.get(jobKey(job));
+  peek(job: FigureJob, look: ThemeId = UNSAID_THEME): Promise<Rendered | null> | undefined {
+    return this.done.get(look)?.get(jobKey(job));
   }
 
   /**
-   * The live view for animated examples, from the same renderer (made on demand). Null when 3D
-   * cannot be drawn. Never throws. Starts the quiet-spell countdown unless something holds it.
+   * The live view for animated examples in a look, from the same renderer (made on demand), ready for
+   * these states. Null when 3D cannot be drawn. Never throws. Starts the quiet-spell countdown
+   * unless something holds it.
    */
-  async view(): Promise<PlayView | null> {
+  async view(look: ThemeId = UNSAID_THEME, states: readonly GameState[] = [], colors: readonly string[] = []): Promise<PlayView | null> {
     this.stopIdle();
     try {
       this.renderer ??= this.make().catch(() => null);
       const r = await this.renderer;
-      return r?.stage ? await r.stage() : null;
+      return r?.stage ? await r.stage(look, states, colors) : null;
     } catch {
       return null;
     } finally {
@@ -183,11 +219,11 @@ export class FigureCache {
     if (this.holds === 0 && this.pending === 0) this.startIdle();
   }
 
-  private async draw(job: FigureJob): Promise<Rendered | null> {
+  private async draw(job: FigureJob, look: ThemeId): Promise<Rendered | null> {
     this.renderer ??= this.make().catch(() => null);
     const r = await this.renderer;
     if (!r) return null;
-    const out = await r.render(job);
+    const out = await r.render(job, look);
     if (out) this.renders++;
     return out;
   }
@@ -202,7 +238,14 @@ export class FigureCache {
     this.timer = this.setTimer(() => { this.timer = null; this.release(); }, this.idleMs);
   }
 
-  /** Give the WebGL context back now (the guide closed or nothing was drawn for a while). Pictures stay cached. */
+  /** The guide has closed: pictures in which another look stood in are not kept. */
+  closed(): void {
+    for (const s of this.strays) { s.done.delete(s.key); this.revoke(s.url); }
+    this.strays = [];
+    this.release();
+  }
+
+  /** Let go of the boards now (the guide closed or nothing was drawn for a while). Pictures stay cached. */
   release(): void {
     this.stopIdle();
     this.holds = 0;

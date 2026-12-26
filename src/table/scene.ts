@@ -87,9 +87,12 @@ export class TableScene {
 
   /** A transition being played (N8): asked while drawing where things are in between two states. */
   fx: SceneFx | null = null;
-  /** `farLib`: the same models with lighter geometry, used when zoomed out (see models.ts farDetail). */
-  constructor(lib: ModelLib, farLib: ModelLib = lib) {
-    this.printed = new PrintedLook(lib, farLib);
+  /**
+   * `farLib`: the same models with lighter geometry, used when zoomed out (see models.ts farDetail).
+   * `printed`: the printed set of another scene that takes turns with this one (`claim`).
+   */
+  constructor(lib: ModelLib, farLib: ModelLib = lib, printed?: PrintedLook) {
+    this.printed = printed ?? new PrintedLook(lib, farLib);
     this.current = this.printed;
     this.root.add(this.printed.root);
 
@@ -133,6 +136,12 @@ export class TableScene {
     const back = this.deck.top.material as THREE.MeshStandardMaterial;
     back.map = look.cardBack ?? this.deckBack;
     back.needsUpdate = true;
+  }
+
+  /** Two scenes that draw with one look and one printed set in turn (studio.ts): they are on this one's table now. Rebuild afterwards. */
+  claim(): void {
+    this.root.add(this.printed.root);
+    if (this.current !== this.printed) this.root.add(this.current.root);
   }
 
   /** Switch between full and light geometry. Returns true when something changed (rebuild then). */
@@ -534,9 +543,12 @@ export class TableScene {
   /** Set the time the portals and other moving things show (seconds); a fixed value gives a still frame. */
   setPortalTime(t: number): void { this.current.setTime(t); }
 
-  dispose(): void {
-    if (this.current !== this.printed) this.current.dispose();
-    this.printed.dispose();
+  /** `shared`: the look and the printed set are another scene's (`claim`): it lets them go. */
+  dispose(shared = false): void {
+    if (!shared) {
+      if (this.current !== this.printed) this.current.dispose();
+      this.printed.dispose();
+    }
     this.shadowCasters.dispose();
     for (const t of this.textures) t.dispose();
     for (const g of this.diceGeos.values()) g.dispose();
