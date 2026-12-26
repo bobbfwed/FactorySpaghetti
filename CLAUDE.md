@@ -190,6 +190,12 @@ Rules that follow from this:
   b1ea8c3 without a bump. Later that day a third push followed "as part of 0.2.04": the numbered belts
   of the Belt Weaver example and clearer words about 5 or more players in the introduction. The tag `v0.2.04` stays on the first commit. From
   then on the steps above apply with no exception: the next release is 0.2.5.
+- A sixth exception, decided by the owner on 2026-12-25: after 0.2.5 was pushed (commit eb6a6f0; 9de1221
+  with only a test helper and the README) the owner had more changes made "part of the previous (already
+  released version)": Regolith Colony as the default look and the first behind the start menu, smooth joins
+  between belts, buildings and Mines in the new looks, and barriers only at belt ends that connect to
+  nothing. The push that carries them has product code without a bump. The tag `v0.2.05` stays on the
+  first commit. From then on the steps above apply with no exception: the next release is 0.2.6.
 
 ## Release tags
 
