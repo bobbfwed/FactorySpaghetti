@@ -2,7 +2,7 @@
 // stand-in for the browser's stores): not stored at install, kept once loaded, fetched again only when
 // they changed, and usable offline. The small pictures of the choice are stored at install.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { NEW_GAME_THEME } from '../../themes';
 import { INSTALLED_LOOK, fileRev, isPrecached, isThemePicture, precacheEntries, themeEntries } from '../precache';
@@ -68,7 +68,7 @@ function worker(version: string, files: Files, stores: Stores, net: { files: Fil
 
 const V1: Files = {
   'index.html': '<html>', 'assets/main.js': 'main', 'themes/thumbs/frost.webp': 'small',
-  'themes/colony/mine.webp': 'colony mine', 'themes/survey/mine.webp': 'survey mine 1', 'themes/survey/blank.webp': 'survey blank', 'themes/mainboard/mine.webp': 'main mine',
+  'themes/colony/mine.webp': 'colony mine', 'themes/survey/mine.webp': 'survey mine 1', 'themes/survey/blank.webp': 'survey blank', 'themes/frost/mine.webp': 'frost mine',
 };
 const themeStore = (s: Stores): string[] => [...s.all.get('factory-spaghetti-themes-v1')?.data.keys() ?? []].map(u => u.slice(SITE.length)).sort();
 
@@ -76,8 +76,8 @@ describe('the files of the looks of the board', () => {
   it('the pictures of a look are left out of the offline list, in a list of their own; the small ones are in', () => {
     const files = Object.entries(V1).map(([path, t]) => ({ path: path.replace(/\//g, '\\'), bytes: bytes(t) }));
     expect(precacheEntries(files).map(e => e.url)).toEqual(['./', 'assets/main.js', 'themes/colony/mine.webp', 'themes/thumbs/frost.webp']);
-    expect(themeEntries(files).map(e => e.url)).toEqual(['themes/mainboard/mine.webp', 'themes/survey/blank.webp', 'themes/survey/mine.webp']);
-    expect(themeEntries(files)[0]!.rev).toBe(fileRev(bytes('main mine')));
+    expect(themeEntries(files).map(e => e.url)).toEqual(['themes/frost/mine.webp', 'themes/survey/blank.webp', 'themes/survey/mine.webp']);
+    expect(themeEntries(files)[0]!.rev).toBe(fileRev(bytes('frost mine')));
     // The look a first game needs.
     expect(INSTALLED_LOOK).toBe(NEW_GAME_THEME);
     expect(isPrecached('./themes/thumbs/printed.webp')).toBe(true);
@@ -107,9 +107,9 @@ describe('the files of the looks of the board', () => {
   it('a new version fetches again only what changed, and drops what it no longer has', async () => {
     const stores = new Stores(), net = { files: V1 as Files | null };
     const one = worker('1', V1, stores, net);
-    for (const p of ['themes/survey/mine.webp', 'themes/survey/blank.webp', 'themes/mainboard/mine.webp']) await one.get(p);
+    for (const p of ['themes/survey/mine.webp', 'themes/survey/blank.webp', 'themes/frost/mine.webp']) await one.get(p);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out
-    const { 'themes/mainboard/mine.webp': _gone, ...kept } = V1;
+    const { 'themes/frost/mine.webp': _gone, ...kept } = V1;
     const V2 = { ...kept, 'themes/survey/mine.webp': 'survey mine, new' };
     net.files = V2;
     const two = worker('2', V2, stores, net);
@@ -160,6 +160,17 @@ describe('the files of the looks of the board', () => {
     expect(await w.get('themes/survey/mine.webp')).toBe('survey mine, old');
     net.files = V1;
     expect(await w.get('themes/survey/mine.webp')).toBe('survey mine 1');
+  });
+
+  it('the pictures of a look that left the game (Mainboard) are dropped by the next version, and nothing of them is shipped', async () => {
+    const stores = new Stores(), had = { ...V1, 'themes/mainboard/manifest.json': '{}', 'themes/mainboard/mine-1-0.webp': 'board' };
+    const one = worker('1', had, stores, { files: had });
+    for (const p of ['themes/mainboard/manifest.json', 'themes/mainboard/mine-1-0.webp', 'themes/survey/mine.webp']) await one.get(p);
+    const two = worker('2', V1, stores, { files: V1 });
+    await two.run('install');
+    await two.run('activate');
+    expect(themeStore(stores)).toEqual(['themes/survey/mine.webp']);
+    for (const p of ['../../../public/themes/mainboard', '../../../public/themes/thumbs/mainboard.webp']) expect(existsSync(new URL(p, import.meta.url))).toBe(false);
   });
 
   it('a file of another deploy, or an error page, is passed on but not kept', async () => {

@@ -5,7 +5,7 @@
 
 import type { FlatDesign, SolidDesign } from './lib/types';
 
-export type ThemeId = 'printed' | 'survey' | 'mainboard' | 'colony' | 'frost';
+export type ThemeId = 'printed' | 'survey' | 'colony' | 'frost';
 
 /**
  * printed: the designer's 3D-printed pieces (public/models). flat: the printed set's parts on chit
@@ -27,7 +27,6 @@ export const THEMES: readonly ThemeInfo[] = [
   { id: 'colony', kind: 'solid', name: 'Regolith Colony', blurb: '3D: a moon base with real conveyors.' },
   { id: 'survey', kind: 'flat', name: 'Orbital Survey', blurb: 'Chit board: the asteroid photographed from above.' },
   { id: 'printed', kind: 'printed', name: '3D-printed', blurb: 'The original printed pieces.' },
-  { id: 'mainboard', kind: 'flat', name: 'Mainboard', blurb: 'Chit board: one enormous circuit board.' },
   { id: 'frost', kind: 'solid', name: 'Frost Moon', blurb: '3D: an ice moon at night, with belts of light.' },
 ];
 
@@ -36,9 +35,18 @@ export const NEW_GAME_THEME: ThemeId = 'colony';
 /** The look of a game that says none: a save, link or replay from before the looks (app 0.2.4 or older), which were played with it. */
 export const UNSAID_THEME: ThemeId = 'printed';
 
+/**
+ * Looks that have left the game, each with the look shown instead: rooms, saves, links and reports made
+ * with app 0.2.5 as first released can name one. Their ids are never used again (linkCodec THEME_CODES).
+ */
+export const RETIRED_THEMES = { mainboard: 'survey' } as const satisfies Readonly<Record<string, ThemeId>>;
+export type RetiredThemeId = keyof typeof RETIRED_THEMES;
+/** The look shown instead of a retired one; undefined for any other value. */
+export const successorOf = (x: unknown): ThemeId | undefined => (typeof x === 'string' && Object.hasOwn(RETIRED_THEMES, x) ? RETIRED_THEMES[x as RetiredThemeId] : undefined);
+
 export const isThemeId = (x: unknown): x is ThemeId => typeof x === 'string' && THEMES.some(t => t.id === x);
-/** The theme a stored or received value names; anything unknown (an older save, a newer theme) is UNSAID_THEME. */
-export const themeOf = (x: unknown): ThemeId => (isThemeId(x) ? x : UNSAID_THEME);
+/** The theme a stored or received value names; a retired one is its successor, anything unknown (an older save, a newer theme) is UNSAID_THEME. */
+export const themeOf = (x: unknown): ThemeId => (isThemeId(x) ? x : successorOf(x) ?? UNSAID_THEME);
 export const themeInfo = (id: ThemeId): ThemeInfo => THEMES.find(t => t.id === id) ?? THEMES.find(t => t.id === UNSAID_THEME)!;
 
 /** The drawing code of a theme (null: the printed set, which the table draws by itself). */
@@ -46,7 +54,6 @@ export async function loadTheme(id: ThemeId): Promise<FlatDesign | SolidDesign |
   switch (id) {
     case 'printed': return null;
     case 'survey': return (await import('./survey')).default;
-    case 'mainboard': return (await import('./mainboard')).default;
     case 'colony': return (await import('./colony')).default;
     case 'frost': return (await import('./frost')).default;
   }

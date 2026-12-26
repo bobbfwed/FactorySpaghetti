@@ -1,10 +1,10 @@
 // Mainboard: the parts soldered to the board, seen from straight above and lit from straight above.
 // Precise shapes, no outlines: depth comes from bevels, pads under the parts and close shadows.
 
-import { bolt, icon, plus } from '../lib/flat';
-import { holePath } from '../lib/flat';
-import type { Material, P2, Port } from '../lib/types';
-import { GREEN, POWER, TAU, at, blend, box, fillCircle, halo, line, linear, ngon, radial, strokeCircle, tone, type Ctx, type Rng } from '../shared-mainboard/kit';
+import { bolt, icon, plus } from '../../lib/flat';
+import { holePath } from '../../lib/flat';
+import type { Material, P2, Port } from '../../lib/types';
+import { GREEN, POWER, TAU, at, blend, box, fillCircle, halo, line, linear, ngon, radial, strokeCircle, tone, type Ctx, type Rng } from '../_shared-B/kit';
 
 /**
  * The board is a deep green-black solder mask. Gold (muted) is kept for the way material takes:

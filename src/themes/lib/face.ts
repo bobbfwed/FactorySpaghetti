@@ -373,7 +373,7 @@ export function finishedFace(d: FlatDesign, kind: PieceKind, variant: number, px
 }
 
 /** Folder under public/themes of the designs whose faces are baked. */
-export const BAKED_DIR: Readonly<Record<string, string>> = { 'flat-survey': 'survey', 'flat-circuit': 'mainboard' };
+export const BAKED_DIR: Readonly<Record<string, string>> = { 'flat-survey': 'survey' };
 export const faceFile = (kind: PieceKind, variant: number): string => `${kind}-${variant}.webp`;
 
 export interface BakedFace { readonly file: string; readonly kind: PieceKind; readonly variant: number; readonly w: number; readonly h: number; /** Millimetres the picture covers (3 mm of bleed all round). */ readonly mmW: number; readonly mmH: number }
