@@ -12,7 +12,7 @@ import type { LiftProfile } from '../beltLift';
 import type { FlowPoint } from '../flowPath';
 import { pieceAt } from '../pick';
 import { PRINTED_PLACES, type Places, type PlannedBelt } from '../places';
-import { stubPlaces } from './stubPlaces';
+import { alongMineWay, stubPlaces } from './stubPlaces';
 
 type Game = Pick<GameState, 'board' | 'belts'>;
 
@@ -105,7 +105,7 @@ export function solidPlaces(design: SolidDesign, belts: DesignBelts): Places {
     },
     beltWidth: own ? size.width : PRINTED_PLACES.beltWidth,
     beltTop,
-    flow: (game, path) => wayOver(places, belts.of(game), game, path),
+    flow: (game, path) => wayOver(places, belts.of(game), game, alongMineWay(game, path)),
     top(piece) {
       const info = pieceInfo(kindOf(piece)), seat = info.moduleSquare ? design.moduleSeats?.(info, 1)[0] : undefined;
       return Math.max(TILE_TOP, seat?.y ?? 0);

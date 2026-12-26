@@ -13,7 +13,7 @@ import { packSaveFile, toSave } from '../src/session/save';
 import { localStorageStore, writeSave } from '../src/session/store';
 import type { PlayerColor, Table, Target } from '../src/table/types';
 import { themeOf } from '../src/themes';
-import { beltCurve, sampleCurve } from '../src/table/layout';
+import { bufferSlotWorld, pointNormal, pointWorld, positionsWithRole, beltCurve, sampleCurve } from '../src/table/layout';
 
 declare const __APP_VERSION__: string;
 
@@ -177,6 +177,11 @@ async function tableMode(): Promise<void> {
     /** How many board cells fit in the window now (for checks). */
     tilesInView: (): number => { const r = rect(); return (r.width * r.height) / cellArea(); },
     table, themeMs, game: g,
+    /** The ways of Ore out of a Mine, from the pit to each exit and a little on, as flowPath.ts gives them. */
+    minePaths: (mine: Parameters<typeof pointWorld>[0] & { id: string }) => positionsWithRole(mine, 'ore_output').map((pos) => {
+      const e = pointWorld(mine, pos, 0), n = pointNormal(mine, pos);
+      return [bufferSlotWorld(mine, 'output', 0), { x: e.x + n.x * 4.65, z: e.z + n.z * 4.65 }];
+    }),
     /** The printed way along a belt, as a transition's flow step has it. */
     beltPath: (piece: Parameters<typeof beltCurve>[0], b: { fromPoint: number; toPoint: number }) => sampleCurve(beltCurve(piece, b.fromPoint, b.toPoint), 12).pts,
   };
