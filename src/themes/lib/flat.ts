@@ -215,6 +215,16 @@ export function alongWay(pts: readonly P2[], s: number): WayPoint | null {
   }
   return null;
 }
+/**
+ * The arrows of a piece's ways: every WAY_PITCH mm, the first half of that in from the tile's edge
+ * (which lies `edge` mm along each line). Where two ways of a mine share their beginning, only the
+ * longer one has arrows there.
+ */
+export function wayArrows(ways: readonly (readonly P2[])[], edge: number): WayPoint[][] {
+  const all = ways.map(pts => { const out: WayPoint[] = []; for (let s = WAY_PITCH / 2, a; (a = alongWay(pts, edge + s)); s += WAY_PITCH) out.push(a); return out; });
+  return all.map((list, i) => list.filter((a, k) => k === 0 || !all.some((o, j) => (o.length > list.length || (o.length === list.length && j < i))
+    && o.some(b => Math.hypot(a.x - b.x, a.z - b.z) < 5.6 && a.tx * b.tx + a.tz * b.tz > 0.8))));
+}
 /** Where a line first gets to a place `inside` says yes to, with its direction there: where a door, gate or clamp belongs. Its last point if it never does. */
 export function wayMeets(pts: readonly P2[], inside: (x: number, z: number) => boolean): WayPoint {
   let run = 0, last: WayPoint = { ...pts[0]!, tx: 1, tz: 0, s: 0 };

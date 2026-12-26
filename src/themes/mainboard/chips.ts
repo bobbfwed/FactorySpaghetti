@@ -6,7 +6,7 @@
 // Tesseract Factory a large pale processor package with its lid off; a Power Plant a coin cell
 // between two rows of capacitors. The variants differ in small things only.
 
-import { WAY_PITCH, alongWay, runOn, stackedSquares, wayMeets } from '../lib/flat';
+import { runOn, stackedSquares, wayArrows, wayMeets } from '../lib/flat';
 import type { P2, PieceInfo } from '../lib/types';
 import { TAU, UPGRADE_BLUE, at, between, box, fillCircle, halo, inputKinds, linear, radial, signSpots, strokeCircle, type Ctx, type Rng } from '../shared-mainboard/kit';
 import { C, boltMark, can, chipBody, chipPart, choke, coinCell, fins, goldLanes, heatPipe, label, laneArrow, legs, materialMark, plusMark, screw, silkBox, spiral, terminal, toroid, traces } from './parts';
@@ -14,19 +14,15 @@ import { BUS, busToVias, corners, drawNet, net, onEdge, pigtails, type Net } fro
 
 // ── Shared by all buildings ─────────────────────────────────────────────────────────────────────
 
-/** Arrows along a way, counted from the tile's edge (`edge` mm from the line's start), so that their rhythm runs on across a seam. */
-function arrows(ctx: Ctx, pts: readonly P2[], edge: number, dir: 1 | -1, upTo = Infinity): void {
-  for (let s = WAY_PITCH / 2; s <= upTo; s += WAY_PITCH) {
-    const a = alongWay(pts, edge + s);
-    if (!a) return;
-    laneArrow(ctx, a.x, a.z, Math.atan2(a.tz * dir, a.tx * dir));
-  }
+/** Arrows along ways whose lines begin 4.2 mm outside the tile's edge. */
+function arrows(ctx: Ctx, ways: readonly (readonly P2[])[], dir: (i: number) => 1 | -1, free: (a: P2) => boolean = () => true): void {
+  wayArrows(ways, 4.2).forEach((list, i) => { for (const a of list) if (free(a)) laneArrow(ctx, a.x, a.z, Math.atan2(a.tz * dir(i), a.tx * dir(i))); });
 }
 /** The inputs and the output, `into` mm on past their ends. */
 function lanes(ctx: Ctx, p: PieceInfo, into = 0.5): void {
   const ways = p.stubs.map(s => runOn(s.path, 4.2, into));
   goldLanes(ctx, ways);
-  p.stubs.forEach((s, i) => arrows(ctx, ways[i]!, 4.2, s.kind === 'input' ? 1 : -1));
+  arrows(ctx, ways, i => (p.stubs[i]!.kind === 'input' ? 1 : -1));
 }
 /** Broad tinned legs that clamp the lanes to a part: where each gets to it, turned the way it arrives; `out` mm before it. */
 function clamps(ctx: Ctx, p: PieceInfo, inside: (x: number, z: number) => boolean, out = 0): void {
@@ -309,7 +305,7 @@ export function drawMine(ctx: Ctx, p: PieceInfo, rng: Rng): void {
   // The gold lanes from the coil to every exit.
   const ways = p.tracks.map(t => runOn(t.points, 0, 4.2).reverse());
   goldLanes(ctx, ways);
-  for (const w of ways) arrows(ctx, w.filter(q => Math.hypot(q.x - c.x, q.z - c.z) > 19), 4.2, -1);
+  arrows(ctx, ways, () => -1, a => Math.hypot(a.x - c.x, a.z - c.z) > 19);
   // The coil in its bare window.
   halo(ctx, 'rgba(0,0,0,0.8)', 1.4, () => fillCircle(ctx, c.x, c.z, 17.4, C.goldLo));
   fillCircle(ctx, c.x, c.z, 17.4, radial(ctx, c.x, c.z, 15.6, 17.4, [[0, C.goldLo], [0.35, C.gold], [0.6, C.goldHi], [0.85, C.gold], [1, C.goldLo]]));

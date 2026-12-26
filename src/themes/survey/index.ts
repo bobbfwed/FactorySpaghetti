@@ -3,7 +3,7 @@
 // over it with soft contact shadows. The sun stands straight overhead, so a tile looks right
 // whichever way it is turned: craters are shaded by their depth, not by a side light.
 
-import { WAY_PITCH, bolt, hexPath, holePath, icon, plus, polyline, ramp, stackedSquares, wayMeets, type WayPoint } from '../lib/flat';
+import { bolt, hexPath, holePath, icon, plus, polyline, ramp, stackedSquares, wayArrows, wayMeets, type WayPoint } from '../lib/flat';
 import { clamp, edgeFade, edgeFrame, edgeSymmetricNoise, fbm, makeRng, poissonPoints, portDistance, smoothstep, valueNoise, worley } from '../lib/noise';
 import type { FlatDesign, Material, P2, PieceInfo, Port } from '../lib/types';
 import { GREEN, POWER_YELLOW, TAU, UPGRADE_BLUE, atPort, between, ground, inward, isBuilding, isMine, layout, type Layout, offsetLine, portCurve, scaleOf, stubPath, trackPath, walk } from '../shared-survey/common';
@@ -165,20 +165,18 @@ function panels(ctx: Ctx, x: number, z: number, w: number, h: number, n: number,
   }
 }
 
-/** A conveyor to draw: its line, which way it runs (`dir` 1: along the points), and what it looks like. */
+/** A conveyor to draw: its line (from EDGE mm outside the tile's edge inwards), which way it runs (`dir` 1: along the points), and what it looks like. */
 interface Conveyor {
   readonly pts: readonly P2[];
   readonly dir: 1 | -1;
-  /** mm from the line's start to the tile's edge; the arrows are counted from there, into the piece. */
-  readonly edge: number;
   /** Lighter, wider rollers further in: an input that may stay empty (Power Plant). */
   readonly optional?: boolean;
   /** Width at a place (default 6.6, a belt's width, everywhere). */
   readonly width?: (x: number, z: number) => number;
-  /** From this arrow on (counted from the edge) lumps of ore ride on it instead. */
+  /** Further in than this (mm from the edge) lumps of ore ride on it instead of arrows. */
   readonly ore?: number;
 }
-const WAY = 6.6;
+const WAY = 6.6, EDGE = 3.5;
 /** Both sides of a line, `w` mm apart, as one outline. */
 function ribbon(ctx: Ctx, c: Conveyor, grow: number): void {
   const w = (q: P2): number => (c.width ? c.width(q.x, q.z) : WAY) / 2 + grow;
@@ -200,17 +198,18 @@ function conveyors(ctx: Ctx, list: readonly Conveyor[]): void {
   ctx.lineCap = 'butt';
   for (const c of list) {
     // Rollers, a whole number of them from the edge.
-    for (const q of walk(c.pts, 1.12, c.edge % 1.12)) {
-      const wide = c.optional && q.s - c.edge > 7, half = (c.width ? c.width(q.x, q.z) : WAY) / 2 - 0.95;
-      if (wide && Math.round((q.s - c.edge) / 1.12) % 3 === 0) continue;
+    for (const q of walk(c.pts, 1.12, EDGE % 1.12)) {
+      const wide = c.optional && q.s - EDGE > 7, half = (c.width ? c.width(q.x, q.z) : WAY) / 2 - 0.95;
+      if (wide && Math.round((q.s - EDGE) / 1.12) % 3 === 0) continue;
       ctx.strokeStyle = wide ? '#55585c' : C.roller; ctx.lineWidth = wide ? 0.9 : 0.34;
       ctx.beginPath(); ctx.moveTo(q.x - q.tz * half, q.z + q.tx * half); ctx.lineTo(q.x + q.tz * half, q.z - q.tx * half); ctx.stroke();
     }
   }
-  ctx.strokeStyle = 'rgba(244,242,234,0.93)'; ctx.lineWidth = 0.82; ctx.lineJoin = 'miter'; ctx.lineCap = 'round';
-  for (const c of list) walk(c.pts, WAY_PITCH, c.edge + WAY_PITCH / 2).forEach((q, i) => {
+  ctx.lineCap = 'round';
+  const marks = wayArrows(list.map(c => c.pts), EDGE);
+  list.forEach((c, k) => marks[k]!.forEach(q => {
     const turn = Math.atan2(q.tz * c.dir, q.tx * c.dir);
-    if (c.ore !== undefined && i >= c.ore) {
+    if (c.ore !== undefined && q.s - EDGE > c.ore) {
       icon(ctx, 'ore', q.x, q.z, 3.1 * ((c.width ? c.width(q.x, q.z) : WAY) / WAY + 0.35) / 1.2, { fill: GREEN.ore, stroke: '#1f3d1c', width: 0.2 }, turn + Math.PI / 2);
       return;
     }
@@ -219,7 +218,7 @@ function conveyors(ctx: Ctx, list: readonly Conveyor[]): void {
     ctx.strokeStyle = 'rgba(244,242,234,0.93)'; ctx.lineWidth = 0.82; ctx.lineJoin = 'miter';
     ctx.beginPath(); ctx.moveTo(-0.95, -1.75); ctx.lineTo(0.95, 0); ctx.lineTo(-0.95, 1.75); ctx.stroke();
     ctx.restore();
-  });
+  }));
   ctx.restore();
 }
 
@@ -527,7 +526,7 @@ function building(ctx: Ctx, p: PieceInfo, variant: number, rng: () => number): v
   apron(ctx, 29, 27);
   const paths = p.stubs.map(s => ({ s, pts: stubPath(p, s, 3.5, power ? 6 : 1.5) }));
   for (const { s } of paths) socket(ctx, p.ports.find(q => q.pos === s.pos)!, 'link');
-  conveyors(ctx, paths.map(({ s, pts }) => ({ pts, dir: s.kind === 'input' ? 1 : -1, edge: 3.5, optional: power })));
+  conveyors(ctx, paths.map(({ s, pts }) => ({ pts, dir: s.kind === 'input' ? 1 : -1, optional: power })));
   if (k === 'plateFact') plateWorks(ctx, v);
   else if (k === 'sphereFact') sphereWorks(ctx, v, paths.filter(q => q.pts.length > 4));
   else if (k === 'tesseractFact') tesseractWorks(ctx, v, paths);
@@ -565,7 +564,7 @@ function mine(ctx: Ctx, p: PieceInfo, rng: () => number): void {
   for (const t of p.tracks) socket(ctx, p.ports.find(q => q.pos === t.pos)!, 'link');
   conveyors(ctx, p.tracks.map(t => {
     const line = trackPath(p, t.pos).reverse(), a = line[line.length - 1]!;
-    return { pts: [...line, { x: c.x + (a.x - c.x) * 0.8, z: c.z + (a.z - c.z) * 0.8 }], dir: -1, edge: 3.5, width, ore: 2 };
+    return { pts: [...line, { x: c.x + (a.x - c.x) * 0.8, z: c.z + (a.z - c.z) * 0.8 }], dir: -1, width, ore: 10 };
   }));
   // A boom over the pit with its cab on the rim.
   ctx.save(); ctx.translate(c.x, c.z); ctx.rotate(2.2 + n * 0.9);
