@@ -179,11 +179,20 @@ export function stubPath(stub: Stub, into = 0, y = TOP): PieceBelt {
   return pathBelt([a, { x: stub.start.x + stub.dir.x * l, z: stub.start.z + stub.dir.z * l }], y);
 }
 
-/** Distance from a point to a path's centre line. */
+const sampled = new WeakMap<PieceBelt, Map<number, Float32Array>>();
+/** Distance from a point to a path's centre line. (The path's points are worked out once and kept: a path never changes.) */
 export function pathDistance(b: PieceBelt, x: number, z: number, step = 1.5): number {
+  let steps = sampled.get(b);
+  if (!steps) sampled.set(b, steps = new Map());
+  let pts = steps.get(step);
+  if (!pts) {
+    const list: number[] = [];
+    for (let s = b.s0; s <= b.s1; s += step) { const f = b.at(s); list.push(f.x, f.z); }
+    steps.set(step, pts = new Float32Array(list));
+  }
   let d = Infinity;
-  for (let s = b.s0; s <= b.s1; s += step) { const f = b.at(s); d = Math.min(d, Math.hypot(f.x - x, f.z - z)); }
-  return d;
+  for (let i = 0; i < pts.length; i += 2) { const dx = pts[i]! - x, dz = pts[i + 1]! - z, q = dx * dx + dz * dz; if (q < d) d = q; }
+  return Math.sqrt(d);
 }
 
 // ── Roofs ───────────────────────────────────────────────────────────────────────────────────────

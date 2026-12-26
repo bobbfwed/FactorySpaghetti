@@ -35,6 +35,7 @@ import { writeSave } from './store';
 import { memoryPair } from './memoryConn';
 import { ChatRateLimit, appendChat, cleanChatName, cleanChatText, nextChatId, normalizeChat } from './chat';
 import { normalizeAction } from './normalize';
+import { isThemeId } from '../themes';
 import { BOT_SPEEDS, botPauseMs, botSpeedOf, lastMoveOf, normalizeSettings, rollShowMs } from './pacing';
 import type { Preview } from './preview';
 import { PREVIEW_INTERVAL_MS, mayPreview } from './preview';
@@ -126,8 +127,10 @@ const SETTING_RANGES = {
   awayGraceMs: [0, 3_600_000],
   botDelayMs: [0, 5_000],
 } as const;
+/** Settings the host may change at any time during a game: how fast bots move and the look of the board. */
+const PLAY_SETTINGS: readonly string[] = ['botSpeed', 'theme'];
 /** Settings the host may change while a game is on hold (a resumed game before it continues). */
-const HELD_SETTINGS: readonly string[] = ['botSpeed', 'factoryOpTimeoutMs', 'roundEndTimeoutMs', 'stepTimeoutMs'];
+const HELD_SETTINGS: readonly string[] = [...PLAY_SETTINGS, 'factoryOpTimeoutMs', 'roundEndTimeoutMs', 'stepTimeoutMs'];
 
 /** The steps the time limit for each step covers (the round end and the time between the rounds have their own). */
 const STEP_PHASES: ReadonlySet<GameState['phase']> = new Set(['setupClaimPF', 'setupClaimPP', 'placePiece', 'roll', 'actions', 'placeMeeple']);
@@ -1239,12 +1242,14 @@ export class HostSession {
         const next = mergeSettings(r.settings, msg.settings);
         if (!next) return err('BAD_SETTINGS', 'Those settings are not valid.');
         if (r.phase !== 'lobby') {
-          // During a game only the bot speed may change; it applies from the next bot move. While a
-          // resumed game waits for the host (on hold, no timer runs), the three timers may change too.
-          const changeable = r.hold ? HELD_SETTINGS : ['botSpeed'];
+          // During a game only the bot speed (it applies from the next bot move) and the look of the
+          // board may change. While a resumed game waits for the host (on hold, no timer runs), the
+          // three timers may change too.
+          const changeable = r.hold ? HELD_SETTINGS : PLAY_SETTINGS;
           if (Object.keys(msg.settings).some(k => !changeable.includes(k))) return err('NOT_IN_LOBBY', 'Settings can only change in the lobby.');
           this.room = { ...r, settings: next };
-          this.clearTimer('bot');
+          // A new look alone does not start a bot's pause again.
+          if (msg.settings.botSpeed !== undefined) this.clearTimer('bot');
           return done();
         }
         let seats: Seat[] | null = r.seats;
@@ -1253,7 +1258,7 @@ export class HostSession {
           if (!seats) return err('SEAT_OCCUPIED', 'A player is sitting in a seat that would be removed.');
         }
         // Ready means "I agree to play this game". A change to the game itself (the number of
-        // players) asks the other players again; pacing, timers and the away rule do not. The
+        // players) asks the other players again; pacing, timers, the away rule and the look do not. The
         // host, who made the change, stays ready.
         const changesGame = next.playerCount !== r.settings.playerCount;
         this.room = { ...r, settings: next, seats: changesGame ? unreadyOthers(seats, r.hostSeat) : seats };
@@ -2405,6 +2410,10 @@ function mergeSettings(cur: RoomSettings, patch: Partial<RoomSettings>): RoomSet
   if (patch.intro !== undefined) {
     if (typeof patch.intro !== 'boolean') return null;
     next.intro = patch.intro;
+  }
+  if (patch.theme !== undefined) {
+    if (!isThemeId(patch.theme)) return null;
+    next.theme = patch.theme;
   }
   return next;
 }

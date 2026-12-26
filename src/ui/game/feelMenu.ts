@@ -1,8 +1,11 @@
-// The animation, sound and vibration settings in the game menu, and the room's bot speed
-// (the host chooses it; everyone else sees it).
+// The animation, sound and vibration settings in the game menu, and the room's look of
+// the board and bot speed (the host chooses them; everyone else sees them).
 
 import type { BotSpeed } from '../../session/pacing';
 import type { AnimSpeed } from '../../table/playback';
+import { themeInfo, themeOf } from '../../themes';
+import { THEME_FAILED } from '../tableTheme';
+import { THEME_SETTING_NAME, themePicker } from '../themePicker';
 import { h } from '../dom';
 import type { Ctx } from './context';
 import { movingPortals, setMovingPortals } from '../portalPref';
@@ -39,7 +42,7 @@ function segmented<T extends string>(label: string, options: readonly [T, string
       }, text))));
 }
 
-/** Menu entries: animation speed, sound, voice and its kinds, vibration (where the device can), turn reminder (online), moving portals, bot speed. */
+/** Menu entries: animation speed, sound, voice and its kinds, vibration (where the device can), turn reminder (online), moving portals, look of the board, bot speed. */
 export function feelItems(ctx: Ctx): HTMLElement[] {
   const f = ctx.feel.settings;
   const set = (patch: Parameters<Ctx['feel']['set']>[0]): void => { ctx.feel.set(patch); ctx.redraw(); };
@@ -59,9 +62,19 @@ export function feelItems(ctx: Ctx): HTMLElement[] {
   // Remembered on this device (portalPref.ts); takes effect on the table at once.
   const portals = movingPortals();
   items.push(noted('Moving Teleporter portals', 'Uses more battery', portals, 'data-portals', () => { setMovingPortals(!portals); ctx.redraw(); }));
+  const host = ctx.ctrl.state.online?.role === 'host';
+  const theme = themeOf(ctx.room.settings.theme);
+  if (host) {
+    items.push(h('div', { class: 'tg-theme' },
+      h('span', { class: 'lbl', text: THEME_SETTING_NAME }),
+      themePicker(theme, id => { void ctx.ctrl.setTheme(id).then(() => ctx.redraw()); }, ctx.themeFailed ?? undefined),
+      ctx.themeFailed ? h('small', { class: 'tg-theme-failed', attrs: { role: 'status' }, text: THEME_FAILED }) : null));
+  } else {
+    items.push(h('div', { class: 'tg-feel ro' }, h('span', { class: 'lbl', text: THEME_SETTING_NAME }), h('span', { class: 'v', text: `${themeInfo(theme).name} · set by the host` })));
+  }
   const bots = ctx.room.seats.some(s => s.kind === 'bot' || s.autopilot);
   const botSpeed = ctx.room.settings.botSpeed;
-  if (bots && ctx.ctrl.state.online?.role === 'host') {
+  if (bots && host) {
     items.push(segmented('Bot speed', BOT_SPEEDS, botSpeed, 'data-botspeed', v => { void ctx.ctrl.setBotSpeed(v).then(() => ctx.redraw()); }));
   } else if (bots) {
     const word = BOT_SPEEDS.find(([v]) => v === botSpeed)?.[1] ?? botSpeed;

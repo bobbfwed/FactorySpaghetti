@@ -17,6 +17,11 @@ export const NUMERAL_SKIPPED = new THREE.Color(0x4a4a4a);
 
 /** Face and numeral colours of Control Module `module` owned by a player of colour `owner`. */
 export function moduleColors(owner: THREE.Color, module: number, mineCount: number): { face: THREE.Color; numeral: THREE.Color } {
-  if (!moduleBelowFloor(module, mineCount)) return { face: owner, numeral: NUMERAL_LIVE };
+  return moduleFace(owner, moduleBelowFloor(module, mineCount));
+}
+
+/** The same when it is known whether the module can still be rolled (`skipped`: never). */
+export function moduleFace(owner: THREE.Color, skipped: boolean): { face: THREE.Color; numeral: THREE.Color } {
+  if (!skipped) return { face: owner, numeral: NUMERAL_LIVE };
   return { face: owner.clone().lerp(SKIPPED_GREY, SKIPPED_MIX), numeral: NUMERAL_SKIPPED };
 }

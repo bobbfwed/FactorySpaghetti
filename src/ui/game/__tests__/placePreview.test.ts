@@ -10,7 +10,8 @@ import { applyAction, legalActions } from '../../../engine';
 import type { PlayView } from '../../../play';
 import { active, atActions, findState, harness } from '../../../play/__tests__/helpers';
 import type { FigureJob, Rendered } from '../../guide/figures/jobs';
-import { PIC_W, PIC_H, PreviewPictures, diceInfo, freeSpot, placeSpot, placingInfo, previewJob, turnOf, type Box } from '../placePreview';
+import { LOOK_PICTURES, PIC_W, PIC_H, PreviewPictures, diceInfo, freeSpot, lookJob, placeSpot, placingInfo, previewJob, turnOf, type Box, type LookJob, type PreviewJob } from '../placePreview';
+import type { ThemeId } from '../../../themes';
 import { playersOverHandLimit } from '../../../engine/rules/handLimit';
 
 function apply(s: GameState, a: Action): GameState {
@@ -29,7 +30,7 @@ function shown(s: GameState, me: PlayerId | null): ReturnType<typeof placingInfo
   return placingInfo(c.view, s);
 }
 
-const sceneOf = (job: FigureJob): NonNullable<Extract<FigureJob, { t: 'scene' }>['scene']> => {
+const sceneOf = (job: PreviewJob): NonNullable<Extract<FigureJob, { t: 'scene' }>['scene']> => {
   if (job.t !== 'scene') throw new Error('expected a scene');
   return job.scene;
 };
@@ -123,7 +124,7 @@ describe('when the piece to place is shown', () => {
 });
 
 describe('the picture', () => {
-  const fake = (out: (job: FigureJob) => Promise<Rendered | null>): { pics: PreviewPictures; changes: number[] } => {
+  const fake = (out: (job: PreviewJob) => Promise<Rendered | null>): { pics: PreviewPictures; changes: number[] } => {
     const changes: number[] = [];
     const pics = new PreviewPictures(out, () => { changes.push(1); });
     return { pics, changes };
@@ -226,6 +227,72 @@ describe('the picture', () => {
     expect(thrown.pics.request(job)).toEqual({ k: 'loading' });
     await Promise.resolve(); await Promise.resolve();
     expect(thrown.pics.request(job)).toEqual({ k: 'failed' });
+  });
+});
+
+describe('the picture in a look other than the 3D-printed one', () => {
+  const look = (theme: ThemeId, id = 'p1', rotation = 0, turn = 0): LookJob => lookJob({ type: 'blank', mineId: null, pieceId: id, rotation, name: '', label: '', icon: 'table' }, turn, theme);
+  const settle = (): Promise<void> => new Promise(r => setTimeout(r, 0));
+  /** Draws at once; remembers what was let go of. */
+  const drawn = (): { pics: PreviewPictures; gone: string[] } => {
+    const gone: string[] = [];
+    return { gone, pics: new PreviewPictures(job => Promise.resolve({ url: job.t === 'look' ? `${job.look}/${job.id}/${job.rotation}/${job.turn}` : 'printed', marks: [] }), () => undefined, u => { gone.push(u); }) };
+  };
+
+  it('shows the very piece that will lie on the board: the drawn one, the next of Overstock Supplies, a Mine by its number', () => {
+    const { s, p } = onePile();
+    const top = s.stacks.find(x => x.available && x.pieces.length > 0)!.pieces[0]!;
+    expect(shown(s, p)!.pieceId).toBe(top.id);
+    // The space chosen: the piece on the table is the same one.
+    const { c } = harness(s, p);
+    c.tap(c.view.targets.find(t => t.kind === 'cell')!);
+    expect(c.view.ghost!.pieceId).toBe(top.id);
+    expect(placingInfo(c.view, s)!.pieceId).toBe(top.id);
+    const at = atActions(5, 3);
+    let o = patchPlayer({ ...at.state, cardDeck: ['overstockSupplies', ...at.state.cardDeck] }, at.player, { inventory: { ore: 6, plate: 0, sphere: 0, tesseract: 0 } });
+    o = apply(o, { type: 'BUY_CARD' });
+    expect(shown(o, at.player)!.pieceId).toBe(o.overstockPieces[0]!.id);
+    const mine = findState((x, q) => x.phase === 'placePiece' && x.pendingMineIds.length > 0 && active(x) === q);
+    expect(shown(mine.state, mine.player)!.pieceId).toBe(mine.state.pendingMineIds[0]);
+  });
+
+  it('is a picture of its own for each look, piece, rotation and direction, and asked for once', async () => {
+    const { pics } = drawn();
+    const jobs = [look('frost'), look('colony'), look('frost', 'p2'), look('frost', 'p1', 1), look('frost', 'p1', 0, 0.5)];
+    for (const j of jobs) { pics.request(j); await settle(); }
+    expect(new Set(jobs.map(j => (pics.request(j) as { url: string }).url)).size).toBe(jobs.length);
+    expect(pics.asked).toHaveLength(jobs.length);
+  });
+
+  it('another look: the pictures of the one before are let go, the printed ones stay, and what failed may be tried again', async () => {
+    const { pics, gone } = drawn();
+    const printed = previewJob(shown(onePile().s, onePile().p)!, 0);
+    pics.request(printed); await settle();
+    pics.request(look('frost')); await settle();
+    pics.forgetLooks();
+    expect(gone).toEqual(['frost/p1/0/0']);
+    expect(pics.request(printed)).toEqual({ k: 'ready', url: 'printed' });
+    expect(pics.request(look('frost'))).toEqual({ k: 'loading' });
+    let works = false;
+    const sometimes = new PreviewPictures(() => Promise.resolve(works ? { url: 'u', marks: [] } : null), () => undefined, () => undefined);
+    sometimes.request(look('frost')); await settle();
+    expect(sometimes.request(look('frost'))).toEqual({ k: 'failed' });
+    works = true;
+    sometimes.forgetLooks();
+    sometimes.request(look('frost')); await settle();
+    expect(sometimes.request(look('frost'))).toEqual({ k: 'ready', url: 'u' });
+  });
+
+  it('keeps only the newest pictures; with the screen gone it keeps none, one still on its way included', async () => {
+    const { pics, gone } = drawn();
+    for (let i = 0; i < LOOK_PICTURES + 3; i++) { pics.request(look('survey', `p${i}`)); await settle(); }
+    expect(gone).toEqual(['survey/p0/0/0', 'survey/p1/0/0', 'survey/p2/0/0']);
+    expect(pics.request(look('survey', `p${LOOK_PICTURES + 2}`))).toMatchObject({ k: 'ready' });
+    pics.request(look('survey', 'late'));
+    pics.dispose();
+    await settle();
+    expect(gone).toHaveLength(LOOK_PICTURES + 4);
+    expect(gone[gone.length - 1]).toBe('survey/late/0/0');
   });
 });
 

@@ -129,6 +129,10 @@ class Lease {
       finishAnimation: () => { if (live()) t.finishAnimation(); },
       isAnimating: () => live() && t.isAnimating(),
       onAnimationEnd: (fn) => sub(f => t.onAnimationEnd(f), fn),
+      // Always settles, also when another screen takes the table meanwhile (Table.setTheme never rejects).
+      setTheme: (id) => (live() ? t.setTheme?.(id) ?? Promise.resolve(false) : Promise.resolve(false)),
+      theme: () => t.theme?.() ?? 'printed',
+      pictureOf: (piece, view) => (live() ? t.pictureOf?.(piece, view) ?? Promise.resolve(null) : Promise.resolve(null)),
       setPlayerColors: (c) => { if (live()) t.setPlayerColors(c); },
       setTargets: (ts, color, quiet) => { if (live()) t.setTargets(ts, color, quiet); },
       setTapSnap: (o) => { if (live()) t.setTapSnap(o); },
@@ -159,6 +163,7 @@ class Lease {
       setCovered: (on) => { if (live()) t.setCovered(on); },
       setDebugPoints: (on) => { if (live()) t.setDebugPoints(on); },
       stats: () => t.stats(),
+      look: () => t.look?.() ?? { pending: 0, waiting: 0 },
       renderNow: () => { if (live()) t.renderNow(); },
     };
     this.api = api;

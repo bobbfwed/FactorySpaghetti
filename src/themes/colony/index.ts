@@ -5,7 +5,8 @@ import type { SolidDesign } from '../lib/types';
 import { TOP } from '../shared-colony/kit';
 import { BELT, SPEED, SURFACE, runBelts } from './materials';
 import { parts } from './parts';
-import { MEEPLE, buildPiece, seats } from './pieces';
+import { MEEPLE, buildPiece } from './pieces';
+import { seats } from './seats';
 
 /** The table: the dark plain the base stands on, under a black sky. */
 function paintTable(g: CanvasRenderingContext2D, px: number): void {
@@ -24,7 +25,7 @@ function paintTable(g: CanvasRenderingContext2D, px: number): void {
 
 const design: SolidDesign = {
   type: 'solid', id: 'solid-colony', name: 'Regolith Colony', group: 'planet',
-  blurb: 'A near-future lunar base: cratered grey regolith, white and gold-foil hulls, domes and solar wings in hard sunlight. Belts are lit conveyors that dive through hooded tunnels; a ribbon of light in the belt\'s colour runs over the roof above each one.',
+  blurb: 'A near-future lunar base: cratered grey regolith, white and gold-foil hulls, domes and solar wings in hard sunlight. Belts are conveyors in their owner\'s colour that go through the buildings by hooded doors; a ribbon of light in the belt\'s colour runs over the roof above each one.',
   variants: { blank: 5, plateFact: 2, sphereFact: 2, tesseractFact: 2, powerPlant: 2 },
   look: {
     toneMapping: 'neutral', exposure: 1.02, background: '#050609', environment: 0.5,
@@ -43,14 +44,13 @@ const design: SolidDesign = {
   },
   materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + SURFACE }),
   teleporterY: TOP,
+  // The conveyors run: one texture offset for all of them.
+  tick: runBelts,
+  // The nested cube turns: on the Tesseract Factories, and the Tesseract itself.
   update(root, t, what) {
-    if (what === 'belt') runBelts(t);
-    else if (what === 'piece' || what === 'material') {
-      const spin = root.getObjectByName('spin');
-      if (spin) spin.rotation.y = t * 0.5;
-      const inner = root.getObjectByName('spinIn');
-      if (inner) inner.rotation.set(t * 0.7, -t * 1.1, 0);
-    }
+    if (what !== 'piece' && what !== 'material') return;
+    const spin = root.getObjectByName('spin');
+    if (spin) spin.rotation.y = t * 0.5;
   },
 };
 export default design;

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tunnelDepth, tunnelOf } from './solid';
+import { claimTunnel, markTunnel } from './tunnels';
 import { FACE_VIEWER, type Animated } from './types';
 
 /** Where a copy goes, asked again for every new camera angle (az, radians) and moment (t, seconds). */
@@ -41,6 +42,7 @@ function bakeTunnels(root: THREE.Object3D): void {
     const plain = new THREE.Mesh(g, o.material);
     plain.name = o.name; plain.userData = o.userData; plain.renderOrder = o.renderOrder;
     const first = materials(o).find(m => tunnelOf(m))!, depth = tunnelDepth(first);
+    markTunnel(g, claimTunnel(tunnelOf(first)!));
     if (depth) plain.customDepthMaterial = depth;
     o.removeFromParent();
     root.add(plain);

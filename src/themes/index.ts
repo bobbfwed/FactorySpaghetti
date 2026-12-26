@@ -24,19 +24,22 @@ export interface ThemeInfo {
 
 /** In the order the lobby shows them. The order may change; the ids are in saves and must not. */
 export const THEMES: readonly ThemeInfo[] = [
-  { id: 'printed', kind: 'printed', name: '3D-printed', blurb: 'The original printed pieces.' },
   { id: 'survey', kind: 'flat', name: 'Orbital Survey', blurb: 'Chit board: the asteroid photographed from above.' },
+  { id: 'printed', kind: 'printed', name: '3D-printed', blurb: 'The original printed pieces.' },
   { id: 'mainboard', kind: 'flat', name: 'Mainboard', blurb: 'Chit board: one enormous circuit board.' },
   { id: 'colony', kind: 'solid', name: 'Regolith Colony', blurb: '3D: a moon base with real conveyors.' },
   { id: 'frost', kind: 'solid', name: 'Frost Moon', blurb: '3D: an ice moon at night, with belts of light.' },
 ];
 
-export const DEFAULT_THEME: ThemeId = 'printed';
+/** The look a new room starts with (unless its host chose another one before on this device). Its pictures are stored at install (app/precache.ts). */
+export const NEW_GAME_THEME: ThemeId = 'survey';
+/** The look of a game that says none: a save, link or replay from before the looks (app 0.2.4 or older), which were played with it. */
+export const UNSAID_THEME: ThemeId = 'printed';
 
 export const isThemeId = (x: unknown): x is ThemeId => typeof x === 'string' && THEMES.some(t => t.id === x);
-/** The theme a stored or received value names; anything unknown (an older save, a newer theme) is the default. */
-export const themeOf = (x: unknown): ThemeId => (isThemeId(x) ? x : DEFAULT_THEME);
-export const themeInfo = (id: ThemeId): ThemeInfo => THEMES.find(t => t.id === id) ?? THEMES[0]!;
+/** The theme a stored or received value names; anything unknown (an older save, a newer theme) is UNSAID_THEME. */
+export const themeOf = (x: unknown): ThemeId => (isThemeId(x) ? x : UNSAID_THEME);
+export const themeInfo = (id: ThemeId): ThemeInfo => THEMES.find(t => t.id === id) ?? THEMES.find(t => t.id === UNSAID_THEME)!;
 
 /** The drawing code of a theme (null: the printed set, which the table draws by itself). */
 export async function loadTheme(id: ThemeId): Promise<FlatDesign | SolidDesign | null> {

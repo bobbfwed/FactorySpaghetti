@@ -43,6 +43,8 @@ import { CHAT_RAW_MAX } from './chat';
 // 'host-device', the `hostAway` notice (the host's page is hidden) and the lobby's hold on a seat
 // whose link closed. An older build is refused at `hello` with 'version', which it already explains.
 // Not stored in saves.
+// Still 8 with the setting `theme` (the look of the board, app 0.2.5): `hello` already keeps other
+// releases apart, and a build that does not know the setting draws the printed pieces.
 export const PROTOCOL = 8;
 
 /** Error codes the host uses for refusals it makes itself (the engine adds its own codes). */

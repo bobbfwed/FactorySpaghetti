@@ -32,9 +32,10 @@ export const WARM_MAX_FRAMES = 12;
  * browser's own first work on it (the blur behind the menu's glass, putting the canvas on the
  * screen) happens before the fade rather than during it: `fn` comes once the frames come steadily
  * again (WARM_STEADY in a row no further apart than WARM_GAP_MS, WARM_MAX_FRAMES at most).
+ * With `warm` false (the board shows already) that last step is left out.
  * Returns the way to cancel (which also takes bd-warm away); `fn` is called at most once.
  */
-export function whenDrawn(onFrame: (fn: () => void) => () => void, page: DrawnPage, fn: () => void): () => void {
+export function whenDrawn(onFrame: (fn: () => void) => () => void, page: DrawnPage, fn: () => void, warm = true): () => void {
   let done = false;
   let raf = 0;
   let gl: WebGL2RenderingContext | null = null;
@@ -69,7 +70,7 @@ export function whenDrawn(onFrame: (fn: () => void) => () => void, page: DrawnPa
       }
       if (waiting) { poll(); return; }
       drop();
-      shown();
+      if (warm) shown(); else { done = true; fn(); }
     });
   };
   const offFrame = onFrame(() => {
@@ -91,7 +92,7 @@ export function whenDrawn(onFrame: (fn: () => void) => () => void, page: DrawnPa
     if (raf) page.cancelRaf(raf);
     raf = 0;
     drop();
-    page.classes.remove('bd-warm');
+    if (warm) page.classes.remove('bd-warm');
   };
 }
 

@@ -113,6 +113,8 @@ export interface Ctx {
   camera: { rotate(steps: 1 | -1): void; recenter(): void; topDown(on: boolean): void };
   /** The table's short notice (a tap on a Control Module or the Power Tokens in the tray says what it is for); absent where none is shown. */
   notice?: (text: string) => void;
+  /** Set while this device could not load the look of the board (the table shows another one): try again now. */
+  themeFailed?: (() => void) | null;
   /** The countdown that presses the big button by itself (autoContinueUi.ts); absent where none runs. */
   auto?: { view: AutoView | null; wait(): void } | null;
   /** The big button (and Finish with Ore beside it) has just taken another meaning: shown greyed, takes no press yet (pressGuard.ts StepWatch). */

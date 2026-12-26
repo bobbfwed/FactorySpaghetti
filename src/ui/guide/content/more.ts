@@ -8,6 +8,7 @@ import { defaultSettings, roundEndFollowUpMs, stepFollowUpMs } from '../../../se
 import { BOT_TYPES } from '../../../bots/registry';
 import { LOBBY_HOLD_MS } from '../../../session/hostSession';
 import { HIDDEN_HOST_WAIT_MS } from '../../../online/onlineRoom';
+import { NEW_GAME_THEME, THEMES, themeInfo } from '../../../themes';
 import type { Topic } from '../types';
 import { minePointRows } from './turn';
 import { MINE_FIGURE, MINE_REWARDS_FIGURE, TESSERACT_COUNT_FIGURE } from './figures';
@@ -140,7 +141,7 @@ const st = defaultSettings();
 export const online: Topic = {
   id: 'online',
   title: 'Playing online, saving and resuming',
-  summary: 'Room codes, saves, away players, the host, timers and bots.',
+  summary: 'Room codes, saves, away players, the host, timers, bots and the look of the board.',
   blocks: [
     { k: 'h', t: 'Room codes and invite links', id: 'codes' },
     { k: 'p', t: 'The host\'s browser runs the game. The others connect to it directly over the internet, using the 5-letter room code to find it. **Copy invite link** in the lobby gives a link that opens the game with the code already filled in.' },
@@ -178,6 +179,9 @@ export const online: Topic = {
     { k: 'p', t: 'During the game the host can change a bot\'s level at any time: tap the bot\'s seat and choose **Easy**, **Medium** or **Hard**. The bot plays its next move at the new level.' },
     { k: 'p', t: 'A new bot seat gets a **Medium Bot**, and a Medium Bot also plays for a player who drops out or is removed by the host. The host can give that seat an easier or harder bot the same way, by tapping the player\'s seat; when the player comes back, the seat is theirs again. A saved game from an earlier version keeps the bots it was saved with.' },
     { k: 'p', t: 'A bot seat is named after its level ("Hard Bot", "Hard Bot 2"), numbered when there are several of a level. **Bot speed** (Instant, Fast or Normal) sets how quickly bots move; on Normal you see each of their moves on the table.' },
+    { k: 'h', t: 'Look of the board', id: 'look' },
+    { k: 'p', t: `The host chooses the **Look of the board** for everyone in the lobby (in a solo game, on the **Game set-up** screen), and can change it at any time in the game menu. It changes only how the pieces are drawn, never the rules; the pictures in this guide and in the introduction show the 3D-printed pieces. New games start with **${themeInfo(NEW_GAME_THEME).name}**, or with the look you chose last as a host. A saved game keeps its look; one saved before there were looks keeps the 3D-printed pieces.` },
+    { k: 'list', items: THEMES.map(t => `**${t.name}**: ${t.blurb}`) },
     { k: 'h', t: 'Replays and rules problems', id: 'replays' },
     { k: 'p', t: 'The game menu can **Save replay** and **Watch this game again**; **Watch a replay** on the start menu opens a saved replay. If you think the game applied a rule wrongly, **Report a rules problem** writes a file with the game and your note. It sends nothing anywhere; pass the file to the game\'s designer.' },
     { k: 'h', t: 'Installing', id: 'install' },

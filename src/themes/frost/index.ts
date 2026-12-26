@@ -1,12 +1,16 @@
-// Frost Moon: an ice moon at night under an aurora. The ground is snow with light under it, the
-// buildings are ice you can see through, the belts are ribbons of light.
+// Frost Moon: an ice moon at night under an aurora. The ground is snow, the buildings are faceted
+// ice with a light of their own kind in them, the belts are ribbons of light.
+//
+// Built for a phone: five shared materials in all (world.ts), no see-through glass and no shader
+// that cuts tunnels, a near and a far detail for every piece and part, and motion only through
+// `tick` (the ribbons' arrows) and one turning heart in each Tesseract Factory.
 
 import { makeRng } from '../lib/noise';
 import type { SolidDesign } from '../lib/types';
 import { TAU } from '../shared-frost/kit';
-import { BELT, FLOAT, SPEED, TOP } from './world';
+import { BELT, FLOAT, SPEED, TOP, runRibbons } from './world';
 import { buildPiece, liftOverChannels, seats } from './pieces';
-import { parts, runRibbons } from './parts';
+import { parts } from './parts';
 
 /** The table: black ice with the aurora lying in it. */
 function table(g: CanvasRenderingContext2D, px: number): void {
@@ -39,7 +43,7 @@ function table(g: CanvasRenderingContext2D, px: number): void {
 
 const design: SolidDesign = {
   type: 'solid', id: 'solid-ice', name: 'Frost Moon', group: 'planet',
-  blurb: 'An ice moon at night under an aurora: dark snow with light running beneath it, buildings cut from faceted ice under caps of snow, with domes and lanterns of glass for their glowing works. Belts are ribbons of coloured light that throw their colour on the snow and run through the buildings in lit bores and glass tubes; Control Modules are crystals that lock into sockets.',
+  blurb: 'An ice moon at night under an aurora: calm dark snow, buildings cut from faceted ice under caps of snow, each kind with its own plan and its own light (lamp-light, pearl, a green heart, gold). Belts are ribbons of coloured light that throw their colour on the snow and run into the buildings through arches; Control Modules are crystals that lock into sockets.',
   variants: { blank: 6, plateFact: 3, sphereFact: 3, tesseractFact: 2, powerPlant: 2 },
   look: {
     toneMapping: 'neutral', exposure: 1.0, background: '#05070f', environment: 0.5,
@@ -52,27 +56,15 @@ const design: SolidDesign = {
   build: buildPiece,
   parts,
   moduleSeats: p => seats(p),
-  meepleSpot: (p, slot) => { const s = p.mineSlots[slot] ?? p.meeple ?? { x: 0, z: 0 }; return { x: s.x, z: s.z, y: p.mineSlots.length > 0 ? TOP + 0.6 : TOP }; },
+  meepleSpot: (p, slot) => { const s = p.mineSlots[slot] ?? p.meeple ?? { x: 0, z: 0 }; return { x: s.x, z: s.z, y: p.mineSlots.length > 0 ? TOP + 0.8 : TOP }; },
   materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + 0.9 }),
   beltLift: liftOverChannels,
+  /** Once a frame: the arrows run along every ribbon (one texture offset). */
+  tick: runRibbons,
   update(root, t, what) {
+    // The ribbons again, for a renderer that does not call tick yet: setting the offset twice costs nothing.
     if (what === 'belt') { runRibbons(t); return; }
-    if (what === 'piece') {
-      for (const c of root.children) {
-        if (c.name === 'turn') c.rotation.y = t * 0.7;
-        else if (c.name === 'arcsA') c.visible = Math.sin(t * 9) > -0.2 && Math.floor(t * 2.3) % 2 === 0;
-        else if (c.name === 'arcsB') c.visible = Math.sin(t * 11) > -0.2 && Math.floor(t * 2.3) % 2 === 1;
-        else {
-          const k = c.children[0];
-          if (k?.name === 'spin') k.rotation.y = t * 0.6;
-          else if (k?.name === 'rings') k.rotation.y = -t * 0.35;
-          else if (k?.name === 'cap') { k.rotation.y = t * 0.8; k.position.y += 0; c.position.y = Math.sin(t * 1.3) * 0.7; }
-        }
-      }
-      return;
-    }
-    if (what === 'material') { const turn = root.getObjectByName('turn'); if (turn) turn.rotation.y = t * 0.8; return; }
-    if (what === 'teleporter') { const f = root.getObjectByName('film'); if (f) f.rotation.x = t * 1.4; return; }
+    if (what === 'piece') { if (root.name !== 'tesseractFact') return; const spin = root.getObjectByName('spin'); if (spin) spin.rotation.y = t * 0.6; return; }
     if (what === 'startingPlayer') { const s = root.getObjectByName('star'); if (s) s.rotation.y = t * 0.9; }
   },
 };

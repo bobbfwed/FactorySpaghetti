@@ -11,6 +11,7 @@ import {
 } from '../engine/config';
 import type { BotSpeed } from './pacing';
 import type { CardPlay } from './cardPlays';
+import { NEW_GAME_THEME, type ThemeId } from '../themes';
 import { DEFAULT_BOT_SPEED } from './pacing';
 import { PLAYER_COLOR_IDS, type PlayerColor } from './playerColors';
 
@@ -48,6 +49,10 @@ export interface RoomSettings {
   // introduction and the game waits until all of them have finished it (Room.introWait). Saves do
   // not carry it (save.ts toSave): a game resumed from a save never waits. Missing: false.
   intro: boolean;
+  // "Look of the board" (app 0.2.5): the theme every table in the room draws (src/themes). Display
+  // only. The host may change it in the lobby and at any time during a game. Missing (a save of app
+  // 0.2.4 or older) or unknown (a newer theme): the 3D-printed look (themes themeOf).
+  theme: ThemeId;
 }
 
 /** One line of the game log, in rulebook words. `seat` is null for table-wide notes. */
@@ -288,9 +293,10 @@ export function defaultSettings(): RoomSettings {
     botDelayMs: 300,
     botSpeed: DEFAULT_BOT_SPEED,
     intro: false,
-    // Last: a save link writes it after the bot speed (linkCodec.ts revision 7), and a save must
-    // read back with its keys in the same order.
+    // Last, in this order: a save link writes them after the bot speed (linkCodec.ts revisions 7
+    // and 8), and a save must read back with its keys in the same order.
     stepTimeoutMs: STEP_TIMEOUT_MS,
+    theme: NEW_GAME_THEME,
   };
 }
 

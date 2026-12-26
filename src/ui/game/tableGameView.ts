@@ -31,6 +31,8 @@ import { h, morph } from '../dom';
 import type { View } from '../menuView';
 import { tableFailed } from '../viewPref';
 import { borrowTable } from '../tableHost';
+import { ThemeKeeper, warmTheme } from '../tableTheme';
+import { themeOf, type ThemeId } from '../../themes';
 import { takeBackdrop } from '../backdrop/backdropMount';
 import { gameEntry } from '../backdrop/backdrop';
 import { bankPanel } from './bank';
@@ -320,6 +322,9 @@ export function tableGameView(ctrl: AppController): View {
   /** The phone's information card whose part was last slid into view (placeAboutPhone), so it slides once per card. */
   let aboutGlidedFor: string | null = null;
   const offs: (() => void)[] = [];
+  /** Keeps the table at the room's look, and tries again when it could not be loaded. */
+  const themes = new ThemeKeeper(() => schedule());
+  offs.push(() => themes.dispose());
   let downAt: { x: number; y: number } | null = null;
   /** Where the last tap on the table ended (page coordinates), to match it with a symbol row. */
   let lastUpAt: { x: number; y: number; t: number } | null = null;
@@ -391,7 +396,13 @@ export function tableGameView(ctrl: AppController): View {
   });
   offs.push(() => auto.dispose());
   // The piece to place, pictured in the bottom-right corner (placePreview.ts).
-  const placePreview = new PlacePreview({ azimuth: (): number => table?.azimuth?.() ?? 0, point: (t): { x: number; y: number } | null => debug.point(t), redraw: (): void => schedule() });
+  const placePreview = new PlacePreview({
+    azimuth: (): number => table?.azimuth?.() ?? 0,
+    look: (): ThemeId => table?.theme?.() ?? 'printed',
+    lookPicture: (job): Promise<string | null> => table?.pictureOf?.({ type: job.type, id: job.id, rotation: job.rotation }, { azimuth: -job.turn * Math.PI / 3, w: job.w, h: job.h }) ?? Promise.resolve(null),
+    point: (t): { x: number; y: number } | null => debug.point(t),
+    redraw: (): void => schedule(),
+  });
   offs.push(() => placePreview.dispose());
   // Hints at the screen's edge for lit things out of view (edgeHints.ts), under the interface panels.
   /** Where the canvas (and the hints' layer) starts on the page, measured on each redraw. */
@@ -535,6 +546,7 @@ export function tableGameView(ctrl: AppController): View {
     const colors = r.seats.map(s => s.color as PlayerColor);
     const ck = colors.join(',');
     if (ck !== colorsKey && table && !colorsHeld) { colorsKey = ck; table.setPlayerColors(colors); }
+    askTheme(r);
     stage.receive(r);
     const s = ctrl.mySeat;
     if (gameChanged || s !== seat) {
@@ -542,6 +554,11 @@ export function tableGameView(ctrl: AppController): View {
       if (s !== seat) applyHomeView(g, s);
       seat = s; play.update(g, s as PlayerId | null);
     }
+  }
+
+  /** The host chose another look of the board: the table changes to it when it can draw it. */
+  function askTheme(r: Room): void {
+    if (table && !colorsHeld) void themes.ask(table, themeOf(r.settings.theme));
   }
 
   /** Look from the player's own side of the table (seat.ts); the table keeps a view the player moved. */
@@ -750,6 +767,7 @@ export function tableGameView(ctrl: AppController): View {
       const colors = r.seats.map(s => s.color as PlayerColor);
       colorsKey = colors.join(',');
       table.setPlayerColors(colors);
+      askTheme(r);
     },
   };
   // The setup of the board is shown when this screen opens on a new game (stage.ts).
@@ -851,6 +869,7 @@ export function tableGameView(ctrl: AppController): View {
       upcomingOrder: safeUpcoming(game),
       redraw: schedule,
       notice: showToast,
+      themeFailed: themes.failed ? (): void => themes.again() : null,
       camera: {
         rotate: (steps) => table?.rotateBy(steps),
         recenter: (): void => { userCamera = false; table?.recenter(); },
@@ -1106,7 +1125,7 @@ export function tableGameView(ctrl: AppController): View {
     let tp: TablePreview | null = null;
     let wire: WirePreview | null = null;
     if (v.ghost && v.ghost.valid) {
-      tp = { k: 'piece', pieceType: v.ghost.pieceType, q: v.ghost.q, r: v.ghost.r, rotation: v.ghost.rotation };
+      tp = { k: 'piece', pieceType: v.ghost.pieceType, q: v.ghost.q, r: v.ghost.r, rotation: v.ghost.rotation, ...(v.ghost.pieceId ? { pieceId: v.ghost.pieceId } : {}) };
       wire = { k: 'piece', q: v.ghost.q, r: v.ghost.r, rot: ((v.ghost.rotation % 6) + 6) % 6 };
     } else if (v.meeplePick) {
       tp = { k: 'meeple', pieceId: v.meeplePick.pieceId, slot: v.meeplePick.slot };
@@ -1689,13 +1708,22 @@ export function tableGameView(ctrl: AppController): View {
     // Coming from the start menu or the lobby: the board shown behind them. When this game's setup
     // is about to play, the table keeps that board and the setup first clears it away round Mine 1
     // (stage.ts clearFirst); any other way in, the table starts empty and fades in from black.
+    // The board behind the lobby has the look chosen there. When it has not come yet, the game does not
+    // clear that board away but fades in once its look is ready, so the whole setup plays in that look.
     const from = takeBackdrop();
-    const entry = gameEntry(from, stage.setupWillPlay(), feelState.speed === 'off');
+    const look = themeOf((room ?? ctrl.room)?.settings.theme);
+    warmTheme(look);
+    const entry = gameEntry(from, look, stage.setupWillPlay(), feelState.speed === 'off');
     const handover = entry === 'keep';
     try {
       const t = await borrowTable(canvas, { label: 'The game table. Drag to move, pinch or scroll to zoom.', keep: handover });
       if (!t) return;
       if (disposed) { t.dispose(); return; }
+      if (!handover) {
+        // The table may still have the look of the screen before: the game's comes first.
+        await themes.askFirst(t, look);
+        if (disposed) { t.dispose(); return; }
+      }
       table = t;
       loading.remove();
       const fading = (cls: string): HTMLElement => {
@@ -1746,6 +1774,7 @@ export function tableGameView(ctrl: AppController): View {
           colorsKey = colors.join(',');
           t.setPlayerColors(colors);
         }
+        askTheme(room);
         stage.tableReady();
         const g = (shownRoom ?? room).game;
         if (g) boardSize = g.board.length;

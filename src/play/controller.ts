@@ -923,7 +923,7 @@ export class PlayController {
     if (m.k !== 'place' || m.src.kind !== 'overstock') return false;
     const what = pieceName(next.type);
     v.instruction = W.freeOverstockPlace(g.overstockPieces.length, what);
-    return this.placement(b, m, cands, next.type, selectionLabel.overstock(what), 'overstock', W.placeTurnConfirm(what));
+    return this.placement(b, m, cands, next.type, selectionLabel.overstock(what), 'overstock', W.placeTurnConfirm(what), next.id);
   }
 
   /** The dropped Mine that goes before my Overstock Supplies pieces (#70), bought or free: what they are is not said before it is placed. */
@@ -1003,7 +1003,7 @@ export class PlayController {
     const what = pieceName(top.type);
     v.instruction = W.placePickCell(what);
     return this.placement(b, m, pieces.filter(a => a.stackIndex === si), top.type,
-      selectionLabel.tile(what, si), 'tile', W.placeTurnConfirm(what));
+      selectionLabel.tile(what, si), 'tile', W.placeTurnConfirm(what), top.id);
   }
 
   /**
@@ -1018,6 +1018,7 @@ export class PlayController {
     label: string,
     kind: Selection['kind'],
     confirmText: string,
+    pieceId?: string,
   ): boolean {
     if (cands.length === 0) return false;
     const v = b.view;
@@ -1031,7 +1032,8 @@ export class PlayController {
       b.lit({ kind: 'cell', q: c.q, r: c.r }, () => this.pickCell(m, c, cands, pieceType));
     }
     v.selection = { kind, label };
-    v.placing = { pieceType, rotation: m.rotation };
+    const which = pieceId === undefined ? {} : { pieceId };
+    v.placing = { pieceType, rotation: m.rotation, ...which };
     if (!m.coord) {
       v.confirmBar = m.auto ? null : { confirm: false, rotate: false, cancel: true };
       return true;
@@ -1043,9 +1045,9 @@ export class PlayController {
     if (rots.length === 0) return false;
     const rotation = rots.includes(m.rotation) ? m.rotation : rots[0]!;
     const chosen = here.find(a => (a.rotation ?? 0) === rotation)!;
-    const ghost: Ghost = { pieceType, q: at.q, r: at.r, rotation, valid: true };
+    const ghost: Ghost = { pieceType, q: at.q, r: at.r, rotation, valid: true, ...which };
     v.ghost = ghost;
-    v.placing = { pieceType, rotation };
+    v.placing = { pieceType, rotation, ...which };
     v.instruction = confirmText;
     v.confirmBar = { confirm: true, rotate: rots.length > 1, cancel: true };
     b.onConfirm = (): void => this.send(chosen);
@@ -1148,7 +1150,7 @@ export class PlayController {
           const what = pieceName(next.type);
           const total = g.overstockPieces.length;
           v.instruction = W.overstockPlace(1, total, what);
-          return this.placement(b, m, cands, next.type, selectionLabel.overstock(what), 'overstock', W.placeTurnConfirm(what));
+          return this.placement(b, m, cands, next.type, selectionLabel.overstock(what), 'overstock', W.placeTurnConfirm(what), next.id);
         }
         b.clearTargets();
         if (m.src.kind === 'buyMine') {
@@ -1197,7 +1199,7 @@ export class PlayController {
         const cands = ofType(legal, 'PLAY_CARD').filter(a => a.cardType === 'scoutingDrone'
           && a.stackIndex === src.stack && a.pieceIndex === src.index);
         v.instruction = W.placePickCell(what);
-        return this.placement(b, m, cands, piece.type, selectionLabel.drone(what), 'drone', W.placeTurnConfirm(what)) && this.cardFirst(b, 'scoutingDrone');
+        return this.placement(b, m, cands, piece.type, selectionLabel.drone(what), 'drone', W.placeTurnConfirm(what), piece.id) && this.cardFirst(b, 'scoutingDrone');
       }
       case 'menu': return this.buildMenu(b, g, me, player, legal, m.pieceId);
       case 'claim': return this.buildClaim(b, g, legal, m);

@@ -5,12 +5,15 @@
 //                                   saved game of room SPAGH (seen by Ann) and offers a .fsgame file
 //   /dev/spaghetti.html?show=table  the bare 3D table with that position, full window, no game
 //                                   interface; window.__shot steers the camera for screenshots
-// Options: seed=N (another seed with the same recipe).
+// Options: seed=N (another seed with the same recipe); with show=table also theme=printed|survey|
+// mainboard|colony|frost.
 
 import { RECIPE, buildSpaghetti, denseAreas, names, type Built } from '../src/play/__tests__/spaghettiFixture';
 import { packSaveFile, toSave } from '../src/session/save';
 import { localStorageStore, writeSave } from '../src/session/store';
 import type { PlayerColor, Table, Target } from '../src/table/types';
+import { themeOf } from '../src/themes';
+import { beltCurve, sampleCurve } from '../src/table/layout';
 
 declare const __APP_VERSION__: string;
 
@@ -86,6 +89,9 @@ async function tableMode(): Promise<void> {
   table.setHomeView(0, 4);
   table.setGame(g);
   addEventListener('resize', () => table.resize());
+  const t0 = performance.now();
+  await table.setTheme?.(themeOf(params.get('theme')));
+  const themeMs = Math.round(performance.now() - t0);
 
   const rect = (): DOMRect => canvas.getBoundingClientRect();
   const at = (t: Target): { x: number; y: number } | null => table.screenPosition(t);
@@ -170,7 +176,9 @@ async function tableMode(): Promise<void> {
     async ready(): Promise<void> { await still(); table.renderNow(); await nextFrame(); },
     /** How many board cells fit in the window now (for checks). */
     tilesInView: (): number => { const r = rect(); return (r.width * r.height) / cellArea(); },
-    table,
+    table, themeMs, game: g,
+    /** The printed way along a belt, as a transition's flow step has it. */
+    beltPath: (piece: Parameters<typeof beltCurve>[0], b: { fromPoint: number; toPoint: number }) => sampleCurve(beltCurve(piece, b.fromPoint, b.toPoint), 12).pts,
   };
   (window as unknown as { __shot?: unknown }).__shot = shot;
   await shot.ready();
