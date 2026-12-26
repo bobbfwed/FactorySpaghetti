@@ -37,7 +37,7 @@ const px = Number(opt.px ?? 10), quality = Number(opt.quality ?? 86), dpi = Numb
 /** The files a theme's pictures are drawn from, relative to the repository, sorted. The test reads the same list. */
 function sourceFiles(dir) {
   const walk = d => readdirSync(join(root, d)).flatMap(f => (statSync(join(root, d, f)).isDirectory() ? walk(`${d}/${f}`) : [`${d}/${f}`]));
-  return [...walk(`src/themes/${dir}`), ...walk(`src/themes/shared-${dir}`), 'src/themes/lib/face.ts', 'src/themes/lib/flat.ts', 'src/themes/lib/noise.ts'].filter(f => !f.includes('__tests__')).sort();
+  return [...walk(`src/themes/${dir}`), ...walk(`src/themes/shared-${dir}`), 'src/themes/lib/face.ts', 'src/themes/lib/flat.ts', 'src/themes/lib/noise.ts', 'src/themes/lib/pieceInfo.ts'].filter(f => !f.includes('__tests__')).sort();
 }
 /** One hash over those files, line endings left out of it. */
 function sourceHash(files) {

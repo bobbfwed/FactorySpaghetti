@@ -72,9 +72,9 @@ function signs(ctx: Ctx, p: PieceInfo): void {
     label(ctx, sp.inputs.x, sp.inputs.z, 9.4, 15.8, 1.8);
     materialMark(ctx, ins[0]!, sp.inputs.x, sp.inputs.z - 3.5, 6.6); materialMark(ctx, ins[1]!, sp.inputs.x, sp.inputs.z + 3.7, 6.8);
   } else if (ins.length >= 3) {
-    const x = -25.3, z = sp.inputs.z - 0.3;
-    label(ctx, x, z, 14.2, 14.6, 1.8);
-    materialMark(ctx, ins[0]!, x - 3.3, z - 3.2, 6); materialMark(ctx, ins[1]!, x + 3.3, z - 3.5, 6.1); materialMark(ctx, ins[2]!, x, z + 3.5, 6.1);
+    const x = -25.5, z = sp.inputs.z - 1.7; // clear of the inputs on both sides
+    label(ctx, x, z, 14.2, 12.6, 1.8);
+    materialMark(ctx, ins[0]!, x - 3.3, z - 2.6, 5.8); materialMark(ctx, ins[1]!, x + 3.3, z - 2.8, 5.9); materialMark(ctx, ins[2]!, x, z + 2.9, 5.6);
   }
   if (p.recipe) { label(ctx, sp.product.x, sp.product.z, 11.6, 11.6, 1.8); materialMark(ctx, p.recipe.product, sp.product.x, sp.product.z, p.recipe.product === 'tesseract' ? 9.8 : 8.6); }
   if (p.power > 0) {

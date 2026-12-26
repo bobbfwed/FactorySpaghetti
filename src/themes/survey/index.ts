@@ -539,7 +539,7 @@ function building(ctx: Ctx, p: PieceInfo, variant: number, rng: () => number): v
   const m = L.inputs.map(s => s.material);
   if (m.length === 1) { slab(ctx, -25.6, -3.6, 11.6, 11.2); symbol(ctx, m[0]!, -25.6, -3.2, 8.2); }
   if (m.length === 2) { slab(ctx, -23.8, -3.6, 16.8, 9.6); symbol(ctx, m[0]!, -27.9, -3.4, 6.4); symbol(ctx, m[1]!, -19.8, -3.6, 6.4); }
-  if (m.length === 3) { slab(ctx, -24.2, -2.9, 16.4, 14.6); symbol(ctx, m[0]!, -28, -6, 5.8); symbol(ctx, m[1]!, -20.4, -6.2, 5.8); symbol(ctx, m[2]!, -24.2, 0.7, 5.8); }
+  if (m.length === 3) { slab(ctx, -24.2, -5.3, 16.4, 12.8); symbol(ctx, m[0]!, -28, -7.9, 5.7); symbol(ctx, m[1]!, -20.4, -8.1, 5.7); symbol(ctx, m[2]!, -24.2, -2.3, 5.5); }
   const o = L.product;
   if (o.material) {
     slab(ctx, o.x, o.z, 14.4, 14.4);
@@ -579,20 +579,20 @@ function mine(ctx: Ctx, p: PieceInfo, rng: () => number): void {
   disc(ctx, 2, 0, 1.3); ctx.fillStyle = C.graphite; ctx.fill();
   ctx.restore();
 
-  // The yard on the second half: two marked pads for the meeple.
+  // The yard on the second half: two landing pads for the meeple, round, so that the conveyors of mine 1 pass clear of them.
   for (const s of p.mineSlots) {
-    standing(ctx, 1.6, 0.5, () => { rrect(ctx, s.x, s.z, 22.4, 22.4, 3.4); ctx.fillStyle = C.graphite; ctx.fill(); });
+    standing(ctx, 1.6, 0.5, () => { disc(ctx, s.x, s.z, 10.6); ctx.fillStyle = C.graphite; ctx.fill(); });
     const g = ctx.createRadialGradient(s.x, s.z, 2, s.x, s.z, 15);
     g.addColorStop(0, '#474a4f'); g.addColorStop(1, '#34373a');
-    rrect(ctx, s.x, s.z, 22.4, 22.4, 3.4); ctx.fillStyle = g; ctx.fill();
-    rrect(ctx, s.x, s.z, 20.2, 20.2, 2.4); ctx.strokeStyle = 'rgba(238,236,228,0.8)'; ctx.lineWidth = 0.45; ctx.setLineDash([3.2, 1.6]); ctx.stroke(); ctx.setLineDash([]);
+    disc(ctx, s.x, s.z, 10.6); ctx.fillStyle = g; ctx.fill();
+    disc(ctx, s.x, s.z, 9.7); ctx.strokeStyle = 'rgba(238,236,228,0.8)'; ctx.lineWidth = 0.45; ctx.setLineDash([3.2, 1.6]); ctx.stroke(); ctx.setLineDash([]);
     if (s.what === 'resource') {
       const m = s.material!;
-      icon(ctx, m, s.x, s.z + (m === 'ore' ? 0.6 : 0), 15, { fill: GREEN[m], stroke: '#f2f0e9', width: 0.55 });
-      plus(ctx, s.x, s.z + (m === 'ore' ? 1.6 : 0), 6.4, m === 'sphere' ? '#f2f0e9' : '#141414', 1.3);
+      icon(ctx, m, s.x, s.z + (m === 'ore' ? -0.4 : 0), 14, { fill: GREEN[m], stroke: '#f2f0e9', width: 0.55 });
+      plus(ctx, s.x, s.z + (m === 'ore' ? 0.6 : 0), 6, m === 'sphere' ? '#f2f0e9' : '#141414', 1.3);
     } else {
-      stackedSquares(ctx, s.x, s.z, s.squares!, 16.5, { fill: UPGRADE_BLUE, stroke: '#f2f0e9', width: 0.5 });
-      plus(ctx, s.x + 0.13 * 16.5 * (s.squares! - 1) * 0.5, s.z + 0.13 * 16.5 * (s.squares! - 1) * 0.5, 6.2, '#141414', 1.3);
+      stackedSquares(ctx, s.x, s.z, s.squares!, 13.6, { fill: UPGRADE_BLUE, stroke: '#f2f0e9', width: 0.5 });
+      plus(ctx, s.x + 0.13 * 13.6 * (s.squares! - 1) * 0.5, s.z + 0.13 * 13.6 * (s.squares! - 1) * 0.5, 5.4, '#141414', 1.3);
     }
   }
   // The crew's quarters, and one, two or three beacons that tell the mines apart.
