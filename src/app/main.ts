@@ -8,6 +8,7 @@ import type { Transport } from '../net/conn';
 import { createMemoryHub } from '../net/memory';
 import { localTransport } from '../net/local';
 import { peerTransport } from '../net/peer';
+import { keepRelayChecked } from '../net/relayCheck';
 import { saveFromHash } from '../session/save';
 import type { SaveStore } from '../session/store';
 import { localStorageStore, memoryStore } from '../session/store';
@@ -96,6 +97,7 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) (w
 
 const root = document.getElementById('app');
 if (root) mountApp(root, ctrl, __APP_VERSION__);
+keepRelayChecked(); // quietly, so that hosting or joining later need not wait for it
 
 // A save link pasted into the address bar of an open page only changes the fragment.
 window.addEventListener('hashchange', () => {
