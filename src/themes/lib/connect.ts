@@ -12,14 +12,15 @@ export interface Layout { readonly board: readonly BoardPiece[]; readonly belts:
 /** A belt's end, or an input or output, that connects to nothing: a connection position of a piece. */
 export interface OpenEnd { readonly pieceId: string; readonly pos: number; readonly what: 'belt' | 'input' | 'output' }
 
+export interface Join { readonly joins: BeltEnd['joins']; readonly belt: number | null; readonly piece: BoardPiece | null }
 export interface Connections {
   /** What the end of `owner`'s belt at `pos` of `piece` is joined to; `belt`: the index of the belt there. */
-  belt(piece: BoardPiece, pos: number, owner: PlayerId): { readonly joins: BeltEnd['joins']; readonly belt: number | null; readonly piece: BoardPiece | null };
+  belt(piece: BoardPiece, pos: number, owner: PlayerId): Join;
   /** Nothing can come through the input or output at `pos` of `piece`. One with a Teleporter is in use, whatever lies there. */
   closed(piece: BoardPiece, pos: number, what: 'input' | 'output'): boolean;
 }
 
-const NONE = { joins: 'none', belt: null, piece: null } as const;
+const NONE: Join = { joins: 'none', belt: null, piece: null };
 
 /** Whether a Teleporter cuts the input or output at `pos` off from whatever lies across its edge. */
 const cutOff = (piece: BoardPiece, pos: number, what: 'input' | 'output'): boolean =>
@@ -30,7 +31,7 @@ export function connections({ board, belts }: Layout): Connections {
   belts.forEach((b, i) => { at.set(`${b.pieceId}:${b.fromPoint}`, i); at.set(`${b.pieceId}:${b.toPoint}`, i); });
   const across = (piece: BoardPiece, pos: number): { piece: BoardPiece; pos: number } | null => adjAt(piece.coord, piece.rotation ?? 0, pos, board);
   return {
-    belt(piece, pos, owner) {
+    belt(piece, pos, owner): Join {
       const n = across(piece, pos);
       if (!n || isReservedPoint(n.piece, n.pos, owner)) return NONE;
       const i = at.get(`${n.piece.id}:${n.pos}`);
@@ -42,7 +43,7 @@ export function connections({ board, belts }: Layout): Connections {
       const joins = role === 'input_buffer' ? 'input' : 'output';
       return cutOff(n.piece, n.pos, joins) ? NONE : { joins, belt: null, piece: n.piece };
     },
-    closed(piece, pos, what) {
+    closed(piece, pos, what): boolean {
       if (cutOff(piece, pos, what)) return false;
       const n = across(piece, pos);
       if (!n) return true;

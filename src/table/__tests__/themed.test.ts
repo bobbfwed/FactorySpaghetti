@@ -451,7 +451,7 @@ describe('barriers and the conveyors of inputs and outputs', () => {
   const made: string[] = [], box = (n: number): THREE.Object3D => new THREE.Mesh(new THREE.BoxGeometry(n, 1, 1), skin);
   const own = (log: Log): SolidDesign => {
     const d = design(log);
-    return { ...d, parts: { ...d.parts, barrier: () => { made.push('barrier'); return box(7); }, way: (p, s, teleporter) => { made.push(`${p.kind} ${s.kind} ${s.slot}${teleporter ? ' cut' : ''}`); return box(3); } } };
+    return { ...d, parts: { ...d.parts, barrier: (): THREE.Object3D => { made.push('barrier'); return box(7); }, way: (p, s, teleporter): THREE.Object3D => { made.push(`${p.kind} ${s.kind} ${s.slot}${teleporter ? ' cut' : ''}`); return box(3); } } };
   };
   /** Copies shown of the shape that is `w` wide. */
   const shown = (look: SolidLook, w: number): THREE.Vector3[] => (look.root.children[0]!.children as THREE.BatchedMesh[]).flatMap((m) => {
