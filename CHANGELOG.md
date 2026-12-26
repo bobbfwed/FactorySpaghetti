@@ -6,6 +6,12 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
+## 0.2.06 · 26 December 2026
+
+**Better**
+- Online games answer much faster when two players' devices cannot reach each other directly, which often happens on the same wifi. Their moves now travel through a helper server that is much closer. When it does not answer, the game uses the earlier ones as before.
+- The network check page shows how fast each helper server is and which one the game uses.
+
 ## 0.2.05 · 25 December 2026
 
 **New**

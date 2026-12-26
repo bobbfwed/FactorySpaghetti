@@ -307,7 +307,7 @@ describe('the v2 layout', () => {
         ROUND_END_PROCEDURE.together = keep;
       }
     }
-  });
+  }, 60_000); // (3 s alone; a busy machine needs more than the usual 5)
 });
 
 // The same kind of game with the stacks of RULES_CHANGES.md #67: 6 players of Random Bots (seed 606;

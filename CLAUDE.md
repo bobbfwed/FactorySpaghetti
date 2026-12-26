@@ -198,8 +198,10 @@ Rules that follow from this:
   connection points in Regolith Colony, the look of the game in the guide and Regolith Colony in the
   introduction, and the look Mainboard taken out; and on 2026-12-26, in a third round ("include all of
   these changes in 0.2.05"), barriers in the 3D looks at every input and output that connects to nothing,
-  also while a piece is tried, and conveyors that end at a Teleporter. The pushes that carry them have
-  product code without a bump. The tag `v0.2.05` stays on the first commit. From then on the steps above apply with no exception: the next release is 0.2.6.
+  also while a piece is tried, and conveyors that end at a Teleporter. The pushes of the first two rounds
+  have product code without a bump. The third round is listed under 0.2.05 in the release notes, but went
+  out in one push with the closer relay for online games, which is release 0.2.6. The tag `v0.2.05` stays
+  on the first commit. From 0.2.6 on the steps above apply with no exception.
 
 ## Release tags
 
