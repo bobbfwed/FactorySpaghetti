@@ -23,8 +23,8 @@ const resumed = (save: SaveEnvelope): HostSession =>
   new HostSession({ code: 'RESUM', hostName: 'Ann', hostToken: 'tok-ann-0123456789', room: save.room, mode: 'resume', hostSeat: 0, scheduler: new ManualScheduler() });
 
 describe('the host chooses the look of the board', () => {
-  it('a new room has Orbital Survey, the first of the list; a room that says no look has the 3D-printed one', () => {
-    expect([defaultSettings().theme, NEW_GAME_THEME, THEMES[0]!.id]).toEqual(['survey', 'survey', 'survey']);
+  it('a new room has Regolith Colony, the first of the list; a room that says no look has the 3D-printed one', () => {
+    expect([defaultSettings().theme, NEW_GAME_THEME, THEMES[0]!.id]).toEqual(['colony', 'colony', 'colony']);
     const old: Partial<Room['settings']> = defaultSettings();
     delete old.theme;
     expect([normalizeSettings(old as Room['settings']).theme, UNSAID_THEME]).toEqual(['printed', 'printed']);

@@ -6,6 +6,12 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
+## 0.2.06 · 26 December 2026
+
+**Better**
+- In the new looks of the board, the inputs and outputs of buildings and the ways out of a Mine are curved, so everything that meets at the edge of two pieces joins without a kink.
+- New games start with Regolith Colony, and so does the start menu. A look you chose yourself stays, and so does the look of saved games.
+
 ## 0.2.05 · 25 December 2026
 
 **New**

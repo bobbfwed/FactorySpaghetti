@@ -36,6 +36,30 @@ function smooth(p: readonly (readonly [number, number])[]): P2[] {
   return [...out, { x: e[0], z: e[1] }];
 }
 
+/** How far a way in or out runs straight and square to the tile's edge before it may bend (mm). */
+export const JOIN_STRAIGHT = 5;
+
+/**
+ * A smooth way from point `q` on a tile's edge (outward normal n) inwards to `to`, arriving in the
+ * direction `into` (a unit vector; null: whatever is smoothest): square to the edge and straight for
+ * JOIN_STRAIGHT, then one curve.
+ */
+export function wayIn(q: P2, n: { nx: number; nz: number }, to: P2, into: P2 | null = null): P2[] {
+  const a = { x: q.x - n.nx * JOIN_STRAIGHT, z: q.z - n.nz * JOIN_STRAIGHT };
+  const dx = to.x - a.x, dz = to.z - a.z, l = Math.hypot(dx, dz);
+  if (l < 0.5) return [{ x: q.x, z: q.z }, a, to];
+  // Without a wish: the direction a round arc arrives in (the start's, mirrored about the chord).
+  const cx = dx / l, cz = dz / l, k = 2 * (-n.nx * cx - n.nz * cz);
+  const d = into ?? { x: k * cx + n.nx, z: k * cz + n.nz };
+  const h = l * 0.36, b = { x: a.x - n.nx * h, z: a.z - n.nz * h }, c = { x: to.x - d.x * h, z: to.z - d.z * h };
+  const out: P2[] = [{ x: q.x, z: q.z }];
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14, u = 1 - t, f = (p0: number, p1: number, p2: number, p3: number): number => u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+    out.push({ x: f(a.x, b.x, c.x, to.x), z: f(a.z, b.z, c.z, to.z) });
+  }
+  return out;
+}
+
 const clean = (v: number): number => (Math.abs(v) < 1e-9 ? 0 : v);
 
 function make(kind: PieceKind): PieceInfo {
@@ -72,7 +96,10 @@ function make(kind: PieceKind): PieceInfo {
         let length = 0;
         while (length < 30 && (Math.abs(l.start.x + l.dir.x * length) > MODULE_SQUARE.halfX || Math.abs(l.start.z + l.dir.z * length) > MODULE_SQUARE.halfZ)) length += 0.1;
         const t = teleporterPlacement(piece, kindOfStub, slot);
+        const q = ports.find(o => o.pos === pos)!, s0 = model(l.start), way = Math.round(length * 10) / 10;
+        const end = { x: s0.x + l.dir.x * way, z: s0.z + l.dir.z * way };
         stubs.push({
+          path: wayIn(q, q, end, l.angle === 0 ? { x: l.dir.x, z: l.dir.z } : null),
           kind: kindOfStub, slot, pos, start: model(l.start), dir: l.dir, length: Math.round(length * 10) / 10,
           material: model(bufferSlotWorld(piece, kindOfStub, slot)), teleporter: { ...model(t), yaw: t.yaw },
         });
@@ -80,9 +107,16 @@ function make(kind: PieceKind): PieceInfo {
     }
   }
   const tracks = ports.filter(p => p.role === 'ore_output').map((p): Track => {
-    if (WINDING[p.pos]) return { pos: p.pos, points: smooth(WINDING[p.pos]!) };
-    const c = hexCentres[0]!, d = Math.hypot(p.x - c.x, p.z - c.z);
-    return { pos: p.pos, points: [{ x: c.x + ((p.x - c.x) * 15) / d, z: c.z + ((p.z - c.z) * 15) / d }, { x: p.x, z: p.z }] };
+    // Every way ends square to the edge, exactly at the exit (wayIn, walked from the edge inwards).
+    const wind = WINDING[p.pos];
+    if (wind) {
+      // The winding middle as printed; the last bend is made anew so that it arrives square to the edge.
+      const keep = wind.filter(([x, z]) => Math.hypot(x - p.x, z - p.z) > 11), way = smooth(keep);
+      const e = way[way.length - 1]!, f = way[way.length - 2]!, l = Math.hypot(e.x - f.x, e.z - f.z) || 1;
+      return { pos: p.pos, points: [...way.slice(0, -1), ...wayIn(p, p, e, { x: (f.x - e.x) / l, z: (f.z - e.z) / l }).reverse()] };
+    }
+    const c = hexCentres[0]!, d = Math.hypot(p.x - c.x, p.z - c.z), u = { x: (p.x - c.x) / d, z: (p.z - c.z) / d };
+    return { pos: p.pos, points: wayIn(p, p, { x: c.x + u.x * 15, z: c.z + u.z * 15 }, { x: -u.x, z: -u.z }).reverse() };
   });
   const building = !mine && kind !== 'blank';
   const recipe = mine ? undefined : FACTORY_RECIPES[kind as keyof typeof FACTORY_RECIPES];

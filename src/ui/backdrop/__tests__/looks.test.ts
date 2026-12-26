@@ -55,7 +55,7 @@ const ids = (r: Rig): ThemeId[] => r.asked.map(a => a[0]);
 
 describe('the looks behind the menu in turn', () => {
   it('every look once, first the look of new games', () => {
-    expect(LOOK_ORDER).toEqual(['survey', 'colony', 'mainboard', 'frost', 'printed']);
+    expect(LOOK_ORDER).toEqual(['colony', 'survey', 'frost', 'mainboard', 'printed']);
     expect(LOOK_ORDER[0]).toBe(NEW_GAME_THEME);
     expect([...LOOK_ORDER].sort()).toEqual(THEMES.map(t => t.id).sort());
     expect(lookAfter('printed')).toBe('survey');
@@ -108,7 +108,7 @@ describe('the looks behind the menu in turn', () => {
     for (const id of LOOK_ORDER) if (id !== 'printed') o.bad.add(id);
     o.turn.open();
     await tick();
-    expect(ids(o)).toEqual(['survey', 'colony', 'mainboard', 'frost', 'printed']);
+    expect(ids(o)).toEqual(['colony', 'survey', 'frost', 'mainboard', 'printed']);
     expect([o.turn.shown, o.opened.n]).toEqual(['printed', 1]);
     await o.clock.advance(STAY - 1);
     expect(o.asked).toHaveLength(5);

@@ -6,13 +6,13 @@ An online, isometric 3D version of the board game **Factory Spaghetti** (2–6 p
 
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
-The digital version is **0.2.05** and it plays **Factory Spaghetti rules v0.71**.
+The digital version is **0.2.06** and it plays **Factory Spaghetti rules v0.71**.
 
 **Status: playable, in development.** A full game can be played against bots or online with a room code on the 3D table, with animation and sound, saved as a link or a file, resumed on another device, and replayed move by move afterwards. It installs from the browser and plays solo offline. A full solo game has been played on one real Android phone (0.2.01); it has not yet been tested on other phones or between real networks: [docs/TESTING.md](docs/TESTING.md) is the checklist for that. The plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## The game today
 
-The start menu, with a game of bots being played on the table behind it. The background shows the five looks of the board in turn, starting with Orbital Survey:
+The start menu, with a game of bots being played on the table behind it. The background shows the five looks of the board in turn, starting with Regolith Colony:
 
 ![The start menu on a desktop, with a game in the look Orbital Survey on the table behind it](docs/screens/v0205-menu-desktop.png)
 
@@ -28,14 +28,14 @@ The spaghetti: late in a game the belts of all four players wind from the Mines 
 
 The host chooses one of five looks for everyone at the table, in the lobby or during the game: two are like printed cardboard, two are 3D worlds, and one is the original 3D-printed game. The pictures show the same board in each look.
 
-Like printed cardboard: **Orbital Survey** (the look of new games) and **Mainboard**.
+Like printed cardboard: **Orbital Survey** and **Mainboard**.
 
 <p>
 <img src="docs/screens/v0205-look-survey.png" width="49%" alt="Orbital Survey: the buildings of a base on an asteroid, photographed from above">
 <img src="docs/screens/v0205-look-mainboard.png" width="49%" alt="Mainboard: the same board as one large, dark circuit board">
 </p>
 
-3D worlds: **Regolith Colony** and **Frost Moon**.
+3D worlds: **Regolith Colony** (the look of new games) and **Frost Moon**.
 
 <p>
 <img src="docs/screens/v0205-look-colony.png" width="49%" alt="Regolith Colony: the same board as a moon base with white buildings and conveyor belts">
@@ -70,6 +70,7 @@ More screens of the built game are in [docs/screens](docs/screens); the converte
 
 ## Release history
 
+- **0.2.06** (26 December 2026): Regolith Colony is the look of new games; belts, buildings and Mines join without a kink in the new looks.
 - **0.2.05** (25 December 2026): four new looks of the board (two like printed cardboard, two 3D worlds), chosen by the host for everyone at the table; new games start with Orbital Survey.
 - **0.2.04** (23 December 2026): the board piece just placed can be taken back until you roll; belts no longer hide Control Modules; a quick second tap no longer ends your actions.
 - **0.2.03** (20 December 2026): a voice reads the introduction and calls out your turn; online games hold together better on phones (a locked host phone, a second tab, a dead connection).

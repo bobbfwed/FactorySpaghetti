@@ -58,6 +58,13 @@ export interface Stub {
   readonly dir: P2;
   /** ... for this many mm, until it meets the module square. */
   readonly length: number;
+  /**
+   * The way the stub should be drawn: from the connection point on the tile's edge inwards to the module
+   * square. It crosses the edge square to it, exactly at the point, and runs straight for the first
+   * JOIN_STRAIGHT mm, so it goes on without a kink into whatever lies across the edge (a belt, a Mine's
+   * exit, another building); only further in does it curve to where the printed bar ends.
+   */
+  readonly path: readonly P2[];
   /** Where its material lies (centre). Keep it readable: 13 mm wide, 11 mm deep. */
   readonly material: P2;
   /** Where a Teleporter stands on it: centre and yaw (rotation.y), about 11.3 x 7.8 mm, 8.9 mm tall. */
