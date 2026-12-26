@@ -60,14 +60,15 @@ export interface Stub {
   readonly length: number;
   /**
    * The way the stub should be drawn: from the connection point on the tile's edge inwards to the module
-   * square. It crosses the edge square to it, exactly at the point, and runs straight for the first
-   * JOIN_STRAIGHT mm, so it goes on without a kink into whatever lies across the edge (a belt, a Mine's
-   * exit, another building); only further in does it curve to where the printed bar ends.
+   * square, a curve of the same family as the belts. It crosses the edge square to it, exactly at the
+   * point, and runs straight for the first JOIN_STRAIGHT mm, so it goes on into whatever lies across the
+   * edge (a belt, a Mine's exit, another building) as one belt goes on into the next. A design whose
+   * building has walls elsewhere makes its own with stubWay (pieceInfo.ts).
    */
   readonly path: readonly P2[];
   /** Where its material lies (centre). Keep it readable: 13 mm wide, 11 mm deep. */
   readonly material: P2;
-  /** Where a Teleporter stands on it: centre and yaw (rotation.y), about 11.3 x 7.8 mm, 8.9 mm tall. */
+  /** Where a Teleporter stands on it: centre and yaw (rotation.y), about 11.3 x 7.8 mm, 8.9 mm tall: on the straight part of the way, square to the edge. */
   readonly teleporter: { readonly x: number; readonly z: number; readonly yaw: number };
 }
 
