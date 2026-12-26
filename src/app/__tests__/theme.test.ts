@@ -65,6 +65,15 @@ describe('the host\'s last look', () => {
     expect(a.ctrl.room!.settings.theme).toBe('printed');
   });
 
+  it('a remembered choice of the look that left the game (Mainboard) is the look of new games', async () => {
+    const w = world();
+    const a = device(w, 'Ann');
+    a.identity.set(THEME_KEY, 'mainboard');
+    await settled(w, a.ctrl.host());
+    expect(a.ctrl.room!.settings.theme).toBe(NEW_GAME_THEME);
+    a.ctrl.leave();
+  });
+
   it('a resumed game keeps its own look, whatever the device chose since', async () => {
     const w = world();
     const a = device(w, 'Ann');

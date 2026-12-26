@@ -247,6 +247,9 @@ export function runBelts(t: number): void {
   beltMap.offset.x = x; beltGlow.offset.x = x;
 }
 
+/** What is seen through the ground: the path of a belt under it, and material on its way there. The one see-through material. */
+export const buried = new THREE.MeshLambertMaterial({ name: 'buried', vertexColors: true, transparent: true, depthWrite: false });
+
 // ── Colours ─────────────────────────────────────────────────────────────────────────────────────
 
 export const C = {
@@ -255,7 +258,7 @@ export const C = {
   foil: '#d9a63a', cells: '#ffffff',
   /** The trim line on hulls: a pale yellow no player has, and paler than the power yellow. */
   trim: '#e9dc9c',
-  warm: '#ffedc4', light: '#fff8ea', cold: '#d7f1ff', post: '#aebcc6', power: '#ffd21f', upgrade: '#2f97e8',
+  warm: '#ffedc4', light: '#fff8ea', cold: '#d7f1ff', post: '#9dabb6', power: '#ffd21f', upgrade: '#2f97e8',
   /** The base's own conveyors: inputs, outputs, ore tracks. */
   conveyor: '#6d7580',
 } as const;

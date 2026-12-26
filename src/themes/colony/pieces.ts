@@ -1,27 +1,28 @@
 // Regolith Colony: the board pieces. A lunar base: cratered regolith, white and foil-wrapped pressure
-// hulls, domes, solar wings. Belts go THROUGH the buildings: a hooded door with a rim lit in the
-// belt's colour where each goes in and comes out, and a ribbon of light in that colour over the
-// roofs between, so its way can be followed.
+// hulls, domes, solar wings. A door in a wall is an input or the output of that building, nothing else:
+// belts that cross its piece run under the ground, from a slot at one edge to a slot at the other
+// (lib/underground.ts).
 //
 // Everything is built twice as light as it looks: no shape has faces that cannot be seen, round
 // things have as many sides as their size on the screen needs, and every piece exists in a `far`
 // form with the same masses, colours, signs and lights for the zoomed-out board. Nothing here cuts
-// a wall with a shader: a belt's door is a dark face inside its hood.
+// a wall with a shader: a door is a dark face inside its hood.
 
 import * as THREE from 'three';
-import { beltCrossings, type Crossing } from '../lib/solid';
+import type { Place } from '../lib/solid';
+import { SLOT, openSlots, slotCorners } from '../lib/underground';
 import { clamp, edgeFrame, hashString, makeRng, smoothstep } from '../lib/noise';
-import type { Detail, Material, P2, PieceBelt, PieceInfo } from '../lib/types';
-import { GREEN, Roofs, TAU, TOP, boltShape, keepClear, lid, ngon, outside, pathBelt, pathDistance, plusShape, recipeSymbols, rectShape, reversed, stackedSquares, symbolShape, walls, type Clear } from '../shared-colony/kit';
+import type { Detail, Material, P2, PieceBelt, PieceInfo, Port } from '../lib/types';
+import { GREEN, TAU, TOP, boltShape, keepClear, lid, ngon, outside, pathBelt, pathDistance, plusShape, recipeSymbols, rectShape, reversed, stackedSquares, symbolShape, walls, type Clear } from '../shared-colony/kit';
 import { beltRoom, groundOf, type Ground, type GroundSpec } from './ground';
 import { BELT, C, FINISH, PANEL, SOLAR, SURFACE, ground as groundMaterial } from './materials';
 import { DOME, groundPlan, ways } from './plan';
 import { Kit, box, cap, crossFace, cyl, disc, flat, ring, rod, stone, sweep, ties, trough } from './shapes';
 import { BAYS, ROOF, VAULT, around } from './seats';
 
-/** The roof of every building's ground floor: belts pass below it. */
+/** The roof of every building's ground floor. */
 const WALL_TOP = 11.6;
-/** The door a belt gets: half its clear width, and its height above the belt's underside. */
+/** A door: half its clear width, and its height above the way's underside. */
 const DOOR = { w: 5.6, h: 8.4 };
 const INSIDE = '#101216';
 
@@ -29,17 +30,32 @@ const INSIDE = '#101216';
 const yawOf = (dx: number, dz: number): number => Math.atan2(-dz, dx);
 const quad = (w: number, d: number): THREE.BufferGeometry => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
 
-// ── Sockets, hoods, ribbons ─────────────────────────────────────────────────────────────────────
+// ── Sockets, slots, hoods ─────────────────────────────────────────────────────────────────────
 
-/** The bracket at every place a belt can join: two lit posts and the sill between them. Narrower and lower than a belt, so one that lies there covers it. */
+const SOCKET_FAR = '#4a4d55';
+/**
+ * Where a belt can be plugged in: a dark plate at the edge with two bright contacts. Dark on the pale
+ * ground, the same on every piece, and wholly under a belt that lies there.
+ */
 function socket(k: Kit, x: number, z: number, nx: number, nz: number): void {
-  const yaw = Math.atan2(nx, nz);
-  if (!k.far) k.hull.add(quad(8, 1.5), C.pad, { x: x - nx * 0.75, y: TOP + 0.06, z: z - nz * 0.75, yaw }, FINISH.rock);
-  for (const s of [-1, 1]) {
-    const px = x - nx * 1.1 + nz * 3.9 * s, pz = z - nz * 1.1 - nx * 3.9 * s;
-    if (!k.far) k.hull.add(box(0.8, 1.05, 1.1), C.grey, { x: px, y: TOP, z: pz, yaw });
-    k.lamp.add(quad(k.n(0.86, 1), k.n(1.16, 1.4)), C.post, { x: px, y: TOP + 1.07, z: pz, yaw });
-  }
+  const yaw = Math.atan2(nx, nz), at = (e: number, u: number, y: number): Place => ({ x: x - nx * e + nz * u, y: TOP + y, z: z - nz * e - nx * u, yaw });
+  // Far: one patch in the tone the plate and its bright contacts have together, so that a board seen
+  // whole is not a net of black dots, and nothing changes when the view comes nearer.
+  if (k.far) { k.hull.add(quad(7.4, 4.5), SOCKET_FAR, at(2.9, 0, 0.08), FINISH.rock); return; }
+  k.hull.add(box(7.8, 0.45, 4.8), C.black, at(3, 0, 0), FINISH.rock);
+  for (const u of [-1.7, 1.7]) k.lamp.add(quad(1.5, 2.8), C.post, at(3, u, 0.5));
+}
+
+/** The slot a belt goes down into: a dark trench cut into the ground, with a low kerb at its sides and the ground's edge over its inner end. */
+function slot(k: Kit, q: Port): void {
+  const [a, b, c, d] = slotCorners(q) as [P2, P2, P2, P2], face = (p: P2, r: P2, color: string): void => { k.hull.face([[p.x, 0, p.z], [p.x, TOP, p.z], [r.x, TOP, r.z], [r.x, 0, r.z]], color, FINISH.rock); };
+  // Its floor, its two sides and its end, all dark: the belt goes out of sight there.
+  k.hull.face([[a.x, 0.01, a.z], [d.x, 0.01, d.z], [c.x, 0.01, c.z], [b.x, 0.01, b.z]], INSIDE, FINISH.rock);
+  face(a, d, '#3a3c42'); face(c, b, '#3a3c42'); face(d, c, INSIDE);
+  const yaw = Math.atan2(q.nx, q.nz), at = (e: number, u: number): Place => ({ x: q.x - q.nx * e + q.nz * u, y: TOP - 0.1, z: q.z - q.nz * e - q.nx * u, yaw });
+  const long = SLOT.lip - SLOT.flat;
+  for (const u of [-1, 1]) k.hull.add(box(0.7, 0.6, long), C.steel, at(SLOT.flat + long / 2, u * (SLOT.half + 0.25)));
+  k.hull.add(box(SLOT.half * 2 + 1.2, 0.95, 1.3), C.steel, at(SLOT.lip + 0.45, 0));
 }
 
 /** The outline of a door or its hood across the belt, from the left foot over the top to the right foot. */
@@ -101,45 +117,6 @@ function hood(k: Kit, path: PieceBelt, at: number, entering: boolean, rim: strin
   return { from: Math.min(mouth, deep), to: Math.max(mouth, deep) };
 }
 
-/**
- * A ribbon of light that lies on whatever is above a belt from distance a to b: it climbs walls and
- * follows vaults and domes. `top(x, z, s)` is the height there. Only the corners it needs are kept.
- */
-function ribbon(k: Kit, belt: PieceBelt, a: number, b: number, top: (x: number, z: number, s: number) => number, color: string, half = 0.8): void {
-  interface Ring { readonly s: number; readonly c: readonly [number, number, number]; readonly l: readonly [number, number, number]; readonly r: readonly [number, number, number]; readonly fixed: boolean }
-  const at = (s: number, y?: number, fixed = false): Ring => {
-    const f = belt.at(s), lx = f.x + f.tz * half, lz = f.z - f.tx * half, rx = f.x - f.tz * half, rz = f.z + f.tx * half;
-    const h = y ?? Math.max(top(f.x, f.z, s), top(lx, lz, s), top(rx, rz, s)) + 0.14;
-    return { s, c: [f.x, h, f.z], l: [lx, h, lz], r: [rx, h, rz], fixed };
-  };
-  const rings: Ring[] = [at(a, undefined, true)], n = Math.max(1, Math.ceil((b - a) / 0.7));
-  for (let i = 1; i <= n; i++) {
-    const before = rings[rings.length - 1]!, s = a + ((b - a) * i) / n, now = at(s, undefined, i === n);
-    if (Math.abs(now.c[1] - before.c[1]) > 0.9) {
-      // A wall between the two: find it, and go straight up (or down) just outside it.
-      let lo = before.s, hi = s;
-      for (let j = 0; j < 10; j++) { const m = (lo + hi) / 2; if (Math.abs(at(m).c[1] - before.c[1]) > 0.9) hi = m; else lo = m; }
-      const rising = now.c[1] > before.c[1], edge = rising ? lo - 0.12 : hi + 0.12;
-      rings.push(at(edge, before.c[1], true), at(edge, at(hi).c[1], true));
-    }
-    rings.push(now);
-  }
-  // Leave out every ring the straight line between its neighbours passes within a hair of.
-  const tol = k.far ? 0.4 : 0.09, keep: Ring[] = [];
-  const thin = (i: number, j: number): void => {
-    let worst = 0, at2 = -1;
-    const p = rings[i]!.c, q = rings[j]!.c, dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], l2 = dx * dx + dy * dy + dz * dz || 1;
-    for (let m = i + 1; m < j; m++) {
-      const c = rings[m]!.c, t = clamp(((c[0] - p[0]) * dx + (c[1] - p[1]) * dy + (c[2] - p[2]) * dz) / l2);
-      const d = rings[m]!.fixed ? Infinity : Math.hypot(c[0] - p[0] - dx * t, c[1] - p[1] - dy * t, c[2] - p[2] - dz * t);
-      if (d > worst) { worst = d; at2 = m; }
-    }
-    if (at2 >= 0 && worst > tol) { thin(i, at2); keep.push(rings[at2]!); thin(at2, j); }
-  };
-  keep.push(rings[0]!); thin(0, rings.length - 1); keep.push(rings[rings.length - 1]!);
-  for (let i = 1; i < keep.length; i++) { const p = keep[i - 1]!, q = keep[i]!; k.lamp.face([p.l, p.r, q.r, q.l], color); }
-}
-
 // ── Signs ───────────────────────────────────────────────────────────────────────────────────────
 
 /** Where a meeple stands by a building, and where the signs lie. */
@@ -178,8 +155,8 @@ function signs(k: Kit, p: PieceInfo): void {
 // ── Building blocks ─────────────────────────────────────────────────────────────────────────────
 
 interface Ctx {
-  readonly k: Kit; readonly roofs: Roofs; readonly belts: readonly PieceBelt[]; readonly on: boolean; readonly variant: number;
-  /** Clear of belts and of the building's own conveyors: a window may be there. */
+  readonly k: Kit; readonly on: boolean; readonly variant: number;
+  /** Clear of the building's own conveyors: a window may be there. */
   readonly free: (x: number, z: number) => boolean;
 }
 
@@ -261,7 +238,6 @@ function shell(c: Ctx, plan: readonly P2[], o: { hull?: string; roof?: string; r
   k.hull.add(lid(plan, ROOF, 1, 1.03), o.roof ?? C.roof);
   k.hull.add(walls(grown(plan, 1.03), WALL_TOP, ROOF), o.rim ?? C.grey);
   k.hull.add(walls(grown(plan, 1.036), WALL_TOP + 0.2, WALL_TOP + 0.62), C.trim);
-  c.roofs.plan(plan, ROOF);
   windows(k, grown(plan, 1.012), TOP + 5.6, c.free, c.on);
 }
 
@@ -273,7 +249,6 @@ function storey(c: Ctx, plan: readonly P2[], y0: number, y1: number, o: { hull?:
   k.hull.add(lid(plan, y1, 1, 1.04), o.roof ?? C.roof);
   k.hull.add(walls(grown(plan, 1.04), y1 - 0.7, y1), C.grey);
   if (!k.far) k.hull.add(walls(grown(plan, 1.048), y1 - 0.55, y1 - 0.15), C.trim);
-  c.roofs.plan(plan, y1);
   windows(k, grown(plan, 1.016), y0 + 1.75, () => true, c.on, o.gap ?? 3.4, [2.2, 1.7]);
 }
 
@@ -292,11 +267,6 @@ function plateHull(c: Ctx, plan: readonly P2[]): void {
   const { k } = c, zc = 3.5, x0 = -13.6, len = 27.2, level = 3.7, eave = 8.7, steps = k.n(4, 2);
   shell(c, plan);
   k.hull.add(new THREE.ExtrudeGeometry(vault(eave, level, VAULT, steps), { depth: len, bevelEnabled: false }).rotateY(Math.PI / 2), C.white, { x: x0, y: ROOF, z: zc });
-  const top = (x: number, z: number): number => {
-    const d = Math.abs(z - zc);
-    return x < x0 || x > x0 + len || d > eave ? -Infinity : ROOF + (d <= level ? VAULT : VAULT * Math.sqrt(Math.max(0, 1 - ((d - level) / (eave - level)) ** 2)));
-  };
-  c.roofs.add(top);
   // Ribs over it (three, or four thinner ones), and a strip of light along each side of the ridge.
   const ribs = c.variant === 0 ? [-9, 0, 9] : [-11.2, -4.9, 4.9, 11.2], thick = c.variant === 0 ? 0.9 : 0.6;
   for (const x of ribs) k.hull.add(new THREE.ExtrudeGeometry(vault(eave + 0.3, level, VAULT + 0.3, steps), { depth: thick, bevelEnabled: false }).rotateY(Math.PI / 2), c.variant === 0 ? C.grey : C.mid, { x: x - thick / 2, y: ROOF, z: zc });
@@ -306,7 +276,6 @@ function plateHull(c: Ctx, plan: readonly P2[]): void {
   }
   if (c.variant === 1) {
     k.hull.add(cap(2.5, k.n(10, 6), k.n(4, 2)), C.foil, { x: -11.4, y: ROOF + 0.5, z: zc - 7.2 }, FINISH.foil);
-    c.roofs.ball(-11.4, zc - 7.2, 2.5, ROOF + 0.5);
     mast(c, -12.6, zc + 7.6, 5);
   } else mast(c, -12.6, zc - 7.4, 5.5);
 
@@ -323,7 +292,6 @@ function plateHull(c: Ctx, plan: readonly P2[]): void {
     const [ax, ay] = run[i - 1]!, [bx, by] = run[i]!, za = mz - (mz - 9.1) * ((i - 1) / (run.length - 1)), zb = mz - (mz - 9.1) * (i / (run.length - 1)), w = 1.7;
     k.hull.face([[ax, ay, za - w], [ax, ay, za + w], [bx, by, zb + w], [bx, by, zb - w]], '#eef1f4', FINISH.gloss);
   }
-  c.roofs.box(mx, mz, 1.8, 4.5, yr + 6.7);
 }
 
 /** Sphere Factory: one great dome. Belts go into it through short tubes; the bays are three turrets round its skirt. */
@@ -331,7 +299,6 @@ function sphereHull(c: Ctx, plan: readonly P2[]): void {
   const { k } = c, { r, cy } = DOME, sides = k.n(24, 14);
   k.hull.add(lid(plan, TOP + 0.06, 1, 1.08), C.steel, null, FINISH.rock);
   k.hull.add(cap(r, sides, k.n(8, 5), Math.acos((TOP - cy) / r)), C.white, { y: cy });
-  c.roofs.ball(0, 0, r, cy);
   // Foil round its foot, a trim line above it, a band of glass high up.
   k.hull.add(walls(ngon(sides, r + 0.12), TOP, TOP + 2.6), C.foil, null, FINISH.foil);
   k.hull.add(walls(ngon(sides, r + 0.05), TOP + 2.6, TOP + 3.15), C.trim);
@@ -341,13 +308,11 @@ function sphereHull(c: Ctx, plan: readonly P2[]): void {
   k.hull.add(cyl(c.variant === 1 ? 2.8 : 3.6, 0.9, k.n(12, 8)), C.grey, { y: cy + r - 0.35 });
   const beacon = disc(c.variant === 1 ? 1.8 : 2.4, k.n(12, 8));
   if (c.on) k.lamp.add(beacon, C.warm, { y: cy + r + 0.58 }); else k.hull.add(beacon, C.dark, { y: cy + r + 0.58 });
-  c.roofs.cyl(0, 0, 3.6, cy + r + 0.55);
   mast(c, 2, -1.2, 4.5, cy + r - 0.4);
   if (c.variant === 1) {
     // A ring gantry on struts.
     k.hull.add(new THREE.TorusGeometry(14.6, 0.45, 4, k.n(20, 12)).rotateX(Math.PI / 2), C.grey, { y: 13.6 });
     if (!k.far) for (let i = 0; i < 6; i++) { const t = (i / 6) * TAU + 0.4; k.hull.add(rod([Math.cos(t) * 14.6, 13.6, Math.sin(t) * 14.6], [Math.cos(t) * 12.4, 12.4, Math.sin(t) * 12.4], 0.36), C.grey); }
-    c.roofs.add((x, z) => (Math.abs(Math.hypot(x, z) - 14.6) < 0.5 ? 14.1 : -Infinity));
   }
   // A turret under each bay.
   for (const [x, z, y] of BAYS['sphereFact']!) {
@@ -375,14 +340,12 @@ function tesseractHull(c: Ctx, plan: readonly P2[], detail: Detail | undefined):
   k.hull.add(new THREE.TorusGeometry(6.8, 0.3, 4, k.n(16, 8)).rotateX(Math.PI / 2), C.grey, { y: L3 + 4.4, z: cz3 });
   const spin = tesseract(6.2, detail);
   spin.position.set(0, L3 + 7.1, cz3);
-  c.roofs.cyl(0, cz3, 4.4, L3 + 2);
 
   // A foil tank on one side, a tower on the other, each bridged to the top level.
   const tx = -11.6 * f, sx = 11.4 * f, sz = -9.2, round = k.n(12, 8);
   k.hull.add(cyl(4, 6.4, round, { caps: 'none' }), C.foil, { x: tx, y: ROOF, z: sz }, FINISH.foil);
   k.hull.add(cap(4, round, k.n(4, 2)), C.white, { x: tx, y: ROOF + 6.4, z: sz });
   k.hull.add(cyl(4.06, 0.5, round, { caps: 'none' }), C.trim, { x: tx, y: ROOF + 4.4, z: sz });
-  c.roofs.ball(tx, sz, 4, ROOF + 6.4).cyl(tx, sz, 4, ROOF + 6.4);
   k.hull.add(box(7, 8.6, 7.6), C.white, { x: sx, y: ROOF, z: sz }, k.far ? FINISH.paint : PANEL);
   k.hull.add(box(7.1, 1.9, 7.7), C.dark, { x: sx, y: ROOF + 4.6, z: sz });
   for (const dz of [-2, 0, 2]) for (const side of [-1, 1]) {
@@ -390,7 +353,6 @@ function tesseractHull(c: Ctx, plan: readonly P2[], detail: Detail | undefined):
     if (c.on) k.lamp.add(pane, C.warm, at); else k.hull.add(pane, C.glassOff, at, FINISH.gloss);
   }
   k.hull.add(box(7.6, 0.5, 8.2), C.grey, { x: sx, y: ROOF + 8.6, z: sz });
-  c.roofs.box(sx, sz, 3.8, 4.1, ROOF + 9.1);
   mast(c, sx + 2 * f, sz - 2.4, 9, ROOF + 9.1);
   // A dish on the tower, looking up and away.
   k.hull.add(rod([0, 0, 0], [0, 2, 0], 0.6), C.grey, { x: sx - f, y: ROOF + 9.1, z: sz + 1 });
@@ -406,13 +368,11 @@ function tesseractHull(c: Ctx, plan: readonly P2[], detail: Detail | undefined):
     if (k.far) k.hull.add(box(3.4, 3.2, 4.6), C.white, { x: side * 9.9, y: L2, z: cz2 + 0.4 });
     else for (let i = 0; i < 4; i++) k.hull.add(box(0.4, 3.2, 4.6), C.white, { x: side * (8.1 + i * 1.2), y: L2, z: cz2 + 0.4 });
     k.hull.add(box(5.2, 0.45, 5.2), C.steel, { x: side * 9.9, y: L2, z: cz2 + 0.4 });
-    c.roofs.box(side * 9.9, cz2 + 0.4, 2.6, 2.6, L2 + 3.2);
   }
   // Each bay stands on a foil drum of its own, the three in a row along the front.
   for (const [bx, bz, by] of BAYS['tesseractFact']!) {
     k.hull.add(cyl(4.4, by - 1.1 - ROOF, round), C.foil, { x: bx, y: ROOF, z: bz }, FINISH.foil);
     k.hull.add(cyl(4.46, 0.45, round, { caps: 'none' }), C.trim, { x: bx, y: by - 1.75, z: bz });
-    c.roofs.cyl(bx, bz, 4.4, by - 1.1);
   }
   return spin;
 }
@@ -425,7 +385,6 @@ function powerHull(c: Ctx, plan: readonly P2[]): void {
   // The mast, a boom through its head, a wing on each end, braced from below.
   k.hull.add(cyl(1.7, y - ROOF + 0.4, k.n(8, 6), { top: 1.1 }), C.grey, { y: ROOF });
   k.lamp.add(cyl(1.62, 0.6, k.n(8, 6), { top: 1.52, caps: 'none' }), glow, { y: ROOF + 3 });
-  c.roofs.cyl(0, 0, 1.7, y + 0.4);
   const panel = (x: number, tilt: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, y + 0.5, 0).multiply(new THREE.Matrix4().makeRotationX(tilt));
   for (const side of [-1, 1]) {
     const x = side * 19.4, tilt = side * 0.2;
@@ -438,7 +397,6 @@ function powerHull(c: Ctx, plan: readonly P2[]): void {
       k.lamp.add(flat(boltShape(8)).translate(-0.1, 0.3, 1.1), C.power, m);
       k.lamp.add(flat(plusShape(3, 0.9)).translate(1.9, 0.3, -3), C.light, m);
     }
-    c.roofs.box(x, 0, 7.6, 5.4, y + 1.9);
     k.hull.add(rod([0, y, 0], [x + side * 7.6, y, 0], 0.7), C.grey);
     k.hull.add(rod([side * 1.2, ROOF + 3.6, 0], [x - side * 2, y - 0.2, 0], 0.36), C.grey);
     k.lamp.add(stone(0.5, false), C.cold, { x: x + side * 8, y: y + 0.6, z: 0 });
@@ -451,7 +409,6 @@ function powerHull(c: Ctx, plan: readonly P2[]): void {
   for (const q of around(3, 7.9, Math.PI / 2)) {
     k.hull.add(cyl(1.5, 2.6, k.n(8, 6)), C.white, { x: q.x, y: ROOF, z: q.z });
     k.lamp.add(cyl(1.55, 0.45, k.n(8, 6), { caps: 'none' }), glow, { x: q.x, y: ROOF + 1.6, z: q.z });
-    c.roofs.cyl(q.x, q.z, 1.5, ROOF + 2.6);
   }
 }
 
@@ -487,20 +444,17 @@ function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], fi
   const clear: Clear = keepClear(p, MEEPLE, lanes), at = signsAt(p), ins = recipeSymbols(p).length;
   if (ins) clear.rect(at.inX, at.inZ, 6.4, ins === 3 ? 6.6 : 4.5);
   if (p.recipe) clear.rect(at.outX, at.outZ, 5, 5).rect(boltBoard(p.power).x, at.boltZ, boltBoard(p.power).w / 2 + 0.7, 4.4);
+  const open = openSlots(p, belts), room = beltRoom(p);
   const gp = groundOf(p, variant, k.far, (): GroundSpec => ({
-    seed: hashString(`ground ${p.kind} ${variant}`), craters: 4,
-    keep: (x, z, r) => outside(wide, x, z) > r * 1.75 + 5 && clear.free(x, z, r * 1.75 + 1.5),
+    seed: hashString(`ground ${p.kind} ${variant}`), craters: 4, slots: open,
+    // No crater where the path of a belt under the ground may be drawn.
+    keep: (x, z, r) => outside(wide, x, z) > r * 1.75 + 5 && clear.free(x, z, r * 1.75 + 1.5) && room(x, z) > r * 1.3 + 4.6,
     shade: (x, z) => -0.1 * smoothstep(9, 1, outside(wide, x, z)),
     bare: (x, z) => outside(wide, x, z) < -3,
-  }));
+  }), open.map(q => q.pos).join());
   stones(k, p, variant, gp, 3, (x, z, r) => outside(wide, x, z) > 5 + r && clear.free(x, z, r + 2.5));
 
-  const roofs = new Roofs(TOP);
-  // The middle lines of the belts, worked out once: every window asks how near they are.
-  const lines: number[] = [];
-  for (const b of belts) for (let s = b.s0; s <= b.s1; s += 1.5) { const f = b.at(s); lines.push(f.x, f.z); }
-  const nearBelt = (x: number, z: number, d: number): boolean => { for (let i = 0; i < lines.length; i += 2) if ((lines[i]! - x) ** 2 + (lines[i + 1]! - z) ** 2 < d * d) return true; return false; };
-  const c: Ctx = { k, roofs, belts, on, variant, free: (x, z) => !nearBelt(x, z, 8.2) && stubs.every(s => pathDistance(s.path, x, z, 1) > 7.4) };
+  const c: Ctx = { k, on, variant, free: (x, z) => stubs.every(s => pathDistance(s.path, x, z, 1) > 7.4) };
   let spin: THREE.Object3D | null = null;
   if (p.kind === 'plateFact') plateHull(c, plan);
   else if (dome) sphereHull(c, plan);
@@ -511,38 +465,20 @@ function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], fi
     : (x: number, z: number, y: number): boolean => y < ROOF && outside(wide, x, z) < 0;
   const cover = { shell: dome ? C.shell : power ? C.mid : C.grey, ...(dome ? {} : { roof: ROOF - 0.2 }) };
 
-  // Where the belts pass the walls: a way that comes in at the same place goes in by the belt's door, which stands over it.
-  const gates = belts.flatMap(b => beltCrossings(wide, b));
   // Inputs and the output: the base's own conveyor, a belt but for its colour, from the edge into a hooded door.
   stubs.forEach(({ stub, path }, i) => {
     const input = stub.kind === 'input', len = path.s1;
     // The way the material goes; its arrow heads are counted from the edge, as a belt's are from edge to edge.
     const run = input ? path : reversed(path), at = input ? meet[i]! : len - meet[i]!, start = input ? 0 : -len;
-    const door = run.at(at), shared = gates.some(g => Math.hypot(g.x - door.x, g.z - door.z) < 6.5);
-    const h = shared ? null : hood(k, run, at, input, C.light, mass, { w: 4.8, h: 6.4, ...cover });
+    const h = hood(k, run, at, input, C.light, mass, { w: 4.8, h: 6.4, ...cover });
     const seen = h ? (input ? h.from + 2.2 : h.to - 2.2) : at;
     trough(k.belt, run, C.conveyor, k.far, input ? { s0: 0, s1: seen, start } : { s0: seen, s1: len, start });
     if (!k.far) ties(k.belt, run, input ? 0 : (h?.to ?? at), input ? (h?.from ?? at) : len, start);
   });
-  for (const q of p.ports) if (q.role === 'belt') socket(k, q.x, q.z, q.nx, q.nz);
+  for (const q of p.ports) if (q.role === 'belt') { if (open.includes(q)) slot(k, q); else socket(k, q.x, q.z, q.nx, q.nz); }
 
   // The Control Module bays.
-  (BAYS[p.kind] ?? []).forEach(([x, z, y], i) => {
-    bay(k, x, y - 1.1, z, i < filled);
-    roofs.cyl(x, z, 3.75, y);
-  });
-
-  // Belts: a hood where each goes in and comes out, a ribbon of its colour over the roofs between.
-  for (const belt of belts) {
-    const x: Crossing[] = beltCrossings(wide, belt).sort((a, b) => a.s - b.s);
-    for (let i = 0; i + 1 < x.length; i++) {
-      if (!x[i]!.entering || x[i + 1]!.entering) continue;
-      const a = hood(k, belt, x[i]!.s, true, belt.color, mass, cover), b = hood(k, belt, x[i + 1]!.s, false, belt.color, mass, cover);
-      if (!a || !b) continue;
-      const over = (s: number): number => ((s >= a.from && s <= a.to) || (s >= b.from && s <= b.to) ? belt.at(s).y + DOOR.h + 0.55 : -Infinity);
-      ribbon(k, belt, a.from + 0.1, b.to - 0.1, (px, pz, s) => Math.max(roofs.y(px, pz), over(s)), belt.color);
-    }
-  }
+  (BAYS[p.kind] ?? []).forEach(([x, z, y], i) => { bay(k, x, y - 1.1, z, i < filled); });
 
   signs(k, p);
   const out = k.build(p.kind, gp.mesh);
@@ -730,6 +666,11 @@ function mine(p: PieceInfo, detail: Detail | undefined): THREE.Object3D {
     }
     // Beside the way that leaves it, no lip.
     trough(k.belt, t.path, C.conveyor, k.far, { start: -L, ...(t === main ? { open: (s: number, side: -1 | 1): boolean => side > 0 && s > fork && insideOf(t.path, s, side, branch!.path) } : {}) });
+    // A dark joint where the other way begins: its arrow heads come out from under that, not out of nothing.
+    if (t === main && branch) {
+      const joint = (s: number, u: number): [number, number, number] => { const f = t.path.at(s); return [f.x - f.tz * u, TOP + SURFACE + 0.04, f.z + f.tx * u]; }, w = BELT.width / 2;
+      for (let s = fork; s < L; s += 1) if (insideOf(t.path, s + 0.5, 1, branch.path)) k.hull.face([joint(s, w - 0.9), joint(s, w + 0.1), joint(s + 1, w + 0.1), joint(s + 1, w - 0.9)], C.dark, FINISH.rock);
+    }
     // From under the deck to the exit.
     if (!k.far) ties(k.belt, t.path, 7.5, L, -L);
     for (let s = 7 + oreRng() * 4; s < t.path.length - 6; s += 14 + oreRng() * 6) {

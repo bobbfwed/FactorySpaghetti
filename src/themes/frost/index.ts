@@ -9,7 +9,7 @@ import { makeRng } from '../lib/noise';
 import type { SolidDesign } from '../lib/types';
 import { TAU } from '../shared-frost/kit';
 import { BELT, FLOAT, SPEED, TOP, runRibbons } from './world';
-import { buildPiece, liftOverChannels, seats } from './pieces';
+import { buildPiece, seats } from './pieces';
 import { parts } from './parts';
 
 /** The table: black ice with the aurora lying in it. */
@@ -43,7 +43,7 @@ function table(g: CanvasRenderingContext2D, px: number): void {
 
 const design: SolidDesign = {
   type: 'solid', id: 'solid-ice', name: 'Frost Moon', group: 'planet',
-  blurb: 'An ice moon at night under an aurora: calm dark snow, buildings cut from faceted ice under caps of snow, each kind with its own plan and its own light (lamp-light, pearl, a green heart, gold). Belts are ribbons of coloured light that throw their colour on the snow and run into the buildings through arches; Control Modules are crystals that lock into sockets.',
+  blurb: 'An ice moon at night under an aurora: calm dark snow, buildings cut from faceted ice under caps of snow, each kind with its own plan and its own light (lamp-light, pearl, a green heart, gold). Belts are ribbons of coloured light that throw their colour on the snow and run under the snow where a building stands; Control Modules are crystals that lock into sockets.',
   variants: { blank: 6, plateFact: 3, sphereFact: 3, tesseractFact: 2, powerPlant: 2 },
   look: {
     toneMapping: 'neutral', exposure: 1.0, background: '#05070f', environment: 0.5,
@@ -58,7 +58,7 @@ const design: SolidDesign = {
   moduleSeats: p => seats(p),
   meepleSpot: (p, slot) => { const s = p.mineSlots[slot] ?? p.meeple ?? { x: 0, z: 0 }; return { x: s.x, z: s.z, y: p.mineSlots.length > 0 ? TOP + 0.8 : TOP }; },
   materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + 0.9 }),
-  beltLift: liftOverChannels,
+  underground: true,
   /** Once a frame: the arrows run along every ribbon (one texture offset). */
   tick: runRibbons,
   update(root, t, what) {

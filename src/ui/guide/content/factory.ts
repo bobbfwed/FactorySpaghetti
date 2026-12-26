@@ -13,7 +13,7 @@ import {
   exchangeWords, listWords, mineExits, minePriceWords, playersWords, recipeWords, upgradePointWords,
 } from './facts';
 import {
-  BANK_FIGURE, BELT_RULE_FIGURE, CLAIMED_FIGURE, PRODUCTION_FIGURE, TELEPORTER_FIGURE,
+  BANK_FIGURE, BELT_PAST_FIGURE, BELT_RULE_FIGURE, CLAIMED_FIGURE, PRODUCTION_FIGURE, TELEPORTER_FIGURE,
   UPGRADE_FIGURE, exchangeFigure, recipeFigure,
 } from './figures';
 import { CLAIM_PLAY_FIGURE } from './plays';
@@ -44,7 +44,7 @@ export const claiming: Topic = {
     {
       k: 'list', items: [
         `**Free upgrades** at the end of every round: one per Mine, for raising Control Modules on a single building.`,
-        `**Mine credits**: your meeple on a Mine's upgrade point earns the number printed on that Mine at the end of the round (${upgradePointWords()}). They pay for one claim and for upgrades on any of your buildings.`,
+        `**Mine credits**: your meeple on a Mine's upgrade point earns the number shown on that Mine at the end of the round (${upgradePointWords()}). They pay for one claim and for upgrades on any of your buildings.`,
         `**Production Increase** (a Leverage card): ${PRODUCTION_INCREASE_BUDGET} upgrades to spend in the turn you play it, in any of its steps, with at most one claim among them.`,
       ],
     },
@@ -208,7 +208,7 @@ function mineExitWords(): string {
   const withLean = lean.map((n, i) => ({ n, mine: i + 1 })).filter(x => x.n > 0);
   const without = lean.map((n, i) => ({ n, mine: i + 1 })).filter(x => x.n === 0).map(x => String(x.mine));
   const leanText = withLean.map(x => `Mine ${x.mine} has ${count(x.n, 'exit')} on its smaller half, one on every other edge`).join('; ');
-  return `A Mine has no holes. Ore leaves it at its **ore exits**: ${rich} on its larger half, on both points of every outer edge. ${leanText}${without.length ? `; Mines ${listWords(without)} release no Ore from their smaller half` : ''}.`;
+  return `A Mine takes no belts. Ore leaves it at its **ore exits**: ${rich} on its larger half, on both points of every outer edge. ${leanText}${without.length ? `; Mines ${listWords(without)} release no Ore from their smaller half` : ''}.`;
 }
 
 export const belts: Topic = {
@@ -236,19 +236,21 @@ export const belts: Topic = {
       k: 'list', items: [
         'A belt\'s two ends must be **more than two points apart** around the piece: it cannot run along one edge or cut across a single corner.',
         'Each connection point holds one belt.',
-        'Belts lie on blank tiles and on the holes of building pieces — anyone may lay belts across anyone\'s building. They never lie on a Mine, and never end on an input or output itself: the belt ends on the neighbouring piece, at the point facing it.',
+        'Belts lie on blank tiles and on the pieces with buildings — anyone may lay belts across anyone\'s building piece. They never lie on a Mine, and never end on an input or output itself: the belt ends on the neighbouring piece, at the point facing it.',
         'A belt end may not face the input or output of a building claimed only by other players. Those points are reserved for its owners.',
         'A belt end may not meet another player\'s belt across an edge, so you cannot join or extend someone else\'s chain.',
         '**Only one belt per turn** may have an end facing a Mine\'s ore exit.',
       ],
     },
+    { k: 'p', t: 'A belt that crosses a piece with a building only passes by: it has nothing to do with the building, and nothing on it goes in or comes out there. A building takes material only at its input and gives it only at its output.' },
+    BELT_PAST_FIGURE,
     { k: 'h', t: 'Whose belts carry material', id: 'whose' },
     { k: 'p', t: 'Your belts serve your buildings. A belt end facing the input or output of another player\'s building is a **dead end**: it neither feeds that building nor draws from it. That can happen when someone else claims a building after your belt was laid. The belt stays on the board and works again if that building becomes yours.' },
     { k: 'h', t: 'Buying and removing', id: 'buying' },
     { k: 'p', t: `You start with ${count(BELT_COUNT, 'belt')}. Buy more from the bank for ${BELT_COST} each. In your actions step you can remove any of your belts (**Remove**, tap one of your glowing belts, then confirm). A belt you laid this turn comes back to your own belts (**Take back this belt**), ready to be laid again for free. A belt laid on an earlier turn goes back to the bank (**Return this belt to the bank**): placing a belt there again means buying one. **Take back this turn\'s belts** removes all the belts you laid this turn, and lets you lay a belt at a Mine again. Removing just the belt you laid at a Mine this turn does the same; removing one laid on an earlier turn does not give you an extra one.` },
     BELT_RULES_PLAY_FIGURE,
-    { k: 'h', t: 'Which holes take a belt', id: 'points' },
-    { k: 'p', t: 'A blank tile has a hole at every one of its 12 points. On a building piece the points at its input and output have no hole, and a few points beside them have none either; every other hole takes a belt, for any player.' },
+    { k: 'h', t: 'Which points take a belt', id: 'points' },
+    { k: 'p', t: 'On a blank tile every one of the 12 connection points takes a belt. On a piece with a building the points at its input and output take none, and neither do a few points beside them; every other point takes a belt, of any player.' },
     { k: 'p', t: mineExitWords() },
     {
       k: 'details', blocks: [

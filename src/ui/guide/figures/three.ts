@@ -1,160 +1,66 @@
-// Draws the guide's 3D pictures with the table's own code: the same models (public/models), the
-// same scene builder (src/table/scene.ts TableScene), glow and preview (overlay.ts), camera
-// (camera.ts), lights and wood. One offscreen WebGL renderer draws every picture into an image,
-// one at a time; it is not attached to the page and never touches the table's own renderer.
-// Loaded with import() the first time the guide shows a 3D picture, so Three.js stays out of the
-// first-load bundle.
+// Draws the pictures of the guide and the introduction with the game's own table: its renderer, its
+// models and looks (src/table/studio.ts), the same scene builder (TableScene), glow and preview
+// (overlay.ts) and camera (camera.ts). A picture is drawn beside the table's own frames and read back
+// as an image, one at a time. Loaded with import() the first time a 3D picture is wanted, so Three.js
+// stays out of the first-load bundle.
 
 import * as THREE from 'three';
-import { loadModels, MODEL_NAMES, type ModelLib, type ModelPart } from '../../../table/models';
-import { TableScene } from '../../../table/scene';
-import { Overlay } from '../../../table/overlay';
+import { loadModels, type ModelPart } from '../../../table/models';
+import { MODEL_NAMES } from '../../../table/modelFiles';
 import { CameraRig } from '../../../table/camera';
-import { numeralAtlas, numeralCell, woodTexture, NUMERAL_COLS, NUMERAL_ROWS } from '../../../table/textures';
+import { numeralAtlas, numeralCell, NUMERAL_COLS, NUMERAL_ROWS } from '../../../table/textures';
 import { NUMERAL_LIVE } from '../../../table/moduleLook';
 import { PORTAL_STILL_TIME, portalGeometry, portalMaterial } from '../../../table/portal';
 import { boardBounds, type Bounds } from '../../../table/layout';
-import type { Target } from '../../../table/types';
+import type { PieceLike } from '../../../table/look';
+import { Studio, type Board } from '../../../table/studio';
+import type { TableRenderer, Target } from '../../../table/types';
 import { PLAYER_COLOR_HEX } from '../../../table/types';
 import type { GameState } from '../../../engine/state';
+import type { ThemeId } from '../../../themes';
 import type { FigureJob, FigureRenderer, PlayView, Rendered } from './jobs';
-import { createPlayView, markAt } from './playView';
+import { createPlayView, markAt, plates } from './playView';
 import { modelPlan } from './jobs';
 import { DEFAULT_COLORS, sceneState } from './scene';
-import type { CalloutAt, GlowAt, SceneSpec } from './types';
+import type { CalloutAt, FigModel, GlowAt, SceneSpec } from './types';
 
-interface ManifestModel { readonly name: string; readonly file: string }
+type ModelJob = Extract<FigureJob, { t: 'model' }>;
+/** The board piece a model is, by itself. */
+const PIECE: Partial<Record<FigModel, PieceLike>> = {
+  'tile-blank': { type: 'blank', id: 'figure' }, 'tile-plate-factory': { type: 'plateFact', id: 'figure' }, 'tile-sphere-factory': { type: 'sphereFact', id: 'figure' },
+  'tile-tesseract-factory': { type: 'tesseractFact', id: 'figure' }, 'tile-power-plant': { type: 'powerPlant', id: 'figure' },
+  'mine-1': { type: 'mine', id: 'mine-1' }, 'mine-2': { type: 'mine', id: 'mine-2' }, 'mine-3': { type: 'mine', id: 'mine-3' },
+};
+/** Buildings of a 3D look stand up: a whole board is framed with this much height over it (mm). */
+const TALL_TOP = 26;
 
-const MODELS_BASE = './models';
-const FAR = { x: 1e6, z: 1e6 };
-
-function webgl2Canvas(): { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext } | null {
-  try {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, preserveDrawingBuffer: true, premultipliedAlpha: true });
-    return gl ? { canvas, gl } : null;
-  } catch {
-    return null;
-  }
-}
-
-async function readManifest(): Promise<Set<string>> {
-  try {
-    const res = await fetch(`${MODELS_BASE}/manifest.json`);
-    if (!res.ok) return new Set();
-    const m = (await res.json()) as { models?: ManifestModel[] };
-    return new Set((m.models ?? []).map(x => x.name));
-  } catch {
-    return new Set();
-  }
-}
-
-function toUrl(canvas: HTMLCanvasElement): Promise<string | null> {
-  return new Promise(resolve => {
-    try {
-      if (typeof canvas.toBlob === 'function') {
-        canvas.toBlob(b => resolve(b ? URL.createObjectURL(b) : null), 'image/png');
-      } else {
-        resolve(canvas.toDataURL('image/png'));
-      }
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-/** Make the renderer, or null when this device cannot draw 3D (the pictures then fall back). */
-export async function createFigureRenderer(): Promise<FigureRenderer | null> {
-  const ctx = webgl2Canvas();
-  if (!ctx) return null;
-  const { canvas, gl } = ctx;
-  let renderer: THREE.WebGLRenderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: true, alpha: true, preserveDrawingBuffer: true });
-  } catch {
-    return null;
-  }
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.setClearColor(0x000000, 0);
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  renderer.setPixelRatio(ratio);
-  let lost = false;
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
-
-  const available = await readManifest();
+/** Make the renderer of the pictures, or null when this device cannot draw 3D (the pictures then fall back). */
+export function createFigureRenderer(t: TableRenderer): FigureRenderer {
+  const studio = new Studio(t);
+  const ratio = t.renderer.getPixelRatio();
+  let available: Promise<Set<string>> | null = null;
   const parts = new Map<string, Promise<readonly ModelPart[] | null>>();
-  const model = (name: string): Promise<readonly ModelPart[] | null> => {
-    let p = parts.get(name);
-    if (!p) {
-      p = available.has(name)
-        ? loadModels(MODELS_BASE, [name]).then(lib => lib.get(name) ?? null).catch(() => null)
-        : Promise.resolve(null);
-      parts.set(name, p);
-    }
-    return p;
-  };
-  /** Every model the table's scene code needs, or null if one is missing. */
-  let tableLib: Promise<ModelLib | null> | null = null;
-  const sceneLib = (): Promise<ModelLib | null> => {
-    tableLib ??= Promise.all(MODEL_NAMES.map(async n => [n, await model(n)] as const)).then(entries => {
-      if (entries.some(([, p]) => !p)) return null;
-      return new Map(entries.map(([n, p]) => [n, p!])) as ModelLib;
-    });
-    return tableLib;
-  };
-
-  // ── Lights and ground, as on the table ──
-  const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xfff1e0, 0x3a2a1e, 1.25));
-  const sun = new THREE.DirectionalLight(0xfff8ee, 2.3);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.4;
-  sun.shadow.radius = 3;
-  scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.45);
-  scene.add(fill);
-  const wood = woodTexture();
-  const woodGround = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), new THREE.MeshStandardMaterial({ map: wood, roughness: 0.82, metalness: 0 }));
-  woodGround.rotation.x = -Math.PI / 2;
-  woodGround.position.y = -0.05;
-  woodGround.receiveShadow = true;
-  const shadowGround = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.ShadowMaterial({ opacity: 0.35 }));
-  shadowGround.rotation.x = -Math.PI / 2;
-  shadowGround.position.y = -0.05;
-  shadowGround.receiveShadow = true;
-  scene.add(woodGround, shadowGround);
-
-  let table: TableScene | null = null;
-  let overlay: Overlay | null = null;
   let atlas: THREE.CanvasTexture | null = null;
 
-  function light(b: Bounds, top: number): void {
-    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
-    const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ, top) * 0.6 + 60;
-    sun.position.set(cx - span * 0.55, span * 1.6, cz + span * 0.7);
-    sun.target.position.set(cx, 0, cz);
-    const cam = sun.shadow.camera;
-    cam.left = -span; cam.right = span; cam.top = span; cam.bottom = -span;
-    cam.near = 1; cam.far = span * 5;
-    cam.updateProjectionMatrix();
-    sun.target.updateMatrixWorld();
-    fill.position.set(cx + 400, 300, cz - 300);
+  /** The models there are files for (public/models/manifest.json). */
+  async function readManifest(): Promise<Set<string>> {
+    try {
+      const res = await fetch(`${t.modelsBase}/manifest.json`);
+      if (!res.ok) return new Set(MODEL_NAMES);
+      const m = (await res.json()) as { models?: { readonly name: string }[] };
+      return new Set((m.models ?? []).map(x => x.name));
+    } catch {
+      return new Set(MODEL_NAMES);
+    }
   }
-
-  async function snap(rig: CameraRig, w: number, h: number, marks: readonly { x: number; y: number; z: number }[]): Promise<Rendered | null> {
-    if (lost) return null;
-    renderer.setSize(w, h, false);
-    renderer.render(scene, rig.camera);
-    const url = await toUrl(canvas);
-    if (!url) return null;
-    return { url, marks: marks.map(m => { const p = rig.project(m.x, m.y, m.z); return { x: p.x / w, y: p.y / h }; }) };
-  }
+  /** A model as printed: the table's, or one the table has no use for, loaded here. */
+  const model = (name: string): Promise<readonly ModelPart[] | null> => {
+    const own = t.lib.get(name);
+    if (own) return Promise.resolve(own);
+    let p = parts.get(name);
+    if (!p) parts.set(name, p = loadModels(t.modelsBase, [name]).then(lib => lib.get(name) ?? null).catch(() => null));
+    return p;
+  };
 
   function camera(w: number, h: number, b: Bounds, top: number, turn: number, margin: number): CameraRig {
     const rig = new CameraRig();
@@ -165,24 +71,48 @@ export async function createFigureRenderer(): Promise<FigureRenderer | null> {
   }
 
   // ── One model on its own ──
-  async function drawModel(job: Extract<FigureJob, { t: 'model' }>): Promise<Rendered | null> {
-    const plan = modelPlan(job, available);
-    const p = plan === 'model' ? await model(job.model) : null;
-    if (!p) return job.orElse ? drawScene(job.orElse, [], job.w, job.h) : null;
+
+  /** The thing itself in the board's look, and what was made for it. Null: there is no such model. */
+  async function thing(board: Board, job: ModelJob): Promise<{ object: THREE.Object3D; done(): void } | null> {
+    const like = PIECE[job.model], color = PLAYER_COLOR_HEX[job.color ?? 'blue'];
+    if (like && board.design) {
+      const made = board.look.copyPiece(like, 'near'), group = new THREE.Group();
+      for (const p of made.parts) group.add(new THREE.Mesh(p.geometry, p.mat));
+      return { object: group, done: () => made.dispose() };
+    }
+    const own = board.design?.type === 'solid' ? board.design.parts : undefined;
+    const object = ((): THREE.Object3D | undefined => {
+      switch (job.model) {
+        case 'ore': case 'plate': case 'sphere': case 'tesseract': return own?.material?.(job.model);
+        case 'power-token': return own?.powerToken?.();
+        case 'starting-player': return own?.startingPlayer?.();
+        case 'meeple': return own?.meeple?.(color);
+        case 'teleporter': return own?.teleporter?.(color, 'output');
+        case 'control-module': return own?.controlModule?.({ n: job.numeral ?? 1, color, owner: job.color ?? 'blue' }, null);
+        case 'control-module-tray': return own?.moduleTray?.(color, Array.from({ length: 18 }, (_, i) => i + 1));
+        default: return undefined;
+      }
+    })();
+    if (object) {
+      return { object, done: (): void => { object.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); } };
+    }
+    return printed(job, color);
+  }
+
+  async function printed(job: ModelJob, color: string): Promise<{ object: THREE.Object3D; done(): void } | null> {
+    const p = await model(job.model);
+    if (!p) return null;
     const group = new THREE.Group();
     const made: { dispose(): void }[] = [];
     for (const part of p) {
       let mat: THREE.Material = part.mat;
       if (part.material === 'player') {
         const m = part.mat.clone();
-        m.color.set(PLAYER_COLOR_HEX[job.color ?? 'blue']);
+        m.color.set(color);
         made.push(m);
         mat = m;
       }
-      const mesh = new THREE.Mesh(part.geometry, mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
+      group.add(new THREE.Mesh(part.geometry, mat));
     }
     if (job.numeral !== undefined && job.model === 'control-module') {
       atlas ??= numeralAtlas();
@@ -196,30 +126,64 @@ export async function createFigureRenderer(): Promise<FigureRenderer | null> {
       const box = new THREE.Box3().setFromObject(group);
       const n = new THREE.Mesh(g, m);
       n.position.y = box.max.y + 0.04;
+      n.userData['shadow'] = false;
       group.add(n);
       made.push(g, m);
     }
     // The Teleporter's glowing portal, as the table draws it, still (a fixed time: pictures are deterministic).
     if (job.model === 'teleporter') {
       const g = portalGeometry(), m = portalMaterial(PORTAL_STILL_TIME);
-      group.add(new THREE.Mesh(g, m));
+      const glow = new THREE.Mesh(g, m);
+      glow.userData['shadow'] = false;
+      group.add(glow);
       made.push(g, m);
     }
-    if (job.yaw !== undefined) group.rotation.y = job.yaw;
-    woodGround.visible = false;
-    shadowGround.visible = true;
-    if (table) table.root.visible = false;
-    if (overlay) overlay.root.visible = false;
-    scene.add(group);
+    return { object: group, done: (): void => { for (const m of made) m.dispose(); } };
+  }
+
+  async function drawModel(job: ModelJob, theme: ThemeId, drawn: () => void): Promise<Rendered | null> {
+    const like = PIECE[job.model];
+    const board = await studio.board(theme, async b => (like && b.design?.type === 'flat' ? b.pictures([like]) : !b.lost));
+    if (!board) return null;
+    available ??= readManifest();
+    const plan = modelPlan(job, await available);
+    if (plan === 'orElse') return job.orElse ? drawScene(job.orElse, [], job.w, job.h, theme, drawn) : null;
+    const it = plan === 'model' ? await thing(board, job) : null;
+    if (!it) return null;
+    const { stage } = board, { scene } = stage;
+    // A 3D look's sun may stand low: its long shadow would only be cut off at the picture's edge.
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.ShadowMaterial({ opacity: 0.35 }));
+    shadow.visible = board.design?.type !== 'solid';
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = -0.05;
+    shadow.receiveShadow = true;
+    it.object.traverse((o) => {
+      const mesh = o as THREE.Mesh, m = mesh.material as THREE.Material | undefined;
+      if (mesh.isMesh && mesh.userData['shadow'] !== false && m?.depthWrite !== false) mesh.castShadow = mesh.receiveShadow = true;
+    });
+    if (job.yaw !== undefined) it.object.rotation.y = job.yaw;
+    const box = new THREE.Box3().setFromObject(it.object);
+    const b: Bounds = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z };
+    const rig = camera(job.w, job.h, b, box.max.y, 0, 1.12);
+    let picture: Promise<string | null> = Promise.resolve(null);
+    const draw = (): void => { picture = board.snapshot(rig.camera, job.w, job.h, true); };
+    // By itself: the ground and what else stands on the stage is away for the moment, the light stays.
+    board.clear();
+    const away = scene.children.filter(o => o.visible && !(o as THREE.Light).isLight);
+    for (const o of away) o.visible = false;
+    scene.add(it.object, shadow);
     try {
-      const box = new THREE.Box3().setFromObject(group);
-      const b: Bounds = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z };
-      light(b, box.max.y);
-      return await snap(camera(job.w, job.h, b, box.max.y, 0, 1.12), job.w, job.h, []);
+      if (stage.alone) stage.alone(b, draw); else { stage.near(b, box.max.y); draw(); }
     } finally {
-      scene.remove(group);
-      for (const m of made) m.dispose();
+      scene.remove(it.object, shadow);
+      for (const o of away) o.visible = true;
+      it.done();
+      shadow.geometry.dispose();
+      shadow.material.dispose();
     }
+    drawn();
+    const url = await picture;
+    return url ? { url, marks: [], look: board.theme } : null;
   }
 
   // ── A staged scene, drawn by the table's scene code ──
@@ -230,30 +194,19 @@ export async function createFigureRenderer(): Promise<FigureRenderer | null> {
     return { kind: 'mineSlot', pieceId: g.piece, slot: g.slot };
   }
 
-  async function drawScene(spec: SceneSpec, marks: readonly CalloutAt[], w: number, h: number): Promise<Rendered | null> {
-    const lib = await sceneLib();
-    if (!lib) return null;
-    table ??= new TableScene(lib);
-    overlay ??= new Overlay(lib);
-    if (!table.root.parent) scene.add(table.root, overlay.root);
-    table.root.visible = true;
-    overlay.root.visible = true;
+  async function drawScene(spec: SceneSpec, marks: readonly CalloutAt[], w: number, h: number, theme: ThemeId, drawn: () => void): Promise<Rendered | null> {
     const game = sceneState(spec);
     // The table draws one die per Mine beside the board: none in a picture.
     const shown: GameState = { ...game, mineCount: 0 };
-    const now = performance.now();
-    table.setColors((spec.colors ?? DEFAULT_COLORS).map(c => PLAYER_COLOR_HEX[c]));
-    table.setGame(null, now); // no drop-in animation for pieces "new" to this picture
-    table.setGame(shown, now);
-    table.side = { stacks: [FAR, FAR, FAR], deck: FAR, discard: FAR, dice: [] };
-    const az = -(spec.turn ?? 0) * Math.PI / 3;
-    table.rebuild(now, az);
-    const side = table.side;
-    overlay.setTargets(shown, side, { stackTop: () => 0, pile: () => 0 }, (spec.glow?.at ?? []).map(glowTarget), PLAYER_COLOR_HEX[spec.glow?.color ?? 'blue']);
+    const colors = (spec.colors ?? DEFAULT_COLORS).map(c => PLAYER_COLOR_HEX[c]);
     const ghost = spec.ghost;
-    overlay.setGhost(ghost ? { pieceType: ghost.type, q: ghost.q, r: ghost.r, rotation: ghost.rot ?? 0, valid: true } : null, shown);
-    woodGround.visible = true;
-    shadowGround.visible = false;
+    const board = await studio.board(theme, b => b.ready([shown], colors, ghost ? [{ type: ghost.type, id: 'ghost' }] : []));
+    if (!board) return null;
+    const kit = board.still, { overlay } = kit;
+    board.lay(kit, shown, colors, false, -(spec.turn ?? 0) * Math.PI / 3);
+    board.look.setTime(PORTAL_STILL_TIME);
+    overlay.setTargets(shown, kit.table.side, { stackTop: () => 0, pile: () => 0 }, (spec.glow?.at ?? []).map(glowTarget), PLAYER_COLOR_HEX[spec.glow?.color ?? 'blue']);
+    overlay.setGhost(ghost ? { pieceType: ghost.type, q: ghost.q, r: ghost.r, rotation: ghost.rot ?? 0, valid: true, pieceId: 'ghost' } : null, shown);
     const framed = spec.frame ? game.board.filter(p => spec.frame!.pieces.includes(p.id)) : [];
     let b = boardBounds(framed.length ? framed : game.board);
     if (framed.length) {
@@ -262,56 +215,48 @@ export async function createFigureRenderer(): Promise<FigureRenderer | null> {
     }
     for (const g of spec.glow?.at ?? []) if ('q' in g) b = unite(b, boardBounds([{ type: 'blank', coord: { q: g.q, r: g.r } }]));
     if (ghost) b = unite(b, boardBounds([{ type: ghost.type, coord: { q: ghost.q, r: ghost.r }, rotation: ghost.rot ?? 0 }]));
-    light(b, 20);
-    const points = marks.map(m => markAt(game, m));
+    const spots = { places: board.look.places, plate: plates(board.design), az: -(spec.turn ?? 0) * Math.PI / 3 };
+    const points = marks.map(m => markAt(game, m, spots));
     // Frame the markers too (they stand above the pieces), so none falls off the picture; a
     // close-up (spec.frame) is cropped tight to its pieces instead.
-    const top = spec.frame ? 12 : Math.max(10, ...points.map(p => p.y + 6));
+    const least = board.look.tall ? TALL_TOP : 0;
+    const top = Math.max(least, spec.frame ? 12 : Math.max(10, ...points.map(p => p.y + 6)));
     const rig = camera(w, h, b, top, spec.turn ?? 0, 1.04);
-    return snap(rig, w, h, points);
+    let picture: Promise<string | null> = Promise.resolve(null);
+    const draw = (): void => { picture = board.snapshot(rig.camera, w, h); };
+    if (board.stage.alone) board.stage.alone(b, draw); else { board.stage.near(b, 20); draw(); }
+    drawn();
+    const url = await picture;
+    return url ? { url, marks: points.map((m) => { const p = rig.project(m.x, m.y, m.z); return { x: p.x / w, y: p.y / h }; }), look: board.theme } : null;
   }
 
-  // The live view of the animated examples: its own scene, this renderer (one WebGL context).
-  let play: (PlayView & { dispose(): void }) | null = null;
-  let playMade: Promise<PlayView | null> | null = null;
+  // The live views of the animated examples: one for each board.
+  const views = new Map<Board, PlayView & { dispose(): void }>();
 
   return {
-    stage(): Promise<PlayView | null> {
-      if (lost) return Promise.resolve(null);
-      playMade ??= sceneLib().then(lib => {
-        if (!lib || lost) return null;
-        play = createPlayView({ renderer, canvas, ratio, lost: () => lost }, lib);
-        return play;
-      }).catch(() => null);
-      return playMade;
+    async stage(theme, states, colors): Promise<PlayView | null> {
+      const board = await studio.board(theme, b => b.ready(states, colors));
+      if (!board) return null;
+      for (const [b, v] of views) if (b.lost) { v.dispose(); views.delete(b); }
+      let v = views.get(board);
+      if (!v) views.set(board, v = createPlayView(board, t.lib, ratio));
+      return v;
     },
-    async render(job): Promise<Rendered | null> {
-      if (lost) return null;
+    async render(job, theme, drawn = (): void => undefined): Promise<Rendered | null> {
       try {
-        return job.t === 'model' ? await drawModel(job) : await drawScene(job.scene, job.marks ?? [], job.w, job.h);
+        return job.t === 'model' ? await drawModel(job, theme, drawn) : await drawScene(job.scene, job.marks ?? [], job.w, job.h, theme, drawn);
       } catch {
         return null;
       }
     },
     dispose(): void {
-      try {
-        play?.dispose();
-        table?.dispose();
-        overlay?.dispose();
-        atlas?.dispose();
-        wood.dispose();
-        woodGround.geometry.dispose();
-        (woodGround.material as THREE.Material).dispose();
-        shadowGround.geometry.dispose();
-        (shadowGround.material as THREE.Material).dispose();
-        void Promise.all(parts.values()).then(all => {
-          for (const p of all) for (const part of p ?? []) { part.geometry.dispose(); part.mat.dispose(); }
-        });
-        renderer.dispose();
-        renderer.forceContextLoss();
-      } catch {
-        /* already gone */
-      }
+      for (const v of views.values()) v.dispose();
+      views.clear();
+      studio.dispose();
+      atlas?.dispose();
+      void Promise.all(parts.values()).then(all => {
+        for (const p of all) for (const part of p ?? []) { part.geometry.dispose(); part.mat.dispose(); }
+      });
     },
   };
 }

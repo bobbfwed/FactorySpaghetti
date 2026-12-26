@@ -6,7 +6,7 @@
 // topdown=1, rotate=N (30-degree steps; positive turns the table anticlockwise), hud=0 (hide the controls), zoom=F (zoom in by F),
 // focus=pieceId (centre on a piece), teleporters=1 (draw a teleporter on every input and output of every
 // claimed building), materials=1 (fill every input and output of every claimed building with material,
-// to check what stands beside what), theme=printed|survey|mainboard|colony|frost. Sets window.__ready when the requested view is drawn.
+// to check what stands beside what), theme=printed|survey|colony|frost. Sets window.__ready when the requested view is drawn.
 
 import { createTable, planTransition, revealedStack, type Target, type Ghost, type PlayerColor, type Preview, type RouteSegment, type RouteTier } from '../src/table';
 import { createBotGame, playUntil, type BotGame, type BotKind } from '../src/table/botGame';

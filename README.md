@@ -2,7 +2,7 @@
 
 An online, isometric 3D version of the board game **Factory Spaghetti** (2–6 players). The aim is a game that looks and plays like the physical, 3D-printed game: the same pieces on the table and the same steps in a turn, with only legal moves on offer.
 
-![A Mine in the look Regolith Colony: conveyor belts curve out of it, run through the buildings and arch over each other](docs/screens/v0205-belts-mine.png)
+![A Mine in the look Regolith Colony: conveyor belts of all four players curve out of it, arch over each other and run underground where a building is in their way](docs/screens/v0205-belts-mine.png)
 
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
@@ -12,7 +12,7 @@ The digital version is **0.2.05** and it plays **Factory Spaghetti rules v0.71**
 
 ## The game today
 
-The start menu, with a game of bots being played on the table behind it. The background shows the five looks of the board in turn, starting with Regolith Colony:
+The start menu, with a game of bots being played on the table behind it. The background shows the four looks of the board in turn, starting with Regolith Colony:
 
 ![The start menu on a desktop, with a game in the look Regolith Colony on the table behind it](docs/screens/v0205-menu-desktop.png)
 
@@ -20,13 +20,13 @@ The game on a desktop, in the middle of a game on your Actions step: the other p
 
 ![The game screen on a desktop, in the look Regolith Colony](docs/screens/v0205-desktop-actions.png)
 
-The spaghetti: late in a game the belts of all four players wind from the Mines through factories and across each other, and where belts cross, the one laid later arches over the others. Here in the look Orbital Survey. (This board and the one at the top of the page were made up for the pictures, with every belt laid as a legal move; `dev/spaghetti.html` rebuilds them.)
+The spaghetti: late in a game the belts of all four players wind from the Mines through factories and across each other, and where belts cross, the one laid later arches over the others. In the 3D worlds, a belt that crosses a building's piece runs under the ground there, and you can still see its path faintly. The picture shows the look Orbital Survey, where belts lie on top. (This board and the one at the top of the page were made up for the pictures, with every belt laid as a legal move; `dev/spaghetti.html` rebuilds this one.)
 
 ![A late-game board in the look Orbital Survey, with belts of four colours crossing between two Mines](docs/screens/v0205-belts-wide.png)
 
 ### Looks of the board
 
-The host chooses one of five looks for everyone at the table, in the lobby or during the game: two are 3D worlds, two are like printed cardboard, and one is the original 3D-printed game. The pictures show the same board in each look.
+The host chooses one of four looks for everyone at the table, in the lobby or during the game: two are 3D worlds, one is like printed cardboard, and one is the original 3D-printed game. The pictures show the same board in each look.
 
 3D worlds: **Regolith Colony** (the look of new games) and **Frost Moon**.
 
@@ -35,16 +35,10 @@ The host chooses one of five looks for everyone at the table, in the lobby or du
 <img src="docs/screens/v0205-look-frost.png" width="49%" alt="Frost Moon: the same board on a blue ice moon at night, with glowing belts">
 </p>
 
-Like printed cardboard: **Orbital Survey** and **Mainboard**.
+Like printed cardboard: **Orbital Survey**. The original pieces: **3D-printed**.
 
 <p>
 <img src="docs/screens/v0205-look-survey.png" width="49%" alt="Orbital Survey: the same board as a base on an asteroid, photographed from above">
-<img src="docs/screens/v0205-look-mainboard.png" width="49%" alt="Mainboard: the same board as one large, dark circuit board">
-</p>
-
-The original pieces: **3D-printed**.
-
-<p>
 <img src="docs/screens/v0205-look-printed.png" width="49%" alt="3D-printed: the same board with the light hex tiles and black symbols of the printed game">
 </p>
 
@@ -70,7 +64,7 @@ More screens of the built game are in [docs/screens](docs/screens); the converte
 
 ## Release history
 
-- **0.2.05** (25 December 2026): four new looks of the board (two like printed cardboard, two 3D worlds), chosen by the host for everyone at the table; new games start with Regolith Colony.
+- **0.2.05** (25 December 2026): three new looks of the board (one like printed cardboard, two 3D worlds), chosen by the host for everyone at the table; new games start with Regolith Colony.
 - **0.2.04** (23 December 2026): the board piece just placed can be taken back until you roll; belts no longer hide Control Modules; a quick second tap no longer ends your actions.
 - **0.2.03** (20 December 2026): a voice reads the introduction and calls out your turn; online games hold together better on phones (a locked host phone, a second tab, a dead connection).
 - **0.2.02** (19 December 2026): a solo game can be paused; laying belts on a phone is easier (taps find the nearest connection point, an ✕ cancels a route).
@@ -98,7 +92,7 @@ The full list of changes is in [CHANGELOG.md](CHANGELOG.md).
 - **Play online with a room code.** One player hosts in their browser; the others join with a 5-letter code or an invite link. There is no game server: browsers connect to each other directly.
 - **Chat with the others at the table.** In an online room everyone can send short text messages to everyone, in the lobby, during the game and at game over: a chat button with an unread count, new messages shown on the screen for 30 seconds without opening the chat, and **Mute** per device. The last 100 messages are kept in the saved game.
 - **Save and resume anywhere.** A game can be saved as a link or a small file, sent to another device, and resumed on a later day.
-- **A 3D table that matches the printed game.** Hex tiles with belt holes, black belt stubs, green material symbols and yellow power bolts, numbered Control Modules in a tray, chain-link belts, meeples and materials, modelled from the designer's own print files. The host can also choose one of four other looks for everyone at the table.
+- **A 3D table that matches the printed game.** Hex tiles with belt holes, black belt stubs, green material symbols and yellow power bolts, numbered Control Modules in a tray, chain-link belts, meeples and materials, modelled from the designer's own print files. The host can also choose one of three other looks for everyone at the table.
 - **An interface that follows the rulebook.** The four steps of a turn are always on screen, the pieces you may touch light up, and each move is "pick up, see where it can go, put down, confirm".
 - **Tap the board to learn about it.** A tap on any part that offers no move (a building, a Mine and its meeple points, a blank tile, a belt, a teleporter, a stack, the deck) opens a short card: what it is doing right now, how it works, a small example picture for buildings, and a link into the game guide. It works off turn and for visitors, and can be turned off for a game.
 - **A game guide in the app** (start menu and in the game): a table of contents, a page per topic written for how you play on screen, "How exactly does this work?" fine print taken from the rules engine, and "What changed", a change log of the rules by rules version that starts from the printed rulebook. Its text lives in `src/ui/guide/content`, with every number read from the engine's config.

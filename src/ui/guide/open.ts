@@ -4,6 +4,7 @@
 
 import { h } from '../dom';
 import { icon } from '../icons';
+import { NEW_GAME_THEME, type ThemeId } from '../../themes';
 
 let host: HTMLElement | null = null;
 let guideOpen = false;
@@ -25,6 +26,27 @@ export function setGuideOpen(open: boolean): void {
   if (open === guideOpen) return;
   guideOpen = open;
   for (const fn of [...guideWatchers]) fn(open);
+}
+
+/** The look its pictures are drawn in: the current game's (mount.ts says it). */
+let look: ThemeId = NEW_GAME_THEME;
+const lookWatchers = new Set<() => void>();
+
+export function guideLook(): ThemeId {
+  return look;
+}
+
+/** The look of the board on the screen now has changed, or another screen shows: an open guide follows at once. */
+export function setGuideLook(id: ThemeId): void {
+  if (id === look) return;
+  look = id;
+  for (const fn of [...lookWatchers]) fn();
+}
+
+/** Be told when the look changes. Returns the way to stop. */
+export function onGuideLook(fn: () => void): () => void {
+  lookWatchers.add(fn);
+  return () => { lookWatchers.delete(fn); };
 }
 
 /** Where the guide overlay goes (mount.ts gives it its own element beside the screens). */

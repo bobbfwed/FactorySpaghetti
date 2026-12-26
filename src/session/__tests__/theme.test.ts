@@ -10,11 +10,13 @@ import { ClientSession, promoteToHost } from '../clientSession';
 import { packLink, packSaveFile, readSaveFile, toSave, unpackLink, validateSave, type SaveEnvelope } from '../save';
 import { LAYOUT_REVISION, encodeSave } from '../linkCodec';
 import { normalizeSettings } from '../pacing';
-import { NEW_GAME_THEME, THEMES, UNSAID_THEME, themeOf } from '../../themes';
+import { NEW_GAME_THEME, THEMES, UNSAID_THEME, isThemeId, themeOf } from '../../themes';
 import { ManualScheduler, findState, join, newLobby, playingRoom, settle } from './helpers';
 
 /** A save link made by the code of app 0.2.4 (link layout revision 7), a 2-player game in its actions step. Kept as text. */
 const LINK_0_2_4 = 'v2.sIICcAPi17rKzaMC4yLjQrMjRmNDZhN4MhkYGpucmTIRSknp6agoBABkFubgAQZCZWEgAQAfogXEEBC_hQsgnsgAAC2jt_eFAATMMAykGMZBjGIwAhFM9XjCCEBEEpjoSpbGufCMh7EEEACkAANgABCBEEh0JUtjXPhGQy7EAAACkCcA2AAATBhGIAmAAOrECAAJG0GF1EQAqIRMAAaykBAHwgIxsIOsDLgAAEngAAAsUAAAbALgE5UYlqS843IBAjWBEUyMUCAaNJUCcF5zKYsgIQgZMiUtwRvlhWMyXEyTwjKjskwwhUOqgNGY4LmDAdhhyKCEAJIjAQAIAAAACQhuAYAAhm5zfA';
+/** A save link made by app 0.2.5 as first released (commit 592a4bb), its look Mainboard. Kept as text. */
+const LINK_MAINBOARD = 'v2.sIMCgAPi17rKzaMC4yLjUrNTkyYTRiYoMhkYGpucmTIRSknp6agoBABkFubgAQZCZWEgAQAfogXEEBC_hQsgn2gAGAAto7f3hQAEzDAMpBjGQYxiMAIRTPV4wghARBKY6EqWxrnwjIexBBAApAADYAAQgRBIdCVLY1z4RkMuxAAAApAnANgAAEwYRiAJgADqxAgACRtBhdREAKiETAAGspAQB8ICMbCDrAy4AABJ4AAALFAAAGwC4BOVGJakvONyAQI1gRFMjFAgGjSVAnBecymLICEIGTIlLcEb5YVjMlxMk8Iyo7JMMIVDqoDRmOC5gwHYYcighACSIwEACAAAAAkIbgGAACYzQ7c';
 const META = { savedAt: 1_766_000_000_000, app: '0.2.5+abc1234' };
 const game = findState(2, s => s.phase === 'actions' && s.pendingFactoryOps.length === 0 && s.round >= 2);
 const roomWith = (theme: Room['settings']['theme']): Room =>
@@ -49,7 +51,7 @@ describe('the host chooses the look of the board', () => {
 
   it('refuses a look that does not exist, and changes nothing else of that request', async () => {
     const { host, me } = await newLobby();
-    for (const bad of ['', 'gold', 'toString', 3, null, {}, ['frost']]) {
+    for (const bad of ['', 'gold', 'toString', 'mainboard', 3, null, {}, ['frost']]) {
       expect(await me.configure({ theme: bad as never, playerCount: 2 })).toMatchObject({ ok: false, error: { code: 'BAD_SETTINGS' } });
     }
     expect(host.room.settings).toMatchObject({ theme: NEW_GAME_THEME, playerCount: 4 });
@@ -93,12 +95,12 @@ describe('the host chooses the look of the board', () => {
   });
 
   it('while a resumed game waits for the host', async () => {
-    const host = resumed(toSave(roomWith('survey'), META));
+    const host = resumed(toSave(roomWith('frost'), META));
     expect(host.room.hold).toBe(true);
     const ann = new ClientSession(host.connectLocal(), { name: 'Ann', token: 'tok-ann-0123456789' });
     await settle();
-    expect(await ann.configure({ theme: 'mainboard' })).toEqual({ ok: true });
-    expect(host.room.settings.theme).toBe('mainboard');
+    expect(await ann.configure({ theme: 'survey' })).toEqual({ ok: true });
+    expect(host.room.settings.theme).toBe('survey');
     host.dispose();
   });
 
@@ -160,6 +162,27 @@ describe('the look in saves', () => {
     const none = toSave(roomWith('printed'), META, { forLink: true });
     delete (none.room.settings as Partial<Room['settings']>).theme;
     expect(encodeSave(none)!.length).toBe(withLook.length);
+  });
+
+  it('the look that left the game (Mainboard): a link, a save file, a report and a room that name it show Orbital Survey', async () => {
+    expect([isThemeId('mainboard'), themeOf('mainboard'), THEMES.some(t => t.name === 'Mainboard')]).toEqual([false, 'survey', false]);
+    const raw = JSON.parse(JSON.stringify(toSave(roomWith('frost'), META))) as SaveEnvelope;
+    (raw.room.settings as unknown as Record<string, unknown>).theme = 'mainboard';
+    const link = await unpackLink(LINK_MAINBOARD);
+    expect(link.app).toBe('0.2.5+592a4bb');
+    for (const save of [link, await readSaveFile(await packSaveFile(raw)), validateSave(raw)]) {
+      expect(save.room.settings.theme).toBe('survey');
+      const host = resumed(save);
+      expect(host.room.settings.theme).toBe('survey');
+      // Written again, it names Orbital Survey.
+      expect((await unpackLink(await packLink(toSave(host.room, META, { forLink: true })))).room.settings.theme).toBe('survey');
+      host.dispose();
+    }
+    // A room as the released version holds it (hand-over to a new host), and a report's room.
+    expect(normalizeSettings({ ...defaultSettings(), theme: 'mainboard' as never }).theme).toBe('survey');
+    const next = promoteToHost(raw.room, 1, { hostToken: 'tok-bea-0123456789', scheduler: new ManualScheduler() });
+    expect(next.room.settings.theme).toBe('survey');
+    next.dispose();
   });
 
   it('a look this version does not know (a newer version, a damaged file): the save loads with the 3D-printed one', () => {

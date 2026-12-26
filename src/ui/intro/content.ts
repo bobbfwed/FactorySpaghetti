@@ -478,6 +478,8 @@ export const INTRO: readonly IntroScene[] = [
         scene: { pieces: [MINE, { id: 'pf', type: 'plateFact', q: -1, r: 0, rot: 3, claims: [[0, 3]], input: ['ore'] }] },
         turn: { seat: 0, phase: 'placeMeeple', order: [1, 0] },
       },
+      // Seen from the other side: the meeple stands in front of the building.
+      turn: 3,
       portraitTurn: 1.5,
       side: { player: 0, tray: true, upgrades: true },
     },
@@ -499,6 +501,8 @@ export const INTRO: readonly IntroScene[] = [
     title: 'The meeple',
     board: {
       start: MEEPLE_START,
+      // Seen from the other side: the meeple stands in front of the building.
+      turn: 3,
       portraitTurn: 1.5,
       side: { player: 0, holdings: [0], upgrades: true },
     },
@@ -544,7 +548,7 @@ export const INTRO: readonly IntroScene[] = [
         turn: { seat: 1, phase: 'roll' },
         players: [{ materials: { ore: 1 } }],
       },
-      portraitTurn: 1.5,
+      portraitTurn: 4.5,
       // Close on the two buildings with their Teleporters (the Mine runs off the edge).
       frame: { pieces: ['tout', 'tin'], pad: 4 },
       side: { player: 0, holdings: [0], roll: true },

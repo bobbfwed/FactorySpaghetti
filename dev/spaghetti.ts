@@ -6,7 +6,7 @@
 //   /dev/spaghetti.html?show=table  the bare 3D table with that position, full window, no game
 //                                   interface; window.__shot steers the camera for screenshots
 // Options: seed=N (another seed with the same recipe); with show=table also theme=printed|survey|
-// mainboard|colony|frost.
+// colony|frost.
 
 import { RECIPE, buildSpaghetti, denseAreas, names, type Built } from '../src/play/__tests__/spaghettiFixture';
 import { packSaveFile, toSave } from '../src/session/save';

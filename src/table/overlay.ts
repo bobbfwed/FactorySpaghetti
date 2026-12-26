@@ -111,7 +111,8 @@ export class Overlay {
       case 'point': {
         if (t.point < 0 || t.point >= pointCount(piece)) return;
         const p = pointWorld(piece, t.point);
-        point(p.x, TILE_TOP + 0.5, p.z, 5);
+        // (A Mine's ways out are lit in the introduction's pictures: in a 3D look on their conveyors, not under them.)
+        point(p.x, TILE_TOP + 0.5 + (places.seated && piece.type === 'mine' ? places.beltTop : 0), p.z, 5);
         return;
       }
       case 'buffer': {
@@ -188,6 +189,9 @@ export class Overlay {
   dispose(): void {
     this.setGhost(null, null);
     this.glow.dispose();
+    this.markers.mesh.geometry.dispose();
+    this.markers.material.dispose();
+    this.markers.dispose();
     this.root.clear();
   }
 }

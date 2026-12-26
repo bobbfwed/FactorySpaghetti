@@ -376,6 +376,8 @@ export const MEEPLE_PLAY: PlayExample = {
     turn: { seat: 0, phase: 'placeMeeple', order: [0, 1, 2] },
   },
   colors: ['blue', 'red', 'green'],
+  // Seen from the other side: the meeple stands in front of the building.
+  turn: 3,
   aspect: 16 / 9,
   side: { player: 1, holdings: [0, 1, 2], upgrades: true },
   steps: [

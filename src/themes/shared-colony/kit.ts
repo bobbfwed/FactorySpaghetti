@@ -170,7 +170,7 @@ export function pathBelt(points: readonly P2[], y = TOP, size = { width: 9, heig
     const p = place(s), a = place(Math.max(0, s - 0.8)), b = place(Math.min(total, s + 0.8)), l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     return { x: p.x, z: p.z, tx: (b.x - a.x) / l, tz: (b.z - a.z) / l, y, slope: 0 };
   };
-  return { id: 'path', index: 0, from: 0, to: 0, owner: 'blue', color: '#000000', length: total, s0: 0, s1: total, at, chainStart: 0, chainLength: 0, size, cargo: [], prev: { pos: 0, joins: 'none' }, next: { pos: 0, joins: 'none' }, curve: null as unknown as PieceBelt['curve'] };
+  return { id: 'path', index: 0, from: 0, to: 0, owner: 'blue', color: '#000000', length: total, s0: 0, s1: total, at, chainStart: 0, chainLength: 0, buried: null, size, cargo: [], prev: { pos: 0, joins: 'none' }, next: { pos: 0, joins: 'none' }, curve: null as unknown as PieceBelt['curve'] };
 }
 
 /** A way as a path from the tile's edge inwards, and straight on for `into` mm past its end (negative: that much shorter). */

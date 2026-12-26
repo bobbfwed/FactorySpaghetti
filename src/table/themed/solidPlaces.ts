@@ -5,6 +5,7 @@ import type { Belt, BoardPiece, GameState, PlayerId } from '../../engine/state';
 import { boardBelts, DEFAULT_BELT_SIZE, type BoardBelt, type BoardBelts } from '../../themes/lib/belts';
 import { kindOf, pieceInfo } from '../../themes/lib/pieceInfo';
 import type { PlayerColor, SolidDesign } from '../../themes/lib/types';
+import { SINK, under } from '../../themes/lib/underground';
 import { PLAYER_COLOR_IDS } from '../../session/playerColors';
 import { teleporterOn } from '../../engine/rules/teleporters';
 import { BUFFER_MATERIAL_SCALE, TILE_TOP, BELT_THICKNESS, modelToWorld, piecePlacement, worldToAxial, worldToModel, type XZ } from '../layout';
@@ -54,7 +55,7 @@ export class DesignBelts {
 
 /** A design's lift samples (from where the material comes to where it goes) as a profile read from point `from`. */
 export function profileOf(b: Pick<BoardBelt, 'lift' | 'length' | 'from'>, from: number): LiftProfile {
-  const max = Math.max(...b.lift);
+  const max = Math.max(...b.lift.map(Math.abs));
   if (!(max > 1e-6)) return { len: b.length, max: 0, lift: [], slope: [] };
   const lift = b.from === from ? b.lift : [...b.lift].reverse(), n = lift.length - 1, step = b.length / n;
   const slope = lift.map((_, i) => { const a = Math.max(0, i - 1), z = Math.min(n, i + 1); return (lift[z]! - lift[a]!) / ((z - a) * step); });
@@ -119,17 +120,18 @@ const STEP = 2.5;
 
 /** The way of a travelling material (flowPath.ts, on the printed places) on a design's own belts and spots. */
 function wayOver(places: Places, belts: BoardBelts, game: Game, path: readonly XZ[]): FlowPoint[] {
-  const height = (p: XZ): number => {
+  const at = (p: XZ): FlowPoint => {
     const cell = worldToAxial(p.x, p.z), piece = pieceAt(game.board, cell.q, cell.r);
-    let best = 1.2, y = TILE_TOP;
+    let best = 1.2, y = TILE_TOP, deep = 0;
     for (const b of (piece && belts.byPiece.get(piece.id)) || []) {
       const m = worldToModel(piecePlacement(piece!), p.x, p.z);
       for (let s = b.s0; s <= b.s1 + 1; s += 1) {
         const f = b.at(s), d = Math.hypot(f.x - m.x, f.z - m.z);
-        if (d < best) { best = d; y = f.y; }
+        if (d < best) { best = d; deep = under(b, s); y = f.y - SINK * deep; }
       }
     }
-    return y + places.beltTop - TILE_TOP - BELT_THICKNESS;
+    const lift = y + places.beltTop - TILE_TOP - BELT_THICKNESS;
+    return deep > 0 ? { x: p.x, z: p.z, lift, under: deep } : { x: p.x, z: p.z, lift };
   };
   const line: XZ[] = [];
   path.forEach((p, i) => {
@@ -137,13 +139,13 @@ function wayOver(places: Places, belts: BoardBelts, game: Game, path: readonly X
     if (a) { const n = Math.floor(Math.hypot(p.x - a.x, p.z - a.z) / STEP); for (let k = 1; k <= n; k++) line.push({ x: a.x + ((p.x - a.x) * k) / (n + 1), z: a.z + ((p.z - a.z) * k) / (n + 1) }); }
     line.push(p);
   });
-  const out = line.map((p): FlowPoint => ({ x: p.x, z: p.z, lift: height(p) }));
+  const out = line.map(at);
   // It starts and ends in a buffer (or a Mine): at the design's own place for it.
   for (const i of [0, out.length - 1]) {
-    const at = out[i];
-    if (!at) continue;
-    const cell = worldToAxial(at.x, at.z), piece = pieceAt(game.board, cell.q, cell.r);
-    const spot = piece && nearestSlot(piece, at);
+    const end = out[i];
+    if (!end) continue;
+    const cell = worldToAxial(end.x, end.z), piece = pieceAt(game.board, cell.q, cell.r);
+    const spot = piece && nearestSlot(piece, end);
     if (spot) { const m = places.material(piece, spot.buffer, spot.slot); out[i] = { x: m.x, z: m.z, lift: m.y - TILE_TOP - BELT_THICKNESS }; }
   }
   return out;

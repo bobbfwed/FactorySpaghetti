@@ -6,9 +6,9 @@
 // Tesseract Factory a large pale processor package with its lid off; a Power Plant a coin cell
 // between two rows of capacitors. The variants differ in small things only.
 
-import { runOn, stackedSquares, wayArrows, wayMeets } from '../lib/flat';
-import type { P2, PieceInfo } from '../lib/types';
-import { TAU, UPGRADE_BLUE, at, between, box, fillCircle, halo, inputKinds, linear, radial, signSpots, strokeCircle, type Ctx, type Rng } from '../shared-mainboard/kit';
+import { runOn, stackedSquares, wayArrows, wayMeets } from '../../lib/flat';
+import type { P2, PieceInfo } from '../../lib/types';
+import { TAU, UPGRADE_BLUE, at, between, box, fillCircle, halo, inputKinds, linear, radial, signSpots, strokeCircle, type Ctx, type Rng } from '../_shared-B/kit';
 import { C, boltMark, can, chipBody, chipPart, choke, coinCell, fins, goldLanes, heatPipe, label, laneArrow, legs, materialMark, plusMark, screw, silkBox, spiral, terminal, toroid, traces } from './parts';
 import { BUS, busToVias, corners, drawNet, net, onEdge, pigtails, type Net } from './routing';
 

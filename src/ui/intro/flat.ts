@@ -22,6 +22,7 @@ import type { FigModel } from '../guide/figures/types';
 import { BUILDING_NAME } from '../guide/content/facts';
 import { chainRows, powerRows, standInRows, type ChainFactory } from './chain';
 import { BONUS_TITLE, bonusKindsOf, bonusRows, notAvailable, toWinOf, winRows } from './winning';
+import { INTRO_LOOK } from './look';
 import type { BonusKind } from '../../engine/config';
 import type { FlatPicture, IntroGroup } from './types';
 
@@ -65,7 +66,7 @@ export class MaterialPictures {
   private load(model: FigModel, big: boolean): void {
     const job = picJob({ model }, false, big);
     if (!job || !this.cache) return;
-    void this.cache.get(job).then(res => {
+    void this.cache.get(job, INTRO_LOOK).then(res => {
       this.urls.set(model, res?.url ?? null);
       for (const el of [...this.waiting]) {
         if (el.dataset.fig !== model) continue;

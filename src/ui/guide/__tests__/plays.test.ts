@@ -601,6 +601,25 @@ describe('the example player', () => {
     });
   });
 
+  it('asks for its picture again before a step plays when it was let go in a quiet spell', async () => {
+    const stage = fakeStage();
+    let live = true, asked = 0;
+    const own = stage.prepare.bind(stage);
+    Object.defineProperty(stage, 'live', { get: () => live });
+    stage.prepare = (): Promise<boolean> => { asked++; live = true; return own(); };
+    const { p } = makePlayer({ stage });
+    p.show();
+    await flush();
+    expect(asked).toBe(1);
+    p.next();
+    await flush();
+    expect(asked).toBe(1);
+    live = false;
+    p.next();
+    await flush();
+    expect(asked).toBe(2);
+  });
+
   it('announces a step only when the reader pressed a button', async () => {
     const { p, clock, uis } = makePlayer();
     p.setVisible(1);
@@ -614,7 +633,7 @@ describe('the example player', () => {
 });
 
 describe('the shared renderer and the examples', () => {
-  const view = (): PlayView => ({ alive: true, ratio: 1, use: vi.fn(), show: vi.fn(), animate: vi.fn(), draw: vi.fn(() => false), where: vi.fn(() => null) });
+  const view = (): PlayView => ({ alive: true, ratio: 1, use: vi.fn(), show: vi.fn(), animate: vi.fn(), draw: vi.fn(() => false), where: vi.fn(() => null), module: vi.fn(() => null) });
   it('hands out the live view of the one renderer, keeps it while an example plays, and gives it back after', async () => {
     const timers: (() => void)[] = [];
     const r: FigureRenderer & { disposed: number } = { disposed: 0, render: async (): Promise<null> => null, stage: async (): Promise<PlayView> => view(), dispose: (): void => { r.disposed++; } };

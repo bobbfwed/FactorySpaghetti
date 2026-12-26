@@ -12,7 +12,8 @@ import { beltCurve, sampleCurve } from '../../table/layout';
 import { within } from '../lib/solid';
 import { clamp, edgeFrame, edgeSymmetricNoise, makeRng, poissonPoints, portDistance, smoothstep } from '../lib/noise';
 import { localPiece } from '../lib/pieceInfo';
-import type { P2, PieceInfo } from '../lib/types';
+import type { P2, PieceInfo, Port } from '../lib/types';
+import { outsideSlot, slotCorners } from '../lib/underground';
 import { TAU, TOP } from '../shared-colony/kit';
 import { ground } from './materials';
 import { triangulate } from './triangulate';
@@ -31,6 +32,8 @@ export interface GroundSpec {
   readonly shade?: (x: number, z: number) => number;
   /** Discs the ground is left out of (a mine's pit). */
   readonly holes?: readonly { readonly x: number; readonly z: number; readonly r: number }[];
+  /** Belt points whose slot is cut out of the ground (lib/underground.ts). */
+  readonly slots?: readonly Port[];
   /** Hidden under something: no corners are spent there. */
   readonly bare?: (x: number, z: number) => boolean;
 }
@@ -92,13 +95,13 @@ function makeGround(p: PieceInfo, o: GroundSpec, far: boolean): Ground {
   for (const e of p.edges) for (let i = 0; i < perEdge; i++) { rim.push(pts.length); pts.push({ x: e.a.x + ((e.b.x - e.a.x) * i) / perEdge, z: e.a.z + ((e.b.z - e.a.z) * i) / perEdge }); }
   const shown = far ? [...craters].sort((a, b) => b.r - a.r).filter(c => c.r >= 3.4).slice(0, 3) : craters;
   const reach = (c: Crater): number => (far ? c.r * 1.1 + 2.5 : c.r * 1.75 + 1.6);
-  const holes = o.holes ?? [];
+  const holes = o.holes ?? [], slots = o.slots ?? [];
   const open = (x: number, z: number): boolean => shown.every(c => Math.hypot(c.x - x, c.z - z) > reach(c)) && holes.every(h => Math.hypot(h.x - x, h.z - z) > h.r + (far ? 4 : 2.2));
   const gap = far ? 19 : 6.6, xs = p.outline.map(q => q.x), zs = p.outline.map(q => q.z);
   for (let j = Math.floor(Math.min(...zs) / (gap * 0.866)); j * gap * 0.866 <= Math.max(...zs); j++) {
     for (let i = Math.floor(Math.min(...xs) / gap) - 1; i * gap <= Math.max(...xs); i++) {
       const x = (i + (j & 1 ? 0.5 : 0) + (shake() - 0.5) * 0.3) * gap, z = (j + (shake() - 0.5) * 0.3) * gap * 0.866;
-      if (edgeFrame(p, x, z).d < gap * 0.55 || !within(p.outline, { x, z }) || !open(x, z) || o.bare?.(x, z)) continue;
+      if (edgeFrame(p, x, z).d < gap * 0.55 || !within(p.outline, { x, z }) || !open(x, z) || o.bare?.(x, z) || slots.some(q => outsideSlot(q, x, z) < (far ? 3 : 1.6))) continue;
       if (((far ? o.farPoints : o.points) ?? []).some(q => Math.hypot(q.x - x, q.z - z) < (far ? 6 : 2.4))) continue;
       pts.push({ x, z });
     }
@@ -115,13 +118,18 @@ function makeGround(p: PieceInfo, o: GroundSpec, far: boolean): Ground {
     const n = far ? 12 : 28;
     for (let i = 0; i < n; i++) { const a = ((i + (shake() - 0.5) * 0.2) / n) * TAU, r = h.r + (shake() - 0.5) * 0.2; pts.push({ x: h.x + r * Math.cos(a), z: h.z + r * Math.sin(a) }); }
   }
+  // The slots' edges, set so close that the triangles follow them.
+  for (const q of slots) slotCorners(q).forEach((a, i, all) => {
+    const b = all[(i + 1) % 4]!, m = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / (far ? 3.4 : 1.8));
+    for (let j = 0; j < m; j++) pts.push({ x: a.x + ((b.x - a.x) * j) / m, z: a.z + ((b.z - a.z) * j) / m });
+  });
   const extra = (far ? o.farPoints : o.points) ?? [];
   for (const q of extra) pts.push(q);
 
   const tris = triangulate(pts), index: number[] = [];
   for (let t = 0; t < tris.length; t += 3) {
     const a = pts[tris[t]!]!, b = pts[tris[t + 1]!]!, c = pts[tris[t + 2]!]!, x = (a.x + b.x + c.x) / 3, z = (a.z + b.z + c.z) / 3;
-    if (holes.some(h => Math.hypot(h.x - x, h.z - z) < h.r - 0.4)) continue;
+    if (holes.some(h => Math.hypot(h.x - x, h.z - z) < h.r - 0.4) || slots.some(q => outsideSlot(q, x, z) < -1e-3)) continue;
     if (p.hexCentres.length > 1 && !within(p.outline, { x, z })) continue;
     index.push(tris[t]!, tris[t + 1]!, tris[t + 2]!);
   }
@@ -153,9 +161,9 @@ function makeGround(p: PieceInfo, o: GroundSpec, far: boolean): Ground {
 }
 
 const kept = new Map<string, Ground>();
-/** The ground of a kind and variant, made once. The mesh's geometry is shared by every piece that shows it. */
-export function groundOf(p: PieceInfo, variant: number, far: boolean, spec: () => GroundSpec): Ground {
-  const key = `${p.kind}|${variant}|${far ? 'far' : 'near'}`;
+/** The ground of a kind and variant (`cut`: with which slots), made once. The mesh's geometry is shared by every piece that shows it. */
+export function groundOf(p: PieceInfo, variant: number, far: boolean, spec: () => GroundSpec, cut = ''): Ground {
+  const key = `${p.kind}|${variant}|${far ? 'far' : 'near'}|${cut}`;
   let g = kept.get(key);
   if (!g) kept.set(key, g = makeGround(p, spec(), far));
   // A mesh can stand in one place only: every piece gets its own, on the same geometry.

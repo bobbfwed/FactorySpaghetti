@@ -255,7 +255,7 @@ export function freeSpaces(pieces: readonly ScenePiece[]): { q: number; r: numbe
 export const MINE_FIGURE: FigureBlock = {
   k: 'figure',
   alt: 'The first Mine, with markers on an ore exit of its larger half, an ore exit of its smaller half, its resource point and its upgrade point.',
-  caption: 'The first Mine. Ore leaves it where the printed rays and tracks reach the edge.',
+  caption: 'The first Mine. Ore leaves it where the ways out reach its edge.',
   show: {
     kind: 'scene',
     scene: { pieces: [{ id: 'mine-1', type: 'mine', q: 0, r: 0 }], aspect: 16 / 9 },
@@ -271,7 +271,7 @@ export const MINE_FIGURE: FigureBlock = {
 
 export const FACTORY_TILE_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: 'A Sphere Factory claimed with Control Module 6, holding Ore and a Plate in its input and a Sphere in its output, with markers on the input, the output, a belt hole and the Control Module.',
+  alt: 'A Sphere Factory claimed with Control Module 6, holding Ore and a Plate in its input and a Sphere in its output, with markers on the input, the output, a connection point for belts and the Control Module.',
   caption: 'A Sphere Factory, claimed by Blue, with a full input and a finished Sphere in its output.',
   show: {
     kind: 'scene',
@@ -279,8 +279,8 @@ export const FACTORY_TILE_FIGURE: FigureBlock = {
     callouts: [
       { mark: '1', at: { piece: 'sf', buffer: 'input' }, text: '**Input**: one slot for each material the recipe needs, here an Ore and a Plate.' },
       { mark: '2', at: { piece: 'sf', buffer: 'output' }, text: '**Output**: holds one finished material.' },
-      { mark: '3', at: { piece: 'sf', point: 4 }, text: 'A **belt hole** (connection point): anyone\'s belt may end here.' },
-      { mark: '4', at: { piece: 'sf', centre: true, dz: -22 }, text: 'A **Control Module**: Blue has claimed the building, and it runs when the dice show 6.' },
+      { mark: '3', at: { piece: 'sf', point: 4 }, text: 'A **connection point** for belts: anyone\'s belt may end here.' },
+      { mark: '4', at: { piece: 'sf', module: 0 }, text: 'A **Control Module**: Blue has claimed the building, and it runs when the dice show 6.' },
     ],
   },
 };
@@ -299,9 +299,9 @@ export const CLAIMED_FIGURE: FigureBlock = {
       ],
     },
     callouts: [
-      { mark: '1', at: { piece: 'pf', centre: true, dz: -22 }, text: 'Blue\'s Control Module 5: this Plate Factory activates when the dice show 5.' },
-      { mark: '2', at: { piece: 'sf', centre: true, dz: -22 }, text: 'Two of Blue\'s modules on one building: it activates on a 4 and on a 9.' },
-      { mark: '3', at: { piece: 'tf', centre: true, dz: -22 }, text: 'Red\'s Tesseract Factory: Blue cannot put a module on it.' },
+      { mark: '1', at: { piece: 'pf', module: 0 }, text: 'Blue\'s Control Module 5: this Plate Factory activates when the dice show 5.' },
+      { mark: '2', at: { piece: 'sf', module: 1 }, text: 'Two of Blue\'s modules on one building: it activates on a 4 and on a 9.' },
+      { mark: '3', at: { piece: 'tf', module: 0 }, text: 'Red\'s Tesseract Factory: Blue cannot put a module on it.' },
     ],
   },
 };
@@ -345,6 +345,30 @@ export const BELT_RULE_FIGURE: FigureBlock = {
     callouts: [
       { mark: '✓', at: { piece: 'l', belt: 0 }, text: 'Its two ends are straight across the tile from each other: far enough apart.' },
       { mark: '✗', at: { piece: 'r', belt: 0 }, text: 'Its two ends are only two points apart, across one corner. The game does not allow it.' },
+    ],
+  },
+};
+
+export const BELT_PAST_FIGURE: FigureBlock = {
+  k: 'figure',
+  alt: 'Blue\'s belt crosses the piece with Red\'s Plate Factory, from the Mine to the input of Blue\'s own Plate Factory. The Ore lies in Blue\'s input; Red\'s input is empty.',
+  caption: 'Blue\'s belt crosses Red\'s piece on its way to Blue\'s Plate Factory.',
+  show: {
+    kind: 'scene',
+    scene: {
+      pieces: [
+        { id: 'mine-1', type: 'mine', q: 0, r: 0 },
+        { id: 'rpf', type: 'plateFact', q: -1, r: 0, rot: 1, claims: [[1, 5]] },
+        { id: 'bpf', type: 'plateFact', q: -2, r: 0, rot: 3, claims: [[0, 4]], input: ['ore'] },
+      ],
+      belts: [{ piece: 'rpf', a: 5, b: 11 }],
+      aspect: 2,
+      // Close on the two buildings (the Mine runs off the edge).
+      frame: { pieces: ['rpf', 'bpf'], pad: 9 },
+    },
+    callouts: [
+      { mark: '1', at: { piece: 'rpf', centre: true, dx: 27, dz: 20 }, text: 'Ore from the Mine goes onto Blue\'s belt, past Red\'s building: Red\'s input stays empty.' },
+      { mark: '2', at: { piece: 'bpf', buffer: 'input' }, text: 'It arrives in the input that the belt\'s other end faces.' },
     ],
   },
 };

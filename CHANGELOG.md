@@ -9,13 +9,15 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 ## 0.2.05 · 25 December 2026
 
 **New**
-- Four new looks of the board, beside the 3D-printed one. The host chooses "Look of the board" for everyone in the lobby, and can change it during the game in the game menu:
-  - **Orbital Survey** and **Mainboard**: printed board pieces, like those of a boxed game. One shows the asteroid photographed from above, the other one enormous circuit board.
+- Three new looks of the board, beside the 3D-printed one. The host chooses "Look of the board" for everyone in the lobby, and can change it during the game in the game menu:
+  - **Orbital Survey**: printed board pieces, like those of a boxed game, with the asteroid photographed from above.
   - **Regolith Colony** and **Frost Moon**: 3D worlds with their own belts, Control Modules, meeples and materials. A moon base with real conveyors, and an ice moon at night with belts of light.
 - New games start with Regolith Colony, or with the look you chose last as a host. Saved games keep their look: games saved before this version stay 3D-printed.
 - The board behind the start menu shows the looks in turn, starting with Regolith Colony. In the lobby and the solo set-up it shows the look chosen for the game.
 
 **Better**
+- The introduction shows Regolith Colony, and the game guide shows the look of the game you are in.
+- In Regolith Colony and Frost Moon, a belt that crosses a building's piece runs under the ground, so it no longer looks as if it goes into the building. Its path shows faintly through the ground.
 - In the new looks, belts, buildings and Mines join in one smooth curve. In the 3D worlds a barrier stands at a belt's end only when it connects to nothing.
 - Laying a belt on a crowded board is smoother.
 

@@ -6,7 +6,7 @@
 // What is being placed and its rotation come from the play controller's view (`placing`, set by the
 // same placing flow that lights the spaces), never from the rules here. The picture is drawn once per
 // piece, rotation and camera direction and kept: in the 3D-printed look by the Game Guide's shared
-// offscreen renderer (one WebGL context made on demand, see guide/figures/jobs.ts), in any other look
+// picture cache (guide/figures/jobs.ts), in any other look
 // by the table itself (Table.pictureOf), so it is the piece the player is about to see on the board.
 // Until it is ready, or when it cannot be drawn, the panel shows the piece's icon. Information only:
 // nothing here makes a move.
@@ -342,7 +342,7 @@ export interface PreviewHost {
   look(): ThemeId;
   /** Draws a picture in that look; the address of it, or null when it cannot. */
   lookPicture(job: LookJob): Promise<string | null>;
-  /** Draws a picture of a 3D-printed piece; null when it cannot. Default: the guide's shared offscreen renderer. */
+  /** Draws a picture of a 3D-printed piece; null when it cannot. Default: the guide's picture cache. */
   picture?(job: FigureJob): Promise<Rendered | null>;
 }
 

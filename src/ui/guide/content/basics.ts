@@ -68,12 +68,12 @@ export const table: Topic = {
     MINES_FIGURE,
     {
       k: 'table', head: ['Piece', 'What it does'], rows: [
-        [BUILDING_NAME.mine, 'A double-size piece. Ore leaves it at its ore exits, where the printed rays and tracks reach the edge. Each Mine also has two spots for a meeple. The number of Mines on the board sets how many dice are rolled.'],
+        [BUILDING_NAME.mine, 'A double-size piece. Ore leaves it at its ore exits, where the ways out of the Mine reach its edge. Each Mine also has two spots for a meeple. The number of Mines on the board sets how many dice are rolled.'],
         [BUILDING_NAME.plateFact, makes('plateFact')],
         [BUILDING_NAME.sphereFact, makes('sphereFact')],
         [BUILDING_NAME.tesseractFact, makes('tesseractFact')],
         [BUILDING_NAME.powerPlant, 'Makes Power Tokens. Material put into it makes more.'],
-        ['Blank tile', 'No building, only holes for belts.'],
+        ['Blank tile', 'No building, only connection points for belts.'],
       ],
     },
     { k: 'p', t: 'Factories and Power Plants are called **buildings**. A building has an **input**, where material goes in (one slot per material its recipe needs), and — except the Power Plant — an **output**, which holds one finished material.' },

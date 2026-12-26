@@ -10,7 +10,7 @@
 // borrow (dynamic import), so nothing here weighs on the start menu's first paint; the model files
 // are fetched at the same moment, beside the code rather than after it.
 
-import type { Table } from '../table/types';
+import type { Table, TableRenderer } from '../table/types';
 import { fetchModels } from '../table/modelFiles';
 
 /** The folder of the piece models, relative to the page (the table's default). */
@@ -69,7 +69,7 @@ function load(): Promise<Table> {
     canvas = c;
     // The model files and the 3D code are fetched side by side: the models do not wait for the code.
     const models = fetchModels(MODELS_BASE);
-    loading = import('../table').then(m => m.createTable(c, { modelsBase: MODELS_BASE, models })).catch((err: unknown) => {
+    loading = import('../table').then(m => m.createTable(c, { modelsBase: MODELS_BASE, models })).then(t => (ready = t)).catch((err: unknown) => {
       // Another try (a later borrow) starts over with a new canvas.
       loading = null;
       canvas = null;
@@ -102,6 +102,22 @@ export async function borrowTable(container: HTMLElement, opts: BorrowOptions): 
   const lease = new Lease(t, opts.onLost);
   current = lease;
   return lease.api;
+}
+
+/** The page's table once it is there, for `uncoverTable`. */
+let ready: Table | null = null;
+
+/**
+ * The table's renderer, for the pictures of the guide and the introduction (table/studio.ts); null
+ * where 3D cannot be drawn. The table is loaded for it when no screen has asked for it yet.
+ */
+export function tableStudio(): Promise<TableRenderer | null> {
+  return load().then(t => t.share?.() ?? null, () => null);
+}
+
+/** What covered the table (the guide, the introduction) goes: the board's own picture is back before the page is painted. */
+export function uncoverTable(): void {
+  ready?.share?.().clean();
 }
 
 /** Whether a screen has the table now (for checks). */
