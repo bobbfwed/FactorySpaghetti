@@ -13,6 +13,11 @@ export interface Stage {
   readonly exposure: number;
   /** Aim the light that throws shadows at this part of the table. */
   fit(area: Bounds): void;
+  /**
+   * Run `draw` with the light aimed at `area` and a shadow map of its own, then put both back: a
+   * picture of something by itself, which leaves the table's shadows as they are.
+   */
+  alone?(area: Bounds, draw: () => void): void;
   /** The graphics context came back after it was lost: make again what lived only there. */
   restored?(): void;
   dispose(): void;

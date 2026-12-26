@@ -32,6 +32,7 @@ const _m = new THREE.Matrix4(), _r = new THREE.Matrix4();
 export class FlatLook implements Look {
   readonly root = new THREE.Group();
   readonly places = PRINTED_PLACES;
+  readonly rim: boolean;
   readonly castsShadow = false;
   readonly tall = false;
   readonly cardBack: THREE.Texture | null = null;
@@ -54,6 +55,7 @@ export class FlatLook implements Look {
 
   constructor(private readonly design: FlatDesign, private readonly base: PrintedLook, private readonly anisotropy: number, private readonly upload: (t: THREE.Texture) => void = () => undefined) {
     alive++;
+    this.rim = design.look?.glow !== 'soft';
     this.mats = chitMaterials(design.look, { anisotropy });
     const core = new THREE.Color(design.look?.core ?? '#cfc8ba');
     this.core = [core, core.clone().multiplyScalar(0.9)];

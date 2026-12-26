@@ -103,7 +103,7 @@ export const SIGNS = new Atlas({
   sq2: squares(2), sq3: squares(3), sq4: squares(4),
   chevron: chevron('#22336a'), chevronGreen: chevron('#1c6b3a'),
   /** Where a ribbon may begin: a stud of dark glass with a ring of light in it. */
-  stud: (g): void => { hexPath(g, 0.98); g.fillStyle = '#263256'; g.fill(); g.strokeStyle = '#e4f8ff'; g.lineWidth = 0.15; g.beginPath(); g.arc(0, 0, 0.6, 0, TAU); g.stroke(); g.fillStyle = '#e4f8ff'; g.beginPath(); g.arc(0, 0, 0.19, 0, TAU); g.fill(); },
+  stud: (g): void => { hexPath(g, 0.98); g.fillStyle = '#263256'; g.fill(); g.strokeStyle = '#8fa4d2'; g.lineWidth = 0.14; g.beginPath(); g.arc(0, 0, 0.6, 0, TAU); g.stroke(); g.fillStyle = '#8fa4d2'; g.beginPath(); g.arc(0, 0, 0.17, 0, TAU); g.fill(); },
   ...NUMBERS,
 });
 export type Sign = Parameters<typeof SIGNS.quad>[0];

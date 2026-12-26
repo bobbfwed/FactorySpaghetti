@@ -9,7 +9,7 @@ import type { Look, LookPart, MadeParts, PieceLike } from './look';
 import { partsOf, type ModelLib } from './models';
 import { PRINTED_PLACES, type PlannedBelt } from './places';
 
-export type Copies = Pick<Look, 'places' | 'newer' | 'copyPiece' | 'copyMeeple' | 'copyBelts'>;
+export type Copies = Pick<Look, 'places' | 'rim' | 'newer' | 'copyPiece' | 'copyMeeple' | 'copyBelts'>;
 
 export function printedCopies(lib: ModelLib, beltBase: THREE.BufferGeometry): Copies {
   const copy = (model: string, color?: THREE.Color): MadeParts => {

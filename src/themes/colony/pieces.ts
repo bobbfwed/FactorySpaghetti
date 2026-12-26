@@ -11,14 +11,14 @@
 import * as THREE from 'three';
 import { beltCrossings, type Crossing } from '../lib/solid';
 import { clamp, edgeFrame, hashString, makeRng, smoothstep } from '../lib/noise';
-import type { Detail, Material, P2, PieceBelt, PieceInfo, Seat } from '../lib/types';
+import type { Detail, Material, P2, PieceBelt, PieceInfo } from '../lib/types';
 import { GREEN, Roofs, TAU, TOP, boltShape, cutRect, keepClear, lid, moved, ngon, outside, pathBelt, pathDistance, plusShape, recipeSymbols, rectShape, stackedSquares, stubPath, symbolShape, walls, type Clear } from '../shared-colony/kit';
 import { beltRoom, groundOf, type Ground, type GroundSpec } from './ground';
 import { C, FINISH, PANEL, SOLAR, SURFACE, ground as groundMaterial } from './materials';
 import { Kit, box, cap, crossFace, cyl, disc, flat, ring, rod, stone, sweep, trough } from './shapes';
+import { BAYS, ROOF, VAULT, around } from './seats';
 
 /** The roof of every building's ground floor: belts pass below it. */
-export const ROOF = 12.4;
 const WALL_TOP = 11.6;
 /** The door a belt gets: half its clear width, and its height above the belt's underside. */
 const DOOR = { w: 5.6, h: 8.4 };
@@ -243,8 +243,7 @@ export function tesseract(size: number, detail: Detail | undefined, corner = tru
 //   Tesseract Factory  three stepped levels under a caged, turning nested cube, the bays on three foil drums along its front;
 //   Power Plant        a small dark drum under two solar wings, the bays in a triangle round the mast.
 
-const VAULT = 2.6, DOME = { r: 15.5, cy: TOP + 0.5 }, L2 = ROOF + 5.4, L3 = L2 + 6;
-const around = (n: number, r: number, start: number): P2[] => Array.from({ length: n }, (_, i) => ({ x: r * Math.cos(start + (i / n) * TAU), z: r * Math.sin(start + (i / n) * TAU) }));
+const DOME = { r: 15.5, cy: TOP + 0.5 }, L2 = ROOF + 5.4, L3 = L2 + 6;
 
 /** The ground plan of each kind: where its walls stand and belts go in and out. */
 export const groundPlan = (p: PieceInfo, far = false): P2[] => {
@@ -255,15 +254,6 @@ export const groundPlan = (p: PieceInfo, far = false): P2[] => {
     default: return ngon(far ? 10 : 16, 11.8, { turn: Math.PI / 16 });
   }
 };
-
-/** Where the three Control Modules go, the first to be filled first: [x, z, height of the bay's rim]. */
-const BAYS: Readonly<Record<string, readonly (readonly [number, number, number])[]>> = {
-  plateFact: [[-9.8, 3.5, ROOF + VAULT + 1.1], [0, 3.5, ROOF + VAULT + 1.1], [9.8, 3.5, ROOF + VAULT + 1.1]],
-  sphereFact: around(3, 11.5, Math.PI / 2).map(q => [q.x, q.z, 15.6] as const),
-  tesseractFact: [[-12.5, 9.8, ROOF + 3.9], [0, 12.6, ROOF + 3.9], [12.5, 9.8, ROOF + 3.9]],
-  powerPlant: around(3, 6.6, Math.PI / 6).map(q => [q.x, q.z, ROOF + 1.1] as const),
-};
-export const seats = (p: PieceInfo): Seat[] => (BAYS[p.kind] ?? []).map(([x, z, y]) => ({ x, y, z, faces: 'fixed' as const }));
 
 /** The ground floor on a plan: a pad, walls, foil at the foot, a dark band of windows, a roof with a trim line. */
 function shell(c: Ctx, plan: readonly P2[], o: { hull?: string; roof?: string; rim?: string } = {}): void {

@@ -76,35 +76,57 @@ export function themedStage(renderer: THREE.WebGLRenderer, design: Design, o: St
   const scenery = scene.children.filter(c => !own.has(c));
 
   const corner = new THREE.Vector3();
+  /** The shadow of a thing by itself (alone), made when first asked for. */
+  let small: THREE.DirectionalLightShadow | null = null;
+  function aim(b: Bounds): void {
+    // The smallest box along the light that holds everything on this part of the table.
+    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2, far = Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 400;
+    sun.target.position.set(cx, 0, cz);
+    sun.position.copy(dir).multiplyScalar(far).add(sun.target.position);
+    sun.target.updateMatrixWorld();
+    sun.updateMatrixWorld();
+    const cam = sun.shadow.camera;
+    cam.position.copy(sun.position);
+    cam.lookAt(sun.target.position);
+    cam.updateMatrixWorld();
+    const box = new THREE.Box3();
+    for (const x of [b.minX - 20, b.maxX + 20]) for (const z of [b.minZ - 20, b.maxZ + 20]) for (const y of [0, design.type === 'solid' ? TALL : 40]) box.expandByPoint(corner.set(x, y, z).applyMatrix4(cam.matrixWorldInverse));
+    cam.left = box.min.x; cam.right = box.max.x; cam.bottom = box.min.y; cam.top = box.max.y;
+    cam.near = Math.max(1, -box.max.z - 20); cam.far = -box.min.z + 20;
+    cam.updateProjectionMatrix();
+  }
   return {
     scene,
     toneMapping: TONE[L.toneMapping ?? 'none'],
     exposure: L.exposure ?? 1,
-    fit(b: Bounds): void {
-      // The smallest box along the light that holds everything on this part of the table.
-      const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2, far = Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 400;
-      sun.target.position.set(cx, 0, cz);
-      sun.position.copy(dir).multiplyScalar(far).add(sun.target.position);
-      sun.target.updateMatrixWorld();
-      sun.updateMatrixWorld();
-      const cam = sun.shadow.camera;
-      cam.position.copy(sun.position);
-      cam.lookAt(sun.target.position);
-      cam.updateMatrixWorld();
-      const box = new THREE.Box3();
-      for (const x of [b.minX - 20, b.maxX + 20]) for (const z of [b.minZ - 20, b.maxZ + 20]) for (const y of [0, design.type === 'solid' ? TALL : 40]) box.expandByPoint(corner.set(x, y, z).applyMatrix4(cam.matrixWorldInverse));
-      cam.left = box.min.x; cam.right = box.max.x; cam.bottom = box.min.y; cam.top = box.max.y;
-      cam.near = Math.max(1, -box.max.z - 20); cam.far = -box.min.z + 20;
-      cam.updateProjectionMatrix();
+    fit: aim,
+    alone(area, draw): void {
+      const usual = sun.shadow, at = sun.position.clone(), to = sun.target.position.clone();
+      if (!small) {
+        small = usual.clone();
+        small.mapSize.set(1024, 1024);
+      }
+      sun.shadow = small;
+      try {
+        aim(area);
+        draw();
+      } finally {
+        sun.shadow = usual;
+        sun.position.copy(at);
+        sun.target.position.copy(to);
+        sun.target.updateMatrixWorld();
+        sun.updateMatrixWorld();
+      }
     },
     // (What was in the lost context is gone with it: nothing to free.)
-    restored(): void { surround(); tunnelsLost(); },
+    restored(): void { surround(); tunnelsLost(); small?.dispose(); small = null; },
     dispose(): void {
       env?.dispose();
       map?.dispose();
       ground?.geometry.dispose();
       ground?.material.dispose();
       sun.dispose();
+      small?.dispose();
       for (const s of scenery) {
         s.traverse((x) => {
           const m = x as THREE.Mesh;

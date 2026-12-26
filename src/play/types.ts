@@ -126,8 +126,8 @@ export interface PlayView {
   quietTargets?: Target[];
   /** Preview tile or mine awaiting confirm. */
   ghost: Ghost | null;
-  /** The piece (or Mine) this player is placing now and the rotation selected for it; absent when nothing is being placed. */
-  placing?: { pieceType: PieceType; rotation: number } | null;
+  /** The piece (or Mine) this player is placing now and the rotation selected for it; absent when nothing is being placed. `pieceId`: which one it is (its look follows from that), when known. */
+  placing?: { pieceType: PieceType; rotation: number; pieceId?: string } | null;
   /**
    * `label`: what confirming does, when the generic wording would not say it ("Remove this belt").
    * `cancelLabel`: what the ✕ does, when "Cancel" would not say it ("Drop the rest of the route");

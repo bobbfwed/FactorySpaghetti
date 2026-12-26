@@ -167,9 +167,9 @@ const glyphs = canvasTexture(GW, GH, (g) => {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let n = 1; n <= 18; n++) {
     const x = (n % 8) * GLYPH + GLYPH / 2, y = Math.floor(n / 8) * GLYPH + GLYPH / 2, text = String(n), bar = n === 6 || n === 9;
-    g.font = `800 ${(text.length > 1 ? 0.6 : 0.74) * GLYPH}px "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
-    g.fillText(text, x, y + (bar ? -0.05 : 0.02) * GLYPH);
-    if (bar) g.fillRect(x - 0.17 * GLYPH, y + 0.31 * GLYPH, 0.34 * GLYPH, 0.08 * GLYPH);
+    g.font = `800 ${(text.length > 1 ? 0.74 : 0.92) * GLYPH}px "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+    g.fillText(text, x, y + (bar ? -0.06 : 0.03) * GLYPH);
+    if (bar) g.fillRect(x - 0.2 * GLYPH, y + 0.34 * GLYPH, 0.4 * GLYPH, 0.09 * GLYPH);
   }
 });
 glyphs.wrapS = glyphs.wrapT = THREE.ClampToEdgeWrapping;

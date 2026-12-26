@@ -10,6 +10,7 @@ import { FACE_VIEWER, type Detail, type Material, type Parts, type PieceBelt, ty
 import { GREEN, TAU, TOP, boltShape, dieFaces, lay, pips, roundedPoly, shade } from '../shared-colony/kit';
 import { BELT, BELT_LAMP, BELT_PLAIN, C, FINISH, numeralRect } from './materials';
 import { bay, tesseract } from './pieces';
+import { TILT, standing, type BaySeat, type Screen } from './seats';
 import { Bag, Kit, box, cyl, disc, flat, ring, rod, stone, trough } from './shapes';
 
 const quad = (w: number, d: number): THREE.BufferGeometry => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
@@ -55,23 +56,27 @@ function cartridge(k: Kit, color: string, x: number, y: number, z: number): void
   k.hull.add(cyl(2.65, 0.8, n, { top: 2.1 }), C.dark, { x, y: y + 8.4, z });
 }
 
-/** Its screen: a plate in the owner's colour that leans back, a black face, the number. All of it shines, so the number and the colour read in any light. */
-function screen(bag: Bag, n: number, color: string, at: THREE.Matrix4): void {
-  bag.add(box(9.6, 0.6, 9.6).translate(0, -0.6, 0), color, at);
-  bag.add(quad(7.7, 7.7).translate(0, 0.04, 0), C.black, at);
-  bag.add(quad(7.3, 7.3).translate(0, 0.1, 0), '#ffffff', at, numeralRect(n));
+/** Its screen, `w` wide: a plate in the owner's colour that leans back, a black face, the number. All of it shines, so the number and the colour read in any light. */
+function screen(bag: Bag, n: number, color: string, at: THREE.Matrix4, w: number): void {
+  bag.add(box(w, 0.6, w).translate(0, -0.6, 0), color, at);
+  bag.add(quad(w * 0.82, w * 0.82).translate(0, 0.04, 0), C.black, at);
+  bag.add(quad(w * 0.81, w * 0.81).translate(0, 0.1, 0), '#ffffff', at, numeralRect(n));
 }
-const LEAN = new THREE.Matrix4().makeTranslation(0, 2.2, 0.3).multiply(new THREE.Matrix4().makeRotationX(0.6));
+/** Leaning towards the viewer, its lower edge just over the cartridge. */
+const lean = (w: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(0, (w / 2) * Math.sin(TILT) - 0.5, 0.3).multiply(new THREE.Matrix4().makeRotationX(TILT));
+/** The screen of a cartridge that is in no bay (mm). */
+const LOOSE: Screen = { size: 13, arm: [0, 0, 0] };
 
 function controlModule(n: number, color: string, seat: Seat | null, detail?: Detail): THREE.Object3D {
-  // It stands 5 mm deep in a bay.
-  const k = new Kit(detail), foot = seat ? -5 : 0;
+  const held = (seat as BaySeat | null)?.screen ?? LOOSE, { size, arm } = held, { foot, pivot } = standing(held, !!seat), k = new Kit(detail);
   cartridge(k, color, 0, foot, 0);
+  // The arm that holds the screen.
+  if (arm[1] > 0 || arm[0] !== 0 || arm[2] !== 0) k.hull.add(rod([0, foot + 8.6, 0], [arm[0], pivot + 0.7, arm[2]], 1.1), C.dark);
   const out = k.build('cartridge'), top = new Kit(detail), face = new THREE.Group();
   // In a bay the screen turns to whoever looks.
   face.name = seat ? FACE_VIEWER : 'number';
-  face.position.y = foot + 8.9;
-  screen(top.lamp, n, color, LEAN);
+  face.position.set(arm[0], pivot, arm[2]);
+  screen(top.lamp, n, color, lean(size), size);
   for (const m of top.build('').children.slice()) face.add(m);
   out.add(face);
   return out;
@@ -199,7 +204,7 @@ function moduleTray(color: string, inTray: readonly number[], detail?: Detail): 
     bay(k, x, 5.5, z, has);
     if (!has) continue;
     cartridge(k, color, x, 1.6, z);
-    screen(k.lamp, n, color, new THREE.Matrix4().makeTranslation(x, 10.5, z).multiply(LEAN));
+    screen(k.lamp, n, color, new THREE.Matrix4().makeTranslation(x, 10.5, z).multiply(lean(LOOSE.size)), LOOSE.size);
   }
   return k.build('rack');
 }

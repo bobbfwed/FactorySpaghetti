@@ -42,10 +42,11 @@ export interface RoutePreview {
 }
 /** A player's unconfirmed choice, shown to everyone in that player's colour. */
 export type Preview =
-  | { k: 'piece'; pieceType: PieceType; q: number; r: number; rotation: number }  // a board piece or mine a player is considering at a space
+  // A board piece or mine a player is considering at a space. `pieceId`: which one, when known (a look may have several versions of a kind).
+  | { k: 'piece'; pieceType: PieceType; q: number; r: number; rotation: number; pieceId?: string }
   | { k: 'meeple'; pieceId: string; slot: 0 | 1 | null };                       // a meeple a player is considering on a building (slot null) or a mine slot
 
-export interface Ghost { pieceType: PieceType; q: number; r: number; rotation: number; valid: boolean }
+export interface Ghost { pieceType: PieceType; q: number; r: number; rotation: number; valid: boolean; pieceId?: string }
 
 /** Numbers for performance checks (renderer.info of the last frame, and how long it took). */
 export interface TableStats {
@@ -92,6 +93,16 @@ export interface Table {
    * one is shown or has failed: true when `id` is the look shown then. Never rejects.
    */
   setTheme?(id: ThemeId): Promise<boolean>;
+  /** The look shown now. */
+  theme?(): ThemeId;
+  /**
+   * A picture of one piece by itself on this look's own table and in its light, as it would lie on
+   * the board (its version follows from its id), seen from `azimuth` at the usual height angle: an
+   * image address the caller lets go of (URL.revokeObjectURL). Drawn beside the table's own frames
+   * and never in them. `w`, `h`: its size in CSS pixels. null: it cannot be drawn, the look has
+   * changed meanwhile, or it is the printed look (the guide's renderer draws that one).
+   */
+  pictureOf?(piece: { readonly type: PieceType; readonly id: string; readonly rotation: number }, view: { readonly azimuth: number; readonly w: number; readonly h: number }): Promise<string | null>;
   setPlayerColors(colors: readonly PlayerColor[]): void;   // index = engine player id
   /** Soft glow on everything the player may touch. `quiet`: things that answer a tap without glowing (a tap nearer one of them picks it). */
   setTargets(targets: readonly Target[], color: PlayerColor, quiet?: readonly Target[]): void;

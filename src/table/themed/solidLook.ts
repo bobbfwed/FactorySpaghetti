@@ -173,6 +173,7 @@ interface Wanted { readonly what: Animated; readonly make: Make; readonly detail
 export class SolidLook implements Look {
   readonly root = new THREE.Group();
   readonly places: Places;
+  readonly rim: boolean;
   readonly castsShadow = true;
   readonly tall = true;
   readonly cardBack: THREE.Texture | null;
@@ -204,6 +205,7 @@ export class SolidLook implements Look {
   private readonly samples = new Map<Animated, THREE.Object3D>();
 
   constructor(private readonly design: SolidDesign, private readonly base: PrintedLook) {
+    this.rim = design.look?.glow !== 'soft';
     this.belts_ = new DesignBelts(design);
     this.places = solidPlaces(design, this.belts_);
     this.root.add(this.batches.root);
@@ -495,7 +497,7 @@ export class SolidLook implements Look {
     return { parts, dispose: (): void => { for (const p of parts) p.geometry.dispose(); for (const t of tunnels) releaseTunnel(t); } };
   }
 
-  copyPiece(piece: PieceLike): MadeParts { return this.copy([{ root: this.pieceKey(piece, [], 0).make(this.detail) }]); }
+  copyPiece(piece: PieceLike, detail: Detail = this.detail): MadeParts { return this.copy([{ root: this.pieceKey(piece, [], 0).make(detail) }]); }
 
   copyMeeple(color: THREE.Color): MadeParts {
     const own = this.design.parts?.meeple;

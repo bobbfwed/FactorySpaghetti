@@ -37,6 +37,8 @@ export interface LookFrame {
 export interface Look {
   readonly root: THREE.Object3D;
   readonly places: Places;
+  /** What may be touched gets a light rim in a dark edge (glow.ts); missing: the soft glow of the printed set. */
+  readonly rim?: boolean;
   /** Its pieces throw their own shadow; otherwise the scene puts plain prisms under them that do. */
   readonly castsShadow: boolean;
   /** Buildings stand up from their tile: one turning over on its pile grows out of it. */
@@ -76,7 +78,8 @@ export interface Look {
   // ── Copies for ghosts, previews and planned routes ──
   /** Goes up when something arrived that copies made before may lack (missing: nothing ever does). */
   readonly newer?: number;
-  copyPiece(piece: PieceLike): MadeParts;
+  /** `detail`: 'near' for a picture of its own; missing: as the table shows its pieces now. */
+  copyPiece(piece: PieceLike, detail?: 'near'): MadeParts;
   copyMeeple(color: THREE.Color): MadeParts;
   /** Belts not laid yet, in table millimetres, one set of parts per call. `color`: '#rrggbb'. */
   copyBelts(game: GameState | null, segs: readonly PlannedBelt[], which: (i: number) => boolean, color: THREE.Color): MadeParts;

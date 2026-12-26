@@ -150,6 +150,8 @@ export interface BeltSize { readonly width: number; readonly height: number }
 export interface Look {
   /** Flat designs: the cut edge of the chit board. */
   core?: string;
+  /** What a player may touch: 'rim' (default) puts a light line and a dark edge round the player's colour, which shows on any ground; 'soft' only lays the colour over it, for plain light pieces. */
+  glow?: 'rim' | 'soft';
   /** Flat designs: how dark the cut line round the face is, 0 to 1 (default 0.35). */
   cutLine?: number;
   /** Flat designs: 1 matt .. 0 glossy (default 0.62). */

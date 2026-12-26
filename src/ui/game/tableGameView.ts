@@ -32,7 +32,7 @@ import type { View } from '../menuView';
 import { tableFailed } from '../viewPref';
 import { borrowTable } from '../tableHost';
 import { ThemeKeeper, warmTheme } from '../tableTheme';
-import { themeOf } from '../../themes';
+import { themeOf, type ThemeId } from '../../themes';
 import { takeBackdrop } from '../backdrop/backdropMount';
 import { gameEntry } from '../backdrop/backdrop';
 import { bankPanel } from './bank';
@@ -396,7 +396,13 @@ export function tableGameView(ctrl: AppController): View {
   });
   offs.push(() => auto.dispose());
   // The piece to place, pictured in the bottom-right corner (placePreview.ts).
-  const placePreview = new PlacePreview({ azimuth: (): number => table?.azimuth?.() ?? 0, point: (t): { x: number; y: number } | null => debug.point(t), redraw: (): void => schedule() });
+  const placePreview = new PlacePreview({
+    azimuth: (): number => table?.azimuth?.() ?? 0,
+    look: (): ThemeId => table?.theme?.() ?? 'printed',
+    lookPicture: (job): Promise<string | null> => table?.pictureOf?.({ type: job.type, id: job.id, rotation: job.rotation }, { azimuth: -job.turn * Math.PI / 3, w: job.w, h: job.h }) ?? Promise.resolve(null),
+    point: (t): { x: number; y: number } | null => debug.point(t),
+    redraw: (): void => schedule(),
+  });
   offs.push(() => placePreview.dispose());
   // Hints at the screen's edge for lit things out of view (edgeHints.ts), under the interface panels.
   /** Where the canvas (and the hints' layer) starts on the page, measured on each redraw. */
@@ -1119,7 +1125,7 @@ export function tableGameView(ctrl: AppController): View {
     let tp: TablePreview | null = null;
     let wire: WirePreview | null = null;
     if (v.ghost && v.ghost.valid) {
-      tp = { k: 'piece', pieceType: v.ghost.pieceType, q: v.ghost.q, r: v.ghost.r, rotation: v.ghost.rotation };
+      tp = { k: 'piece', pieceType: v.ghost.pieceType, q: v.ghost.q, r: v.ghost.r, rotation: v.ghost.rotation, ...(v.ghost.pieceId ? { pieceId: v.ghost.pieceId } : {}) };
       wire = { k: 'piece', q: v.ghost.q, r: v.ghost.r, rot: ((v.ghost.rotation % 6) + 6) % 6 };
     } else if (v.meeplePick) {
       tp = { k: 'meeple', pieceId: v.meeplePick.pieceId, slot: v.meeplePick.slot };
