@@ -26,6 +26,8 @@ const points = (board: readonly BoardPiece[]): { piece: BoardPiece; pos: number;
 type Point = ReturnType<typeof points>[number];
 /** What lies across the edge from a point: the point drawn at the same place. */
 const facing = (all: readonly Point[], a: Point): Point | undefined => all.find(b => b.piece !== a.piece && Math.hypot(a.x - b.x, a.z - b.z) < 0.01);
+/** What each building can ever use of what another makes, by the recipes in RULES.md. */
+const USES: Partial<Record<Type, readonly Type[]>> = { plateFact: [], sphereFact: ['plateFact'], tesseractFact: ['plateFact', 'sphereFact'], powerPlant: ['plateFact', 'sphereFact'] };
 const DIRS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]] as const;
 const closedAt = (board: readonly BoardPiece[], belts: readonly Belt[] = []): Set<string> => new Set(openEnds({ board, belts }).map(e => `${e.pieceId}:${e.pos}`));
 const isStub = (p: Point): boolean => p.role === 'input_buffer' || p.role === 'output_buffer';
@@ -56,15 +58,23 @@ describe('inputs and outputs that connect to nothing', () => {
     for (let rot = 0; rot < 6; rot++) for (const p of [piece('a', 'blank', 0, 0, { rot }), piece('mine-2', 'mine', 0, 0, { rot }), piece('mine-1', 'mine', 0, 0, { rot })]) expect(openEnds({ board: [p], belts: [] })).toEqual([]);
   });
 
-  it('two touching buildings: open only output against input, in every turn', () => {
-    const seen: Record<string, number> = {};
+  it('two touching buildings: open only output against input of a building that can use it, in every turn', () => {
+    const seen: Record<string, number> = {}, met = new Set<string>();
     for (const x of kinds) for (const y of kinds) for (const m of meetings(rot => piece('a', x, 0, 0, { rot }), (q, r, rot) => piece('b', y, q, r, { rot }))) {
-      const closed = closedAt(m.board), open = isStub(m.a) && isStub(m.b) && m.a.role !== m.b.role;
+      const closed = closedAt(m.board), lined = isStub(m.a) && isStub(m.b) && m.a.role !== m.b.role;
+      const [from, to] = m.a.role === 'output_buffer' ? [x, y] : [y, x], open = lined && USES[to]!.includes(from);
+      if (lined) met.add(`${from}-${to}: ${open ? 'open' : 'closed'}`);
       for (const [p, o] of [[m.a, m.b], [m.b, m.a]] as const) {
         expect(closed.has(`${p.piece.id}:${p.pos}`)).toBe(isStub(p) && !open);
         if (isStub(p)) { const k = `${p.role}-${isStub(o) ? o.role : 'nothing'}`; seen[k] = (seen[k] ?? 0) + 1; }
       }
     }
+    // Every factory's output has met every building's input.
+    expect([...met].sort()).toEqual([
+      'plateFact-plateFact: closed', 'plateFact-powerPlant: open', 'plateFact-sphereFact: open', 'plateFact-tesseractFact: open',
+      'sphereFact-plateFact: closed', 'sphereFact-powerPlant: open', 'sphereFact-sphereFact: closed', 'sphereFact-tesseractFact: open',
+      'tesseractFact-plateFact: closed', 'tesseractFact-powerPlant: closed', 'tesseractFact-sphereFact: closed', 'tesseractFact-tesseractFact: closed',
+    ]);
     // Two outputs never face each other: they all sit at the same end of their edge.
     expect(Object.keys(seen).sort()).toEqual(['input_buffer-input_buffer', 'input_buffer-nothing', 'input_buffer-output_buffer', 'output_buffer-input_buffer', 'output_buffer-nothing']);
   });
@@ -72,12 +82,29 @@ describe('inputs and outputs that connect to nothing', () => {
   it.each([['the same owner', [0], [0], true], ['one of two owners', [1, 0], [0], true], ['different owners', [0], [1], false], ['only one claimed', [0], [], true], ['the other claimed', [], [1], true], ['nobody', [], [], true]] as const)('an output against an input of %s', (_, one, two, open) => {
     let n = 0;
     for (const m of meetings(rot => piece('a', 'plateFact', 0, 0, { rot, owners: one }), (q, r, rot) => piece('b', 'sphereFact', q, r, { rot, owners: two }))) {
-      if (!isStub(m.a) || !isStub(m.b) || m.a.role === m.b.role) continue;
+      // The Plates into the Sphere Factory; the Spheres are of no use to the Plate Factory.
+      if (m.a.role !== 'output_buffer' || m.b.role !== 'input_buffer') continue;
       const closed = closedAt(m.board);
       expect([closed.has(`a:${m.a.pos}`), closed.has(`b:${m.b.pos}`)]).toEqual([!open, !open]);
       n++;
     }
     expect(n).toBeGreaterThan(10);
+  });
+
+  it('an output against an input that cannot use it: closed whoever owns them; what lies in the inputs does not matter', () => {
+    let n = 0;
+    for (const [one, two] of [[[0], [0]], [[], []], [[0], []], [[0], [1]]] as const) for (const m of meetings(rot => piece('a', 'sphereFact', 0, 0, { rot, owners: one }), (q, r, rot) => piece('b', 'plateFact', q, r, { rot, owners: two }))) {
+      if (m.a.role !== 'output_buffer' || m.b.role !== 'input_buffer') continue;
+      const closed = closedAt(m.board);
+      expect([closed.has(`a:${m.a.pos}`), closed.has(`b:${m.b.pos}`)]).toEqual([true, true]);
+      n++;
+    }
+    for (const m of meetings(rot => piece('a', 'plateFact', 0, 0, { rot, owners: [0] }), (q, r, rot) => ({ ...piece('b', 'sphereFact', q, r, { rot, owners: [0] }), input: { ...buffer(2), slots: ['plate', 'plate'] } }))) {
+      if (m.a.role !== 'output_buffer' || m.b.role !== 'input_buffer') continue;
+      expect(closedAt(m.board).has(`b:${m.b.pos}`)).toBe(false);
+      n++;
+    }
+    expect(n).toBe(36);
   });
 
   it("a Mine's exit opens an input, never an output, and a part of a Mine without one opens nothing", () => {

@@ -331,7 +331,7 @@ function joins(): Stage {
 
   // Building against building.
   const pairs: readonly (readonly [PieceKind, number, PieceKind, number, string])[] = [
-    ['plateFact', 7, 'plateFact', 0, 'Output, straight input'], ['plateFact', 7, 'sphereFact', 2, 'Output, slanted input'], ['sphereFact', 7, 'tesseractFact', 2, 'Output, slanted input'],
+    ['plateFact', 7, 'plateFact', 0, 'Output, an input that cannot use it'], ['plateFact', 7, 'sphereFact', 2, 'Output, slanted input'], ['sphereFact', 7, 'tesseractFact', 2, 'Output, slanted input'],
     ['tesseractFact', 11, 'powerPlant', 0, 'Two inputs'], ['tesseractFact', 11, 'sphereFact', 2, 'Two inputs'],
   ];
   pairs.forEach(([a, pa, b, pb, text], i) => {

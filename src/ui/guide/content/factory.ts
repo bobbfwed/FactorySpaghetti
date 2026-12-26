@@ -172,7 +172,7 @@ export const moving: Topic = {
     },
     MOVING_PLAY_FIGURE,
     PRODUCTION_FIGURE,
-    { k: 'p', t: `With the looks ${looks3D()}, a white barrier stands at every input, output and belt end that connects to nothing: no material can pass there. A building nobody has claimed yet counts as one you can connect to.` },
+    { k: 'p', t: `With the looks ${looks3D()}, a white barrier stands at every input, output and belt end that connects to nothing: no material can pass there. It also stands between two buildings that line up when the second cannot use what the first makes, such as Spheres against the input of a Plate Factory. A building nobody has claimed yet counts as one you can connect to.` },
     { k: 'p', t: 'Mines never run out. An input connected to an ore exit is filled again whenever material moves.' },
     { k: 'h', t: 'When material moves', id: 'when' },
     {

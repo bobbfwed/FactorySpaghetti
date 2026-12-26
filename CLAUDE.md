@@ -202,6 +202,11 @@ Rules that follow from this:
   have product code without a bump. The third round is listed under 0.2.05 in the release notes, but went
   out in one push with the closer relay for online games, which is release 0.2.6. The tag `v0.2.05` stays
   on the first commit. From 0.2.6 on the steps above apply with no exception.
+- A seventh exception, decided by the owner on 2026-12-26: after 0.2.6 was pushed (commit a5c23c1) the
+  owner had one more change released "as the same version": in the 3D looks a barrier also stands between
+  two buildings that line up but cannot use each other's material. That push has product code without a
+  bump. The tag `v0.2.06` stays on the first commit. From then on the steps above apply with no exception:
+  the next release is 0.2.7.
 
 ## Release tags
 

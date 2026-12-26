@@ -1,8 +1,11 @@
 // What the ends of the belts and the inputs and outputs of the buildings connect to, by the engine's
-// own flow rules (src/engine/rules/flow.ts): the one place the 3D themes ask. An end that connects to
-// nothing is closed off with the theme's barrier (Parts.barrier). There is no rule of its own here.
+// own rules (src/engine/rules/flow.ts, and beltWeaver.ts for what a building can ever take): the one
+// place the 3D themes ask. An end that connects to nothing is closed off with the theme's barrier
+// (Parts.barrier): a barrier always means "these ends don't connect". There is no rule of its own here.
 
 import type { Belt, BoardPiece, PlayerId } from '../../engine/state';
+import { FACTORY_RECIPES } from '../../engine/config';
+import { canEverTake } from '../../engine/rules/beltWeaver';
 import { adjAt, directFlowAllowed, inputIndexAt, isReservedPoint, teleporterCutsOff } from '../../engine/rules/flow';
 import { pointRole } from '../../table/layout';
 import { kindOf, pieceInfo } from './pieceInfo';
@@ -19,6 +22,9 @@ export interface Connections {
   /** Nothing can come through the input or output at `pos` of `piece`. One with a Teleporter is in use, whatever lies there. */
   closed(piece: BoardPiece, pos: number, what: 'input' | 'output'): boolean;
 }
+
+/** Whether `to` can ever use what `from` makes, whatever lies in its inputs now. */
+const usable = (from: BoardPiece, to: BoardPiece): boolean => canEverTake(to, FACTORY_RECIPES[from.type]?.product ?? null);
 
 const NONE: Join = { joins: 'none', belt: null, piece: null };
 
@@ -53,9 +59,10 @@ export function connections({ board, belts }: Layout): Connections {
       if (role === 'ore_output') return what === 'output';
       if (role !== (what === 'input' ? 'output_buffer' : 'input_buffer')) return true;
       if (cutOff(n.piece, n.pos, what === 'input' ? 'output' : 'input')) return true;
+      const [from, to] = what === 'input' ? [n.piece, piece] : [piece, n.piece];
+      if (!usable(from, to)) return true;
       // A building nobody has claimed counts as one that could be joined, as it does for belts.
-      if (piece.claims.length === 0 || n.piece.claims.length === 0) return false;
-      return !(what === 'input' ? directFlowAllowed(n.piece, piece) : directFlowAllowed(piece, n.piece));
+      return from.claims.length > 0 && to.claims.length > 0 && !directFlowAllowed(from, to);
     },
   };
 }

@@ -9,6 +9,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 ## 0.2.06 · 26 December 2026
 
 **Better**
+- In Regolith Colony and Frost Moon, a barrier now also stands between two buildings that line up but cannot use each other's material, such as a Sphere Factory's output against a Plate Factory's input. A barrier always means: these ends don't connect.
 - Online games answer much faster when two players' devices cannot reach each other directly, which often happens on the same wifi. Their moves now travel through a helper server that is much closer. When it does not answer, the game uses the earlier ones as before.
 - The network check page shows how fast each helper server is and which one the game uses.
 
