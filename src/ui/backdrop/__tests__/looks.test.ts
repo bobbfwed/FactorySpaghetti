@@ -58,28 +58,28 @@ describe('the looks behind the menu in turn', () => {
     expect(LOOK_ORDER).toEqual(['colony', 'survey', 'frost', 'mainboard', 'printed']);
     expect(LOOK_ORDER[0]).toBe(NEW_GAME_THEME);
     expect([...LOOK_ORDER].sort()).toEqual(THEMES.map(t => t.id).sort());
-    expect(lookAfter('printed')).toBe('survey');
+    expect(lookAfter('printed')).toBe(NEW_GAME_THEME);
   });
 
   it('each stays 22 seconds from when it is shown, then the next is asked for, round and round; its code is fetched ahead', async () => {
-    const r = rig(['colony']);
+    const r = rig(['survey']);
     r.turn.open();
     await tick();
-    expect([ids(r), r.turn.shown, r.opened.n, r.next]).toEqual([['survey'], 'survey', 1, ['colony']]);
+    expect([ids(r), r.turn.shown, r.opened.n, r.next]).toEqual([['colony'], 'colony', 1, ['survey']]);
     await r.clock.advance(STAY - 1);
-    expect(ids(r)).toEqual(['survey']);
+    expect(ids(r)).toEqual(['colony']);
     await r.clock.advance(1);
-    expect(r.asked.at(-1)).toEqual(['colony', true, STAY]);
-    // It takes five seconds to get ready: Survey stays that much longer, and Colony has its full time.
+    expect(r.asked.at(-1)).toEqual(['survey', true, STAY]);
+    // It takes five seconds to get ready: Colony stays that much longer, and Survey has its full time.
     await r.clock.advance(5000);
-    expect([r.turn.shown, r.turn.busy]).toEqual(['survey', true]);
-    r.slow.get('colony')!();
+    expect([r.turn.shown, r.turn.busy]).toEqual(['colony', true]);
+    r.slow.get('survey')!();
     await tick();
-    expect([r.turn.shown, r.turn.busy]).toEqual(['colony', false]);
+    expect([r.turn.shown, r.turn.busy]).toEqual(['survey', false]);
     await r.clock.advance(STAY - 1);
-    expect(ids(r)).toEqual(['survey', 'colony']);
+    expect(ids(r)).toEqual(['colony', 'survey']);
     await r.clock.advance(1 + 3 * STAY);
-    expect(ids(r)).toEqual(['survey', 'colony', 'mainboard', 'frost', 'printed', 'survey']);
+    expect(ids(r)).toEqual(['colony', 'survey', 'frost', 'mainboard', 'printed', 'colony']);
     expect(r.opened.n).toBe(1);
   });
 
@@ -87,22 +87,22 @@ describe('the looks behind the menu in turn', () => {
     const r = rig();
     r.turn.open();
     await r.clock.advance(STAY * 2 + 10);
-    expect(r.turn.shown).toBe('mainboard');
+    expect(r.turn.shown).toBe('frost');
     r.turn.close();
     await r.clock.advance(STAY * 3);
-    expect(ids(r)).toEqual(['survey', 'colony', 'mainboard']);
+    expect(ids(r)).toEqual(['colony', 'survey', 'frost']);
     r.turn.open();
     await tick();
-    expect(r.turn.shown).toBe('survey');
+    expect(r.turn.shown).toBe('colony');
   });
 
   it('a look that cannot be loaded is left out at once; back at the look shown, that one simply stays', async () => {
     const r = rig();
-    r.bad.add('colony').add('mainboard');
+    r.bad.add('survey').add('frost');
     r.turn.open();
     await r.clock.advance(STAY);
-    expect(ids(r)).toEqual(['survey', 'colony', 'mainboard', 'frost']);
-    expect(r.turn.shown).toBe('frost');
+    expect(ids(r)).toEqual(['colony', 'survey', 'frost', 'mainboard']);
+    expect(r.turn.shown).toBe('mainboard');
     // Only the printed pieces can be had (offline): they stay, and the others are tried again later.
     const o = rig();
     for (const id of LOOK_ORDER) if (id !== 'printed') o.bad.add(id);
@@ -113,7 +113,7 @@ describe('the looks behind the menu in turn', () => {
     await o.clock.advance(STAY - 1);
     expect(o.asked).toHaveLength(5);
     await o.clock.advance(1);
-    expect(ids(o).slice(5)).toEqual(['survey', 'colony', 'mainboard', 'frost']);
+    expect(ids(o).slice(5)).toEqual(['colony', 'survey', 'frost', 'mainboard']);
     expect(o.turn.shown).toBe('printed');
   });
 
@@ -131,12 +131,12 @@ describe('the looks behind the menu in turn', () => {
     await r.clock.advance(15_000);
     r.turn.pause(true);
     await r.clock.advance(600_000);
-    expect(ids(r)).toEqual(['survey']);
+    expect(ids(r)).toEqual(['colony']);
     r.turn.pause(false);
     await r.clock.advance(6999);
-    expect(ids(r)).toEqual(['survey']);
+    expect(ids(r)).toEqual(['colony']);
     await r.clock.advance(1);
-    expect(ids(r)).toEqual(['survey', 'colony']);
+    expect(ids(r)).toEqual(['colony', 'survey']);
     // Hidden from the start: its full time begins when the page shows.
     const h = rig();
     h.turn.pause(true);
@@ -144,7 +144,7 @@ describe('the looks behind the menu in turn', () => {
     await h.clock.advance(100_000);
     h.turn.pause(false);
     await h.clock.advance(STAY - 1);
-    expect(ids(h)).toEqual(['survey']);
+    expect(ids(h)).toEqual(['colony']);
   });
 
   it('not in turn with reduced motion, Animation Off or data saving: the first stays, and nothing is fetched', async () => {
@@ -152,20 +152,20 @@ describe('the looks behind the menu in turn', () => {
     r.may.now = false;
     r.turn.open();
     await r.clock.advance(STAY * 10);
-    expect([ids(r), r.next]).toEqual([['survey'], []]);
+    expect([ids(r), r.next]).toEqual([['colony'], []]);
   });
 
   it('the look chosen in the lobby shows at once and stays; back on the menu they go on in turn from there', async () => {
     const r = rig();
     r.turn.open();
     await r.clock.advance(5000);
-    r.turn.hold('survey'); // the look of a new room: shown already
+    r.turn.hold('colony'); // the look of a new room: shown already
     await r.clock.advance(STAY * 3);
-    expect(ids(r)).toEqual(['survey']);
-    r.turn.hold('frost');
-    expect(r.asked.at(-1)).toEqual(['frost', false, r.clock.t]);
+    expect(ids(r)).toEqual(['colony']);
+    r.turn.hold('mainboard');
+    expect(r.asked.at(-1)).toEqual(['mainboard', false, r.clock.t]);
     await r.clock.advance(STAY * 3);
-    expect(ids(r)).toEqual(['survey', 'frost']);
+    expect(ids(r)).toEqual(['colony', 'mainboard']);
     r.turn.hold(null);
     await r.clock.advance(STAY - 1);
     expect(r.asked).toHaveLength(2);
@@ -174,20 +174,20 @@ describe('the looks behind the menu in turn', () => {
   });
 
   it('chosen while another look is on its way: only the chosen one counts; one that cannot be loaded is not replaced', async () => {
-    const r = rig(['colony', 'mainboard']);
+    const r = rig(['survey', 'frost']);
     r.turn.open();
     await r.clock.advance(STAY);
-    r.turn.hold('mainboard');
-    r.slow.get('colony')!();
-    await tick();
-    expect([r.turn.shown, r.turn.busy]).toEqual(['survey', true]);
-    r.slow.get('mainboard')!();
-    await tick();
-    expect(r.turn.shown).toBe('mainboard');
-    r.bad.add('frost');
     r.turn.hold('frost');
+    r.slow.get('survey')!();
     await tick();
-    expect([ids(r).at(-1), r.turn.shown]).toEqual(['frost', 'mainboard']);
+    expect([r.turn.shown, r.turn.busy]).toEqual(['colony', true]);
+    r.slow.get('frost')!();
+    await tick();
+    expect(r.turn.shown).toBe('frost');
+    r.bad.add('mainboard');
+    r.turn.hold('mainboard');
+    await tick();
+    expect([ids(r).at(-1), r.turn.shown]).toEqual(['mainboard', 'frost']);
   });
 
   it('a lobby opened first (a resumed game): its look, not the first of the turn', async () => {

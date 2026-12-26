@@ -44,9 +44,9 @@ export function isPrecached(path: string): boolean {
 /**
  * A file of one look of the board (themes/<theme id>/…): never stored at install, but kept once it has
  * been loaded (public/sw.js themeFile), so only the looks a player has used take room on the device
- * and those work offline. Stored at install like the rest of the page: the look new games start with
- * (INSTALLED_LOOK; Regolith Colony is drawn by code alone and has no pictures), so a first game offline has it, and the small pictures of the lobby's choice
- * (themes/thumbs/).
+ * and those work offline. Stored at install like the rest of the page: the small pictures of the
+ * lobby's choice (themes/thumbs/), and any pictures of the look new games start with (INSTALLED_LOOK),
+ * so that a first game offline has its look. Regolith Colony is drawn by code alone and has none.
  */
 export function isThemePicture(path: string): boolean {
   const p = normalPath(path);
