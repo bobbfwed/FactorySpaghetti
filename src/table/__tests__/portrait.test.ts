@@ -59,6 +59,14 @@ describe('a picture of one piece in the look shown', () => {
     expect(look.gone).toBe(2);
   });
 
+  it('two asked for at once are drawn one after the other', async () => {
+    page();
+    const { portrait, look, table } = setup();
+    const both = await Promise.all([blank, { ...blank, id: 'b2' }].map(p => portrait.draw(p, view, [table], () => false, 0.7)));
+    for (const url of both) expect(url).toMatch(/^blob:/);
+    expect([look.made, look.gone]).toEqual([2, 1]);
+  });
+
   it('a chit-board piece waits until its own picture is there', async () => {
     page();
     let here = false;
@@ -76,6 +84,7 @@ describe('a picture of one piece in the look shown', () => {
     const a = setup();
     expect(await a.portrait.draw(blank, view, [a.table], () => true, 0.7)).toBeNull();
     const b = setup(), picture = b.portrait.draw(blank, view, [b.table], () => false, 0.7);
+    await Promise.resolve();
     b.portrait.dispose();
     expect(await picture).toBeNull();
     expect(b.look.gone).toBe(1);

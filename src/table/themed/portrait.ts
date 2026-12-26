@@ -37,8 +37,17 @@ export class Portrait {
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly look: Pick<Look, 'copyPiece' | 'newer' | 'setElevation'>, private readonly stage: Stage) {}
 
+  /** Pictures are drawn one after another. */
+  private queue: Promise<unknown> = Promise.resolve();
+
   /** The address of the picture, or null. `hide`: the table's own things. `lost`: the graphics context is gone. */
-  async draw(piece: PortraitPiece, view: PortraitView, hide: readonly THREE.Object3D[], lost: () => boolean, elevation: number): Promise<string | null> {
+  draw(piece: PortraitPiece, view: PortraitView, hide: readonly THREE.Object3D[], lost: () => boolean, elevation: number): Promise<string | null> {
+    const p = this.queue.then(() => (this.over ? null : this.make(piece, view, hide, lost, elevation)));
+    this.queue = p;
+    return p;
+  }
+
+  private async make(piece: PortraitPiece, view: PortraitView, hide: readonly THREE.Object3D[], lost: () => boolean, elevation: number): Promise<string | null> {
     try {
       if (!await this.have(piece) || lost()) return null;
       const { last, renderer, stage } = this, ratio = renderer.getPixelRatio();
@@ -69,7 +78,7 @@ export class Portrait {
       let ready: Promise<unknown> = Promise.resolve();
       staged(() => { ready = renderer.compileAsync(stage.scene, this.rig.camera); });
       await Promise.race([ready, pause(3000)]);
-      if (this.over || lost() || this.last !== last) return null;
+      if (this.over || lost()) return null;
       staged(() => { renderer.shadowMap.needsUpdate = true; renderer.render(stage.scene, this.rig.camera); });
       const pixels = new Uint8Array(w * h * 4);
       await renderer.readRenderTargetPixelsAsync(target, 0, 0, w, h, pixels);
