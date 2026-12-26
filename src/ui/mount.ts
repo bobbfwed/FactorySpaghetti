@@ -21,6 +21,7 @@ import { syncIntroAtStart } from './intro/gameStart';
 import { createChatDock } from './chat/chatDock';
 import { createTurnReminder, reminderSource } from './reminder/turnReminder';
 import { createBackdrop } from './backdrop/backdropMount';
+import { themeOf } from '../themes';
 import { createVoiceNotice } from './voice/notice';
 import { pageVoice } from './voice/voice';
 import { createTenSecondsWatch } from './voice/watch';
@@ -70,6 +71,8 @@ export function mountApp(root: HTMLElement, ctrl: AppController, version: string
     syncIntroAtStart(ctrl);
     const screen = ctrl.screen;
     const next = keyFor(screen);
+    // Behind the lobby and the solo set-up, the board in the look chosen there.
+    backdrop.setLook(screen === 'lobby' ? themeOf(ctrl.room?.settings.theme) : null);
     if (next !== key || !view) {
       // A question belongs to the screen it was asked on.
       closeConfirm();

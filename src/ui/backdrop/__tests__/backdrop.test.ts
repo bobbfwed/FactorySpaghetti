@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import type { GameState } from '../../../engine/state';
 import type { AnimStep } from '../../../table/transition';
 import type { AnimSpeed } from '../../../table/playback';
+import type { ThemeId } from '../../../themes';
 import type { Show, ShowMove, ShowPrep, ShowSpec } from '../reel';
 import { BACKDROP, BackdropPlayer, MINE_1, gameEntry, spacePx, stagePoint, type BackdropClock, type BackdropDeps, type BackdropTable, type ReelApi } from '../backdrop';
 
@@ -73,6 +74,24 @@ class FakeTable implements BackdropTable {
   }
   /** The picture asked for is drawn (as the real table reports it). */
   drawn(): void { const w = [...this.waiting]; this.waiting.clear(); for (const fn of w) fn(); }
+  /** The looks asked for, and how long the old picture would fade at the change. A look in `late` waits for its release; one in `bad` cannot be loaded. */
+  looks: [ThemeId, number][] = [];
+  look: ThemeId | null = null;
+  late = new Map<ThemeId, () => void>();
+  bad = new Set<ThemeId>();
+  hold = new Set<ThemeId>();
+  fadingLook = false;
+  private lookAsk = 0;
+  async changeLook(id: ThemeId, fadeMs: () => number): Promise<boolean> {
+    const mine = ++this.lookAsk;
+    if (this.hold.has(id)) await new Promise<void>(res => { this.late.set(id, res); });
+    if (mine !== this.lookAsk || this.bad.has(id)) return false;
+    this.look = id;
+    this.looks.push([id, fadeMs()]);
+    return true;
+  }
+  lookFading(): boolean { return this.fadingLook; }
+  dropPicture(): void { this.fadingLook = false; }
   dispose(): void { this.disposed = true; this.calls.push(['dispose']); }
   /** The transition playing ends (as the real table tells it). */
   end(): void { if (!this.animating) return; this.animating = false; for (const fn of [...this.ends]) fn(); }
@@ -191,7 +210,7 @@ function rig(o: ReelOpts & { size?: { w: number; h: number }; borrowFails?: bool
     seed: 7,
   };
   const player = new BackdropPlayer(deps);
-  const settle = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+  const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
   return { clock, table, reel, player, view, deps, speed, portals, size, settle };
 }
 
@@ -533,7 +552,7 @@ describe('BackdropPlayer', () => {
     await boardUp(f);
     while (!f.view.black) play(f, 16);
     f.player.setActive(false);
-    expect(f.player.handOver()).toEqual({ board: null });
+    expect(f.player.handOver()).toEqual({ board: null, look: null });
   });
 
   it('a board still fading in is not handed over (the game fades in instead)', async () => {
@@ -541,7 +560,7 @@ describe('BackdropPlayer', () => {
     await boardUp(r);
     expect(r.view.board).toBe(true);
     r.player.setActive(false);
-    expect(r.player.handOver()).toEqual({ board: null });
+    expect(r.player.handOver()).toEqual({ board: null, look: null });
   });
 
   it('no hand-over from another screen, or long after leaving; the table is given back after the grace time', async () => {
@@ -686,7 +705,7 @@ describe('BackdropPlayer', () => {
     expect(r.table.waiting.size).toBe(1);
     r.player.setActive(false);
     expect(r.table.waiting.size).toBe(0);
-    expect(r.player.handOver()).toEqual({ board: null });
+    expect(r.player.handOver()).toEqual({ board: null, look: null });
     r.table.drawn();
     r.clock.advance(B.drawWaitMs * 2);
     expect(r.view.log).toEqual([]);
@@ -847,14 +866,16 @@ describe('spacePx: the size of a board space', () => {
 
 describe('gameEntry: how a game screen opens after the menu', () => {
   const board = { name: 'menu' } as unknown as GameState;
-  it('keeps the board only when it was in view and the setup will play', () => {
-    expect(gameEntry({ board }, true, false)).toBe('keep');
-    expect(gameEntry({ board }, false, false)).toBe('fade');
-    expect(gameEntry({ board: null }, true, false)).toBe('fade');
+  it('keeps the board only when it was in view, in the game\'s own look, and the setup will play', () => {
+    expect(gameEntry({ board, look: 'frost' }, 'frost', true, false)).toBe('keep');
+    expect(gameEntry({ board, look: 'frost' }, 'frost', false, false)).toBe('fade');
+    expect(gameEntry({ board: null, look: null }, 'frost', true, false)).toBe('fade');
+    expect(gameEntry({ board, look: 'survey' }, 'frost', true, false)).toBe('fade');
+    expect(gameEntry({ board, look: null }, 'printed', true, false)).toBe('fade');
   });
   it('fades in from black from the menu, except with Animation Off; as before from any other screen', () => {
-    expect(gameEntry({ board: null }, false, true)).toBe('plain');
-    expect(gameEntry(null, true, false)).toBe('plain');
-    expect(gameEntry(null, false, false)).toBe('plain');
+    expect(gameEntry({ board: null, look: null }, 'frost', false, true)).toBe('plain');
+    expect(gameEntry(null, 'frost', true, false)).toBe('plain');
+    expect(gameEntry(null, 'frost', false, false)).toBe('plain');
   });
 });

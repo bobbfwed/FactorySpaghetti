@@ -11,7 +11,7 @@ import {
 } from '../engine/config';
 import type { BotSpeed } from './pacing';
 import type { CardPlay } from './cardPlays';
-import { DEFAULT_THEME, type ThemeId } from '../themes';
+import { NEW_GAME_THEME, type ThemeId } from '../themes';
 import { DEFAULT_BOT_SPEED } from './pacing';
 import { PLAYER_COLOR_IDS, type PlayerColor } from './playerColors';
 
@@ -296,7 +296,7 @@ export function defaultSettings(): RoomSettings {
     // Last, in this order: a save link writes them after the bot speed (linkCodec.ts revisions 7
     // and 8), and a save must read back with its keys in the same order.
     stepTimeoutMs: STEP_TIMEOUT_MS,
-    theme: DEFAULT_THEME,
+    theme: NEW_GAME_THEME,
   };
 }
 

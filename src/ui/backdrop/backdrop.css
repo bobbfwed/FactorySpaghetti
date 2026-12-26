@@ -39,6 +39,8 @@ html.bd-warm .bd-layer { opacity: 0.01; visibility: visible; }
 html.bd-on .bd-layer { opacity: 1; visibility: visible; transition: opacity var(--bd-show, 0.8s) ease; }
 html.bd-on .screen-host, html.bd-warm .screen-host { position: relative; z-index: 1; }
 .bd-stage { position: absolute; inset: 0; overflow: hidden; }
+/* The picture of the look before, fading away over the new one (dissolve.ts). */
+.bd-old { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 .bd-black { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity var(--bd-fade, 0.35s) ease; }
 .bd-black.on { opacity: 1; }
 

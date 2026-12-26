@@ -1,10 +1,10 @@
 // The look of the board (src/themes) on the page's 3D table (tableHost.ts). Every screen that
 // borrows the table says which look it wants, because the table keeps the last one: the start menu's
-// backdrop the 3D-printed one, a game its room's, a replay its game's when the file says it.
+// backdrop the looks in turn (backdrop/looks.ts), a game its room's, a replay its game's when the file says it.
 
 import type { Table } from '../table/types';
 import type { ThemeId } from '../themes';
-import { DEFAULT_THEME, loadTheme } from '../themes';
+import { loadTheme } from '../themes';
 
 /** The longest a screen waits for its look before it shows the board in the look the table has. */
 export const THEME_WAIT_MS = 5000;
@@ -15,7 +15,7 @@ export const THEME_WAIT_MS = 5000;
  */
 export async function showTheme(table: Pick<Table, 'setTheme'>, id: ThemeId): Promise<boolean> {
   try {
-    return await table.setTheme?.(id) ?? id === DEFAULT_THEME;
+    return await table.setTheme?.(id) ?? id === 'printed';
   } catch (err) {
     // eslint-disable-next-line no-console
     console.warn(`The look "${id}" could not be shown`, err);
@@ -29,7 +29,7 @@ export function showThemeFirst(table: Pick<Table, 'setTheme'>, id: ThemeId, ms =
 }
 
 function waitFor(shown: Promise<unknown>, id: ThemeId, ms: number): Promise<void> {
-  if (id === DEFAULT_THEME) return Promise.resolve();
+  if (id === 'printed') return Promise.resolve();
   return new Promise(resolve => {
     const timer = setTimeout(resolve, ms);
     void shown.then(() => { clearTimeout(timer); resolve(); });

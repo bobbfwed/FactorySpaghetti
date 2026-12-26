@@ -32,7 +32,7 @@ import type { View } from '../menuView';
 import { tableFailed } from '../viewPref';
 import { borrowTable } from '../tableHost';
 import { ThemeKeeper, warmTheme } from '../tableTheme';
-import { DEFAULT_THEME, themeOf } from '../../themes';
+import { themeOf } from '../../themes';
 import { takeBackdrop } from '../backdrop/backdropMount';
 import { gameEntry } from '../backdrop/backdrop';
 import { bankPanel } from './bank';
@@ -1702,12 +1702,12 @@ export function tableGameView(ctrl: AppController): View {
     // Coming from the start menu or the lobby: the board shown behind them. When this game's setup
     // is about to play, the table keeps that board and the setup first clears it away round Mine 1
     // (stage.ts clearFirst); any other way in, the table starts empty and fades in from black.
-    // The start menu's board is always the 3D-printed one: a game with another look does not clear it
-    // away but fades in once its look is ready, so the whole setup plays in that look.
+    // The board behind the lobby has the look chosen there. When it has not come yet, the game does not
+    // clear that board away but fades in once its look is ready, so the whole setup plays in that look.
     const from = takeBackdrop();
     const look = themeOf((room ?? ctrl.room)?.settings.theme);
     warmTheme(look);
-    const entry = gameEntry(from, look === DEFAULT_THEME && stage.setupWillPlay(), feelState.speed === 'off');
+    const entry = gameEntry(from, look, stage.setupWillPlay(), feelState.speed === 'off');
     const handover = entry === 'keep';
     try {
       const t = await borrowTable(canvas, { label: 'The game table. Drag to move, pinch or scroll to zoom.', keep: handover });

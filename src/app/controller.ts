@@ -40,7 +40,7 @@ import { roundFileTag, roundLabel } from '../session/rounds';
 import type { ReportFile } from '../session/report';
 import type { Preview } from '../session/preview';
 import { makeReport, openPlaytestText, reportFileName, serializeReport } from '../session/report';
-import { themeOf, type ThemeId } from '../themes';
+import { NEW_GAME_THEME, isThemeId, themeOf, type ThemeId } from '../themes';
 
 export type Screen = 'menu' | 'lobby' | 'game' | 'resume-setup' | 'replay';
 
@@ -682,7 +682,8 @@ export class AppController {
 
   /** A new room (never a resumed one) starts with the look its host chose last on this device. */
   private async startWithLastTheme(online: OnlineRoom): Promise<void> {
-    const last = themeOf(this.deps.identity.get(THEME_KEY));
+    const stored = this.deps.identity.get(THEME_KEY);
+    const last = isThemeId(stored) ? stored : NEW_GAME_THEME;
     const room = online.client.room;
     if (room && last !== themeOf(room.settings.theme)) await online.client.configure({ theme: last });
   }

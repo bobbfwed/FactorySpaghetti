@@ -14,8 +14,9 @@
 import './backdrop.css';
 import { h } from '../dom';
 import { borrowTable } from '../tableHost';
-import { showTheme } from '../tableTheme';
-import { DEFAULT_THEME } from '../../themes';
+import { showTheme, warmTheme } from '../tableTheme';
+import type { ThemeId } from '../../themes';
+import { NEW_GAME_THEME } from '../../themes';
 import { planTransition, isTableStep } from '../../table/transition';
 import { moveFocus } from '../../table/focus';
 import { deviceStorage, loadFeel, prefersReducedMotion } from '../game/feel';
@@ -23,6 +24,7 @@ import { isGuideOpen, onGuideOpen } from '../guide/open';
 import { isIntroOpen, onIntroOpen } from '../intro/open';
 import { movingPortals, onPortalMotionChange } from '../portalPref';
 import { BackdropPlayer, type BackdropClock, type BackdropDeps, type BackdropTable, type BackdropView, type ReelApi } from './backdrop';
+import { Dissolve } from './dissolve';
 import type { Show, ShowPrep } from './reel';
 import { showBoardClasses, whenDrawn, type DrawnPage } from './drawn';
 
@@ -32,6 +34,8 @@ export interface Backdrop {
   readonly player: BackdropPlayer;
   /** The screen shown now: the backdrop plays only behind the menu and the lobby. */
   setScreen(screen: string): void;
+  /** The look chosen in the lobby or the solo set-up, or null: the looks in turn. Told before setScreen. */
+  setLook(id: ThemeId | null): void;
 }
 
 let instance: Backdrop | null = null;
@@ -63,8 +67,10 @@ const clock: BackdropClock = {
 
 export function createBackdrop(): Backdrop {
   const stage = h('div', { class: 'bd-stage' });
+  // The picture of the look before, while it fades (dissolve.ts).
+  const old = h('canvas', { class: 'bd-old', attrs: { width: '1', height: '1' } });
   const black = h('div', { class: 'bd-black' });
-  const el = h('div', { class: 'bd-layer', attrs: { 'aria-hidden': 'true' } }, stage, black, h('div', { class: 'bd-scrim' }));
+  const el = h('div', { class: 'bd-layer', attrs: { 'aria-hidden': 'true' } }, stage, old, black, h('div', { class: 'bd-scrim' }));
   const root = document.documentElement;
   const drawnPage: DrawnPage = {
     raf: (fn) => requestAnimationFrame(fn),
@@ -92,11 +98,26 @@ export function createBackdrop(): Backdrop {
     view,
     borrow: (onLost) => {
       mark('bd:borrow');
+      // Its code comes beside the table's, not after it.
+      warmTheme(NEW_GAME_THEME);
       return borrowTable(stage, { label: '', onLost }).then((t): BackdropTable | null => {
         mark('bd:table');
-        // The start menu always shows the 3D-printed pieces, whatever look the game before it had.
-        if (t) void showTheme(t, DEFAULT_THEME);
-        return t && { ...t, whenDrawn: (fn) => whenDrawn((f) => t.onFrame(f), drawnPage, fn) };
+        if (!t) return null;
+        const d = new Dissolve({
+          show: (id) => showTheme(t, id),
+          onFrame: (fn) => t.onFrame(fn),
+          renderNow: () => t.renderNow(),
+          whenDrawn: (fn) => whenDrawn((f) => t.onFrame(f), drawnPage, fn, false),
+          picture: oldPicture(old, () => stage.querySelector('canvas')),
+        });
+        return {
+          ...t,
+          whenDrawn: (fn) => whenDrawn((f) => t.onFrame(f), drawnPage, fn),
+          changeLook: (id, fadeMs) => d.change(id, fadeMs),
+          lookFading: () => d.fading,
+          dropPicture: () => d.drop(),
+          dispose: () => { d.stop(); t.dispose(); },
+        };
       });
     },
     loadReel: () => {
@@ -118,6 +139,7 @@ export function createBackdrop(): Backdrop {
     speed: () => loadFeel(deviceStorage(), prefersReducedMotion()).speed,
     portals: () => movingPortals(),
     reducedMotion: () => prefersReducedMotion(),
+    saveData: () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true,
     focus: (prev, next, steps) => moveFocus(prev, next, steps),
     seed: (Date.now() ^ Math.round(performance.now() * 1000)) >>> 0,
   };
@@ -142,6 +164,7 @@ export function createBackdrop(): Backdrop {
   const b: Backdrop = {
     el,
     player,
+    setLook: (id) => { player.setLook(id); },
     setScreen: (screen) => { player.setActive(screen === 'menu' || screen === 'lobby'); },
   };
   instance = b;
@@ -155,6 +178,28 @@ export function createBackdrop(): Backdrop {
     };
   }
   return b;
+}
+
+/** The copy of the table's picture that fades away over a new look (dissolve.ts). */
+function oldPicture(el: HTMLCanvasElement, table: () => HTMLCanvasElement | null): ConstructorParameters<typeof Dissolve>[0]['picture'] {
+  let ctx: CanvasRenderingContext2D | null = null;
+  return {
+    copy: () => {
+      const from = table();
+      if (!from || from.width === 0) return;
+      if (el.width !== from.width || el.height !== from.height) { el.width = from.width; el.height = from.height; }
+      ctx ??= el.getContext('2d', { alpha: false });
+      try { ctx?.drawImage(from, 0, 0); } catch { /* the graphics context is lost: no picture, no fade */ }
+    },
+    cover: () => { if (el.width > 1) { el.style.transition = 'none'; el.style.opacity = '1'; } },
+    fade: (ms, done) => {
+      el.style.transition = `opacity ${ms}ms ease-in-out`;
+      el.style.opacity = '0';
+      const id = window.setTimeout(done, ms + 50);
+      return () => window.clearTimeout(id);
+    },
+    drop: () => { el.style.transition = 'none'; el.style.opacity = '0'; if (el.width > 1) { el.width = 1; el.height = 1; } },
+  };
 }
 
 /** A game screen opens: the board the menu showed, to clear away around Mine 1 (see BackdropPlayer.handOver). */

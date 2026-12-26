@@ -20,16 +20,23 @@
 //             turn, once the next clip is ready (hardMs at most, or the game's end)
 //   switching fade to black, the next clip's opening position, fade back in
 //   still     animation Off (or a device too slow to keep up): one position, nothing moves
+//   looks     the board is drawn in each look of the board in turn (looks.ts), beginning with the look
+//             of new games; the board first shows once that look is ready (lookWaitMs at most). The
+//             change is a cross-fade of the picture (dissolve.ts) while the game goes on. In the lobby
+//             and the solo set-up the look chosen there stays (setLook)
 //   paused    the tab hidden, the guide or the introduction open, or another screen: nothing runs
 //
 // When a game starts from the menu or the lobby, the game screen asks handOver() for the board on
-// screen: with it, the game's setup clears that board away around Mine 1 (stage.ts clearFirst).
+// screen: with it, and when it is drawn in the game's own look, the game's setup clears that board
+// away around Mine 1 (stage.ts clearFirst).
 
 import type { GameState } from '../../engine/state';
 import type { AnimSpeed } from '../../table/playback';
 import type { AnimStep } from '../../table/transition';
 import type { Target } from '../../table/types';
 import type { TableEvent } from '../../session/room';
+import type { ThemeId } from '../../themes';
+import { LookTurn } from './looks';
 import type { Show, ShowPrep, ShowSpec } from './reel';
 
 /** All the backdrop's numbers (ms and CSS px). */
@@ -86,6 +93,12 @@ export const BACKDROP = {
   followMaxPx: 120,
   /** ... and not at all while the aim is closer than this to its place on the screen (CSS px). */
   followDeadPx: 40,
+  /** A look of the board stays this long before the next one is got ready (which takes a second or two more). */
+  lookMs: 22_000,
+  /** One look fades into the next this long... */
+  lookFadeMs: 1200,
+  /** ... and the board waits at most this long for its first look; then it shows as the table has it. */
+  lookWaitMs: 12_000,
   /** Give up for the visit after this many clips the reel could not make. */
   maxErrors: 12,
 };
@@ -114,6 +127,15 @@ export interface BackdropTable {
    * to cancel.
    */
   whenDrawn(fn: () => void): () => void;
+  /**
+   * Change the look of the board once the new one is ready, the old picture fading over `fadeMs()` (asked
+   * at the change; 0: at once, the board is out of sight). False: it could not be loaded, or a later call came.
+   */
+  changeLook(id: ThemeId, fadeMs: () => number): Promise<boolean>;
+  /** The picture of the look before still lies over the board, fading. */
+  lookFading(): boolean;
+  /** Take that picture away at once (the board is out of sight). */
+  dropPicture(): void;
   dispose(): void;
 }
 
@@ -176,6 +198,8 @@ export interface BackdropDeps {
   portals(): boolean;
   /** The device asks for reduced motion (the board then fades in quickly). */
   reducedMotion?(): boolean;
+  /** The browser asks to save data. */
+  saveData?(): boolean;
   /** Where on the board a move that shows something happens (table/focus.ts), or null. */
   focus(prev: GameState, next: GameState, steps: readonly AnimStep[]): { x: number; z: number } | null;
   seed: number;
@@ -201,16 +225,18 @@ interface Clip {
 export interface BackdropHandover {
   /** The position on the table, fully in view: the setup can clear it away. Null: nothing to keep (fade instead). */
   board: GameState | null;
+  /** The look it is drawn in (null: not known, or changing). */
+  look: ThemeId | null;
 }
 
 /**
- * How a game screen opens (tableGameView.ts): 'keep' the board the menu showed when the game's
- * setup is about to play (the setup clears it away round Mine 1); 'fade' in from black any other
+ * How a game screen opens (tableGameView.ts): 'keep' the board the menu showed when it is drawn in
+ * the game's look and the game's setup is about to play (the setup clears it away round Mine 1); 'fade' in from black any other
  * way from the menu or lobby; 'plain' (as before the backdrop) when the screen before was another
  * one, or with Animation Off after the menu.
  */
-export function gameEntry(from: BackdropHandover | null, setupWillPlay: boolean, animationOff: boolean): 'keep' | 'fade' | 'plain' {
-  if (from?.board && setupWillPlay) return 'keep';
+export function gameEntry(from: BackdropHandover | null, look: ThemeId, setupWillPlay: boolean, animationOff: boolean): 'keep' | 'fade' | 'plain' {
+  if (from?.board && from.look === look && setupWillPlay) return 'keep';
   if (from && !animationOff) return 'fade';
   return 'plain';
 }
@@ -251,9 +277,13 @@ export class BackdropPlayer {
   private releaseTimer: unknown = null;
   private cancelPrep: (() => void) | null = null;
   /** When the screen left the menu or lobby, and whether the board was fully in view then. */
-  private left: { at: number; board: GameState | null } | null = null;
+  private left: ({ at: number } & BackdropHandover) | null = null;
   /** Where the last few moves that showed something happened (the camera follows their middle). */
   private recent: { x: number; z: number }[] = [];
+  /** Which look the board is drawn in. */
+  private readonly looks: LookTurn;
+  /** The board waits for its first look: the timer that ends the wait. */
+  private lookWait: unknown = null;
   /** For checks and reports. */
   readonly stats = {
     /** Clips shown: their spec, and the time they appeared. */
@@ -263,6 +293,8 @@ export class BackdropPlayer {
     errors: 0,
     /** Fades to black between clips. */
     fades: 0,
+    /** The looks shown: which, and when (clock ms). */
+    looks: [] as { id: ThemeId; at: number }[],
     /** The first board fully drawn and showing (clock ms), or null. */
     boardAt: null as number | null,
     /** The longest stretch of backdrop work in one go (a slice of preparation or one bot move), ms. */
@@ -275,6 +307,16 @@ export class BackdropPlayer {
 
   constructor(private readonly deps: BackdropDeps, cfg?: Partial<BackdropConfig>) {
     this.cfg = { ...BACKDROP, ...cfg };
+    this.looks = new LookTurn({
+      clock: deps.clock,
+      show: async (id) => {
+        const ok = await (this.table?.changeLook(id, () => (this.visible ? this.lookFade() : 0)) ?? false);
+        if (ok) this.stats.looks.push({ id, at: deps.clock.now() });
+        return ok;
+      },
+      mayTurn: () => !this.still && deps.speed() !== 'off' && !(deps.reducedMotion?.() ?? false) && !(deps.saveData?.() ?? false),
+      opened: () => this.lookReady(),
+    }, () => this.cfg.lookMs);
   }
 
   // ── What the page tells it ────────────────────────────────────────────────────────────────────
@@ -296,12 +338,14 @@ export class BackdropPlayer {
       if (this.releaseTimer !== null) { c.clearTimeout(this.releaseTimer); this.releaseTimer = null; }
       // The board left on the table shows again once drawn (sync, revealBoard).
       if (this.table && this.clip) this.pin();
+      if (this.table) this.openLooks();
       this.sync();
       return;
     }
     // Only a board fully in view (not fading to black, not still fading in) can be handed to a game.
-    const inView = this.table && this.visible && !this.fade && this.clip && c.now() - this.visibleSince >= this.visibleFadeMs;
-    this.left = { at: c.now(), board: inView ? this.shown : null };
+    const inView = this.table && this.visible && !this.fade && !this.table.lookFading() && this.clip && c.now() - this.visibleSince >= this.visibleFadeMs;
+    this.left = { at: c.now(), board: inView ? this.shown : null, look: inView ? this.looks.shown : null };
+    this.closeLooks();
     this.halt();
     this.unfollow();
     if (this.animating) { this.animating = false; this.table?.finishAnimation(); }
@@ -318,6 +362,39 @@ export class BackdropPlayer {
     this.table?.setCovered(covered);
     this.pauseChanged();
   }
+
+  /**
+   * The look chosen in the lobby or the solo set-up: the board changes to it and keeps it. Null (the
+   * start menu): the looks come in turn, on from the one shown.
+   */
+  setLook(id: ThemeId | null): void { this.looks.hold(id); }
+
+  private openLooks(): void {
+    const c = this.deps.clock;
+    if (this.lookWait !== null) c.clearTimeout(this.lookWait);
+    this.lookWait = c.setTimeout(() => this.lookReady(), this.cfg.lookWaitMs);
+    this.looks.open();
+  }
+
+  /** The first look is there (or takes too long, or none can be had): the board may show. */
+  private lookReady(): void {
+    if (this.lookWait === null) return;
+    this.deps.clock.clearTimeout(this.lookWait);
+    this.lookWait = null;
+    // A frame to draw, which the board waits for before it shows.
+    if (this.table && this.clip && !this.visible) this.pin();
+    this.sync();
+  }
+
+  private closeLooks(): void {
+    if (this.lookWait !== null) this.deps.clock.clearTimeout(this.lookWait);
+    this.lookWait = null;
+    this.looks.close();
+    this.table?.dropPicture();
+  }
+
+  /** How long one look fades into the next. */
+  private lookFade(): number { return Math.min(this.cfg.lookFadeMs, this.showDuration() === this.cfg.quickShowMs ? this.cfg.quickShowMs : Infinity); }
 
   /**
    * The Teleporters' portals swirl as the player's setting says, but never on a still board
@@ -369,7 +446,7 @@ export class BackdropPlayer {
     const l = this.left;
     if (this.active || !l || this.deps.clock.now() - l.at > this.cfg.graceMs) return null;
     this.left = null;
-    return { board: this.table ? l.board : null };
+    return this.table ? { board: l.board, look: l.look } : { board: null, look: null };
   }
 
   /** Where the camera aims (for checks): null for Mine 1 (no move has shown anything yet). */
@@ -416,7 +493,7 @@ export class BackdropPlayer {
    */
   private revealBoard(): void {
     const t = this.table;
-    if (this.reveal || !t) return;
+    if (this.reveal || !t || this.lookWait !== null) return;
     const c = this.deps.clock;
     let offDrawn: (() => void) | null = null;
     let timer: unknown = null;
@@ -471,6 +548,7 @@ export class BackdropPlayer {
   private pauseChanged(): void {
     const c = this.clip;
     const now = this.deps.clock.now();
+    this.looks.pause(this.paused());
     if (this.paused()) {
       this.halt();
       this.unfollow();
@@ -511,6 +589,7 @@ export class BackdropPlayer {
         t.onAnimationEnd(() => this.animationEnded()),
         t.onFrame(() => this.frameDrawn()),
       ];
+      this.openLooks();
       this.sync();
     }, () => {
       // No WebGL, or the models did not load: the menu stays as it always was, for this visit.
@@ -523,6 +602,7 @@ export class BackdropPlayer {
   private lost(): void {
     for (const off of this.offs) off();
     this.offs = [];
+    this.closeLooks();
     this.table = null;
     this.halt();
     this.clip = null;
@@ -702,6 +782,7 @@ export class BackdropPlayer {
   /** Black: the next clip's opening position, then fade back in. */
   private swap(): void {
     if (!this.ready || !this.table) { this.sync(); return; }
+    this.table.dropPicture();
     this.put();
     this.fade = 'in';
     this.deps.view.black(false);
@@ -777,6 +858,8 @@ export class BackdropPlayer {
 
   private frameDrawn(): void {
     if (!this.animating) return;
+    // Frames while a look is got ready or fades in say nothing about how well the device plays.
+    if (this.looks.busy || this.table?.lookFading()) { this.lastFrameAt = null; return; }
     const now = this.deps.clock.now();
     const c = this.clip;
     if (c && this.lastFrameAt !== null) { c.frames++; c.frameMs += now - this.lastFrameAt; }
