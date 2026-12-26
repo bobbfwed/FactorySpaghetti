@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import type { Belt, BoardPiece, GameState, PieceType, PlayerId } from '../engine/state';
 import { teleportersOf, withTeleporter } from '../engine/rules/teleporters';
-import { barrierAt, openEnds, type OpenEnd } from '../themes/lib/connect';
+import { barrierAt, openEnds, pieceAcross, type OpenEnd } from '../themes/lib/connect';
 import { kindOf } from '../themes/lib/pieceInfo';
 import type { Leaving, SceneFx } from './animator';
 import { TILE_TOP, piecePlacement } from './layout';
@@ -154,7 +154,12 @@ export class Barriers {
         places.set(e.pieceId, on);
       }
       const b = on && barrierAt(kindOf(piece), e.pos);
-      if (b) out.push(pose(b.x, TILE_TOP, b.z, b.yaw).premultiply(on!));
+      if (!b) continue;
+      const m = pose(b.x, TILE_TOP, b.z, b.yaw).premultiply(on!);
+      // A piece being tried hovers above its space and would hide what faces it from behind: those barriers stand as high as it does.
+      const facing = s.moving.size > 0 && !s.moving.has(e.pieceId) ? pieceAcross(piece, e.pos, s.board) : null, over = facing && s.moving.get(facing.id);
+      if (over) m.elements[13]! += Math.max(0, over.elements[13]!);
+      out.push(m);
     }
     return out;
   }

@@ -71,6 +71,9 @@ export function openEnds(layout: Layout): OpenEnd[] {
   return out;
 }
 
+/** The piece that lies across the edge at `pos` of `piece`, or null. */
+export const pieceAcross = (piece: BoardPiece, pos: number, board: readonly BoardPiece[]): BoardPiece | null => adjAt(piece.coord, piece.rotation ?? 0, pos, board)?.piece ?? null;
+
 /** Where the barrier stands on a piece of this kind: the connection position on its edge, and the turn (rotation.y) that has +z face out over it. */
 export function barrierAt(kind: Parameters<typeof pieceInfo>[0], pos: number): { x: number; z: number; yaw: number } | null {
   const p = pieceInfo(kind).ports.find(q => q.pos === pos);

@@ -9,7 +9,7 @@ import { applyAction, legalActions } from '../../engine';
 import { adjAt, getRole } from '../../engine/rules/flow';
 import { revealedStack } from '../../engine/rules/pieces';
 import { active, findState } from '../../play/__tests__/helpers';
-import { barrierAt, openEnds } from '../../themes/lib/connect';
+import { barrierAt, openEnds, pieceAcross } from '../../themes/lib/connect';
 import { kindOf } from '../../themes/lib/pieceInfo';
 import { Animator, type Leaving, type SceneFx } from '../animator';
 import { TILE_TOP, boardBounds, modelToWorld, piecePlacement, sideLayout } from '../layout';
@@ -33,12 +33,12 @@ const piece = (id: string, type: BoardPiece['type'], q: number, r: number, rotat
 const belt = (id: string, pieceId: string, from: number, to: number, owner = 0): Belt => ({ id, ownerId: owner as PlayerId, pieceId, fromPoint: from, toPoint: to });
 const gameOf = (board: readonly BoardPiece[], belts: readonly Belt[] = []): GameState => ({ board, belts, stacks: [], pendingMineIds: [], unplacedMines: [] }) as unknown as GameState;
 
-/** The world places of a layout's open ends, sorted, the way Barriers gives them. */
+/** The world places of a layout's open ends, sorted, the way Barriers gives them. `lift`: how high a piece hovers, itself and the barriers that face it. */
 const key = (x: number, y: number, z: number): string => [x, y, z].map(v => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2)).join(' ');
 const placesOf = (at: readonly THREE.Matrix4[]): string[] => at.map(m => key(m.elements[12], m.elements[13], m.elements[14])).sort();
 const expected = (board: readonly BoardPiece[], belts: readonly Belt[] = [], lift: Record<string, number> = {}): string[] => openEnds({ board, belts }).map((e) => {
   const p = board.find(b => b.id === e.pieceId)!, b = barrierAt(kindOf(p), e.pos)!, w = modelToWorld(piecePlacement(p), b.x, b.z);
-  return key(w.x, TILE_TOP + (lift[p.id] ?? 0), w.z);
+  return key(w.x, TILE_TOP + (lift[p.id] ?? lift[pieceAcross(p, e.pos, board)?.id ?? ''] ?? 0), w.z);
 }).sort();
 const flat = (): number => 0;
 
@@ -147,6 +147,16 @@ describe('a piece being tried', () => {
     layer.update(now + 1, 0, scene);
     expect(b.trying(layer.tried(scene))).toBe(true);
     expect(placesOf(b.at(game, null, flat))).toEqual(before);
+  });
+
+  it('the barriers of its neighbours that face it stand as high as it hovers, so it does not hide them; no other moves', () => {
+    const b = new Barriers(), g = gameOf([plate]), s = sphere(1), away = { ...s, rotation: [0, 1, 2, 3, 4, 5].find(rot => !openEnds({ board: [plate, { ...s, claims: [], rotation: rot }], belts: [] }).every(e => e.pieceId !== 'a' || e.pos !== out))! };
+    const heights = (): number[] => b.at(g, null, flat).slice(0, 2).map(m => +(m.elements[13] - TILE_TOP).toFixed(3)).sort((x, y) => x - y);
+    expect(heights()).toEqual([0, 0]);
+    b.trying([{ type: 'sphereFact', id: 'tried', q: away.coord.q, r: away.coord.r, rotation: away.rotation, at: new THREE.Matrix4().makeTranslation(0, 7, 0) }]);
+    expect(heights()).toEqual([0, 7]);
+    b.trying([]);
+    expect(heights()).toEqual([0, 0]);
   });
 
   it("the guide's ghost likewise; a Mine opens what faces its exits", () => {
