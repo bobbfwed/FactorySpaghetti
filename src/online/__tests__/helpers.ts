@@ -57,7 +57,11 @@ export async function pump(hub: MemoryHub, clock: VirtualClock, cond: () => bool
     if (!clock.fireNext()) {
       // Nothing scheduled: give promises one more chance, then give up.
       for (let k = 0; k < 20 && !cond(); k++) await tick();
+      // Work outside the virtual clock (packing or unpacking a save) runs in real time, and a busy or
+      // slow machine takes its time over it: wait for it, for at most about 5 seconds.
+      for (let k = 0; k < 200 && !cond() && hub.inFlight === 0 && clock.pending === 0; k++) await new Promise(r => setTimeout(r, 25));
       if (cond()) return;
+      if (hub.inFlight > 0 || clock.pending > 0) continue;
       throw new Error('pump: nothing left to happen and the condition still fails');
     }
     if (clock.now() - start > limitMs) throw new Error('pump: virtual time limit reached');
