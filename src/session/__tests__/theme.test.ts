@@ -10,7 +10,7 @@ import { ClientSession, promoteToHost } from '../clientSession';
 import { packLink, packSaveFile, readSaveFile, toSave, unpackLink, validateSave, type SaveEnvelope } from '../save';
 import { LAYOUT_REVISION, encodeSave } from '../linkCodec';
 import { normalizeSettings } from '../pacing';
-import { THEMES, themeOf } from '../../themes';
+import { NEW_GAME_THEME, THEMES, UNSAID_THEME, themeOf } from '../../themes';
 import { ManualScheduler, findState, join, newLobby, playingRoom, settle } from './helpers';
 
 /** A save link made by the code of app 0.2.4 (link layout revision 7), a 2-player game in its actions step. Kept as text. */
@@ -23,8 +23,11 @@ const resumed = (save: SaveEnvelope): HostSession =>
   new HostSession({ code: 'RESUM', hostName: 'Ann', hostToken: 'tok-ann-0123456789', room: save.room, mode: 'resume', hostSeat: 0, scheduler: new ManualScheduler() });
 
 describe('the host chooses the look of the board', () => {
-  it('a new room has the 3D-printed look', () => {
-    expect(defaultSettings().theme).toBe('printed');
+  it('a new room has Orbital Survey, the first of the list; a room that says no look has the 3D-printed one', () => {
+    expect([defaultSettings().theme, NEW_GAME_THEME, THEMES[0]!.id]).toEqual(['survey', 'survey', 'survey']);
+    const old: Partial<Room['settings']> = defaultSettings();
+    delete old.theme;
+    expect([normalizeSettings(old as Room['settings']).theme, UNSAID_THEME]).toEqual(['printed', 'printed']);
   });
 
   it('in the lobby: everyone hears it, nobody has to be ready again, and only the host may', async () => {
@@ -49,7 +52,7 @@ describe('the host chooses the look of the board', () => {
     for (const bad of ['', 'gold', 'toString', 3, null, {}, ['frost']]) {
       expect(await me.configure({ theme: bad as never, playerCount: 2 })).toMatchObject({ ok: false, error: { code: 'BAD_SETTINGS' } });
     }
-    expect(host.room.settings).toMatchObject({ theme: 'printed', playerCount: 4 });
+    expect(host.room.settings).toMatchObject({ theme: 'survey', playerCount: 4 });
     host.dispose();
   });
 

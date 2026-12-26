@@ -30,7 +30,7 @@ describe('the host\'s last look', () => {
     const w = world();
     const a = device(w, 'Ann');
     await settled(w, a.ctrl.host());
-    expect(a.ctrl.room!.settings.theme).toBe('printed');
+    expect(a.ctrl.room!.settings.theme).toBe('survey');
     expect(a.identity.get(THEME_KEY)).toBeNull();
     expect(await settled(w, a.ctrl.setTheme('colony'))).toBe(true);
     expect(a.identity.get(THEME_KEY)).toBe('colony');
@@ -52,10 +52,14 @@ describe('the host\'s last look', () => {
     expect(a.ctrl.room!.settings).toMatchObject({ theme: 'colony', stepTimeoutMs: 0 });
   });
 
-  it('something unknown stored on the device is the 3D-printed look', async () => {
+  it('something unknown stored on the device is the look of new games; the 3D-printed one chosen before stays', async () => {
     const w = world();
     const a = device(w, 'Ann');
     a.identity.set(THEME_KEY, 'volcano');
+    await settled(w, a.ctrl.host());
+    expect(a.ctrl.room!.settings.theme).toBe('survey');
+    a.ctrl.leave();
+    a.identity.set(THEME_KEY, 'printed');
     await settled(w, a.ctrl.host());
     expect(a.ctrl.room!.settings.theme).toBe('printed');
   });

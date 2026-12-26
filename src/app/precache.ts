@@ -7,6 +7,9 @@
 // files that changed (the service worker copies unchanged files from the previous version's
 // store). Pure: no file system or Node APIs, so it is tested in Vitest.
 
+/** The look stored at install: NEW_GAME_THEME of src/themes (by name here, as the build script reads this file; a test compares them). */
+export const INSTALLED_LOOK = 'survey';
+
 export interface BuiltFile {
   /** Path inside the build folder, with either slash. */
   path: string;
@@ -25,7 +28,7 @@ export interface PrecacheEntry {
  * Files never stored by the worker at install: the worker itself, source maps, hidden files, and the
  * recorded voice clips (voice/): those are stored one by one as they are first played or warmed up,
  * in a store of their own (public/sw.js), so the install stays small. The pictures of the looks of
- * the board (themes/, some megabytes a look) likewise: see isThemePicture.
+ * the board (themes/, a megabyte or two a look) likewise, except the look of new games: see isThemePicture.
  */
 export function isPrecached(path: string): boolean {
   const p = normalPath(path);
@@ -41,12 +44,13 @@ export function isPrecached(path: string): boolean {
 /**
  * A file of one look of the board (themes/<theme id>/…): never stored at install, but kept once it has
  * been loaded (public/sw.js themeFile), so only the looks a player has used take room on the device
- * and those work offline. The small pictures of the lobby's choice (themes/thumbs/) are stored at
- * install like the rest of the page.
+ * and those work offline. Stored at install like the rest of the page: the look new games start with
+ * (INSTALLED_LOOK), so a first game offline has it, and the small pictures of the lobby's choice
+ * (themes/thumbs/).
  */
 export function isThemePicture(path: string): boolean {
   const p = normalPath(path);
-  return p.startsWith('themes/') && !p.startsWith('themes/thumbs/') && !p.endsWith('.map') && !p.split('/').some(part => part.startsWith('.'));
+  return p.startsWith('themes/') && !p.startsWith('themes/thumbs/') && !p.startsWith(`themes/${INSTALLED_LOOK}/`) && !p.endsWith('.map') && !p.split('/').some(part => part.startsWith('.'));
 }
 
 const normalPath = (path: string): string => path.replace(/\\/g, '/').replace(/^\.?\//, '');

@@ -15,7 +15,8 @@
 //   page navigations           network first, fall back to the stored page (offline play)
 //   voice clips (voice/*.mp3)  stored copy first, else fetched and stored (their own store)
 //   pictures of a look of the board (themes/<look>/...)  stored copy of this version first, else
-//                              fetched and stored (their own store; an older copy when offline)
+//                              fetched and stored (their own store; an older copy when offline);
+//                              the look new games start with is among the files of this version
 //   files of this version      from this version's store (they match the running scripts)
 //   other same-origin GETs     network first, stored copy when offline
 //   anything cross-origin      never touched (the PeerJS broker, STUN/TURN, ...)
@@ -34,7 +35,7 @@ const RUNTIME_CACHE = `${PREFIX}runtime-v1`; // same-origin files outside the bu
 // after their content, so a stored clip is never stale. A new set of clips gets a new store.
 const VOICE_CACHE = `${PREFIX}voice-${VOICE_VERSION}`;
 // The pictures of the looks of the board (some megabytes a look), stored as a look is first used, never
-// at install. Each copy carries its revision, so a new version fetches again only what changed.
+// at install (but for the look of new games, which is in PRECACHE). Each copy carries its revision, so a new version fetches again only what changed.
 const THEME_CACHE = `${PREFIX}themes-v1`;
 const REV_HEADER = 'X-FS-Rev';
 
@@ -79,7 +80,9 @@ async function precache() {
       if (await cache.match(href)) continue;
       const reused = await previousCopy(href, rev, older);
       if (reused) { await cache.put(href, reused); continue; }
-      const response = await fetch(new Request(href, { cache: 'reload' }));
+      // The page may just have loaded the pictures of its look (nearly 2 MB): the browser's own copy will
+      // do when the server says it is still right.
+      const response = await fetch(new Request(href, { cache: url.startsWith('themes/') ? 'no-cache' : 'reload' }));
       if (!response.ok) throw new Error(`precache: ${url} ${response.status}`);
       await cache.put(href, await withRev(response, rev));
     }
@@ -119,10 +122,19 @@ self.addEventListener('message', (event) => {
   }
 });
 
-/** Stored pictures of looks that this version no longer has. */
+/**
+ * Stored pictures of looks that this version no longer has (or has in its own store), and the copies an
+ * older worker made of this version's files while it still served the page.
+ */
 async function dropOldThemeFiles() {
   const cache = await caches.open(THEME_CACHE);
   for (const request of await cache.keys()) if (!THEME_REVS.has(request.url)) await cache.delete(request);
+  const other = await caches.open(RUNTIME_CACHE);
+  for (const request of await other.keys()) {
+    const url = new URL(request.url);
+    const href = url.origin + url.pathname;
+    if (href !== PAGE_URL && (LISTED.has(href) || THEME_REVS.has(href))) await other.delete(request);
+  }
 }
 
 async function offlineStatus() {

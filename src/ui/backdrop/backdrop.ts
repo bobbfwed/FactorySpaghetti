@@ -97,6 +97,8 @@ export const BACKDROP = {
   lookMs: 22_000,
   /** One look fades into the next this long... */
   lookFadeMs: 1200,
+  /** ... the bots wait at most this long with their next move while it is got ready... */
+  lookRestMs: 2500,
   /** ... and the board waits at most this long for its first look; then it shows as the table has it. */
   lookWaitMs: 12_000,
   /** Give up for the visit after this many clips the reel could not make. */
@@ -198,6 +200,8 @@ export interface BackdropDeps {
   portals(): boolean;
   /** The device asks for reduced motion (the board then fades in quickly). */
   reducedMotion?(): boolean;
+  /** Fetch a look's code ahead of its turn. */
+  warmLook?(id: ThemeId): void;
   /** The browser asks to save data. */
   saveData?(): boolean;
   /** Where on the board a move that shows something happens (table/focus.ts), or null. */
@@ -282,6 +286,10 @@ export class BackdropPlayer {
   private recent: { x: number; z: number }[] = [];
   /** Which look the board is drawn in. */
   private readonly looks: LookTurn;
+  private lookAsk = 0;
+  /** The bots wait with their next move while a look whose turn came is got ready, and the timer that ends the wait. */
+  private lookRest = false;
+  private lookRestTimer: unknown = null;
   /** The board waits for its first look: the timer that ends the wait. */
   private lookWait: unknown = null;
   /** For checks and reports. */
@@ -309,13 +317,18 @@ export class BackdropPlayer {
     this.cfg = { ...BACKDROP, ...cfg };
     this.looks = new LookTurn({
       clock: deps.clock,
-      show: async (id) => {
-        const ok = await (this.table?.changeLook(id, () => (this.visible ? this.lookFade() : 0)) ?? false);
-        if (ok) this.stats.looks.push({ id, at: deps.clock.now() });
+      show: async (id, inTurn): Promise<boolean> => {
+        const mine = ++this.lookAsk;
+        // Making a look ready can hold up a frame or two: in turn it is done between two moves.
+        if (inTurn && this.visible) await this.restForLook(() => mine === this.lookAsk);
+        const ok = mine === this.lookAsk && await (this.table?.changeLook(id, () => (this.visible ? this.lookFade() : 0)) ?? false);
+        if (mine === this.lookAsk) this.endLookRest();
+        if (ok) { this.stats.looks.push({ id, at: deps.clock.now() }); this.restCamera(); }
         return ok;
       },
-      mayTurn: () => !this.still && deps.speed() !== 'off' && !(deps.reducedMotion?.() ?? false) && !(deps.saveData?.() ?? false),
-      opened: () => this.lookReady(),
+      mayTurn: (): boolean => !this.still && deps.speed() !== 'off' && !(deps.reducedMotion?.() ?? false) && !(deps.saveData?.() ?? false),
+      next: (id): void => deps.warmLook?.(id),
+      opened: (): void => this.lookReady(),
     }, () => this.cfg.lookMs);
   }
 
@@ -389,6 +402,8 @@ export class BackdropPlayer {
   private closeLooks(): void {
     if (this.lookWait !== null) this.deps.clock.clearTimeout(this.lookWait);
     this.lookWait = null;
+    this.lookAsk++;
+    this.endLookRest();
     this.looks.close();
     this.table?.dropPicture();
   }
@@ -427,9 +442,36 @@ export class BackdropPlayer {
   /** Drift slowly towards the aim (not in still mode, not while paused or away). */
   private follow(): void {
     const t = this.table;
-    if (!t || !this.clip || this.still || !this.running() || this.fade) return;
+    if (!t || !this.clip || this.still || !this.running() || this.fade || this.lookRest || t.lookFading()) return;
     const c = this.cfg;
     t.followView({ at: this.aim(), screen: this.stage(), smoothMs: c.followSmoothMs, maxSpeedPx: c.followMaxPx, deadPx: c.followDeadPx });
+  }
+
+  /** Wait for the end of the move on the table; from then on the bots and the camera rest (lookRestMs at most). */
+  private async restForLook(wanted: () => boolean): Promise<void> {
+    const c = this.deps.clock;
+    this.lookRest = true;
+    while (this.animating && wanted()) await new Promise<void>(res => { c.setTimeout(res, 50); });
+    if (!wanted()) return;
+    this.unfollow();
+    this.lookRestTimer = c.setTimeout(() => this.endLookRest(), this.cfg.lookRestMs);
+  }
+
+  /** The game goes on. */
+  private endLookRest(): void {
+    if (this.lookRestTimer !== null) { this.deps.clock.clearTimeout(this.lookRestTimer); this.lookRestTimer = null; }
+    if (!this.lookRest) return;
+    this.lookRest = false;
+    this.follow();
+    if (this.visible && this.moveTimer === null && !this.animating) this.sync();
+  }
+
+  /** While one look fades into the next the camera rests, so that both pictures show every piece at the same place. */
+  private restCamera(): void {
+    if (!this.table?.lookFading()) return;
+    this.unfollow();
+    const on = (): void => { if (this.table?.lookFading()) this.deps.clock.setTimeout(on, 100); else this.follow(); };
+    this.deps.clock.setTimeout(on, this.lookFade());
   }
 
   private unfollow(): void {
@@ -808,7 +850,8 @@ export class BackdropPlayer {
   private step(): void {
     const c = this.clip;
     const t = this.table;
-    if (!this.running() || !c || !t || this.still || this.fade || this.animating) return;
+    // (A move held back for a look is made when the wait ends: endLookRest.)
+    if (!this.running() || !c || !t || this.still || this.fade || this.animating || this.lookRest) return;
     const el = this.elapsed(c);
     const least = c.show.spec.stage === 'start' ? this.cfg.startClipMs : this.cfg.clipMs;
     if (this.ready && (el >= this.cfg.hardMs || (el >= least && c.turnStart))) { this.endClip(); return; }

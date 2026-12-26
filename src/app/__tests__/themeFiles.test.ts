@@ -4,7 +4,8 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { fileRev, isPrecached, isThemePicture, precacheEntries, themeEntries } from '../precache';
+import { NEW_GAME_THEME } from '../../themes';
+import { INSTALLED_LOOK, fileRev, isPrecached, isThemePicture, precacheEntries, themeEntries } from '../precache';
 
 const bytes = (s: string): Uint8Array => new TextEncoder().encode(s);
 const SITE = 'https://example.test/fs/';
@@ -67,20 +68,22 @@ function worker(version: string, files: Files, stores: Stores, net: { files: Fil
 
 const V1: Files = {
   'index.html': '<html>', 'assets/main.js': 'main', 'themes/thumbs/frost.webp': 'small',
-  'themes/survey/mine.webp': 'survey mine 1', 'themes/survey/blank.webp': 'survey blank', 'themes/mainboard/mine.webp': 'main mine',
+  'themes/survey/mine.webp': 'survey mine', 'themes/colony/mine.webp': 'colony mine 1', 'themes/colony/blank.webp': 'colony blank', 'themes/mainboard/mine.webp': 'main mine',
 };
 const themeStore = (s: Stores): string[] => [...s.all.get('factory-spaghetti-themes-v1')?.data.keys() ?? []].map(u => u.slice(SITE.length)).sort();
 
 describe('the files of the looks of the board', () => {
   it('the pictures of a look are left out of the offline list, in a list of their own; the small ones are in', () => {
     const files = Object.entries(V1).map(([path, t]) => ({ path: path.replace(/\//g, '\\'), bytes: bytes(t) }));
-    expect(precacheEntries(files).map(e => e.url)).toEqual(['./', 'assets/main.js', 'themes/thumbs/frost.webp']);
-    expect(themeEntries(files).map(e => e.url)).toEqual(['themes/mainboard/mine.webp', 'themes/survey/blank.webp', 'themes/survey/mine.webp']);
-    expect(themeEntries(files)[0]!.rev).toBe(fileRev(bytes('main mine')));
+    expect(precacheEntries(files).map(e => e.url)).toEqual(['./', 'assets/main.js', 'themes/survey/mine.webp', 'themes/thumbs/frost.webp']);
+    expect(themeEntries(files).map(e => e.url)).toEqual(['themes/colony/blank.webp', 'themes/colony/mine.webp', 'themes/mainboard/mine.webp']);
+    expect(themeEntries(files)[2]!.rev).toBe(fileRev(bytes('main mine')));
+    // The look a first game needs.
+    expect(INSTALLED_LOOK).toBe(NEW_GAME_THEME);
     expect(isPrecached('./themes/thumbs/printed.webp')).toBe(true);
     expect(isPrecached('themes/colony/ground.webp')).toBe(false);
     expect(isThemePicture('assets/themes.js')).toBe(false);
-    expect(isThemePicture('themes/survey/.DS_Store')).toBe(false);
+    expect(isThemePicture('themes/colony/.DS_Store')).toBe(false);
   });
 
   it('are not fetched at install, are kept once loaded, and then work offline', async () => {
@@ -88,46 +91,67 @@ describe('the files of the looks of the board', () => {
     const w = worker('1', V1, stores, net);
     await w.run('install');
     await w.run('activate');
-    expect(w.asked.sort()).toEqual(['assets/main.js', 'index.html', 'themes/thumbs/frost.webp']);
-    expect(await w.get('themes/survey/mine.webp')).toBe('survey mine 1');
-    expect(await w.get('themes/survey/mine.webp?x=1')).toBe('survey mine 1');
-    expect(w.asked.filter(p => p === 'themes/survey/mine.webp')).toHaveLength(1);
-    expect(themeStore(stores)).toEqual(['themes/survey/mine.webp']);
+    expect(w.asked.sort()).toEqual(['assets/main.js', 'index.html', 'themes/survey/mine.webp', 'themes/thumbs/frost.webp']);
+    expect(await w.get('themes/colony/mine.webp')).toBe('colony mine 1');
+    expect(await w.get('themes/colony/mine.webp?x=1')).toBe('colony mine 1');
+    expect(w.asked.filter(p => p === 'themes/colony/mine.webp')).toHaveLength(1);
+    expect(themeStore(stores)).toEqual(['themes/colony/mine.webp']);
     net.files = null;
-    expect(await w.get('themes/survey/mine.webp')).toBe('survey mine 1');
+    expect(await w.get('themes/colony/mine.webp')).toBe('colony mine 1');
     expect(await w.get('themes/thumbs/frost.webp')).toBe('small');
-    await expect(w.get('themes/survey/blank.webp')).rejects.toThrow('offline');
+    // Never shown, but installed: a first game works offline in its look.
+    expect(await w.get('themes/survey/mine.webp')).toBe('survey mine');
+    await expect(w.get('themes/colony/blank.webp')).rejects.toThrow('offline');
   });
 
   it('a new version fetches again only what changed, and drops what it no longer has', async () => {
     const stores = new Stores(), net = { files: V1 as Files | null };
     const one = worker('1', V1, stores, net);
-    for (const p of ['themes/survey/mine.webp', 'themes/survey/blank.webp', 'themes/mainboard/mine.webp']) await one.get(p);
+    for (const p of ['themes/colony/mine.webp', 'themes/colony/blank.webp', 'themes/mainboard/mine.webp']) await one.get(p);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out
     const { 'themes/mainboard/mine.webp': _gone, ...kept } = V1;
-    const V2 = { ...kept, 'themes/survey/mine.webp': 'survey mine, new' };
+    const V2 = { ...kept, 'themes/colony/mine.webp': 'colony mine, new' };
     net.files = V2;
     const two = worker('2', V2, stores, net);
     await two.run('install');
     await two.run('activate');
-    expect(themeStore(stores)).toEqual(['themes/survey/blank.webp', 'themes/survey/mine.webp']);
+    expect(themeStore(stores)).toEqual(['themes/colony/blank.webp', 'themes/colony/mine.webp']);
     two.asked.length = 0;
     // Offline before the new picture was fetched: the older one is better than none.
     net.files = null;
-    expect(await two.get('themes/survey/mine.webp')).toBe('survey mine 1');
+    expect(await two.get('themes/colony/mine.webp')).toBe('colony mine 1');
     net.files = V2;
-    expect(await two.get('themes/survey/blank.webp')).toBe('survey blank');
-    expect(await two.get('themes/survey/mine.webp')).toBe('survey mine, new');
-    expect(await two.get('themes/survey/mine.webp')).toBe('survey mine, new');
-    expect(two.asked).toEqual(['themes/survey/mine.webp']);
+    expect(await two.get('themes/colony/blank.webp')).toBe('colony blank');
+    expect(await two.get('themes/colony/mine.webp')).toBe('colony mine, new');
+    expect(await two.get('themes/colony/mine.webp')).toBe('colony mine, new');
+    expect(two.asked).toEqual(['themes/colony/mine.webp']);
+  });
+
+  it('from a version without looks: the look of new games is installed, and copies its worker made of the new files go', async () => {
+    const stores = new Stores(), net = { files: { ...V1, 'elsewhere.json': '{}' } as Files | null };
+    const old = worker('0', { 'index.html': '<html> 0', 'assets/main.js': 'main' }, stores, net);
+    await old.run('install');
+    await old.run('activate');
+    // The new page runs under the old worker until it is closed or reloaded.
+    for (const p of ['themes/survey/mine.webp', 'themes/colony/mine.webp', 'elsewhere.json']) await old.get(p);
+    const runtime = (): number => stores.all.get('factory-spaghetti-runtime-v1')!.data.size;
+    expect(runtime()).toBe(3);
+    const w = worker('1', V1, stores, net);
+    await w.run('install');
+    // Unchanged files are taken over, not fetched again.
+    expect(w.asked.sort()).toEqual(['index.html', 'themes/survey/mine.webp', 'themes/thumbs/frost.webp']);
+    await w.run('activate');
+    expect(runtime()).toBe(1);
+    net.files = null;
+    expect(await w.get('themes/survey/mine.webp')).toBe('survey mine');
   });
 
   it('a file of another deploy, or an error page, is passed on but not kept', async () => {
     const stores = new Stores();
-    const w = worker('1', V1, stores, { files: { ...V1, 'themes/survey/mine.webp': 'from a newer deploy' } });
-    expect(await w.get('themes/survey/mine.webp')).toBe('from a newer deploy');
+    const w = worker('1', V1, stores, { files: { ...V1, 'themes/colony/mine.webp': 'from a newer deploy' } });
+    expect(await w.get('themes/colony/mine.webp')).toBe('from a newer deploy');
     const gone = worker('1', V1, stores, { files: {} });
-    expect(await gone.get('themes/survey/blank.webp')).toBe('not found');
+    expect(await gone.get('themes/colony/blank.webp')).toBe('not found');
     expect(themeStore(stores)).toEqual([]);
   });
 });

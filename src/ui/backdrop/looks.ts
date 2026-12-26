@@ -16,8 +16,13 @@ export const lookAfter = (id: ThemeId): ThemeId => LOOK_ORDER[(LOOK_ORDER.indexO
 
 export interface LookDeps {
   clock: { now(): number; setTimeout(fn: () => void, ms: number): unknown; clearTimeout(id: unknown): void };
-  /** Get a look ready and show it; false when it could not be (the look before stays). The last call wins. */
-  show(id: ThemeId): Promise<boolean>;
+  /**
+   * Get a look ready and show it; false when it could not be (the look before stays). The last call wins.
+   * `inTurn`: its turn came (false: a player chose it, or the menu opens), so it may wait for a good moment.
+   */
+  show(id: ThemeId, inTurn: boolean): Promise<boolean>;
+  /** Another look comes after this stay: its code may be fetched already. */
+  next?(id: ThemeId): void;
   /** The looks may come in turn now (not with Animation Off, reduced motion, a slow device or data saving). */
   mayTurn(): boolean;
   /** The look the board opens with is shown, or none could be: the board may appear. */
@@ -92,26 +97,27 @@ export class LookTurn {
     this.left = ms;
     if (this.paused) return;
     this.since = this.deps.clock.now();
+    if (this.shown !== null && this.deps.mayTurn()) this.deps.next?.(lookAfter(this.shown));
     this.timer = this.deps.clock.setTimeout(() => {
       this.timer = null;
       this.left = null;
       if (!this.deps.mayTurn()) this.stay(this.stayMs());
-      else this.ask(this.shown === null ? LOOK_ORDER[0]! : lookAfter(this.shown));
+      else this.ask(this.shown === null ? LOOK_ORDER[0]! : lookAfter(this.shown), true);
     }, ms);
   }
 
-  private ask(id: ThemeId): void {
+  private ask(id: ThemeId, inTurn = false): void {
     this.stop();
     this.asked = id;
     const mine = ++this.ticket;
-    this.deps.show(id).catch(() => false).then((ok) => {
+    this.deps.show(id, inTurn).catch(() => false).then((ok) => {
       if (mine !== this.ticket) return;
       this.asked = null;
       if (ok) this.shown = id;
       else if (this.held === null) {
         // Left out: on to the next, until the turn is back at the look shown (or where it began).
         const next = lookAfter(id);
-        if (next !== (this.shown ?? LOOK_ORDER[0])) { this.ask(next); return; }
+        if (next !== (this.shown ?? LOOK_ORDER[0])) { this.ask(next, inTurn); return; }
       }
       if (this.held === null) this.stay(this.stayMs());
       if (this.waiting) { this.waiting = false; this.deps.opened(); }

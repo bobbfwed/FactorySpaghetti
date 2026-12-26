@@ -41,7 +41,7 @@ describe('the host\'s choice', () => {
 
   it('a tap chooses; a tap on the chosen one does nothing', () => {
     const picked: ThemeId[] = [];
-    const all = cards(fake(themePicker('printed', id => picked.push(id))));
+    const all = cards(fake(themePicker('survey', id => picked.push(id))));
     fire(all[4]!, 'click');
     fire(all[0]!, 'click');
     expect(picked).toEqual(['frost']);
@@ -51,7 +51,7 @@ describe('the host\'s choice', () => {
     expect([themeKeyMove('ArrowRight', 0, 5), themeKeyMove('ArrowDown', 4, 5), themeKeyMove('ArrowLeft', 0, 5), themeKeyMove('ArrowUp', 3, 5), themeKeyMove('Home', 3, 5), themeKeyMove('End', 0, 5), themeKeyMove('Tab', 1, 5)])
       .toEqual([1, 0, 4, 2, 0, 4, null]);
     const picked: ThemeId[] = [];
-    const row = fake(themePicker('printed', id => picked.push(id)));
+    const row = fake(themePicker('survey', id => picked.push(id)));
     const all = cards(row);
     const focused: number[] = [];
     all.forEach((c, i) => { (c as unknown as { focus(): void }).focus = (): number => focused.push(i); });
@@ -64,7 +64,7 @@ describe('the host\'s choice', () => {
     key('End', 1);
     expect(key('Enter', 1).preventDefault).not.toHaveBeenCalled(); // the button's own press
     expect(focused).toEqual([1, 4]);
-    expect(picked).toEqual(['survey', 'frost']);
+    expect(picked).toEqual(['printed', 'frost']);
   });
 
   it('every look has its small picture, at most 20 KB', () => {
@@ -210,8 +210,8 @@ describe('a look that could not be loaded', () => {
 
   it('a tap on the chosen look tries it again only when it failed', () => {
     const pick = vi.fn(), again = vi.fn();
-    fire(cards(fake(themePicker('survey', pick)))[1]!, 'click');
-    fire(cards(fake(themePicker('survey', pick, again)))[1]!, 'click');
+    fire(cards(fake(themePicker('survey', pick)))[0]!, 'click');
+    fire(cards(fake(themePicker('survey', pick, again)))[0]!, 'click');
     expect([pick.mock.calls.length, again.mock.calls.length]).toEqual([0, 1]);
   });
 });

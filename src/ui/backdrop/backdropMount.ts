@@ -104,10 +104,10 @@ export function createBackdrop(): Backdrop {
         mark('bd:table');
         if (!t) return null;
         const d = new Dissolve({
-          show: (id) => showTheme(t, id),
-          onFrame: (fn) => t.onFrame(fn),
-          renderNow: () => t.renderNow(),
-          whenDrawn: (fn) => whenDrawn((f) => t.onFrame(f), drawnPage, fn, false),
+          show: (id): Promise<boolean> => showTheme(t, id),
+          onFrame: (fn): (() => void) => t.onFrame(fn),
+          renderNow: (): void => t.renderNow(),
+          whenDrawn: (fn): (() => void) => whenDrawn((f) => t.onFrame(f), drawnPage, fn, false),
           picture: oldPicture(old, () => stage.querySelector('canvas')),
         });
         return {
@@ -116,7 +116,7 @@ export function createBackdrop(): Backdrop {
           changeLook: (id, fadeMs) => d.change(id, fadeMs),
           lookFading: () => d.fading,
           dropPicture: () => d.drop(),
-          dispose: () => { d.stop(); t.dispose(); },
+          dispose: (): void => { d.stop(); t.dispose(); },
         };
       });
     },
@@ -139,6 +139,7 @@ export function createBackdrop(): Backdrop {
     speed: () => loadFeel(deviceStorage(), prefersReducedMotion()).speed,
     portals: () => movingPortals(),
     reducedMotion: () => prefersReducedMotion(),
+    warmLook: (id) => warmTheme(id),
     saveData: () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true,
     focus: (prev, next, steps) => moveFocus(prev, next, steps),
     seed: (Date.now() ^ Math.round(performance.now() * 1000)) >>> 0,
@@ -184,7 +185,7 @@ export function createBackdrop(): Backdrop {
 function oldPicture(el: HTMLCanvasElement, table: () => HTMLCanvasElement | null): ConstructorParameters<typeof Dissolve>[0]['picture'] {
   let ctx: CanvasRenderingContext2D | null = null;
   return {
-    copy: () => {
+    copy: (): void => {
       const from = table();
       if (!from || from.width === 0) return;
       if (el.width !== from.width || el.height !== from.height) { el.width = from.width; el.height = from.height; }
@@ -192,13 +193,13 @@ function oldPicture(el: HTMLCanvasElement, table: () => HTMLCanvasElement | null
       try { ctx?.drawImage(from, 0, 0); } catch { /* the graphics context is lost: no picture, no fade */ }
     },
     cover: () => { if (el.width > 1) { el.style.transition = 'none'; el.style.opacity = '1'; } },
-    fade: (ms, done) => {
+    fade: (ms, done): (() => void) => {
       el.style.transition = `opacity ${ms}ms ease-in-out`;
       el.style.opacity = '0';
       const id = window.setTimeout(done, ms + 50);
       return () => window.clearTimeout(id);
     },
-    drop: () => { el.style.transition = 'none'; el.style.opacity = '0'; if (el.width > 1) { el.width = 1; el.height = 1; } },
+    drop: (): void => { el.style.transition = 'none'; el.style.opacity = '0'; if (el.width > 1) { el.width = 1; el.height = 1; } },
   };
 }
 
