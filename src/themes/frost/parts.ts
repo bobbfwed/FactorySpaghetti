@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { fitted } from '../lib/belts';
-import { TRACE_ORDER, aboveTrace, buriedMesh, buriedPath, buriedShape, traceMaterial, type BuriedLook } from '../lib/buriedPath';
+import { buriedMesh, buriedPath, buriedShape, type BuriedLook } from '../lib/buriedPath';
 import { SLOT, SLOT_END, fromEdge } from '../lib/underground';
 import { makeRng } from '../lib/noise';
 import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type PieceInfo, type Seat } from '../lib/types';
@@ -52,18 +52,12 @@ function belt(b: PieceBelt, _p?: PieceInfo, detail: Detail = 'near'): THREE.Obje
   const out = bag.build('ribbon');
   // Over the pools of light round a building, not mixed with them.
   if (b.buried) out.add(buriedMesh(buriedPath(b, TOP + 0.12 + b.index * 0.04, b.planned ? PLANNED : PATH, detail), HALO, 1));
-  if (b.buried && TRACE) out.add(buriedMesh(buriedPath(b, TOP + 0.12 + b.index * 0.04, FAINT, detail), trace, TRACE_ORDER));
   return out;
 }
 /** How a ribbon's path shows through the snow above it. */
 const PATH: BuriedLook = { half: BELT.width / 2 - 0.6, fill: 0.45, edge: 0.8, arrow: 0.7, edgeLight: 0.35, premultiplied: true };
 /** The same on a planned route, which is see-through as a whole already. */
 const PLANNED: BuriedLook = { ...PATH, fill: 0.8, edge: 1, arrow: 1 };
-/** Whether a faint trace of it also shows through the building that stands on it, and how. */
-const TRACE = false;
-const above = <T extends THREE.Object3D>(o: T): T => (TRACE ? aboveTrace(o) : o);
-const FAINT: BuriedLook = { ...PATH, fill: 0.07, edge: 0.32, arrow: 0.22 };
-const trace = traceMaterial();
 
 // ── Control Modules: crystals ───────────────────────────────────────────────────────────────────
 
@@ -309,9 +303,9 @@ function buriedMaterial(m: Material): THREE.Object3D {
 
 export const parts: Parts = {
   belt, buried: buriedMaterial,
-  controlModule: (m, seat, detail) => above(controlModule(m, seat, detail)),
-  meeple: (color, detail) => above(meeple(color, detail)),
-  teleporter: (color, buffer, detail) => above(teleporter(color, buffer, detail)),
-  material: (m, detail) => above(material(m, detail)),
+  controlModule: (m, seat, detail) => controlModule(m, seat, detail),
+  meeple: (color, detail) => meeple(color, detail),
+  teleporter: (color, buffer, detail) => teleporter(color, buffer, detail),
+  material: (m, detail) => material(m, detail),
   powerToken, startingPlayer, moduleTray, die, cardBack,
 };

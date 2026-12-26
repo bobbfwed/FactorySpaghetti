@@ -8,11 +8,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fitted } from '../lib/belts';
-import { buriedMesh, buriedPath, buriedShape, TRACE_ORDER, aboveTrace, type BuriedLook } from '../lib/buriedPath';
+import { buriedMesh, buriedPath, buriedShape, type BuriedLook } from '../lib/buriedPath';
 import { SLOT_END } from '../lib/underground';
 import { FACE_VIEWER, type Detail, type Material, type Parts, type PieceBelt, type PieceInfo, type Seat } from '../lib/types';
 import { GREEN, TAU, TOP, boltShape, dieFaces, lay, pips, roundedPoly, shade, symbolShape } from '../shared-colony/kit';
-import { ALONG, BELT, BELT_LAMP, BELT_PLAIN, C, FINISH, buried, numeralRect, trace } from './materials';
+import { ALONG, BELT, BELT_LAMP, BELT_PLAIN, C, FINISH, buried, numeralRect } from './materials';
 import { bay, tesseract } from './pieces';
 import { TILT, standing, type BaySeat, type Screen } from './seats';
 import { Bag, Kit, box, cyl, disc, flat, ring, rod, stone, tie, trough } from './shapes';
@@ -52,7 +52,6 @@ function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
   if (b.buried) {
     const y = TOP + 0.06 + b.index * 0.04;
     out.add(buriedMesh(buriedPath(b, y, b.planned ? PLANNED : PATH, detail), buried));
-    if (TRACE) out.add(buriedMesh(buriedPath(b, y, FAINT, detail), trace, TRACE_ORDER));
   }
   return out;
 }
@@ -60,10 +59,6 @@ function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
 const PATH: BuriedLook = { half: BELT.width / 2, fill: 0.4, edge: 0.85, arrow: 0.7 };
 /** The same on a planned route, which is see-through as a whole already. */
 const PLANNED: BuriedLook = { ...PATH, fill: 0.75, edge: 1, arrow: 1 };
-/** Whether a faint trace of it also shows through the building that stands on it, and how. */
-const TRACE = false;
-const above = <T extends THREE.Object3D>(o: T): T => (TRACE ? aboveTrace(o) : o);
-const FAINT: BuriedLook = { half: BELT.width / 2, fill: 0.07, edge: 0.32, arrow: 0.22, premultiplied: true };
 
 // ── Control Module ──────────────────────────────────────────────────────────────────────────────
 
@@ -296,8 +291,8 @@ function cardBack(g: CanvasRenderingContext2D, w: number, h: number): void {
 
 export const parts: Parts = {
   belt,
-  controlModule: (m, seat, detail) => above(controlModule(m.n, m.color, seat, detail)),
-  meeple: (color, detail) => above(meeple(color, detail)),
-  teleporter: (color, buffer, detail) => above(teleporter(color, buffer, detail)),
-  material: (m, detail) => above(material(m, detail)), buried: buriedMaterial, powerToken, startingPlayer, moduleTray, die, cardBack,
+  controlModule: (m, seat, detail) => controlModule(m.n, m.color, seat, detail),
+  meeple: (color, detail) => meeple(color, detail),
+  teleporter: (color, buffer, detail) => teleporter(color, buffer, detail),
+  material: (m, detail) => material(m, detail), buried: buriedMaterial, powerToken, startingPlayer, moduleTray, die, cardBack,
 };

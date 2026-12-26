@@ -60,19 +60,6 @@ export function buriedPath(b: PieceBelt, y: number, look: BuriedLook, detail?: D
   return g;
 }
 
-/**
- * The material that shows a buried path behind what stands on the ground, under a building: a mere
- * trace. It is drawn among the solid things (blended by its own hand, not `transparent`), after the
- * pieces and before what stands on them (ABOVE_TRACE), so that it never lies over a number.
- */
-export const traceMaterial = (): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({
-  name: 'trace', vertexColors: true, depthWrite: false, depthFunc: THREE.GreaterDepth, toneMapped: false,
-  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-});
-export const TRACE_ORDER = 1, ABOVE_TRACE = 2;
-/** Everything in it is drawn after the traces. */
-export function aboveTrace<T extends THREE.Object3D>(o: T): T { o.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.renderOrder = ABOVE_TRACE; }); return o; }
-
 /** A mesh of it, which throws no shadow. */
 export function buriedMesh(g: THREE.BufferGeometry, m: THREE.Material, order = 0): THREE.Mesh {
   const mesh = new THREE.Mesh(g, m);
