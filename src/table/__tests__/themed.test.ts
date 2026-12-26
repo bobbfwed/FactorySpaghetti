@@ -446,3 +446,67 @@ describe('a 3D theme on the table', () => {
     expect(look.root.parent).toBeNull();
   });
 });
+
+describe('barriers and the conveyors of inputs and outputs', () => {
+  const made: string[] = [], box = (n: number): THREE.Object3D => new THREE.Mesh(new THREE.BoxGeometry(n, 1, 1), skin);
+  const own = (log: Log): SolidDesign => {
+    const d = design(log);
+    return { ...d, parts: { ...d.parts, barrier: () => { made.push('barrier'); return box(7); }, way: (p, s, teleporter) => { made.push(`${p.kind} ${s.kind} ${s.slot}${teleporter ? ' cut' : ''}`); return box(3); } } };
+  };
+  /** Copies shown of the shape that is `w` wide. */
+  const shown = (look: SolidLook, w: number): THREE.Vector3[] => (look.root.children[0]!.children as THREE.BatchedMesh[]).flatMap((m) => {
+    const out: THREE.Vector3[] = [], b = new THREE.Box3(), at = new THREE.Matrix4();
+    for (let i = 0; i < m.instanceCount; i++) if (m.getVisibleAt(i) && m.getBoundingBoxAt(m.getGeometryIdAt(i), b) && Math.abs(b.max.x - b.min.x - w) < 1e-6) { m.getMatrixAt(i, at); out.push(new THREE.Vector3().setFromMatrixPosition(at)); }
+    return out;
+  });
+
+  it('barriers stand where they are asked for, and nowhere else, without another layout and after one', () => {
+    made.length = 0;
+    const log = newLog(), look = new SolidLook(own(log), base()), g = gameOf([piece('e', 'blank', 0, 0)]);
+    lay(look, g);
+    const at = (...xs: number[]): THREE.Matrix4[] => xs.map(x => new THREE.Matrix4().makeTranslation(x, 3, 0)), xs = (): number[] => shown(look, 7).map(v => v.x).sort((a, b) => a - b);
+    look.barriers!(at(1, 2, 3));
+    expect(xs()).toEqual([1, 2, 3]);
+    look.barriers!(at(5));
+    expect(xs()).toEqual([5]);
+    lay(look, g);
+    expect(xs()).toEqual([5]);
+    look.setFar(true);
+    lay(look, g);
+    look.barriers!(at(6, 7));
+    expect(xs()).toEqual([6, 7]);
+    look.barriers!([]);
+    expect(xs()).toEqual([]);
+    expect(made.filter(m => m === 'barrier').length).toBeLessThanOrEqual(2);
+    expect(new SolidLook(design(newLog()), base()).barriers).toBeUndefined();
+    look.dispose();
+  });
+
+  it('a belt keeps its shape when only what it joins changes; a planned route has barriers at its loose ends', () => {
+    const log = newLog(), look = new SolidLook(own(log), base()), e = piece('e', 'blank', 0, 0), one = gameOf([e], [belt('a', 'e', 0, 6)]);
+    lay(look, one);
+    const n = log.belts;
+    // A Mine beside it: one of its ends may join it now, and the belt lies as it lay.
+    for (let rot = 0; rot < 6; rot++) lay(look, gameOf([e, piece('mine-2', 'mine', 1, 0, rot)], one.belts as Belt[]));
+    expect(log.belts - n).toBeLessThanOrEqual(2); // (another chain length is another shape)
+    const vertices = (l: SolidLook): number => l.copyBelts(one, [{ pieceId: 'e', from: 3, to: 9 }], () => true, new THREE.Color('#2f6fd6')).parts.reduce((s, p) => s + p.geometry.getAttribute('position').count, 0);
+    expect(vertices(look) - vertices(new SolidLook(design(newLog()), base()))).toBe(48);
+    look.dispose();
+  });
+
+  it('an input or output with a Teleporter gets the short conveyor; the building is not built again', () => {
+    made.length = 0;
+    const log = newLog(), look = new SolidLook(own(log), base()), p = piece('p', 'plateFact', 0, 0);
+    lay(look, gameOf([p]));
+    const builds = log.builds.length;
+    expect(made.sort()).toEqual(['plateFact input 0', 'plateFact output 0']);
+    lay(look, gameOf([{ ...p, output: { ...p.output!, teleporters: [0] } } as BoardPiece]));
+    expect(made).toContain('plateFact output 0 cut');
+    expect(made).not.toContain('plateFact input 0 cut');
+    expect(log.builds.length).toBe(builds);
+    expect(shown(look, 3)).toHaveLength(2);
+    // A copy of the piece (a preview, a ghost) has its conveyors as well.
+    expect(look.copyPiece({ type: 'plateFact', id: 'p' }).parts.reduce((s, x) => s + x.geometry.getAttribute('position').count, 0)).toBe(new SolidLook(design(newLog()), base()).copyPiece({ type: 'plateFact', id: 'p' }).parts.reduce((s, x) => s + x.geometry.getAttribute('position').count, 0) + 24); // two equal boxes in one place are stored once
+    look.dispose();
+  });
+});
