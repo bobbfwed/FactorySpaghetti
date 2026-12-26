@@ -2,6 +2,8 @@
 // nothing is closed off (themes/lib/connect.ts has the rule). What counts is what stands on the table
 // now: a piece, belt, Control Module or Teleporter counts from the moment it has landed until it begins
 // to leave, and a piece a player is only trying counts as if it lay there, for its neighbours as well.
+// While a change is played, a barrier that is there before and after it stays, one that is there neither
+// before nor after never shows in between, and any other comes or goes once.
 
 import * as THREE from 'three';
 import type { Belt, BoardPiece, GameState, PieceType, PlayerId } from '../engine/state';
@@ -51,7 +53,8 @@ export function standing(game: GameState, fx: SceneFx | null, settled: ReadonlyS
   if (gone) {
     const back = gone.pieces.filter(g => still(g) && !g.at).map(g => g.piece).filter(p => !board.some(b => b.id === p.id));
     if (back.length > 0) board = [...board, ...back];
-    const lying = gone.belts.filter(still).flatMap(g => g.game.belts.filter(b => b.id === g.beltId));
+    // Belts that leave together (a turn's belts taken back) count as gone together, from the first that lifts off.
+    const lying = gone.belts.every(still) ? gone.belts.flatMap(g => g.game.belts.filter(b => b.id === g.beltId)) : [];
     if (lying.length > 0) belts = [...belts, ...lying];
   }
   if (tried.length > 0) {
@@ -63,10 +66,14 @@ export function standing(game: GameState, fx: SceneFx | null, settled: ReadonlyS
 /** Something leaving that has not set off yet. */
 const still = (g: { readonly y: number; readonly s: number }): boolean => g.y === 0 && g.s === 1;
 
-/** A piece with only those Control Modules and Teleporters on it that have landed. */
+/**
+ * A piece with only those Control Modules and Teleporters on it that have landed. A module about to leave
+ * is still on it, and so is one that only moves to another spot on the same building.
+ */
 function landed(p: BoardPiece, fx: SceneFx, gone?: Leaving): BoardPiece {
-  const out = teleportersLanded(p, fx, gone);
-  return p.claims.some((_, i) => fx.claim(p.id, i) === 'hide') ? { ...out, claims: p.claims.filter((_, i) => fx.claim(p.id, i) !== 'hide') } : out;
+  const out = teleportersLanded(p, fx, gone), here = p.claims.filter((_, i) => fx.claim(p.id, i) !== 'hide');
+  const staying = (gone?.modules ?? []).filter(m => m.piece.id === p.id && (still(m) || m.to?.piece.id === p.id)).map(m => ({ ownerId: m.owner as PlayerId, controlModule: m.module }));
+  return here.length === p.claims.length && staying.length === 0 ? out : { ...out, claims: [...here, ...staying] };
 }
 /** A piece with only those Teleporters on it that have landed (`gone`: and those about to leave). */
 export function teleportersLanded(p: BoardPiece, fx: SceneFx | null, gone?: Leaving): BoardPiece {
@@ -84,6 +91,13 @@ export function teleportersLanded(p: BoardPiece, fx: SceneFx | null, gone?: Leav
 const signature = (s: Standing): string => s.board.map(p => `${p.id}/${p.type}/${p.coord.q},${p.coord.r}/${turned(p.rotation)}/${p.claims.map(c => c.ownerId).join('')}/${BUFFERS.map(b => teleportersOf(p[b]).map(t => t.slot).join('')).join('.')}`).join('|')
   + `#${s.belts.map(b => `${b.pieceId}/${b.fromPoint}/${b.toPoint}/${b.ownerId}`).join('|')}`;
 
+const keyOf = (e: OpenEnd): string => `${e.pieceId}:${e.pos}`;
+type Ends = ReadonlyMap<string, OpenEnd>;
+const byKey = (ends: readonly OpenEnd[]): Ends => new Map(ends.map(e => [keyOf(e), e]));
+
+/** The change being played: what is closed off before and after it, and the ends that have changed already. */
+interface Change { readonly of: object; key: string; before: Ends; after: Ends; readonly done: Set<string> }
+
 /** Where the barriers stand now; the rule is asked again only when something changed that it looks at. */
 export class Barriers {
   private tried: readonly Tried[] = [];
@@ -91,6 +105,9 @@ export class Barriers {
   settled: ReadonlySet<string> = STANDS;
   private key = '';
   private ends: readonly OpenEnd[] = [];
+  private change: Change | null = null;
+  /** What was closed off last, for checks. */
+  shown: readonly OpenEnd[] = [];
   /** How often the rule was asked, for checks. */
   asked = 0;
 
@@ -102,14 +119,34 @@ export class Barriers {
     return true;
   }
 
+  /**
+   * What is closed off now, with what is only passing left out: things land and leave one after another,
+   * and an end that is the same before and after the whole change does not follow them.
+   */
+  private steady(game: GameState, fx: SceneFx | null): readonly OpenEnd[] {
+    const of = fx?.active ? fx.transition : null;
+    if (!of) { this.change = null; return this.ends; }
+    const from = of.from ? standing(of.from, null, STANDS, this.tried) : null, to = standing(game, null, STANDS, this.tried), key = `${from ? signature(from) : ''}##${signature(to)}`;
+    if (this.change?.of !== of) this.change = { of, key: '', before: new Map(), after: new Map(), done: new Set() };
+    const c = this.change;
+    if (c.key !== key) { c.key = key; c.before = byKey(from ? openEnds(from) : []); c.after = byKey(openEnds(to)); }
+    const now = byKey(this.ends);
+    return [...new Map([...c.before, ...c.after])].filter(([k]) => {
+      if (now.has(k) === c.after.has(k)) c.done.add(k);
+      return (c.done.has(k) ? c.after : c.before).has(k);
+    }).map(([, e]) => e);
+  }
+
   /** `lift`: how high a piece that drops in is above its place. */
   at(game: GameState | null, fx: SceneFx | null, lift: (id: string) => number): THREE.Matrix4[] {
     if (!game) return [];
     const s = standing(game, fx, this.settled, this.tried, fx?.active ? fx.leaving?.() : undefined), key = signature(s);
     if (key !== this.key) { this.key = key; this.ends = openEnds(s); this.asked++; }
+    this.shown = this.steady(game, fx);
     const pieces = new Map(s.board.map(p => [p.id, p])), places = new Map<string, THREE.Matrix4 | null>(), out: THREE.Matrix4[] = [];
-    for (const e of this.ends) {
-      const piece = pieces.get(e.pieceId)!;
+    for (const e of this.shown) {
+      const piece = pieces.get(e.pieceId);
+      if (!piece) continue;
       let on = places.get(e.pieceId);
       if (on === undefined) {
         const pl = piecePlacement(piece), moved = s.moving.get(e.pieceId);

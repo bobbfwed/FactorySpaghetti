@@ -3,6 +3,7 @@
 
 import { stubWay } from '../lib/pieceInfo';
 import type { P2, PieceBelt, PieceInfo, PieceKind, Stub } from '../lib/types';
+import { ROOF } from './seats';
 import { TOP, cutRect, moved, ngon, wayPath } from '../shared-colony/kit';
 
 /** The Sphere Factory's dome. */
@@ -35,6 +36,13 @@ export function teleporterSpot(p: PieceInfo, stub: Stub): { x: number; z: number
   const f = ways(p)[p.stubs.indexOf(stub)]!.at(insetOf(p));
   return { x: f.x, z: f.z, yaw: Math.atan2(-f.tz, f.tx), portal: GATE.portal };
 }
+
+/**
+ * The Power Plant's solar wings: two panels each along a boom from the mast, at height `y`, one to the east
+ * and one to the north (`yaw` of the boom), so that from no side of the table one stands in front of the way
+ * in or a Teleporter on it, which are in the west. `at`: a panel's middle along the boom; `l` along it, `w` across.
+ */
+export const WINGS = { y: ROOF + 8.1, l: 7.5, w: 10.4, end: 25.9, at: [14, 21.8], yaws: [0, Math.PI / 2] } as const;
 
 /** The ground plan of each kind: where its walls stand and belts go in and out. */
 export const groundPlan = (p: PieceInfo, far = false): readonly P2[] => {

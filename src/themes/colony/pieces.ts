@@ -16,7 +16,7 @@ import type { Detail, Material, P2, PieceBelt, PieceInfo, Port, Stub } from '../
 import { GREEN, TAU, TOP, boltShape, keepClear, lid, ngon, outside, pathBelt, pathDistance, plusShape, recipeSymbols, rectShape, reversed, stackedSquares, symbolShape, walls, type Clear } from '../shared-colony/kit';
 import { beltRoom, groundOf, type Ground, type GroundSpec } from './ground';
 import { BELT, C, FINISH, PANEL, SOLAR, SURFACE, ground as groundMaterial } from './materials';
-import { DOME, GATE, groundPlan, insetOf, ways } from './plan';
+import { DOME, GATE, WINGS, groundPlan, insetOf, ways } from './plan';
 import { Kit, box, cap, crossFace, cyl, disc, flat, ring, rod, stone, sweep, ties, trough } from './shapes';
 import { BAYS, ROOF, VAULT, around } from './seats';
 
@@ -387,28 +387,26 @@ function tesseractHull(c: Ctx, plan: readonly P2[], detail: Detail | undefined):
 
 /** Power Plant: a small dark drum under two solar wings on a mast. Its sign (the bolt and the plus) is a panel of one wing: nothing can ever stand in front of it. */
 function powerHull(c: Ctx, plan: readonly P2[]): void {
-  const { k } = c, glow = c.on ? C.power : '#6d6426', y = ROOF + 7.6;
+  const { k } = c, glow = c.on ? C.power : '#6d6426', y = WINGS.y - 0.5;
   shell(c, plan, { hull: '#6b737e', roof: C.steel, rim: C.dark });
   k.lamp.add(ring(10.5, 11.15, k.n(16, 10)), glow, { y: ROOF + 0.05 });
-  // The mast, a boom through its head, a wing on each end, braced from below.
+  // The mast, and from its head two booms with a wing on each, braced from below.
   k.hull.add(cyl(1.7, y - ROOF + 0.4, k.n(8, 6), { top: 1.1 }), C.grey, { y: ROOF });
   k.lamp.add(cyl(1.62, 0.6, k.n(8, 6), { top: 1.52, caps: 'none' }), glow, { y: ROOF + 3 });
-  const panel = (x: number, tilt: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, y + 0.5, 0).multiply(new THREE.Matrix4().makeRotationX(tilt));
-  for (const side of [-1, 1]) {
-    const x = side * 19.4, tilt = side * 0.2, end = side === 1 ? 27.4 : -19.7;
-    // The inner panel of each wing is solar cells; the east wing has the sign outside it. The west one is
-    // short: at no turn does it stand in front of a Teleporter on the input.
-    for (const at of side === 1 ? [-3.9, 3.9] : [3.9]) {
-      const sign = side === 1 && at > 0, m = panel(x + at, sign ? 0 : tilt);
-      if (!sign) { k.hull.add(box(7.5, 0.45, 10.4, true).translate(0, -0.22, 0), C.cells, m, SOLAR); continue; }
-      k.hull.add(box(7.5, 0.5, 10.4, true).translate(0, -0.25, 0), C.sign, m);
-      k.hull.add(box(7.9, 0.3, 10.8, true).translate(0, -0.45, 0), C.shell, m);
+  for (const yaw of WINGS.yaws) {
+    const turn = new THREE.Matrix4().makeRotationY(yaw), on = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.applyMatrix4(turn);
+    // Solar cells; the outer panel of the east wing is the sign.
+    WINGS.at.forEach((x, i) => {
+      const sign = yaw === 0 && i === 1, m = turn.clone().multiply(new THREE.Matrix4().makeTranslation(x, WINGS.y, 0)).multiply(new THREE.Matrix4().makeRotationX(sign ? 0 : 0.2)), { l, w } = WINGS;
+      if (!sign) { k.hull.add(box(l, 0.45, w, true).translate(0, -0.22, 0), C.cells, m, SOLAR); return; }
+      k.hull.add(box(l, 0.5, w, true).translate(0, -0.25, 0), C.sign, m);
+      k.hull.add(box(l + 0.4, 0.3, w + 0.4, true).translate(0, -0.45, 0), C.shell, m);
       k.lamp.add(flat(boltShape(8)).translate(-0.1, 0.3, 1.1), C.power, m);
       k.lamp.add(flat(plusShape(3, 0.9)).translate(1.9, 0.3, -3), C.light, m);
-    }
-    k.hull.add(rod([0, y, 0], [end - side * 0.4, y, 0], 0.7), C.grey);
-    k.hull.add(rod([side * 1.2, ROOF + 3.6, 0], [side === 1 ? 17.4 : -14, y - 0.2, 0], 0.36), C.grey);
-    k.lamp.add(stone(0.5, false), C.cold, { x: end, y: y + 0.6, z: 0 });
+    });
+    k.hull.add(on(rod([0, y, 0], [WINGS.end - 0.4, y, 0], 0.7)), C.grey);
+    k.hull.add(on(rod([1.2, ROOF + 3.6, 0], [16, y - 0.2, 0], 0.36)), C.grey);
+    k.lamp.add(on(stone(0.5, false).translate(WINGS.end, y + 0.6, 0)), C.cold);
   }
   if (c.variant === 1 && !k.far) {
     // Radiator fins round the mast.

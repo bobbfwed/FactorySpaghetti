@@ -1,7 +1,7 @@
 // The barriers on the table (openEnds.ts): what stands there now decides, a piece being tried counts
 // as if it lay there, and everything is as before when the player takes it back.
 
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { Action } from '../../engine/actions';
 import type { Belt, BoardPiece, Buffer, GameState, PlayerId } from '../../engine/state';
@@ -17,9 +17,12 @@ import { MODEL_NAMES, type ModelLib, type ModelPart } from '../models';
 import { Barriers, settledAt, teleportersLanded, type Tried } from '../openEnds';
 import { Overlay } from '../overlay';
 import { PREVIEW_LIFT, PreviewLayer } from '../preview';
-import { PrintedLook } from '../printedLook';
-import type { TableScene } from '../scene';
+import type { Look } from '../look';
+import { TableScene } from '../scene';
+import { createGame } from '../../engine/rules/setup';
+import type { FlatDesign } from '../../themes/lib/types';
 import { FlatLook } from '../themed/flatLook';
+import { SolidLook } from '../themed/solidLook';
 import { planTransition } from '../transition';
 
 const buffer = (n: number, teleporters: (number | null)[] = []): Buffer => ({ slots: Array.from({ length: n }, () => null), teleporters }) as unknown as Buffer;
@@ -197,6 +200,88 @@ describe('a piece being tried', () => {
   });
 });
 
-it('Orbital Survey and the printed set have no barriers', () => {
-  for (const look of [FlatLook, PrintedLook]) expect('barriers' in look.prototype).toBe(false);
+/**
+ * The scene (scene.ts) with its real wiring; only the drawing surfaces for its card and dice pictures are
+ * dummies. (table.ts itself, its frame loop and animateTo, needs a graphics chip: that part is checked in a browser.)
+ */
+describe('on the table\'s scene', () => {
+  const nothing: unknown = new Proxy(() => nothing, { get: (_t, k) => (k === Symbol.toPrimitive ? (): number => 0 : nothing), set: () => true });
+  beforeAll(() => { vi.stubGlobal('document', { createElement: (): unknown => ({ width: 0, height: 0, getContext: (): unknown => nothing }) }); });
+  afterAll(() => { vi.unstubAllGlobals(); });
+
+  const part = { geometry: new THREE.BoxGeometry(), mat: new THREE.MeshStandardMaterial(), material: 'tile' } as unknown as ModelPart;
+  const lib: ModelLib = new Map(MODEL_NAMES.map(n => [n, [part]]));
+  const game = { ...createGame(7, 2), belts: [], mineCount: 1 }, board = [game.board.find(p => p.type === 'mine')!, piece('a', 'plateFact', 4, 0, 0, 0)], one: GameState = { ...game, board };
+  const at = (g: GameState): string[] => expected(g.board, g.belts);
+  /** A 3D look that only notes where barriers are asked for. */
+  const solid = (scene: TableScene): { look: SolidLook; put: string[][] } => {
+    const put: string[][] = [], make = (): THREE.Object3D => new THREE.Mesh(new THREE.BoxGeometry(), part.mat);
+    const look = new SolidLook({ type: 'solid', id: 'x', name: '', group: 'other', blurb: '', variants: {}, build: make, parts: { barrier: make } }, scene.printed), real = look.barriers!;
+    Object.assign(look, { barriers: (m: readonly THREE.Matrix4[]): void => { put.push(placesOf(m)); real(m); } });
+    return { look, put };
+  };
+
+  it('every rebuild puts them; a piece being tried moves only them, and taking it back puts them back', () => {
+    const scene = new TableScene(lib), { look, put } = solid(scene);
+    scene.setLook(look);
+    scene.setGame(one, 0);
+    scene.rebuild(1000, 0);
+    expect(put.pop()).toEqual(at(one));
+    const begun = vi.spyOn(look, 'begin'), n = piece('n', 'sphereFact', 5, 0, 1), tried: Tried = { type: 'sphereFact', id: 'tried', q: 5, r: 0, rotation: 1, at: new THREE.Matrix4().makeRotationY(piecePlacement(n).yaw).setPosition(piecePlacement(n).x, 6, piecePlacement(n).z) };
+    expect(scene.setTried([tried])).toBe(true);
+    expect(scene.setTried([tried])).toBe(false);
+    scene.placeBarriers(1000);
+    expect(put.pop()).toEqual(expected([...board, n], [], { n: 6 }));
+    expect(scene.setTried([])).toBe(true);
+    scene.placeBarriers(1000);
+    expect(put.pop()).toEqual(at(one));
+    expect(begun).not.toHaveBeenCalled();
+    scene.dispose();
+  });
+
+  it('a piece placed where it was tried (settle) counts from the first moment, any other when it has landed', () => {
+    const scene = new TableScene(lib), { look, put } = solid(scene), s = sphere(null), prev: GameState = { ...one, board: [board[0]!, plate] }, next: GameState = { ...one, board: [...prev.board, s] };
+    scene.setLook(look);
+    const fx = new Animator(scene.root, () => new THREE.Color());
+    const run = (settled: ReadonlySet<string>): { first: string[]; last: string[] } => {
+      scene.fx = null;
+      scene.setGame(prev, 0);
+      scene.settle(settled);
+      scene.setGame(next, 0);
+      scene.clearAppear(['s']);
+      fx.start(prev, next, planTransition(prev, next, []).steps, 1, 0, scene.side, new Map([['s', { x: 900, y: 9, z: 900, yaw: 0 }]]));
+      scene.fx = fx;
+      fx.update(1);
+      scene.rebuild(1, 0);
+      const first = put.pop()!;
+      fx.finish();
+      scene.rebuild(5000, 0);
+      return { first, last: put.pop()! };
+    };
+    const plain = run(new Set()), tried = run(new Set(['s']));
+    expect(plain.first).toEqual(expected(prev.board));
+    expect(plain.last).toEqual(expected(next.board));
+    // The Plate Factory's output is open all along, and the piece's own barriers travel with it.
+    expect(tried.first).toHaveLength(expected(next.board).length);
+    expect(tried.first.filter(k => expected(prev.board).includes(k))).toEqual(expected(prev.board).filter(k => expected(next.board).includes(k)));
+    expect(tried.last).toEqual(plain.last);
+    scene.dispose();
+  });
+
+  it('Orbital Survey and the printed set draw none: they have none, and the scene does not even work them out', () => {
+    const scene = new TableScene(lib), flatDesign: FlatDesign = { type: 'flat', id: 'flat-survey', name: '', blurb: '', group: 'planet', variants: {}, draw: () => undefined };
+    const work = vi.spyOn(Barriers.prototype, 'at');
+    for (const look of [scene.printed, new FlatLook(flatDesign, scene.printed, 1)]) {
+      expect((look as Look).barriers).toBeUndefined();
+      scene.setLook(look);
+      scene.setGame(null, 0);
+      scene.placeBarriers(0);
+    }
+    expect(work).not.toHaveBeenCalled();
+    // The same scene with a 3D look does.
+    scene.setLook(solid(scene).look);
+    scene.placeBarriers(0);
+    expect(work).toHaveBeenCalled();
+    work.mockRestore();
+  });
 });
