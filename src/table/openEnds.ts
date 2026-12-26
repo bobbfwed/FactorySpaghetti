@@ -98,6 +98,14 @@ const byKey = (ends: readonly OpenEnd[]): Ends => new Map(ends.map(e => [keyOf(e
 /** The change being played: what is closed off before and after it, and the ends that have changed already. */
 interface Change { readonly of: object; key: string; before: Ends; after: Ends; readonly done: Set<string> }
 
+/** Less than the height of a barrier (mm), so that one on the other makes a wall. */
+const WALL_STEP = 2;
+/** How far above the first the other barriers of a wall stand that reaches up to `height`. */
+export function wallTo(height: number): number[] {
+  const n = Math.max(0, Math.ceil(height / WALL_STEP - 1e-6));
+  return Array.from({ length: n }, (_, i) => (height * (i + 1)) / n);
+}
+
 /** Where the barriers stand now; the rule is asked again only when something changed that it looks at. */
 export class Barriers {
   private tried: readonly Tried[] = [];
@@ -156,10 +164,10 @@ export class Barriers {
       const b = on && barrierAt(kindOf(piece), e.pos);
       if (!b) continue;
       const m = pose(b.x, TILE_TOP, b.z, b.yaw).premultiply(on!);
-      // A piece being tried hovers above its space and would hide what faces it from behind: those barriers stand as high as it does.
+      // A piece being tried hovers above its space and would hide what faces it from behind: those barriers reach up to it, as a wall of several.
       const facing = s.moving.size > 0 && !s.moving.has(e.pieceId) ? pieceAcross(piece, e.pos, s.board) : null, over = facing && s.moving.get(facing.id);
-      if (over) m.elements[13]! += Math.max(0, over.elements[13]!);
       out.push(m);
+      for (const up of over ? wallTo(over.elements[13]!) : []) out.push(new THREE.Matrix4().makeTranslation(0, up, 0).multiply(m));
     }
     return out;
   }

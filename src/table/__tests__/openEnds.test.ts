@@ -14,7 +14,7 @@ import { kindOf } from '../../themes/lib/pieceInfo';
 import { Animator, type Leaving, type SceneFx } from '../animator';
 import { TILE_TOP, boardBounds, modelToWorld, piecePlacement, sideLayout } from '../layout';
 import { MODEL_NAMES, type ModelLib, type ModelPart } from '../models';
-import { Barriers, settledAt, teleportersLanded, type Tried } from '../openEnds';
+import { Barriers, settledAt, wallTo, teleportersLanded, type Tried } from '../openEnds';
 import { Overlay } from '../overlay';
 import { PREVIEW_LIFT, PreviewLayer } from '../preview';
 import type { Look } from '../look';
@@ -33,14 +33,24 @@ const piece = (id: string, type: BoardPiece['type'], q: number, r: number, rotat
 const belt = (id: string, pieceId: string, from: number, to: number, owner = 0): Belt => ({ id, ownerId: owner as PlayerId, pieceId, fromPoint: from, toPoint: to });
 const gameOf = (board: readonly BoardPiece[], belts: readonly Belt[] = []): GameState => ({ board, belts, stacks: [], pendingMineIds: [], unplacedMines: [] }) as unknown as GameState;
 
-/** The world places of a layout's open ends, sorted, the way Barriers gives them. `lift`: how high a piece hovers, itself and the barriers that face it. */
+/** The world places of a layout's open ends, sorted, the way Barriers gives them. `lift`: how high a piece hovers: its own are up there, and those that face it reach up to it. */
 const key = (x: number, y: number, z: number): string => [x, y, z].map(v => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2)).join(' ');
 const placesOf = (at: readonly THREE.Matrix4[]): string[] => at.map(m => key(m.elements[12], m.elements[13], m.elements[14])).sort();
-const expected = (board: readonly BoardPiece[], belts: readonly Belt[] = [], lift: Record<string, number> = {}): string[] => openEnds({ board, belts }).map((e) => {
+const expected = (board: readonly BoardPiece[], belts: readonly Belt[] = [], lift: Record<string, number> = {}): string[] => openEnds({ board, belts }).flatMap((e) => {
   const p = board.find(b => b.id === e.pieceId)!, b = barrierAt(kindOf(p), e.pos)!, w = modelToWorld(piecePlacement(p), b.x, b.z);
-  return key(w.x, TILE_TOP + (lift[p.id] ?? lift[pieceAcross(p, e.pos, board)?.id ?? ''] ?? 0), w.z);
+  const own = lift[p.id], facing = own === undefined ? lift[pieceAcross(p, e.pos, board)?.id ?? ''] : undefined;
+  return [own ?? 0, ...(facing ? wallTo(facing) : [])].map(up => key(w.x, TILE_TOP + up, w.z));
 }).sort();
 const flat = (): number => 0;
+/** The lowest barrier of every wall: one for each end. */
+const feet = (at: readonly THREE.Matrix4[]): THREE.Matrix4[] => {
+  const by = new Map<string, THREE.Matrix4>();
+  for (const m of at) {
+    const k = [0, 2, 12, 14].map(i => m.elements[i]!.toFixed(2)).join(' '), was = by.get(k);
+    if (!was || m.elements[13] < was.elements[13]) by.set(k, m);
+  }
+  return [...by.values()];
+};
 
 /** A transition of which only some things are said. */
 const fxOf = (o: Partial<SceneFx>): SceneFx => ({ active: true, piece: () => null, claim: () => null, slot: () => null, teleporter: () => null, meeple: () => null, belt: () => null, die: () => null, extras: () => [], ...o });
@@ -149,14 +159,22 @@ describe('a piece being tried', () => {
     expect(placesOf(b.at(game, null, flat))).toEqual(before);
   });
 
-  it('the barriers of its neighbours that face it stand as high as it hovers, so it does not hide them; no other moves', () => {
-    const b = new Barriers(), g = gameOf([plate]), s = sphere(1), away = { ...s, rotation: [0, 1, 2, 3, 4, 5].find(rot => !openEnds({ board: [plate, { ...s, claims: [], rotation: rot }], belts: [] }).every(e => e.pieceId !== 'a' || e.pos !== out))! };
-    const heights = (): number[] => b.at(g, null, flat).slice(0, 2).map(m => +(m.elements[13] - TILE_TOP).toFixed(3)).sort((x, y) => x - y);
-    expect(heights()).toEqual([0, 0]);
-    b.trying([{ type: 'sphereFact', id: 'tried', q: away.coord.q, r: away.coord.r, rotation: away.rotation, at: new THREE.Matrix4().makeTranslation(0, 7, 0) }]);
-    expect(heights()).toEqual([0, 7]);
+  it('the barriers of its neighbours that face it reach up to where it hovers, so it does not hide them; the others stay as they are', () => {
+    const b = new Barriers(), g = gameOf([plate]), s = sphere(1), before = placesOf(b.at(g, null, flat));
+    expect(before).toHaveLength(2);
+    for (let rotation = 0; rotation < 6; rotation++) {
+      const n = piece('tried', 'sphereFact', s.coord.q, s.coord.r, rotation), pl = piecePlacement(n), at = new THREE.Matrix4().makeRotationY(pl.yaw).setPosition(pl.x, 7, pl.z);
+      b.trying([{ type: 'sphereFact', id: 'tried', q: s.coord.q, r: s.coord.r, rotation, at }]);
+      const all = placesOf(b.at(g, null, flat)), closed = openEnds({ board: [plate, n], belts: [] }), stops = closed.some(e => e.pieceId === 'a' && e.pos === out);
+      // In the turn that fits, the Plates go in; in every other a wall stands there.
+      expect(stops).toBe(rotation !== s.rotation && !(getRole(n, adjAt(plate.coord, 0, out, [n])!.pos) === 'input_buffer'));
+      expect(all).toHaveLength(closed.length + (stops ? wallTo(7).length : 0));
+      expect(all).toEqual(expected([plate, n], [], { tried: 7 }));
+    }
+    expect(wallTo(7)).toEqual([1.75, 3.5, 5.25, 7]);
+    expect(wallTo(0)).toEqual([]);
     b.trying([]);
-    expect(heights()).toEqual([0, 0]);
+    expect(placesOf(b.at(g, null, flat))).toEqual(before);
   });
 
   it("the guide's ghost likewise; a Mine opens what faces its exits", () => {
@@ -189,7 +207,7 @@ describe('a piece being tried', () => {
     expect(settledAt(next, placed, [tried])).toEqual(new Set(placed));
     const b = new Barriers(), low = (at: readonly THREE.Matrix4[]): string[] => placesOf(at.filter(m => m.elements[13] < 60)), side = sideLayout(boardBounds(next.board), next.mineCount);
     b.trying([tried]);
-    const own = expected(next.board, next.belts), here = low(b.at(state, null, flat));
+    const own = expected(next.board, next.belts), here = low(feet(b.at(state, null, flat)));
     b.trying([]);
     b.settled = settledAt(next, placed, [tried]);
     const fx = new Animator(new THREE.Group(), color), plan = planTransition(state, next, []);
@@ -199,7 +217,7 @@ describe('a piece being tried', () => {
     let moments = 0;
     for (let t = 1000; t < 1000 + 5000 && fx.active; t += 40) {
       fx.update(t);
-      const at = b.at(next, fx.active ? fx : null, flat);
+      const at = feet(b.at(next, fx.active ? fx : null, flat));
       expect(at).toHaveLength(own.length);
       if (!fx.active || fx.piece(placed[0]!) === null) { expect(placesOf(at)).toEqual(own); continue; }
       const mine = at.filter(m => { const d = new THREE.Vector3().setFromMatrixPosition(m); return Math.hypot(d.x - pl.x, d.z - pl.z) < 36 && d.y > TILE_TOP + 0.01; });
