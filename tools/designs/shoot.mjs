@@ -1,7 +1,7 @@
 // Pictures of a board-piece design from the design viewer (dev/designs.html). Development only.
 //
 //   node tools/designs/shoot.mjs <design-id> [options]
-//     --views lineup,board,belts,parts,seams   which views (default these; also: late)
+//     --views lineup,board,belts,parts,seams   which views (default these; also: late, joins)
 //     --out <dir>          where to (default docs/designs/<id>)
 //     --size 1600x1000     window size;  --dsf 2 for twice the pixels
 //     --extra "view=belts&focus=tesseractFact&zoom=3"   one more picture (may be given again);
