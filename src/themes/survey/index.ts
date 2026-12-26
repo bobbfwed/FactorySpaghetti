@@ -3,10 +3,10 @@
 // over it with soft contact shadows. The sun stands straight overhead, so a tile looks right
 // whichever way it is turned: craters are shaded by their depth, not by a side light.
 
-import { bolt, hexPath, holePath, icon, plus, polyline, ramp, stackedSquares } from '../lib/flat';
+import { WAY_PITCH, bolt, hexPath, holePath, icon, plus, polyline, ramp, stackedSquares, wayMeets, type WayPoint } from '../lib/flat';
 import { clamp, edgeFade, edgeFrame, edgeSymmetricNoise, fbm, makeRng, poissonPoints, portDistance, smoothstep, valueNoise, worley } from '../lib/noise';
 import type { FlatDesign, Material, P2, PieceInfo, Port } from '../lib/types';
-import { GREEN, POWER_YELLOW, TAU, UPGRADE_BLUE, atPort, between, ground, inward, isBuilding, isMine, layout, lineLength, type Layout, offsetLine, portCurve, scaleOf, stubPath, trackPath, walk } from '../shared-survey/common';
+import { GREEN, POWER_YELLOW, TAU, UPGRADE_BLUE, atPort, between, ground, inward, isBuilding, isMine, layout, type Layout, offsetLine, portCurve, scaleOf, stubPath, trackPath, walk } from '../shared-survey/common';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -165,24 +165,61 @@ function panels(ctx: Ctx, x: number, z: number, w: number, h: number, n: number,
   }
 }
 
-/** A conveyor: steel bed, rails, rollers and arrows that show which way it runs (`dir` 1: along the points). */
-function conveyor(ctx: Ctx, pts: readonly P2[], dir: 1 | -1, o: { width?: number; optional?: boolean; arrows?: number } = {}): void {
-  const w = o.width ?? 6.6;
+/** A conveyor to draw: its line, which way it runs (`dir` 1: along the points), and what it looks like. */
+interface Conveyor {
+  readonly pts: readonly P2[];
+  readonly dir: 1 | -1;
+  /** mm from the line's start to the tile's edge; the arrows are counted from there, into the piece. */
+  readonly edge: number;
+  /** Lighter, wider rollers further in: an input that may stay empty (Power Plant). */
+  readonly optional?: boolean;
+  /** Width at a place (default 6.6, a belt's width, everywhere). */
+  readonly width?: (x: number, z: number) => number;
+  /** From this arrow on (counted from the edge) lumps of ore ride on it instead. */
+  readonly ore?: number;
+}
+const WAY = 6.6;
+/** Both sides of a line, `w` mm apart, as one outline. */
+function ribbon(ctx: Ctx, c: Conveyor, grow: number): void {
+  const w = (q: P2): number => (c.width ? c.width(q.x, q.z) : WAY) / 2 + grow;
+  const side = (k: 1 | -1): P2[] => { const a = offsetLine(c.pts, 1); return c.pts.map((q, i) => ({ x: q.x + (a[i]!.x - q.x) * w(q) * k, z: q.z + (a[i]!.z - q.z) * w(q) * k })); };
+  ctx.beginPath();
+  [...side(1), ...side(-1).reverse()].forEach((q, i) => (i ? ctx.lineTo(q.x, q.z) : ctx.moveTo(q.x, q.z)));
+  ctx.closePath();
+}
+
+/**
+ * Conveyors: steel bed, rails, rollers and arrows that show which way they run. At the edge every one
+ * is as wide as a belt and drawn the same, so any two run on into each other. All of a piece are
+ * drawn together, layer by layer: where two part, their beds are one.
+ */
+function conveyors(ctx: Ctx, list: readonly Conveyor[]): void {
   ctx.save();
-  ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
-  standing(ctx, 1.3, 0.55, () => { polyline(ctx, pts); ctx.strokeStyle = '#17181a'; ctx.lineWidth = w + 0.5; ctx.stroke(); });
-  polyline(ctx, pts); ctx.strokeStyle = C.rail; ctx.lineWidth = w; ctx.stroke();
-  polyline(ctx, pts); ctx.strokeStyle = C.bed; ctx.lineWidth = w - 1.25; ctx.stroke();
-  polyline(ctx, pts); ctx.strokeStyle = o.optional ? '#55585c' : C.roller; ctx.lineWidth = w - 1.9; ctx.setLineDash(o.optional ? [1.6, 1.6] : [0.32, 0.8]); ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.strokeStyle = 'rgba(244,242,234,0.93)'; ctx.lineWidth = w * 0.125; ctx.lineJoin = 'miter'; ctx.lineCap = 'round';
-  const k = w / 6.6;
-  if (o.arrows !== 0) for (const q of walk(pts, o.arrows ?? 5.4, o.arrows ? 3.4 : 6.2)) {
-    ctx.save();
-    ctx.translate(q.x, q.z); ctx.rotate(Math.atan2(q.tz * dir, q.tx * dir));
-    ctx.beginPath(); ctx.moveTo(-1.15 * k, -1.75 * k); ctx.lineTo(0.75 * k, 0); ctx.lineTo(-1.15 * k, 1.75 * k); ctx.stroke();
-    ctx.restore();
+  standing(ctx, 1.3, 0.55, () => { for (const c of list) { ribbon(ctx, c, 0.25); ctx.fillStyle = '#17181a'; ctx.fill(); } });
+  for (const [grow, colour] of [[0, C.rail], [-0.62, C.bed]] as const) for (const c of list) { ribbon(ctx, c, grow); ctx.fillStyle = colour; ctx.fill(); }
+  ctx.lineCap = 'butt';
+  for (const c of list) {
+    // Rollers, a whole number of them from the edge.
+    for (const q of walk(c.pts, 1.12, c.edge % 1.12)) {
+      const wide = c.optional && q.s - c.edge > 7, half = (c.width ? c.width(q.x, q.z) : WAY) / 2 - 0.95;
+      if (wide && Math.round((q.s - c.edge) / 1.12) % 3 === 0) continue;
+      ctx.strokeStyle = wide ? '#55585c' : C.roller; ctx.lineWidth = wide ? 0.9 : 0.34;
+      ctx.beginPath(); ctx.moveTo(q.x - q.tz * half, q.z + q.tx * half); ctx.lineTo(q.x + q.tz * half, q.z - q.tx * half); ctx.stroke();
+    }
   }
+  ctx.strokeStyle = 'rgba(244,242,234,0.93)'; ctx.lineWidth = 0.82; ctx.lineJoin = 'miter'; ctx.lineCap = 'round';
+  for (const c of list) walk(c.pts, WAY_PITCH, c.edge + WAY_PITCH / 2).forEach((q, i) => {
+    const turn = Math.atan2(q.tz * c.dir, q.tx * c.dir);
+    if (c.ore !== undefined && i >= c.ore) {
+      icon(ctx, 'ore', q.x, q.z, 3.1 * ((c.width ? c.width(q.x, q.z) : WAY) / WAY + 0.35) / 1.2, { fill: GREEN.ore, stroke: '#1f3d1c', width: 0.2 }, turn + Math.PI / 2);
+      return;
+    }
+    ctx.save();
+    ctx.translate(q.x, q.z); ctx.rotate(turn);
+    ctx.strokeStyle = 'rgba(244,242,234,0.93)'; ctx.lineWidth = 0.82; ctx.lineJoin = 'miter';
+    ctx.beginPath(); ctx.moveTo(-0.95, -1.75); ctx.lineTo(0.95, 0); ctx.lineTo(-0.95, 1.75); ctx.stroke();
+    ctx.restore();
+  });
   ctx.restore();
 }
 
@@ -229,11 +266,10 @@ function symbol(ctx: Ctx, m: Material, x: number, z: number, size: number): void
   icon(ctx, m, x, z, size, { fill: GREEN[m], stroke: m === 'ore' || m === 'plate' ? '#1d3a1c' : '#0b1f0e', width: size * 0.045 });
 }
 
-/** A dark mouth where a conveyor goes into the hall, at `s` mm before the end of its line. */
-function portal(ctx: Ctx, pts: readonly P2[], back: number): void {
-  const a = pts[pts.length - 1]!, b = pts[pts.length - 2]!, l = Math.hypot(a.x - b.x, a.z - b.z), tx = (a.x - b.x) / l, tz = (a.z - b.z) / l;
+/** A dark mouth where a conveyor goes into a hall, turned the way it arrives. */
+function portal(ctx: Ctx, at: WayPoint): void {
   ctx.save();
-  ctx.translate(a.x - tx * back, a.z - tz * back); ctx.rotate(Math.atan2(tz, tx));
+  ctx.translate(at.x, at.z); ctx.rotate(Math.atan2(at.tz, at.tx));
   standing(ctx, 0.8, 0.6, () => { ctx.fillStyle = C.hull; ctx.beginPath(); ctx.roundRect(-1.3, -4.5, 3.2, 9, 0.6); ctx.fill(); });
   ctx.fillStyle = '#16171a'; ctx.beginPath(); ctx.roundRect(-1.3, -3.5, 1.5, 7, 0.3); ctx.fill();
   ctx.strokeStyle = 'rgba(70,68,63,0.8)'; ctx.lineWidth = 0.22; ctx.beginPath(); ctx.roundRect(-1.3, -4.5, 3.2, 9, 0.6); ctx.stroke();
@@ -275,16 +311,6 @@ function mast(ctx: Ctx, x: number, z: number): void {
   ctx.stroke();
   standing(ctx, 0.5, 0.7, () => { disc(ctx, x, z, 0.55); ctx.fillStyle = C.white; ctx.fill(); });
   disc(ctx, x, z, 0.2); ctx.fillStyle = '#c33a2f'; ctx.fill();
-}
-
-function cut(pts: readonly P2[], s: number): [P2[], P2[]] {
-  let run = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1]!, b = pts[i]!, l = Math.hypot(b.x - a.x, b.z - a.z);
-    if (run + l >= s) { const t = (s - run) / (l || 1), m = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; return [[...pts.slice(0, i), m], [m, ...pts.slice(i)]]; }
-    run += l;
-  }
-  return [pts.slice(), [pts[pts.length - 1]!]];
 }
 
 function film(ctx: Ctx, p: PieceInfo): void {
@@ -458,7 +484,7 @@ function sphereWorks(ctx: Ctx, v: number, slanted: readonly { pts: P2[] }[]): vo
   disc(ctx, 0.5, -0.6, 13.3); ctx.strokeStyle = 'rgba(44,46,50,0.82)'; ctx.lineWidth = 1.5; ctx.stroke();
   for (const [x, z, r] of tanks) tank(ctx, x, z, r);
   portalAt(ctx, -20.4, 9.14, 0); portalAt(ctx, 21, 9.14, Math.PI);
-  for (const { pts } of slanted) portal(ctx, pts, 6.6);
+  for (const { pts } of slanted) portal(ctx, wayMeets(pts, (x, z) => Math.hypot(x + 12.4, z + 12.4) < 6.4));
 }
 
 function tesseractWorks(ctx: Ctx, v: number, paths: readonly { pts: P2[] }[]): void {
@@ -482,7 +508,7 @@ function tesseractWorks(ctx: Ctx, v: number, paths: readonly { pts: P2[] }[]): v
   for (const [x, z] of [[-16, -13.6], [16, -13.6], [16, 13.6], [-16, 13.6]] as const) pipe(ctx, [{ x, z }, { x: Math.sign(x) * 9.4, z: Math.sign(z) * 9.4 }], 1.5, C.foil);
   for (const [x, z] of [[14, -9.6], [-14.4, 8.4], [0, -12.8], [0, 12.9]] as const) fan(ctx, x, z, 1.35);
   heartCube(ctx, false);
-  for (const { pts } of paths) portal(ctx, pts, pts.length > 4 ? 7.4 : 3.9);
+  for (const { pts } of paths) portal(ctx, wayMeets(pts, (x, z) => Math.abs(x) < 19.2 && Math.abs(z) < 16.9));
 }
 
 function powerWorks(ctx: Ctx, v: number, L: Layout): void {
@@ -500,7 +526,8 @@ function building(ctx: Ctx, p: PieceInfo, variant: number, rng: () => number): v
   const L = layout(p), k = p.kind, v = variant % 3, power = k === 'powerPlant';
   apron(ctx, 29, 27);
   const paths = p.stubs.map(s => ({ s, pts: stubPath(p, s, 3.5, power ? 6 : 1.5) }));
-  for (const { s, pts } of paths) { socket(ctx, p.ports.find(q => q.pos === s.pos)!, 'link'); conveyor(ctx, pts, s.kind === 'input' ? 1 : -1, { optional: power }); }
+  for (const { s } of paths) socket(ctx, p.ports.find(q => q.pos === s.pos)!, 'link');
+  conveyors(ctx, paths.map(({ s, pts }) => ({ pts, dir: s.kind === 'input' ? 1 : -1, edge: 3.5, optional: power })));
   if (k === 'plateFact') plateWorks(ctx, v);
   else if (k === 'sphereFact') sphereWorks(ctx, v, paths.filter(q => q.pts.length > 4));
   else if (k === 'tesseractFact') tesseractWorks(ctx, v, paths);
@@ -533,21 +560,13 @@ function building(ctx: Ctx, p: PieceInfo, variant: number, rng: () => number): v
 
 function mine(ctx: Ctx, p: PieceInfo, rng: () => number): void {
   const c = p.hexCentres[0]!, n = Number(p.kind.slice(-1));
-  // Narrow conveyors climb out of the pit; a hopper at each exit feeds a belt-wide apron.
-  for (const t of p.tracks) {
-    const line = trackPath(p, t.pos), a = line[0]!, all = [{ x: c.x + (a.x - c.x) * 0.8, z: c.z + (a.z - c.z) * 0.8 }, ...line];
-    const [up, apron] = cut(all, lineLength(all) - 3.5 - 8.6);
-    socket(ctx, p.ports.find(q => q.pos === t.pos)!, 'link');
-    conveyor(ctx, up, 1, { width: 3.5, arrows: 0 });
-    for (const q of walk(up, 5.6, 1 + rng() * 4)) icon(ctx, 'ore', q.x, q.z, 2.7, { fill: GREEN.ore, stroke: '#1f3d1c', width: 0.2 }, Math.atan2(q.tz, q.tx) + Math.PI / 2 + (rng() - 0.5) * 0.6);
-    conveyor(ctx, apron, 1, { arrows: 4.6 });
-    const h = apron[0]!, e = apron[1]!, l = Math.hypot(e.x - h.x, e.z - h.z) || 1;
-    ctx.save(); ctx.translate(h.x, h.z); ctx.rotate(Math.atan2((e.z - h.z) / l, (e.x - h.x) / l));
-    standing(ctx, 0.9, 0.6, () => { ctx.beginPath(); ctx.roundRect(-1.6, -3.9, 3.4, 7.8, 0.7); ctx.fillStyle = C.hull; ctx.fill(); });
-    ctx.fillStyle = '#17181a'; ctx.beginPath(); ctx.roundRect(0.5, -2.9, 1.3, 5.8, 0.3); ctx.fill();
-    ctx.strokeStyle = 'rgba(70,68,63,0.8)'; ctx.lineWidth = 0.22; ctx.beginPath(); ctx.roundRect(-1.6, -3.9, 3.4, 7.8, 0.7); ctx.stroke();
-    ctx.restore();
-  }
+  // Conveyors climb out of the pit: narrow far down in it, as wide as a belt well before the edge.
+  const width = (x: number, z: number): number => 4 + (WAY - 4) * smoothstep(14, 25.5, Math.hypot(x - c.x, z - c.z));
+  for (const t of p.tracks) socket(ctx, p.ports.find(q => q.pos === t.pos)!, 'link');
+  conveyors(ctx, p.tracks.map(t => {
+    const line = trackPath(p, t.pos).reverse(), a = line[line.length - 1]!;
+    return { pts: [...line, { x: c.x + (a.x - c.x) * 0.8, z: c.z + (a.z - c.z) * 0.8 }], dir: -1, edge: 3.5, width, ore: 2 };
+  }));
   // A boom over the pit with its cab on the rim.
   ctx.save(); ctx.translate(c.x, c.z); ctx.rotate(2.2 + n * 0.9);
   standing(ctx, 1.2, 0.6, () => { ctx.fillStyle = C.hazard; ctx.fillRect(2, -1, 24, 2); });

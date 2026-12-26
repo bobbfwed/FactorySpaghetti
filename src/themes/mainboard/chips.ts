@@ -6,25 +6,36 @@
 // Tesseract Factory a large pale processor package with its lid off; a Power Plant a coin cell
 // between two rows of capacitors. The variants differ in small things only.
 
-import { stackedSquares } from '../lib/flat';
-import type { P2, PieceInfo, Stub } from '../lib/types';
-import { TAU, UPGRADE_BLUE, along, at, between, box, fillCircle, halo, inputKinds, linear, radial, signSpots, strokeCircle, stubAngle, type Ctx, type Rng } from '../shared-mainboard/kit';
-import { C, boltMark, can, chipBody, chipPart, choke, coinCell, fins, goldLane, heatPipe, label, laneArrow, legs, materialMark, plusMark, screw, silkBox, spiral, terminal, toroid, traces } from './parts';
+import { WAY_PITCH, alongWay, runOn, stackedSquares, wayMeets } from '../lib/flat';
+import type { P2, PieceInfo } from '../lib/types';
+import { TAU, UPGRADE_BLUE, at, between, box, fillCircle, halo, inputKinds, linear, radial, signSpots, strokeCircle, type Ctx, type Rng } from '../shared-mainboard/kit';
+import { C, boltMark, can, chipBody, chipPart, choke, coinCell, fins, goldLanes, heatPipe, label, laneArrow, legs, materialMark, plusMark, screw, silkBox, spiral, terminal, toroid, traces } from './parts';
 import { BUS, busToVias, corners, drawNet, net, onEdge, pigtails, type Net } from './routing';
 
 // ── Shared by all buildings ─────────────────────────────────────────────────────────────────────
 
-function lane(ctx: Ctx, s: Stub, into = 0.5): void {
-  goldLane(ctx, [along(s, -6.4), along(s, s.length + into)]);
-  const turn = stubAngle(s) + (s.kind === 'input' ? 0 : Math.PI);
-  for (const k of [0.27, 0.6]) { const c = along(s, s.length * k); laneArrow(ctx, c.x, c.z, turn); }
+/** Arrows along a way, counted from the tile's edge (`edge` mm from the line's start), so that their rhythm runs on across a seam. */
+function arrows(ctx: Ctx, pts: readonly P2[], edge: number, dir: 1 | -1, upTo = Infinity): void {
+  for (let s = WAY_PITCH / 2; s <= upTo; s += WAY_PITCH) {
+    const a = alongWay(pts, edge + s);
+    if (!a) return;
+    laneArrow(ctx, a.x, a.z, Math.atan2(a.tz * dir, a.tx * dir));
+  }
 }
-/** A broad tinned leg that clamps a lane to the chip. */
-function clamp(ctx: Ctx, s: Stub, back = 1.3): void {
-  const c = along(s, s.length - back);
-  at(ctx, c.x, c.z, stubAngle(s), () => {
-    halo(ctx, 'rgba(0,0,0,0.7)', 0.5, () => { box(ctx, 0, 0, 2.6, 7.4, 0.3); ctx.fillStyle = linear(ctx, -1.3, 0, 1.3, 0, [[0, C.tinLo], [0.3, C.tinHi], [0.6, C.tin], [1, C.tinLo]]); ctx.fill(); });
-  });
+/** The inputs and the output, `into` mm on past their ends. */
+function lanes(ctx: Ctx, p: PieceInfo, into = 0.5): void {
+  const ways = p.stubs.map(s => runOn(s.path, 4.2, into));
+  goldLanes(ctx, ways);
+  p.stubs.forEach((s, i) => arrows(ctx, ways[i]!, 4.2, s.kind === 'input' ? 1 : -1));
+}
+/** Broad tinned legs that clamp the lanes to a part: where each gets to it, turned the way it arrives; `out` mm before it. */
+function clamps(ctx: Ctx, p: PieceInfo, inside: (x: number, z: number) => boolean, out = 0): void {
+  for (const s of p.stubs) {
+    const c = wayMeets(runOn(s.path, 0, 6), inside);
+    at(ctx, c.x - c.tx * out, c.z - c.tz * out, Math.atan2(c.tz, c.tx), () => {
+      halo(ctx, 'rgba(0,0,0,0.7)', 0.5, () => { box(ctx, 0, 0, 2.6, 7.6, 0.3); ctx.fillStyle = linear(ctx, -1.3, 0, 1.3, 0, [[0, C.tinLo], [0.3, C.tinHi], [0.6, C.tin], [1, C.tinLo]]); ctx.fill(); });
+    });
+  }
 }
 
 /** The lanes every building has: buses that dive into vias, the corner lanes, the sockets' own. */
@@ -127,7 +138,7 @@ function plateChip(ctx: Ctx, p: PieceInfo, v: number): void {
   escapes(n, x0, pitch, count, hh + 3.7, 1);
   drawNet(ctx, n);
   silkFrame(ctx, 34.6, hh * 2 + 12.4);
-  for (const s of p.stubs) lane(ctx, s);
+  lanes(ctx, p);
   // One plain black chip: two rows of tin legs, a notch at one end.
   legs(ctx, 0, -hh, -Math.PI / 2, count, pitch, 3.1);
   legs(ctx, 0, hh, Math.PI / 2, count, pitch, 3.1);
@@ -143,7 +154,7 @@ function plateChip(ctx: Ctx, p: PieceInfo, v: number): void {
   if (v === 0) { chipPart(ctx, -27.4, -13.6, Math.PI / 2, 3.2); chipPart(ctx, 21, 18.4, 0, 3.2, 'res'); }
   else if (v === 1) { chipPart(ctx, 27.2, -14.2, Math.PI / 2, 3.2); chipPart(ctx, -20.6, 18.6, 0, 3.2, 'res'); }
   else { chipPart(ctx, -27.4, -13.8, Math.PI / 2, 3.2, 'res'); chipPart(ctx, 27.2, -14.2, Math.PI / 2, 3.2); }
-  for (const s of p.stubs) clamp(ctx, s, 0.2);
+  clamps(ctx, p, x => Math.abs(x) < 15.7);
 }
 
 // ── Sphere Factory: two coils and two cans round a small chip ────────────────────────────────────
@@ -160,8 +171,8 @@ function sphereChip(ctx: Ctx, p: PieceInfo, v: number): void {
   traces(ctx, [[...masses, masses[0]!].map(m => ({ x: m.x, z: m.z }))], 2.6);
   // One round island under all of them, ringed in silkscreen: the works reads as one round thing.
   fillCircle(ctx, 0, 0.1, 21.4, 'rgba(255,255,255,0.05)'); strokeCircle(ctx, 0, 0.1, 21.4, 'rgba(233,231,222,0.8)', 0.6);
-  for (const s of p.stubs) lane(ctx, s);
-  for (const s of p.stubs) clamp(ctx, s, s.kind === 'input' && s.slot === 1 ? 2 : 1.2);
+  lanes(ctx, p);
+  clamps(ctx, p, (x, z) => masses.some(m => Math.hypot(x - m.x, z - m.z) < m.r), 0.4);
   masses.forEach((m, i) => (m.what === 'coil' ? toroid(ctx, m.x, m.z, m.r, v === 2 ? 20 : 24, i) : can(ctx, m.x, m.z, m.r, Math.atan2(m.z, m.x) + (v === 2 ? Math.PI / 2 : 0))));
   // The chip sits in the middle of them, a round mark etched in its lid.
   legs(ctx, 0, -5.6, -Math.PI / 2, 5, 2.2, 1.6); legs(ctx, 0, 5.6, Math.PI / 2, 5, 2.2, 1.6); legs(ctx, -6.6, 0, Math.PI, 4, 2.2, 1.6); legs(ctx, 6.6, 0, 0, 4, 2.2, 1.6);
@@ -211,8 +222,8 @@ function processor(ctx: Ctx, p: PieceInfo, v: number, rng: Rng): void {
   heatPipe(ctx, [{ x: 16, z: 10.5 * flip }, { x: 19.2, z: bot - 0.6 * flip }, { x: 22, z: bot - 0.6 * flip }]);
   fins(ctx, 25.4, top, 7.6, 7.6, 0, 6);
   fins(ctx, 24.5, bot, 6.6, 6.4, 0, 5);
-  for (const s of p.stubs) lane(ctx, s, -2.2);
-  for (const s of p.stubs) clamp(ctx, s, 3);
+  lanes(ctx, p, 0);
+  clamps(ctx, p, (x, z) => Math.abs(x) < 17.5 && Math.abs(z) < 15.6, 0.5);
   // Sticks of memory stand above and below the socket.
   for (const sx of [-1, 1]) for (const sz of v === 2 ? [-1] : [-1, 1]) memory(ctx, sx * 7.6, sz * 18.9, 0, 11.4);
   // The package: a pale frame with a ring of pads round an open well.
@@ -251,9 +262,9 @@ function powerBank(ctx: Ctx, p: PieceInfo, v: number): void {
   // On two of the variants one capacitor gives its place to a choke.
   const other = v === 1 ? rows[1]![2]! : v === 2 ? rows[0]![0]! : null, caps = rows.flat().filter(c => c !== other);
   for (const c of caps) strokeCircle(ctx, c.x, c.z, 5.9, C.silkFaint, 0.24);
-  for (const s of p.stubs) lane(ctx, s, 2.5);
+  lanes(ctx, p, 2.5);
   coinCell(ctx, 0, 0, 13.2);
-  for (const s of p.stubs) clamp(ctx, s, -0.6);
+  clamps(ctx, p, (x, z) => Math.hypot(x, z) < 17);
   caps.forEach((c, i) => can(ctx, c.x, c.z, 5.2, Math.atan2(c.z, c.x) + (i % 2 ? 0.2 : -0.2)));
   if (other) { silkBox(ctx, other.x, other.z, 9.6, 9.6, 1); choke(ctx, other.x, other.z, 8); }
   // Makes power: the bolt with a plus.
@@ -296,11 +307,9 @@ export function drawMine(ctx: Ctx, p: PieceInfo, rng: Rng): void {
     chipPart(ctx, 57.4, 13.6, -Math.PI / 3, 3.2, 'res');
   }
   // The gold lanes from the coil to every exit.
-  for (const t of p.tracks) {
-    const e = t.points[t.points.length - 1]!, f = t.points[t.points.length - 2]!, l = Math.hypot(e.x - f.x, e.z - f.z);
-    goldLane(ctx, [...t.points, { x: e.x + ((e.x - f.x) * 4.2) / l, z: e.z + ((e.z - f.z) * 4.2) / l }]);
-    laneArrow(ctx, e.x - ((e.x - f.x) * 6.4) / l, e.z - ((e.z - f.z) * 6.4) / l, Math.atan2(e.z - f.z, e.x - f.x));
-  }
+  const ways = p.tracks.map(t => runOn(t.points, 0, 4.2).reverse());
+  goldLanes(ctx, ways);
+  for (const w of ways) arrows(ctx, w.filter(q => Math.hypot(q.x - c.x, q.z - c.z) > 19), 4.2, -1);
   // The coil in its bare window.
   halo(ctx, 'rgba(0,0,0,0.8)', 1.4, () => fillCircle(ctx, c.x, c.z, 17.4, C.goldLo));
   fillCircle(ctx, c.x, c.z, 17.4, radial(ctx, c.x, c.z, 15.6, 17.4, [[0, C.goldLo], [0.35, C.gold], [0.6, C.goldHi], [0.85, C.gold], [1, C.goldLo]]));
