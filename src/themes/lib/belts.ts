@@ -9,10 +9,10 @@
 import type { Belt, BoardPiece, PlayerId } from '../../engine/state';
 import type { Material } from '../../engine/config';
 import { FACTORY_RECIPES } from '../../engine/config';
-import { adjAt, isReservedPoint } from '../../engine/rules/flow';
 import { beltDirections } from '../../engine/rules/beltDirection';
 import { PLAYER_COLOR_HEX, PLAYER_COLOR_IDS, type PlayerColor } from '../../session/playerColors';
-import { POINT_INSET, TILE_TOP, beltCurve, curveFrameAt, pointRole, sampleCurve, type BeltCurve, type XZ } from '../../table/layout';
+import { POINT_INSET, TILE_TOP, beltCurve, curveFrameAt, sampleCurve, type BeltCurve, type XZ } from '../../table/layout';
+import { connections } from './connect';
 import { hashString, smoothstep } from './noise';
 import { SLOT, buries, dip } from './underground';
 import { kindOf, localPiece, pieceInfo } from './pieceInfo';
@@ -124,17 +124,12 @@ export interface BoardBelts { readonly byPiece: ReadonlyMap<string, readonly Boa
 export function boardBelts(board: readonly BoardPiece[], belts: readonly Belt[], colors: readonly PlayerColor[] = PLAYER_COLOR_IDS, design?: SolidDesign, cargoEvery = 62): BoardBelts {
   const size = design?.beltSize ?? DEFAULT_BELT_SIZE;
   const dirs = beltDirections({ board, belts });
-  const at = new Map<string, number>();
-  belts.forEach((b, i) => { at.set(`${b.pieceId}:${b.fromPoint}`, i); at.set(`${b.pieceId}:${b.toPoint}`, i); });
   const pieces = new Map(board.map(p => [p.id, p]));
-  /** What the end of `owner`'s belt at `pos` of `piece` is joined to: belts of one player join, and a building's input or output is closed to a player who has no part in it while others do (flow.ts). */
+  const met = connections({ board, belts });
+  /** What the end of `owner`'s belt at `pos` of `piece` is joined to. */
   const joined = (piece: BoardPiece, pos: number, owner: PlayerId): { end: BeltEnd; belt: number | null; piece: BoardPiece | null } => {
-    const none = { end: { pos, joins: 'none' }, belt: null, piece: null } as const, n = adjAt(piece.coord, piece.rotation ?? 0, pos, board);
-    if (!n || isReservedPoint(n.piece, n.pos, owner)) return none;
-    const i = at.get(`${n.piece.id}:${n.pos}`);
-    if (i !== undefined) return belts[i]!.ownerId === owner ? { end: { pos, joins: 'belt' }, belt: i, piece: n.piece } : none;
-    const role = pointRole(n.piece, n.pos);
-    return { end: { pos, joins: role === 'input_buffer' ? 'input' : role === 'output_buffer' ? 'output' : role === 'ore_output' ? 'ore' : 'none' }, belt: null, piece: n.piece };
+    const { joins, belt, piece: other } = met.belt(piece, pos, owner);
+    return { end: { pos, joins }, belt, piece: other };
   };
 
   // Along each piece: curves and heights.
