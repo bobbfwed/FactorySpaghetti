@@ -230,6 +230,13 @@ html.intro-open, html.intro-open body { overflow: hidden; }
   .in-piece.in-tile3d { width: 96px; height: 72px; }
   .in-facname { font-size: 13px; }
 }
+/* The longest row (three inputs) on the narrowest phones. */
+@media (max-width: 389px) and (min-height: 700px) {
+  .in-chain .in-mat { --s: 34px; }
+  .in-chain .in-mat.in-out { --s: 42px; }
+  .in-chain .in-fac { width: 86px; }
+  .in-chain .in-piece.in-tile3d { width: 82px; height: 62px; }
+}
 @media (min-width: 700px) {
   .in-standin { flex-direction: row; flex-wrap: wrap; gap: 24px; }
   .in-chain .in-mat, .in-standin .in-mat { --s: 48px; }

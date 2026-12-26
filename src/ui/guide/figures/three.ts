@@ -19,7 +19,7 @@ import { PLAYER_COLOR_HEX } from '../../../table/types';
 import type { GameState } from '../../../engine/state';
 import type { ThemeId } from '../../../themes';
 import type { FigureJob, FigureRenderer, PlayView, Rendered } from './jobs';
-import { createPlayView, markAt } from './playView';
+import { createPlayView, markAt, plates } from './playView';
 import { modelPlan } from './jobs';
 import { DEFAULT_COLORS, sceneState } from './scene';
 import type { CalloutAt, FigModel, GlowAt, SceneSpec } from './types';
@@ -151,7 +151,9 @@ export function createFigureRenderer(t: TableRenderer): FigureRenderer {
     const it = plan === 'model' ? await thing(board, job) : null;
     if (!it) return null;
     const { stage } = board, { scene } = stage;
+    // A 3D look's sun may stand low: its long shadow would only be cut off at the picture's edge.
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.ShadowMaterial({ opacity: 0.35 }));
+    shadow.visible = board.design?.type !== 'solid';
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = -0.05;
     shadow.receiveShadow = true;
@@ -212,7 +214,8 @@ export function createFigureRenderer(t: TableRenderer): FigureRenderer {
     }
     for (const g of spec.glow?.at ?? []) if ('q' in g) b = unite(b, boardBounds([{ type: 'blank', coord: { q: g.q, r: g.r } }]));
     if (ghost) b = unite(b, boardBounds([{ type: ghost.type, coord: { q: ghost.q, r: ghost.r }, rotation: ghost.rot ?? 0 }]));
-    const points = marks.map(m => markAt(game, m, board.look.places));
+    const spots = { places: board.look.places, plate: plates(board.design), az: -(spec.turn ?? 0) * Math.PI / 3 };
+    const points = marks.map(m => markAt(game, m, spots));
     // Frame the markers too (they stand above the pieces), so none falls off the picture; a
     // close-up (spec.frame) is cropped tight to its pieces instead.
     const least = board.look.tall ? TALL_TOP : 0;

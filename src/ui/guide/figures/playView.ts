@@ -19,12 +19,40 @@ import type { Board } from '../../../table/studio';
 import type { AnimStep } from '../../../table/transition';
 import type { Target } from '../../../table/types';
 import type { GameState } from '../../../engine/state';
-import { FACE_VIEWER } from '../../../themes/lib/types';
+import { FACE_VIEWER, type Design } from '../../../themes/lib/types';
 import type { ModuleOnPicture, PlayLook, PlayOverlay, PlayView } from './jobs';
 import type { CalloutAt } from './types';
 
-/** Where a numbered marker sits on the table (world millimetres), in the look with these places. */
-export function markAt(game: GameState, at: CalloutAt, places: Places = PRINTED_PLACES): { x: number; y: number; z: number } {
+/** The plate with a Control Module's number as it faces the viewer: its middle, width, height and depth (mm). */
+export interface Plate { readonly x: number; readonly y: number; readonly z: number; readonly w: number; readonly h: number; readonly d: number }
+
+/**
+ * Where a look has the plate of a module that stands at `m`. A printed module lies flat; a 3D look's own
+ * stands on its seat, and its number is the part of it that turns to the viewer (measured once).
+ */
+export function plates(design: Design | null): (m: ModuleAt) => Plate {
+  const boxes = new Map<string, THREE.Box3>(), own = design?.type === 'solid' ? design.parts?.controlModule : undefined;
+  return (m) => {
+    if (!own || !m.seat) return { x: m.x, y: m.y, z: m.z, w: MODULE_SIZE * m.s, h: 0, d: MODULE_SIZE * m.s };
+    const key = JSON.stringify(m.seat);
+    let b = boxes.get(key);
+    if (!b) {
+      const o = own({ n: 1, color: '#888888', owner: 'blue' }, m.seat, 'far');
+      o.updateMatrixWorld(true);
+      boxes.set(key, b = new THREE.Box3().setFromObject(o.getObjectByName(FACE_VIEWER) ?? o));
+      o.traverse((x) => { (x as THREE.Mesh).geometry?.dispose(); });
+    }
+    const mid = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3()), c = Math.cos(m.yaw), s = Math.sin(m.yaw);
+    return { x: m.x + (mid.x * c + mid.z * s) * m.s, y: m.y + mid.y * m.s, z: m.z + (mid.z * c - mid.x * s) * m.s, w: size.x * m.s, h: size.y * m.s, d: size.z * m.s };
+  };
+}
+
+/** What markers need to know of the look, and the direction it is seen from. */
+export interface Spots { readonly places: Places; readonly plate: (m: ModuleAt) => Plate; readonly az: number }
+const PRINTED_SPOTS: Spots = { places: PRINTED_PLACES, plate: plates(null), az: 0 };
+
+/** Where a numbered marker sits on the table (world millimetres), as a look draws it. */
+export function markAt(game: GameState, at: CalloutAt, { places, plate, az }: Spots = PRINTED_SPOTS): { x: number; y: number; z: number } {
   if ('q' in at) { const c = axialToWorld(at); return { x: c.x, y: 1, z: c.z }; }
   const piece = game.board.find(p => p.id === at.piece);
   if (!piece) return { x: 0, y: 0, z: 0 };
@@ -38,11 +66,20 @@ export function markAt(game: GameState, at: CalloutAt, places: Places = PRINTED_
   }
   if ('teleporter' in at) {
     const t = places.teleporter(piece, at.teleporter, at.slot ?? 0);
-    return { x: t.x, y: t.y + TELEPORTER_HEIGHT * TELEPORTER_SCALE + 9, z: t.z };
+    return { x: t.x, y: t.y + TELEPORTER_HEIGHT * TELEPORTER_SCALE + 6, z: t.z };
   }
   if ('point' in at) { const c = pointWorld(piece, at.point); return { x: c.x, y, z: c.z }; }
-  // Above the spot, clear of a meeple standing on it.
-  if ('slot' in at) { const c = places.meeple(piece, at.slot); return { x: c.x, y: c.y + 24.95, z: c.z }; }
+  // At the upper edge of the spot, or above the meeple standing on it.
+  if ('slot' in at) {
+    const c = places.meeple(piece, at.slot), taken = game.players.some(p => p.meepleOnPieceId === piece.id && (p.meepleSlotIndex ?? 0) === at.slot);
+    return { x: c.x, y: c.y + (taken ? 25 : 16), z: c.z };
+  }
+  if ('module' in at) {
+    const p = plate(places.module(game, piece, at.module, az, Math.max(at.module + 1, piece.claims.length))), c = Math.cos(az), s = Math.sin(az);
+    // Beside the corner, so that the number stays to be read.
+    const right = p.w / 2 + 3, back = p.d / 2 + 1.5;
+    return { x: p.x + c * right - s * back, y: p.y + p.h / 2, z: p.z - s * right - c * back };
+  }
   if ('belt' in at) {
     const belt = game.belts.filter(b => b.pieceId === piece.id)[at.belt];
     if (!belt) return { x: 0, y: 0, z: 0 };
@@ -72,7 +109,7 @@ export function createPlayView(board: Board, lib: ModelLib, ratio: number): Play
   let alive = true;
   /** Something changed since the last frame that the scene must rebuild for. */
   let dirty = true;
-  const plates = new Map<string, THREE.Box3>();
+  const plate = plates(board.design);
 
   function placeSide(): void {
     if (look) table.side = look.layout.side;
@@ -143,7 +180,7 @@ export function createPlayView(board: Board, lib: ModelLib, ratio: number): Play
       if (!look) return null;
       let p: { x: number; y: number; z: number } | null;
       if ('kind' in at) p = targetAnchor(game, table.side, heights, at as Target, skin.places);
-      else p = markAt(game, at, skin.places);
+      else p = markAt(game, at, { places: skin.places, plate, az });
       if (!p) return null;
       const s = rig.project(p.x, p.y, p.z);
       return { x: s.x / look.w, y: s.y / look.h };
@@ -151,7 +188,7 @@ export function createPlayView(board: Board, lib: ModelLib, ratio: number): Play
     module(pieceId, game) {
       const piece = game.board.find(b => b.id === pieceId);
       if (!look || !piece) return null;
-      const f = face(skin.places.module(game, piece, 0, az, Math.max(1, piece.claims.length)));
+      const f = plate(skin.places.module(game, piece, 0, az, Math.max(1, piece.claims.length)));
       const at = (x: number, y: number, z: number): { x: number; y: number } => { const s = rig.project(x, y, z); return { x: s.x / look!.w, y: s.y / look!.h }; };
       // Across the picture and up it: the corners of the number's plate as it faces the viewer.
       const c = Math.cos(az), s = Math.sin(az), mid = at(f.x, f.y, f.z);
@@ -159,25 +196,6 @@ export function createPlayView(board: Board, lib: ModelLib, ratio: number): Play
       return { ...mid, w: Math.abs(right.x - mid.x) * 2, h: Math.abs(low.y - mid.y) * 2, mm: (Math.abs(right.x - mid.x) * 2) / f.w };
     },
   };
-
-  /**
-   * The plate with a module's number: its middle, width, height and depth (mm). A printed module lies
-   * flat; a 3D look's own stands on its seat, and its number is the part of it that faces the viewer.
-   */
-  function face(m: ModuleAt): { x: number; y: number; z: number; w: number; h: number; d: number } {
-    const own = m.seat && board.design?.type === 'solid' ? board.design.parts?.controlModule : undefined;
-    if (!own) return { x: m.x, y: m.y, z: m.z, w: MODULE_SIZE * m.s, h: 0, d: MODULE_SIZE * m.s };
-    const key = JSON.stringify(m.seat);
-    let b = plates.get(key);
-    if (!b) {
-      const o = own({ n: 1, color: '#888888', owner: 'blue' }, m.seat, 'far');
-      o.updateMatrixWorld(true);
-      plates.set(key, b = new THREE.Box3().setFromObject(o.getObjectByName(FACE_VIEWER) ?? o));
-      o.traverse((x) => { (x as THREE.Mesh).geometry?.dispose(); });
-    }
-    const mid = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3()), c = Math.cos(m.yaw), s = Math.sin(m.yaw);
-    return { x: m.x + (mid.x * c + mid.z * s) * m.s, y: m.y + mid.y * m.s, z: m.z + (mid.z * c - mid.x * s) * m.s, w: size.x * m.s, h: size.y * m.s, d: size.z * m.s };
-  }
 
   return Object.assign(view, {
     dispose(): void {

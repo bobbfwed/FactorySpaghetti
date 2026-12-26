@@ -280,7 +280,7 @@ export const FACTORY_TILE_FIGURE: FigureBlock = {
       { mark: '1', at: { piece: 'sf', buffer: 'input' }, text: '**Input**: one slot for each material the recipe needs, here an Ore and a Plate.' },
       { mark: '2', at: { piece: 'sf', buffer: 'output' }, text: '**Output**: holds one finished material.' },
       { mark: '3', at: { piece: 'sf', point: 4 }, text: 'A **belt hole** (connection point): anyone\'s belt may end here.' },
-      { mark: '4', at: { piece: 'sf', centre: true, dz: -22 }, text: 'A **Control Module**: Blue has claimed the building, and it runs when the dice show 6.' },
+      { mark: '4', at: { piece: 'sf', module: 0 }, text: 'A **Control Module**: Blue has claimed the building, and it runs when the dice show 6.' },
     ],
   },
 };
@@ -299,9 +299,9 @@ export const CLAIMED_FIGURE: FigureBlock = {
       ],
     },
     callouts: [
-      { mark: '1', at: { piece: 'pf', centre: true, dz: -22 }, text: 'Blue\'s Control Module 5: this Plate Factory activates when the dice show 5.' },
-      { mark: '2', at: { piece: 'sf', centre: true, dz: -22 }, text: 'Two of Blue\'s modules on one building: it activates on a 4 and on a 9.' },
-      { mark: '3', at: { piece: 'tf', centre: true, dz: -22 }, text: 'Red\'s Tesseract Factory: Blue cannot put a module on it.' },
+      { mark: '1', at: { piece: 'pf', module: 0 }, text: 'Blue\'s Control Module 5: this Plate Factory activates when the dice show 5.' },
+      { mark: '2', at: { piece: 'sf', module: 1 }, text: 'Two of Blue\'s modules on one building: it activates on a 4 and on a 9.' },
+      { mark: '3', at: { piece: 'tf', module: 0 }, text: 'Red\'s Tesseract Factory: Blue cannot put a module on it.' },
     ],
   },
 };
