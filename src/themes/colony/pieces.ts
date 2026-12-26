@@ -32,14 +32,16 @@ const quad = (w: number, d: number): THREE.BufferGeometry => new THREE.PlaneGeom
 
 // ── Sockets, slots, hoods ─────────────────────────────────────────────────────────────────────
 
+const SOCKET_FAR = '#4a4d55';
 /**
  * Where a belt can be plugged in: a dark plate at the edge with two bright contacts. Dark on the pale
  * ground, the same on every piece, and wholly under a belt that lies there.
  */
 function socket(k: Kit, x: number, z: number, nx: number, nz: number): void {
   const yaw = Math.atan2(nx, nz), at = (e: number, u: number, y: number): Place => ({ x: x - nx * e + nz * u, y: TOP + y, z: z - nz * e - nx * u, yaw });
-  // Far: the plate alone, a dark patch at the edge.
-  if (k.far) { k.hull.add(quad(7.8, 4.8), C.black, at(3, 0, 0.08), FINISH.rock); return; }
+  // Far: one patch in the tone the plate and its bright contacts have together, so that a board seen
+  // whole is not a net of black dots, and nothing changes when the view comes nearer.
+  if (k.far) { k.hull.add(quad(7.4, 4.5), SOCKET_FAR, at(2.9, 0, 0.08), FINISH.rock); return; }
   k.hull.add(box(7.8, 0.45, 4.8), C.black, at(3, 0, 0), FINISH.rock);
   for (const u of [-1.7, 1.7]) k.lamp.add(quad(1.5, 2.8), C.post, at(3, u, 0.5));
 }
