@@ -193,8 +193,8 @@ export class DesignTable {
           this.put(x.key, x.what, x.make, still(T(w.x + (free ? 0 : off.x), (spot?.y ?? TILE_TOP) + 0.05, w.z + (free ? 0 : off.z), pl.yaw, spot?.scale ?? BUFFER_MATERIAL_SCALE)));
         }
         if (tele !== null) {
-          const own = solid?.parts?.teleporter, at = teleporterPlacement(p, st.kind, st.slot), c = color(tele);
-          this.put(`teleporter|${c}|${st.kind}`, own ? 'teleporter' : 'fixed', () => (own ? own(c, st.kind, this.detail) : this.printed.teleporter(c)), still(T(at.x + off.x, solid?.teleporterY ?? TILE_TOP, at.z + off.z, at.yaw)));
+          const own = solid?.parts?.teleporter, t = st.teleporter, at = design ? { ...modelToWorld(pl, t.x, t.z), yaw: pl.yaw + t.yaw } : teleporterPlacement(p, st.kind, st.slot), o = design ? { x: 0, z: 0 } : off, c = color(tele);
+          this.put(`teleporter|${c}|${st.kind}`, own ? 'teleporter' : 'fixed', () => (own ? own(c, st.kind, this.detail) : this.printed.teleporter(c)), still(T(at.x + o.x, solid?.teleporterY ?? TILE_TOP, at.z + o.z, at.yaw)));
         }
       }
     }

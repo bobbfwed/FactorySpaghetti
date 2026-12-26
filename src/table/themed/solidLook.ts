@@ -360,7 +360,7 @@ export class SolidLook implements Look {
   private pieceKey(piece: PieceLike, belts: readonly BoardBelt[], filled: number, variant = this.variantOf(piece)): { key: string; make: Make } {
     const kind = kindOf(piece), face = `${kind}|${variant}`, info = pieceInfo(kind);
     const on = this.beltless.get(face) ? [] : belts;
-    const key = `piece|${face}|${filled}|${on.map(b => `${b.from}>${b.to}${b.owner}${b.prev.joins}${b.prev.color ?? ''}${b.next.joins}${b.next.color ?? ''}`).join(',')}`;
+    const key = `piece|${face}|${filled}|${on.map(b => `${b.from}>${b.to}${b.owner}${b.prev.joins}${b.next.joins}`).join(',')}`;
     return {
       key,
       make: (d): THREE.Object3D => {
@@ -434,7 +434,7 @@ export class SolidLook implements Look {
   private beltShape(b: BoardBelt, piece: BoardPiece): Shape | null {
     const own = this.design.parts!.belt!, kind = kindOf(piece), info = pieceInfo(kind);
     const lift = Math.max(...b.lift) > 1e-6 ? hashString(b.lift.map(v => v.toFixed(2)).join()) : 0;
-    const key = `belt|${kind}|${b.from}>${b.to}|${b.color}|${b.prev.joins}${b.prev.color ?? ''}|${b.next.joins}${b.next.color ?? ''}|${b.chainStart.toFixed(1)}|${lift}`;
+    const key = `belt|${kind}|${b.from}>${b.to}|${b.color}|${b.prev.joins}|${b.next.joins}|${b.chainStart.toFixed(1)}/${b.chainLength.toFixed(1)}|${lift}`;
     return this.shape(key, b.id, 'belt', d => own(b, info, d));
   }
 
@@ -508,7 +508,7 @@ export class SolidLook implements Look {
     const own = this.design.parts?.belt;
     if (!own) return this.base.copyBelts(game, segs, which, color);
     const hex = `#${color.getHexString()}`, owner = colorId(color);
-    return this.copy(this.belts_.planned(game, segs).flatMap((b, i) => {
+    return this.copy(this.belts_.planned(game, segs, Math.max(0, this.colorIds.indexOf(owner))).flatMap((b, i) => {
       const piece = b && which(i) ? game!.board.find(p => p.id === segs[i]!.pieceId) : undefined;
       if (!b || !piece) return [];
       const pl = piecePlacement(piece);

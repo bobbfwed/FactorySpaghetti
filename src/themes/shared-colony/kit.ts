@@ -170,13 +170,21 @@ export function pathBelt(points: readonly P2[], y = TOP, size = { width: 9, heig
     const p = place(s), a = place(Math.max(0, s - 0.8)), b = place(Math.min(total, s + 0.8)), l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     return { x: p.x, z: p.z, tx: (b.x - a.x) / l, tz: (b.z - a.z) / l, y, slope: 0 };
   };
-  return { id: 'path', index: 0, from: 0, to: 0, owner: 'blue', color: '#000000', length: total, s0: 0, s1: total, at, chainStart: 0, size, cargo: [], prev: { pos: 0, joins: 'none' }, next: { pos: 0, joins: 'none' }, curve: null as unknown as PieceBelt['curve'] };
+  return { id: 'path', index: 0, from: 0, to: 0, owner: 'blue', color: '#000000', length: total, s0: 0, s1: total, at, chainStart: 0, chainLength: 0, size, cargo: [], prev: { pos: 0, joins: 'none' }, next: { pos: 0, joins: 'none' }, curve: null as unknown as PieceBelt['curve'] };
 }
 
+/** A way as a path from the tile's edge inwards, and straight on for `into` mm past its end (negative: that much shorter). */
+export function wayPath(way: readonly P2[], into = 0, y = TOP): PieceBelt {
+  if (into < 0) { const all = pathBelt(way, y); return pathBelt(Array.from({ length: 25 }, (_, i) => { const f = all.at(((all.length + into) * i) / 24); return { x: f.x, z: f.z }; }), y); }
+  const a = way[way.length - 2]!, b = way[way.length - 1]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  return pathBelt(into > 0 ? [...way, { x: b.x + ((b.x - a.x) / l) * into, z: b.z + ((b.z - a.z) / l) * into }] : way, y);
+}
 /** A stub as a path from the tile's edge inwards, `into` mm past where it meets the module square. */
-export function stubPath(stub: Stub, into = 0, y = TOP): PieceBelt {
-  const a = { x: stub.start.x - stub.dir.x * 2.17, z: stub.start.z - stub.dir.z * 2.17 }, l = stub.length + into;
-  return pathBelt([a, { x: stub.start.x + stub.dir.x * l, z: stub.start.z + stub.dir.z * l }], y);
+export const stubPath = (stub: Stub, into = 0, y = TOP): PieceBelt => wayPath(stub.path, into, y);
+
+/** The same path walked the other way. */
+export function reversed(b: PieceBelt): PieceBelt {
+  return { ...b, at: (s) => { const f = b.at(b.s0 + b.s1 - s); return { ...f, tx: -f.tx, tz: -f.tz, slope: -f.slope }; } };
 }
 
 const sampled = new WeakMap<PieceBelt, Map<number, Float32Array>>();
@@ -339,14 +347,14 @@ export class Clear {
 
 /**
  * The places every piece keeps clear: its belt points, inputs and outputs with what stands on them,
- * the meeple's place, a mine's two slots and its ore tracks.
+ * the meeple's place, a mine's two slots and its ore tracks. `ways`: a design's own ways in and out.
  */
-export function keepClear(p: PieceInfo, meeple?: P2 | null): Clear {
+export function keepClear(p: PieceInfo, meeple?: P2 | null, ways?: readonly PieceBelt[]): Clear {
   const c = new Clear();
   for (const q of p.ports) if (q.role !== 'disabled') c.disc(q.hole.x, q.hole.z, 5.4);
-  for (const s of p.stubs) {
-    c.path(stubPath(s, 2), 6).disc(s.material.x, s.material.z, 8).disc(s.teleporter.x, s.teleporter.z, 8);
-  }
+  p.stubs.forEach((s, i) => {
+    c.path(ways?.[i] ?? stubPath(s, 2), 6).disc(s.material.x, s.material.z, 8).disc(s.teleporter.x, s.teleporter.z, 8);
+  });
   const m = meeple === undefined ? p.meeple : meeple;
   if (m) c.disc(m.x, m.z, 6.5);
   for (const s of p.mineSlots) c.disc(s.x, s.z, 12);

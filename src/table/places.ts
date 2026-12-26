@@ -1,6 +1,7 @@
-// Where the things that stand on the board pieces are, as the theme draws them. The printed set and
-// the chit-board themes use the printed places (layout.ts, modulePlace.ts, beltLift.ts); a 3D theme
-// has places of its own (themed/solidPlaces.ts). Everything that draws, animates, lights, points at
+// Where the things that stand on the board pieces are, as the theme draws them. The printed set
+// uses the printed places (layout.ts, modulePlace.ts, beltLift.ts), and so do the chit-board themes
+// but for the Teleporters (themed/stubPlaces.ts); a 3D theme has places of its own
+// (themed/solidPlaces.ts). Everything that draws, animates, lights, points at
 // or picks one of these things asks here, so they cannot drift apart. Pure: no Three.js.
 
 import type { Belt, BoardPiece, GameState } from '../engine/state';
@@ -60,7 +61,7 @@ const FLAT: LiftProfile = { len: 1, max: 0, lift: [], slope: [] };
 export const liftOf = (places: Places, game: Game, beltId: string): LiftProfile => places.lifts(game).get(beltId) ?? FLAT;
 export type { Belt };
 
-/** The printed set, and the chit-board themes, which keep its parts. */
+/** The printed set. */
 export const PRINTED_PLACES: Places = {
   seated: false,
   module(game, piece, index, az, n) {

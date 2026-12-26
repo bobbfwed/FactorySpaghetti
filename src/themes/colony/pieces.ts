@@ -12,10 +12,11 @@ import * as THREE from 'three';
 import { beltCrossings, type Crossing } from '../lib/solid';
 import { clamp, edgeFrame, hashString, makeRng, smoothstep } from '../lib/noise';
 import type { Detail, Material, P2, PieceBelt, PieceInfo } from '../lib/types';
-import { GREEN, Roofs, TAU, TOP, boltShape, cutRect, keepClear, lid, moved, ngon, outside, pathBelt, pathDistance, plusShape, recipeSymbols, rectShape, stackedSquares, stubPath, symbolShape, walls, type Clear } from '../shared-colony/kit';
+import { GREEN, Roofs, TAU, TOP, boltShape, keepClear, lid, ngon, outside, pathBelt, pathDistance, plusShape, recipeSymbols, rectShape, reversed, stackedSquares, symbolShape, walls, type Clear } from '../shared-colony/kit';
 import { beltRoom, groundOf, type Ground, type GroundSpec } from './ground';
-import { C, FINISH, PANEL, SOLAR, SURFACE, ground as groundMaterial } from './materials';
-import { Kit, box, cap, crossFace, cyl, disc, flat, ring, rod, stone, sweep, trough } from './shapes';
+import { BELT, C, FINISH, PANEL, SOLAR, SURFACE, ground as groundMaterial } from './materials';
+import { DOME, groundPlan, ways } from './plan';
+import { Kit, box, cap, crossFace, cyl, disc, flat, ring, rod, stone, sweep, ties, trough } from './shapes';
 import { BAYS, ROOF, VAULT, around } from './seats';
 
 /** The roof of every building's ground floor: belts pass below it. */
@@ -30,14 +31,14 @@ const quad = (w: number, d: number): THREE.BufferGeometry => new THREE.PlaneGeom
 
 // ── Sockets, hoods, ribbons ─────────────────────────────────────────────────────────────────────
 
-/** The two lit posts that stand at every place a belt can join, and the sill between them. */
-function socket(k: Kit, x: number, z: number, nx: number, nz: number, lit: string = C.post): void {
+/** The bracket at every place a belt can join: two lit posts and the sill between them. Narrower and lower than a belt, so one that lies there covers it. */
+function socket(k: Kit, x: number, z: number, nx: number, nz: number): void {
   const yaw = Math.atan2(nx, nz);
-  if (!k.far) k.hull.add(quad(9, 1.5), C.pad, { x: x - nx * 0.75, y: TOP + 0.06, z: z - nz * 0.75, yaw }, FINISH.rock);
+  if (!k.far) k.hull.add(quad(8, 1.5), C.pad, { x: x - nx * 0.75, y: TOP + 0.06, z: z - nz * 0.75, yaw }, FINISH.rock);
   for (const s of [-1, 1]) {
-    const px = x - nx * 1.1 + nz * 5.6 * s, pz = z - nz * 1.1 - nx * 5.6 * s;
-    if (!k.far) k.hull.add(box(0.8, 1.25, 1.1), C.grey, { x: px, y: TOP, z: pz, yaw });
-    k.lamp.add(quad(k.n(0.86, 1.3), k.n(1.16, 1.5)), lit, { x: px, y: TOP + 1.27, z: pz, yaw });
+    const px = x - nx * 1.1 + nz * 3.9 * s, pz = z - nz * 1.1 - nx * 3.9 * s;
+    if (!k.far) k.hull.add(box(0.8, 1.05, 1.1), C.grey, { x: px, y: TOP, z: pz, yaw });
+    k.lamp.add(quad(k.n(0.86, 1), k.n(1.16, 1.4)), C.post, { x: px, y: TOP + 1.07, z: pz, yaw });
   }
 }
 
@@ -56,25 +57,28 @@ interface Hood { readonly from: number; readonly to: number }
  * The hood where a path goes into a building (or comes out of it) near distance `at`: an arch that
  * stands proud of the wall, its rim lit in `rim`, a dark door inside it. It reaches from before the
  * place its first corner touches the building to where its last corner is inside, so it fits a wall
- * met at a slant and a dome alike. Returns the stretch of the path it covers.
+ * met at a slant and a dome alike (`roof`: under a flat roof, how high that is: a hood may rise over it). Returns the stretch of the path it covers.
  */
-function hood(k: Kit, path: PieceBelt, at: number, entering: boolean, rim: string, mass: Mass, o: { w?: number; h?: number; shell?: string } = {}): Hood | null {
+function hood(k: Kit, path: PieceBelt, at: number, entering: boolean, rim: string, mass: Mass, o: { w?: number; h?: number; shell?: string; roof?: number } = {}): Hood | null {
   const w = o.w ?? DOOR.w, h = o.h ?? DOOR.h, W = w + 0.55, H = h + 0.55, dir = entering ? 1 : -1;
   const touch = (s: number, all: boolean): boolean => {
     const f = path.at(s);
+    // Seven places across, so a corner of the wall between two of them does not stand in the door.
     let n = 0;
-    for (const u of [-W, 0, W]) {
+    for (let i = -3; i <= 3; i++) {
+      const u = (W * i) / 3;
       const x = f.x - f.tz * u, z = f.z + f.tx * u;
-      if (all) { if (mass(x, z, f.y + 0.6) && mass(x, z, f.y + H)) n++; } else if (mass(x, z, f.y + 0.6)) return true;
+      if (all) { if (mass(x, z, f.y + 0.6) && mass(x, z, o.roof ? Math.min(o.roof, f.y + H) : f.y + H)) n++; } else if (mass(x, z, f.y + 0.6)) return true;
     }
-    return n === 3;
+    return n === 7;
   };
   let first: number | null = null, last: number | null = null;
-  for (let i = -20; i <= 30; i++) {
+  for (let i = -20; i <= 40; i++) {
     const s = at + dir * i * 0.5;
     if (s < path.s0 || s > path.s1) continue;
     if (first === null && touch(s, false)) first = i;
-    if (first !== null && touch(s, true)) { last = i; break; }
+    // No longer than 6 mm into the wall: along a corner it would grow to a shed on the roof.
+    if (first !== null && (touch(s, true) || i >= first + 12)) { last = i; break; }
   }
   if (first === null) return null;
   const lo = path.s0 + 0.25, hi = path.s1 - 0.25;
@@ -141,6 +145,8 @@ function ribbon(k: Kit, belt: PieceBelt, a: number, b: number, top: (x: number, 
 /** Where a meeple stands by a building, and where the signs lie. */
 export const MEEPLE: P2 = { x: 0, z: 19.6 };
 const SIGN = { inX: -27.3, inZ: -3.4, outX: 27.4, outZ: -1.8, boltZ: -11.9 };
+/** On the Tesseract Factory they lie a little further from the ways, which spread there. */
+const signsAt = (p: PieceInfo): typeof SIGN => (p.kind === 'tesseractFact' ? { ...SIGN, inZ: -5.6, outZ: -2.8, boltZ: -12.4 } : SIGN);
 /** The board of power bolts: its middle and width. */
 const boltBoard = (n: number): { x: number; w: number } => { const w = n * 3.7 + 1.4; return { x: 33 - w / 2, w }; };
 
@@ -154,7 +160,7 @@ const symbol = (k: Kit, m: Material, x: number, y: number, z: number, size: numb
 
 /** The symbols of a factory: what goes in (west), what comes out and the power it takes (east). */
 function signs(k: Kit, p: PieceInfo): void {
-  const ins = recipeSymbols(p), { inX: x, inZ: z } = SIGN;
+  const ins = recipeSymbols(p), at = signsAt(p), { inX: x, inZ: z } = at;
   if (ins.length) {
     const y = board(k, x, z, 11.4, ins.length === 3 ? 11.8 : 7.6);
     if (ins.length === 1) symbol(k, ins[0]!, x, y, z, 6.6);
@@ -162,10 +168,10 @@ function signs(k: Kit, p: PieceInfo): void {
     else { symbol(k, ins[0]!, x, y, z - 2.9, 5.3); symbol(k, ins[1]!, x - 2.8, y, z + 2.8, 5); symbol(k, ins[2]!, x + 2.8, y, z + 2.8, 5); }
   }
   if (p.recipe) {
-    const y = board(k, SIGN.outX, SIGN.outZ, 8.6, 8.6);
-    symbol(k, p.recipe.product, SIGN.outX, y, SIGN.outZ, p.recipe.product === 'tesseract' ? 7.6 : 6.6);
-    const bolts = boltBoard(p.power), yb = board(k, bolts.x, SIGN.boltZ, bolts.w, 7.4, C.sign);
-    for (let i = 0; i < p.power; i++) k.lamp.add(flat(boltShape(6.4)), C.power, { x: bolts.x + (i - (p.power - 1) / 2) * 3.7, y: yb, z: SIGN.boltZ });
+    const y = board(k, at.outX, at.outZ, 8.6, 8.6);
+    symbol(k, p.recipe.product, at.outX, y, at.outZ, p.recipe.product === 'tesseract' ? 7.6 : 6.6);
+    const bolts = boltBoard(p.power), yb = board(k, bolts.x, at.boltZ, bolts.w, 7.4, C.sign);
+    for (let i = 0; i < p.power; i++) k.lamp.add(flat(boltShape(6.4)), C.power, { x: bolts.x + (i - (p.power - 1) / 2) * 3.7, y: yb, z: at.boltZ });
   }
 }
 
@@ -243,17 +249,7 @@ export function tesseract(size: number, detail: Detail | undefined, corner = tru
 //   Tesseract Factory  three stepped levels under a caged, turning nested cube, the bays on three foil drums along its front;
 //   Power Plant        a small dark drum under two solar wings, the bays in a triangle round the mast.
 
-const DOME = { r: 15.5, cy: TOP + 0.5 }, L2 = ROOF + 5.4, L3 = L2 + 6;
-
-/** The ground plan of each kind: where its walls stand and belts go in and out. */
-export const groundPlan = (p: PieceInfo, far = false): P2[] => {
-  switch (p.kind) {
-    case 'plateFact': return moved(cutRect(14.5, 10.5, 3, far ? 1 : 2), 0, 3.5);
-    case 'sphereFact': return ngon(far ? 14 : 24, 15.45);
-    case 'tesseractFact': return cutRect(19.5, 16.5, 6.5);
-    default: return ngon(far ? 10 : 16, 11.8, { turn: Math.PI / 16 });
-  }
-};
+const L2 = ROOF + 5.4, L3 = L2 + 6;
 
 /** The ground floor on a plan: a pad, walls, foil at the foot, a dark band of windows, a roof with a trim line. */
 function shell(c: Ctx, plan: readonly P2[], o: { hull?: string; roof?: string; rim?: string } = {}): void {
@@ -382,7 +378,7 @@ function tesseractHull(c: Ctx, plan: readonly P2[], detail: Detail | undefined):
   c.roofs.cyl(0, cz3, 4.4, L3 + 2);
 
   // A foil tank on one side, a tower on the other, each bridged to the top level.
-  const tx = -12.6 * f, sx = 12.4 * f, sz = -10, round = k.n(12, 8);
+  const tx = -11.6 * f, sx = 11.4 * f, sz = -9.2, round = k.n(12, 8);
   k.hull.add(cyl(4, 6.4, round, { caps: 'none' }), C.foil, { x: tx, y: ROOF, z: sz }, FINISH.foil);
   k.hull.add(cap(4, round, k.n(4, 2)), C.white, { x: tx, y: ROOF + 6.4, z: sz });
   k.hull.add(cyl(4.06, 0.5, round, { caps: 'none' }), C.trim, { x: tx, y: ROOF + 4.4, z: sz });
@@ -483,14 +479,14 @@ function stones(k: Kit, p: PieceInfo, variant: number, g: Ground, n: number, ok:
 
 function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail | undefined): THREE.Object3D {
   const k = new Kit(detail), plan = groundPlan(p, k.far), wide = groundPlan(p), power = p.kind === 'powerPlant', dome = p.kind === 'sphereFact', on = filled > 0;
-  const stubs = p.stubs.map(s => ({ stub: s, path: stubPath(s, 16) }));
+  const lanes = ways(p), stubs = p.stubs.map((stub, i) => ({ stub, path: lanes[i]! }));
   // Where each stub meets the wall.
   const meet = stubs.map(({ path }) => { let s = 0; while (s < path.s1 && outside(wide, path.at(s).x, path.at(s).z) > 0) s += 0.2; return s; });
 
   // What stones and craters keep off: signs, conveyors, belt points, where things stand.
-  const clear: Clear = keepClear(p, MEEPLE), ins = recipeSymbols(p).length;
-  if (ins) clear.rect(SIGN.inX, SIGN.inZ, 6.4, ins === 3 ? 6.6 : 4.5);
-  if (p.recipe) clear.rect(SIGN.outX, SIGN.outZ, 5, 5).rect(boltBoard(p.power).x, SIGN.boltZ, boltBoard(p.power).w / 2 + 0.7, 4.4);
+  const clear: Clear = keepClear(p, MEEPLE, lanes), at = signsAt(p), ins = recipeSymbols(p).length;
+  if (ins) clear.rect(at.inX, at.inZ, 6.4, ins === 3 ? 6.6 : 4.5);
+  if (p.recipe) clear.rect(at.outX, at.outZ, 5, 5).rect(boltBoard(p.power).x, at.boltZ, boltBoard(p.power).w / 2 + 0.7, 4.4);
   const gp = groundOf(p, variant, k.far, (): GroundSpec => ({
     seed: hashString(`ground ${p.kind} ${variant}`), craters: 4,
     keep: (x, z, r) => outside(wide, x, z) > r * 1.75 + 5 && clear.free(x, z, r * 1.75 + 1.5),
@@ -513,17 +509,20 @@ function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], fi
   const mass: Mass = dome
     ? (x: number, z: number, y: number): boolean => x * x + z * z + (y - DOME.cy) ** 2 < DOME.r * DOME.r
     : (x: number, z: number, y: number): boolean => y < ROOF && outside(wide, x, z) < 0;
-  const shellColour = dome ? C.shell : power ? C.mid : C.grey;
+  const cover = { shell: dome ? C.shell : power ? C.mid : C.grey, ...(dome ? {} : { roof: ROOF - 0.2 }) };
 
-  // Inputs and the output: the base's own conveyor from the edge into a hooded door.
+  // Where the belts pass the walls: a way that comes in at the same place goes in by the belt's door, which stands over it.
+  const gates = belts.flatMap(b => beltCrossings(wide, b));
+  // Inputs and the output: the base's own conveyor, a belt but for its colour, from the edge into a hooded door.
   stubs.forEach(({ stub, path }, i) => {
     const input = stub.kind === 'input', len = path.s1;
-    const run = pathBelt(input ? [path.at(0), path.at(len)] : [path.at(len), path.at(0)]), at = input ? meet[i]! : len - meet[i]!;
-    const h = hood(k, run, at, input, C.light, mass, { w: 5.3, h: 6.4, shell: shellColour });
+    // The way the material goes; its arrow heads are counted from the edge, as a belt's are from edge to edge.
+    const run = input ? path : reversed(path), at = input ? meet[i]! : len - meet[i]!, start = input ? 0 : -len;
+    const door = run.at(at), shared = gates.some(g => Math.hypot(g.x - door.x, g.z - door.z) < 6.5);
+    const h = shared ? null : hood(k, run, at, input, C.light, mass, { w: 4.8, h: 6.4, ...cover });
     const seen = h ? (input ? h.from + 2.2 : h.to - 2.2) : at;
-    trough(k.belt, run, C.conveyor, k.far, input ? { s0: 0, s1: seen, start: 6 - seen / 2 } : { s0: seen, s1: len, start: 6 - (seen + len) / 2 });
-    const port = p.ports.find(q => q.pos === stub.pos)!;
-    socket(k, port.x, port.z, port.nx, port.nz, C.light);
+    trough(k.belt, run, C.conveyor, k.far, input ? { s0: 0, s1: seen, start } : { s0: seen, s1: len, start });
+    if (!k.far) ties(k.belt, run, input ? 0 : (h?.to ?? at), input ? (h?.from ?? at) : len, start);
   });
   for (const q of p.ports) if (q.role === 'belt') socket(k, q.x, q.z, q.nx, q.nz);
 
@@ -538,7 +537,7 @@ function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], fi
     const x: Crossing[] = beltCrossings(wide, belt).sort((a, b) => a.s - b.s);
     for (let i = 0; i + 1 < x.length; i++) {
       if (!x[i]!.entering || x[i + 1]!.entering) continue;
-      const a = hood(k, belt, x[i]!.s, true, belt.color, mass, { shell: shellColour }), b = hood(k, belt, x[i + 1]!.s, false, belt.color, mass, { shell: shellColour });
+      const a = hood(k, belt, x[i]!.s, true, belt.color, mass, cover), b = hood(k, belt, x[i + 1]!.s, false, belt.color, mass, cover);
       if (!a || !b) continue;
       const over = (s: number): number => ((s >= a.from && s <= a.to) || (s >= b.from && s <= b.to) ? belt.at(s).y + DOOR.h + 0.55 : -Infinity);
       ribbon(k, belt, a.from + 0.1, b.to - 0.1, (px, pz, s) => Math.max(roofs.y(px, pz), over(s)), belt.color);
@@ -671,6 +670,12 @@ function mine(p: PieceInfo, detail: Detail | undefined): THREE.Object3D {
     const first = t.points[0]!, d = Math.hypot(first.x - hole.x, first.z - hole.z);
     return { pos: t.pos, path: pathBelt([{ x: hole.x + ((first.x - hole.x) * 14) / d, z: hole.z + ((first.z - hole.z) * 14) / d }, ...t.points]) };
   });
+  // Mine 1: the way to exit 15 is that to 17 as far as the fork.
+  const main = tracks.find(t => t.pos === 17), branch = tracks.find(t => t.pos === 15);
+  let fork = 0;
+  if (main && branch) while (fork < branch.path.length && Math.hypot(branch.path.at(fork).x - main.path.at(fork).x, branch.path.at(fork).z - main.path.at(fork).z) < 0.05) fork += 0.25;
+  /** Is the lip of a way on one side within the band of another? */
+  const insideOf = (way: PieceBelt, s: number, side: -1 | 1, other: PieceBelt): boolean => { const f = way.at(s), w = side * BELT.width / 2; return pathDistance(other, f.x - f.tz * w, f.z + f.tx * w, 0.5) < BELT.width / 2 - 0.1; };
   const pads = p.mineSlots, base = { x: yard.x + 6, z: yard.z - 21 };
   const clear = keepClear(p, null).disc(hole.x, hole.z, 21).disc(base.x, base.z, 11.5);
   const gp = groundOf(p, 0, k.far, (): GroundSpec => ({
@@ -713,24 +718,32 @@ function mine(p: PieceInfo, detail: Detail | undefined): THREE.Object3D {
   k.hull.add(cyl(20.3, 2.5, sides, { caps: 'none' }), C.mid, { x: hole.x, y: TOP, z: hole.z });
   k.hull.add(cyl(13.9, 2.5, sides, { caps: 'none' }).scale(-1, 1, 1), C.steel, { x: hole.x, y: TOP, z: hole.z }, FINISH.paint, true);
   k.hull.add(ring(19.5, 20.3, sides), C.trim, { x: hole.x, y: TOP + 2.53, z: hole.z });
-  // Conveyors out of the pit, ore on them, the lit posts at each exit.
+  // Conveyors out of the pit, ore on them.
   const oreRng = makeRng(40 + n);
   for (const t of tracks) {
-    trough(k.belt, t.path, C.conveyor, k.far, { start: -3.5 });
+    const L = t.path.length;
+    if (t === branch) {
+      // It leaves the other way at the side: from there on, a hair lower, so that the other's band lies over it; its lip begins where it is clear of that.
+      trough(k.belt, t.path, C.conveyor, k.far, { s0: fork, start: -L, drop: 0.05, open: (s, side) => side < 0 && insideOf(t.path, s, side, main!.path) });
+      if (!k.far) ties(k.belt, t.path, L - 10, L, -L);
+      continue;
+    }
+    // Beside the way that leaves it, no lip.
+    trough(k.belt, t.path, C.conveyor, k.far, { start: -L, ...(t === main ? { open: (s: number, side: -1 | 1): boolean => side > 0 && s > fork && insideOf(t.path, s, side, branch!.path) } : {}) });
+    // From under the deck to the exit.
+    if (!k.far) ties(k.belt, t.path, 7.5, L, -L);
     for (let s = 7 + oreRng() * 4; s < t.path.length - 6; s += 14 + oreRng() * 6) {
       const f = t.path.at(s), dx = (oreRng() - 0.5) * 2, dz = (oreRng() - 0.5) * 2, yaw = oreRng() * 6, pitch = oreRng() * 6;
       if (!k.far) k.hull.add(new THREE.TetrahedronGeometry(1.25, 0), GREEN.ore, { x: f.x + dx, y: TOP + SURFACE + 0.5, z: f.z + dz, yaw, pitch }, FINISH.core, true);
     }
-    const port = p.ports.find(q => q.pos === t.pos)!;
-    socket(k, port.x, port.z, port.nx, port.nz, '#b9f7a8');
   }
 
   // The two landing pads: where a worker is set down for material, or for an upgrade.
   for (const s of pads) {
     const round = k.n(24, 12), y = TOP + 0.6;
-    k.hull.add(cyl(10.9, 0.7, round, { top: 10.4 }), C.steel, { x: s.x, y: TOP - 0.1, z: s.z });
-    k.hull.add(disc(9.6, round), C.shell, { x: s.x, y: y + 0.02, z: s.z });
-    k.lamp.add(ring(9.6, 10.15, round), s.what === 'resource' ? '#b9f7a8' : '#9fd4ff', { x: s.x, y: y + 0.03, z: s.z });
+    k.hull.add(cyl(10.1, 0.7, round, { top: 9.9 }), C.steel, { x: s.x, y: TOP - 0.1, z: s.z });
+    k.hull.add(disc(9.25, round), C.shell, { x: s.x, y: y + 0.02, z: s.z });
+    k.lamp.add(ring(9.25, 9.8, round), s.what === 'resource' ? '#b9f7a8' : '#9fd4ff', { x: s.x, y: y + 0.03, z: s.z });
     if (s.what === 'resource') k.lamp.add(flat(symbolShape(s.material!, 12.6), s.material === 'sphere' ? k.n(10, 6) : 2), GREEN[s.material!], { x: s.x, y: y + 0.06, z: s.z + (s.material === 'ore' ? 0.8 : 0) });
     else stackedSquares(s.squares!, 11.6).forEach((q, i) => {
       // Each square with a dark edge, so the stack reads as squares and not as one patch.

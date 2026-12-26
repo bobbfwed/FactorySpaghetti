@@ -7,14 +7,15 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { beltCrossings, canvasTexture, sweepBelt, within, type Crossing } from '../lib/solid';
+import { beltCrossings, canvasTexture, within, type Crossing } from '../lib/solid';
 import { clamp, edgeSymmetricNoise, makeRng, smoothstep } from '../lib/noise';
 import { pieceInfo } from '../lib/pieceInfo';
-import type { Detail, P2, PieceBelt, PieceInfo, Port, Stub } from '../lib/types';
-import { Atlas, TAU, blend, lathe, matrixOf, pathBelt, pathBolt, pathMaterial, pathPlus, pathSquares, type At } from '../shared-frost/kit';
+import type { Detail, P2, PieceBelt, PieceInfo, Port } from '../lib/types';
+import { Atlas, TAU, blend, lathe, matrixOf, pathBolt, pathMaterial, pathPlus, pathSquares, reversed, type At } from '../shared-frost/kit';
+import { TOP, ngon, ways } from './plan';
 
 export type { Detail };
-export const TOP = 3;
+export { TOP, ngon };
 export const BELT = { width: 7.2, height: 1.3 } as const;
 /** Goods float this far above a ribbon's underside. */
 export const FLOAT = 1.4;
@@ -27,8 +28,8 @@ export const C = {
   iceBase: '#3a56a4', iceTop: '#9dc0f1', iceBaseLit: '#4a6fc2', iceTopLit: '#c4e2ff', cap: '#e2eaf7',
   oreBase: '#2f8a4d', oreTop: '#a9ef9b',
   ore: '#92DF7E', plate: '#4CA945', sphere: '#237228', tesseract: '#114218', bolt: '#f8dc3a', upgrade: '#3aa0e6',
-  /** The floor of inputs, outputs and ore tracks: lit glass, clearly lighter than the night snow's shade. */
-  channel: '#a3b6e6', track: '#8aa3a4', hole: '#141f47',
+  /** The ribbons of inputs and outputs, and of the ways out of a Mine: dark glass, no player's colour. */
+  channel: '#46547f', track: '#35605a', hole: '#141f47',
 } as const;
 
 // ── Materials: these five, and no others ────────────────────────────────────────────────────────
@@ -76,7 +77,6 @@ const squares = (n: number): ((g: Ctx) => void) => (g): void => {
   const off = (1.6 * 0.13 * (n - 1)) / 2;
   g.fillStyle = '#f4fbff'; g.fill(pathPlus(0.74, 0.19, off, off));
 };
-const chevron = (color: string): ((g: Ctx) => void) => (g): void => { g.strokeStyle = color; g.lineWidth = 0.3; g.lineJoin = 'miter'; g.beginPath(); g.moveTo(-0.4, -0.66); g.lineTo(0.32, 0); g.lineTo(-0.4, 0.66); g.stroke(); };
 /** A numeral as printed on the Control Modules: 6 and 9 underlined. White, to be tinted. */
 const figure = (n: number): ((g: Ctx) => void) => (g): void => {
   const text = String(n), bar = n === 6 || n === 9, m = g.getTransform(), s = m.a;
@@ -101,7 +101,6 @@ export const SIGNS = new Atlas({
   boltPlus: (g): void => { lit(g, pathBolt(1.7, -0.25, 0), C.bolt, 0.07); g.fillStyle = INKY; g.fill(pathPlus(0.62, 0.17, 0.55, -0.38)); },
   orePlus: withPlus('ore'), platePlus: withPlus('plate'), spherePlus: withPlus('sphere'),
   sq2: squares(2), sq3: squares(3), sq4: squares(4),
-  chevron: chevron('#22336a'), chevronGreen: chevron('#1c6b3a'),
   /** Where a ribbon may begin: a stud of dark glass with a ring of light in it. */
   stud: (g): void => { hexPath(g, 0.98); g.fillStyle = '#263256'; g.fill(); g.strokeStyle = '#8fa4d2'; g.lineWidth = 0.14; g.beginPath(); g.arc(0, 0, 0.6, 0, TAU); g.stroke(); g.fillStyle = '#8fa4d2'; g.beginPath(); g.arc(0, 0, 0.17, 0, TAU); g.fill(); },
   ...NUMBERS,
@@ -121,7 +120,8 @@ const WHITE = ((): readonly [number, number] => { const uv = SIGNS.quad('white',
 export const HALO = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthWrite: false, toneMapped: false });
 HALO.name = 'halo';
 
-const PERIOD = 11;
+/** The ribbons' arrow heads: one every so many millimetres. */
+export const PERIOD = 11;
 /** The ribbons' pattern: the lower quarter is plain (their sides), the rest two bright edges and an arrow head. */
 const marks = canvasTexture(256, 128, (g, w, h) => {
   // The canvas's lowest quarter (v under 0.25) stays black.
@@ -385,8 +385,6 @@ export function spire(bag: Bag, r: number, h: number, at: At | undefined, o: Ice
   const glow = o.glow ?? 0.2;
   bag.ice(iced(shard(r, h, o.far), { cap: false, top: o.lit ? '#e8f6ff' : '#b9d6f7', seed: Math.round(r * 37 + h * 11), foot: glow * 0.7, ...o, glow: glow + 0.14 }), at);
 }
-/** A regular polygon about a centre, a corner (or with `turn` 0.5 a side) towards +x. */
-export const ngon = (r: number, n: number, turn = 0, cx = 0, cz = 0): P2[] => Array.from({ length: n }, (_, i) => ({ x: cx + Math.cos(((i + turn) / n) * TAU) * r, z: cz + Math.sin(((i + turn) / n) * TAU) * r }));
 /** Inside one hexagon about (cx, 0), `margin` mm from its edge. */
 export const inHex = (q: P2, margin = 0, cx = 0): boolean => { const x = Math.abs(q.x - cx), z = Math.abs(q.z); return x < 34.42 - margin && x * 0.5 + z * 0.8660254 < 34.42 - margin; };
 /** How far outside a shape a point is (negative: inside). */
@@ -422,15 +420,15 @@ export function pool(bag: Bag, x: number, z: number, r: number, color: THREE.Col
 
 // ── Where belts are ─────────────────────────────────────────────────────────────────────────────
 
-/** Distance to the nearest input or output channel. */
+const wayPoints = new Map<string, readonly number[]>();
+/** Distance to the nearest input or output. */
 export function stubDistance(p: PieceInfo, x: number, z: number): number {
+  // Asked very often: the ways' points are worked out once for a kind.
+  let pts = wayPoints.get(p.kind);
+  if (!pts) wayPoints.set(p.kind, pts = ways(p).flatMap(w => Array.from({ length: Math.ceil(w.length) + 1 }, (_, i) => w.at(i))).flatMap(f => [f.x, f.z]));
   let d = Infinity;
-  for (const s of p.stubs) {
-    const ax = s.start.x - s.dir.x * 2.2, az = s.start.z - s.dir.z * 2.2, l = s.length + 2.2;
-    const t = clamp(((x - ax) * s.dir.x + (z - az) * s.dir.z) / l, 0, 1) * l;
-    d = Math.min(d, Math.hypot(x - ax - s.dir.x * t, z - az - s.dir.z * t));
-  }
-  return d;
+  for (let i = 0; i < pts.length; i += 2) { const dx = pts[i]! - x, dz = pts[i + 1]! - z, q = dx * dx + dz * dz; if (q < d) d = q; }
+  return Math.sqrt(d);
 }
 export interface Scout { near(x: number, z: number): number; free(x: number, z: number, margin?: number): boolean; readonly taken: { x: number; z: number; r: number }[] }
 /** Where the belts and channels of a piece are, for placing signs clear of them. */
@@ -448,27 +446,85 @@ export function stud(bag: Bag, port: Port, far: boolean): void {
   bag.sign('stud', 5.0, { x, y: TOP + (far ? 0.06 : 0.42), z, yaw: yaw + Math.PI / 6 });
 }
 
-const HW = 3.3;
-/** Half the width of a lane with its two banks. */
-export const LANE = HW + 1.5;
-/** The two banks of frost along a channel or a track. */
-function banks(bag: Bag, b: PieceBelt, step: number, far: boolean, seed = 3): void {
-  for (const s of [-1, 1]) {
-    const bank: [number, number][] = far
-      ? (s < 0 ? [[-HW - 1.5, -0.05], [-HW - 0.6, 0.9], [-HW, -0.05]] : [[HW, -0.05], [HW + 0.6, 0.9], [HW + 1.5, -0.05]])
-      : (s < 0 ? [[-HW - 1.5, -0.05], [-HW - 0.95, 0.9], [-HW - 0.15, 0.9], [-HW, -0.05]] : [[HW, -0.05], [HW + 0.15, 0.9], [HW + 0.95, 0.9], [HW + 1.5, -0.05]]);
-    bag.ice(iced(sweepBelt(b, bank, { step, closed: false }), { y0: TOP - 1.2, y1: TOP + 2.4, seed, cap: false, foot: 0.2 }));
-  }
+/** Half the width of a ribbon, and how high its top is over its underside. */
+const HW = BELT.width / 2 - 0.6, OVER = 0.9;
+/** Half the width of a lane with its light on the snow. */
+export const LANE = HW + 1.2;
+/** How far a ribbon's light reaches over the snow beside it, and how much of the snow it covers at the ribbon's edge. */
+const SPILL = 2.4, SPILL_ALPHA = 0.5;
+export interface StripOptions {
+  /** The stretch of the path it covers (default: all of it). */
+  s0?: number; s1?: number;
+  far?: boolean;
+  /** Millimetres of chain before s0 of the path, so the arrow heads run on (default: the belt's own chain); `fit`: how much the pattern is stretched. */
+  start?: number; fit?: number;
+  /** Raised (or lowered) by so much: strips that brush each other lie one over the other, never in one plane. */
+  up?: number;
+  /** Where a side (-1 left, 1 right of the travel) has no bright edge, because another strip joins there. */
+  open?: (s: number, side: -1 | 1) => boolean;
+  /** How strong its light on the snow is at s, 0 to 1. */
+  spill?: (s: number) => number;
 }
 /**
- * A channel in the ice along a path: a floor of lit glass between two banks of frost. For inputs,
- * outputs and the mines' tracks. Lighter than the snow's shade, so a belt plugs into something
- * that shows.
+ * A ribbon along a path: a band with bright edges and arrow heads, its dark sides, its colour on the
+ * snow beside it. Belts, inputs, outputs and the ways out of a Mine are all this one shape, so that they
+ * go on into each other at the tiles' edges; only the colour is another.
  */
-export function trench(bag: Bag, b: PieceBelt, o: { step?: number; floor?: string; glow?: number; far?: boolean; seed?: number } = {}): void {
-  const step = o.step ?? b.length;
-  bag.solid(sweepBelt(b, [[-HW, 0.07], [HW, 0.07]], { step, closed: false }), undefined, o.floor ?? C.channel, { glow: o.glow ?? 0.3, rough: 0.1 });
-  banks(bag, b, step, o.far ?? false, o.seed);
+export function strip(bag: Bag, b: PieceBelt, color: THREE.ColorRepresentation, o: StripOptions = {}): void {
+  const far = o.far ?? false, a = o.s0 ?? b.s0, e = o.s1 ?? b.s1, over = OVER + (o.up ?? 0), start = o.start ?? b.chainStart, fit = o.fit ?? 1;
+  const n = Math.max(1, Math.ceil((e - a) / (far ? Math.max(3.6, (e - a) / 14) : o.open ? 1 : 1.8))), top: number[] = [], uv: number[] = [], side: number[] = [];
+  type V = [number, number, number];
+  // With an open side: the edge is a strip of its own, which takes the band's plain colour there.
+  const lanes: readonly (readonly [number, number])[] = !far && o.open ? [[-HW, 0], [-0.68 * HW, 0.16], [0.68 * HW, 0.84], [HW, 1]] : [[-HW, 0], [HW, 1]];
+  const ring = (s: number): { at: (w: number, h: number) => V; u: number; v: (across: number) => number; open: readonly [boolean, boolean] } => {
+    const f = b.at(s), k = 1 / Math.hypot(1, f.slope), open = [!far && !!o.open?.(s, -1), !far && !!o.open?.(s, 1)] as const;
+    return {
+      open,
+      at: (w, h) => [f.x - f.tz * w - f.tx * h * f.slope * k, f.y + h * k, f.z + f.tx * w - f.tz * h * f.slope * k],
+      u: (start + s - b.s0) * fit, v: q => ribbonV(q === 0 && open[0] ? 0.16 : q === 1 && open[1] ? 0.84 : q),
+    };
+  };
+  let r0 = ring(a);
+  for (let i = 1; i <= n; i++) {
+    const r1 = ring(a + ((e - a) * i) / n);
+    for (let l = 1; l < lanes.length; l++) {
+      const [w0, q0] = lanes[l - 1]!, [w1, q1] = lanes[l]!, A = r0.at(w0, over), Cc = r1.at(w1, over);
+      top.push(...A, ...r0.at(w1, over), ...Cc, ...A, ...Cc, ...r1.at(w0, over));
+      uv.push(r0.u, r0.v(q0), r0.u, r0.v(q1), r1.u, r1.v(q1), r0.u, r0.v(q0), r1.u, r1.v(q1), r1.u, r1.v(q0));
+    }
+    if (!far) {
+      if (!r0.open[0] || !r1.open[0]) { const A0 = r0.at(-HW, 0.4), D = r1.at(-HW, over); side.push(...A0, ...r0.at(-HW, over), ...D, ...A0, ...D, ...r1.at(-HW, 0.4)); }
+      if (!r0.open[1] || !r1.open[1]) { const B = r0.at(HW, over), C0 = r1.at(HW, 0.4); side.push(...B, ...r0.at(HW, 0.4), ...C0, ...B, ...C0, ...r1.at(HW, over)); }
+    }
+    r0 = r1;
+  }
+  const geo = (pos: number[]): G => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g; };
+  const band = geo(top);
+  band.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  bag.ribbon(tinted(band, color));
+  if (side.length) bag.ribbon(tinted(geo(side), blend(color, '#05070f', 0.45), [0, RIBBON_PLAIN]));
+
+  if (!o.spill) return;
+  // Its colour on the snow beside it, laid over the snow (two ribbons' lights never add up to white).
+  const c = blend(color, '#ffffff', 0.15), across: [number, number][] = far ? [[HW - 0.4, 1], [HW + SPILL, 0]] : [[HW - 0.4, 1], [HW + 0.9, 0.5], [HW + SPILL, 0]];
+  const long = b.s1 - b.s0, m = Math.max(1, Math.ceil(long / (far ? Math.max(5, long / 14) : 2.6))), pos: number[] = [], col: number[] = [], y = TOP + 0.1;
+  let f0 = b.at(b.s0), k0 = o.spill(b.s0);
+  for (let i = 1; i <= m; i++) {
+    const s = b.s0 + (long * i) / m, f1 = b.at(s), k1 = o.spill(s);
+    if (k0 > 0 || k1 > 0) for (const sg of [-1, 1]) for (let k = 1; k < across.length; k++) {
+      const [w0, p0] = across[k - 1]!, [w1, p1] = across[k]!;
+      const P = (f: typeof f0, w: number): V => [f.x - f.tz * w * sg, y, f.z + f.tx * w * sg];
+      const A = P(f0, w0), B = P(f0, w1), Cc = P(f1, w1), D = P(f1, w0), aA = p0 * k0, aB = p1 * k0, aC = p1 * k1, aD = p0 * k1;
+      const quad: [V, number][] = sg > 0 ? [[A, aA], [B, aB], [Cc, aC], [A, aA], [Cc, aC], [D, aD]] : [[A, aA], [Cc, aC], [B, aB], [A, aA], [D, aD], [Cc, aC]];
+      // The colour already multiplied by how much of the snow it covers.
+      for (const [q, f] of quad) { const al = f * SPILL_ALPHA; pos.push(...q); col.push(c.r * al, c.g * al, c.b * al, al); }
+    }
+    f0 = f1; k0 = k1;
+  }
+  if (pos.length === 0) return;
+  const g = geo(pos);
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  bag.halo(g);
 }
 
 // ── Walls and the openings in them ──────────────────────────────────────────────────────────────
@@ -536,16 +592,13 @@ export function portals(bag: Bag, belts: readonly PieceBelt[], foot: readonly P2
   let layer = 0;
   for (const b of belts) for (const c of beltCrossings(foot, b)) opening(bag, foot, c, blend(b.color, '#ffffff', 0.5), far, { top: wallTop, color: blend(b.color, '#eaf2ff', 0.12) }, ++layer);
 }
-/** An input or output: a channel from the tile's edge to the building's wall, arrows of light on its floor, an opening where it goes in. */
-export function channel(bag: Bag, stub: Stub, foot: readonly P2[], far: boolean): void {
-  const out = 2.17, a = { x: stub.start.x - stub.dir.x * out, z: stub.start.z - stub.dir.z * out };
-  let l = out + 2;
-  while (l < stub.length + out + 16 && !within(foot, { x: a.x + stub.dir.x * l, z: a.z + stub.dir.z * l })) l += 0.25;
-  const path = pathBelt([a, { x: a.x + stub.dir.x * (l + 0.6), z: a.z + stub.dir.z * (l + 0.6) }], TOP);
-  trench(bag, path, { far });
-  const yaw = Math.atan2(-stub.dir.z, stub.dir.x) + (stub.kind === 'input' ? 0 : Math.PI);
-  for (const s of [l - 4.2, l - 8.6]) bag.sign('chevron', 5.6, { x: a.x + stub.dir.x * s, y: TOP + 0.13, z: a.z + stub.dir.z * s, yaw });
-  for (const c of beltCrossings(foot, path).slice(0, 1)) opening(bag, foot, c, stub.kind === 'input' ? C.light : '#d9ffe0', far);
+/** An input or output: a ribbon like a belt's, of the building's own glass, from the tile's edge to its wall, and an opening where it goes in. `path`: from the edge inwards (plan.ts). */
+export function channel(bag: Bag, input: boolean, path: PieceBelt, foot: readonly P2[], far: boolean): void {
+  const c = beltCrossings(foot, path)[0], wall = c?.s ?? path.s1, L = path.length;
+  // The arrow heads are counted from the edge, as a belt's are from edge to edge; the light on the snow dies away before the wall.
+  if (input) strip(bag, path, C.channel, { far, start: 0, spill: s => clamp((wall - s) / 5) });
+  else strip(bag, reversed(path), C.channel, { far, start: -L, spill: s => clamp((wall - (L - s)) / 5) });
+  if (c) opening(bag, foot, c, input ? C.light : '#d9ffe0', far);
 }
 
 /** A strip of light round a building's wall, from y0 up to y1. */

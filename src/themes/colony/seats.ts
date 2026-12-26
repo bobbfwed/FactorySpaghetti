@@ -12,7 +12,7 @@ export const around = (n: number, r: number, start: number): P2[] => Array.from(
 export const BAYS: Readonly<Record<string, readonly (readonly [number, number, number])[]>> = {
   plateFact: [[0, 3.5, ROOF + VAULT + 1.1], [-9.8, 3.5, ROOF + VAULT + 1.1], [9.8, 3.5, ROOF + VAULT + 1.1]],
   sphereFact: around(3, 11.5, Math.PI / 2).map(q => [q.x, q.z, 15.6] as const),
-  tesseractFact: [[0, 12.6, ROOF + 3.9], [-12.5, 9.8, ROOF + 3.9], [12.5, 9.8, ROOF + 3.9]],
+  tesseractFact: [[0, 12.6, ROOF + 3.9], [-11.9, 9.2, ROOF + 3.9], [11.9, 9.2, ROOF + 3.9]],
   powerPlant: around(3, 6.6, Math.PI / 6).map(q => [q.x, q.z, ROOF + 1.1] as const),
 };
 
@@ -28,7 +28,7 @@ export interface BaySeat extends Seat { readonly screen: Screen }
 const SCREENS: Readonly<Record<string, readonly (readonly [number, readonly Screen['arm'][]])[]>> = {
   plateFact: [[15, [[0, -2, 4]]], [13, [[2.5, 0, 3], [-4, 0, 3]]], [11.4, [[0, 0, -1.5], [-3, 0, 2], [3, 0, 2]]]],
   sphereFact: [[15, [[0, -2, 2.5]]], [13.4, [[0, -2, 1.5], [2.5, 0, 2]]], [12, [[0, -2, 0.5], [2.5, -0.5, 1.5], [-2.5, -0.5, 1.5]]]],
-  tesseractFact: [[15, [[0, 1.5, 4.5]]], [13.2, [[1.5, 1, 4], [-2.3, 0, 4]]], [12.4, [[0, 1, 4.5], [-2.2, 0, 4], [2.2, 0, 4]]]],
+  tesseractFact: [[15, [[0, 1.5, 4.5]]], [13.2, [[1.5, 1, 4], [-2.9, 0, 4.6]]], [12.4, [[0, 1, 4.5], [-2.8, 0, 4.6], [2.8, 0, 4.6]]]],
   powerPlant: [[15, [[0, 1.5, 0]]], [13, [[2.3, 2, 2], [-1.3, 2, -1.5]]], [12, [[2, 2, 1.5], [-2, 2, 2], [0, 2, -2]]]],
 };
 /** The three places on a building with `filled` modules. */

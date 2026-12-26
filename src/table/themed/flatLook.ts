@@ -12,9 +12,10 @@ import type { Leaving } from '../animator';
 import { InstancedPart } from '../instancedPart';
 import { APOTHEM, HEX_RADIUS, TILE_TOP } from '../layout';
 import type { Look, LookFrame, MadeParts, Owner, PieceLike } from '../look';
-import { PRINTED_PLACES, type ModuleAt, type PlannedBelt } from '../places';
+import type { ModuleAt, PlannedBelt } from '../places';
 import type { PrintedLook } from '../printedLook';
 import { tilted } from './shapes';
+import { CHIT_PLACES } from './stubPlaces';
 
 interface FacePart { readonly geometry: THREE.BufferGeometry; readonly material: THREE.Material }
 interface Face { readonly near: readonly FacePart[]; readonly far: readonly FacePart[]; dispose(): void }
@@ -31,7 +32,7 @@ const _m = new THREE.Matrix4(), _r = new THREE.Matrix4();
 
 export class FlatLook implements Look {
   readonly root = new THREE.Group();
-  readonly places = PRINTED_PLACES;
+  readonly places = CHIT_PLACES;
   readonly rim: boolean;
   readonly castsShadow = false;
   readonly tall = false;

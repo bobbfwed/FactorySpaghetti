@@ -106,10 +106,13 @@ export interface PieceInfo {
 /** What an end of a belt meets across the edge. */
 export interface BeltEnd {
   readonly pos: number;
-  /** 'belt': another belt; 'input' / 'output' of a building; 'ore': a mine's exit; 'none': a loose end. */
+  /**
+   * What it is joined to, by the game's rules (belts.ts): 'belt': a belt of the same player; 'input' /
+   * 'output' of a building its owner may use (their own, or one nobody has claimed); 'ore': a Mine's
+   * exit. 'none': an end that connects to nothing, whatever lies there: no piece, a point where nothing
+   * attaches, another player's belt, a building only others have claimed. Only a 'none' end is closed off.
+   */
   readonly joins: 'belt' | 'input' | 'output' | 'ore' | 'none';
-  /** joins 'belt': that belt's colour (it may belong to another player). */
-  readonly color?: PlayerColor;
 }
 
 export interface BeltFrame {
@@ -145,6 +148,11 @@ export interface PieceBelt {
   readonly prev: BeltEnd; readonly next: BeltEnd;
   /** How far along its whole chain this belt's s = s0 is: use `chainStart + (s - s0)` so patterns run on from belt to belt. */
   readonly chainStart: number;
+  /**
+   * The length of its whole chain when it ends at an input, else 0: an input's own pattern begins at the
+   * tile's edge, so stretch the belts' pattern a little to end on a whole repeat there (`fitted`).
+   */
+  readonly chainLength: number;
   /** Width and height of the design's belts (SolidDesign.beltSize), for the corridor helpers. */
   readonly size: BeltSize;
   /** Material riding on it at the start (the viewer draws and moves it, see beltSpeed). */
