@@ -57,6 +57,8 @@ export interface Look {
   /** A Control Module with number `n`; `skipped`: it can never be rolled now, so it is greyed out. */
   module(at: ModuleAt, n: number, owner: Owner, skipped: boolean): void;
   material(m: Material, at: THREE.Matrix4): void;
+  /** Material under the ground, as it is seen through it (a 3D theme's belt passing under a building); missing: it is not. */
+  buried?(m: Material, at: THREE.Matrix4): void;
   meeple(at: THREE.Matrix4, owner: Owner): void;
   /** `k`: its size (1: as it stands on the table). */
   teleporter(at: { x: number; y: number; z: number; yaw: number }, k: number, owner: Owner, buffer: 'input' | 'output'): void;

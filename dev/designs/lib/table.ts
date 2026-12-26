@@ -21,6 +21,7 @@ import { hashString } from './noise';
 import { kindOf, pieceInfo } from './pieceInfo';
 import { Printed } from './printed';
 import { fullLook, lookOf, type FullLook } from '../../../src/themes/lib/looks';
+import { SHRINK, SINK, under } from '../../../src/themes/lib/underground';
 import type { Animated, Design, Detail, Look, ModuleFace, PieceBelt, Seat, SolidDesign } from './types';
 
 /** `design` null: today's printed models. */
@@ -208,6 +209,11 @@ export class DesignTable {
     const speed = solid?.beltSpeed ?? 0, surface = solid?.beltSurface ?? (solid?.beltSize?.height ?? 1.5);
     for (const c of belts.chains) for (const g of c.cargo) {
       const x = this.material(g.material);
+      const ghost = solid?.parts?.buried;
+      if (ghost) this.put(`buried|${g.material}`, 'buried', () => ghost(g.material, this.detail), (az, t, out) => {
+        const { belt, s, end } = onChain(c, g.at + speed * t), f = belt.at(s), pl: Placement = places.get(belt.pieceId)!, w = modelToWorld(pl, f.x, f.z), deep = under(belt, s);
+        return out.copy(T(w.x, TILE_TOP, w.z, az, Math.max(0.001, (deep * 2 - 1) * end)));
+      }, { cast: false, receive: true });
       this.put(x.key, x.what, x.make, (az, t, out) => {
         const { belt, s, end } = onChain(c, g.at + speed * t), f = belt.at(s), pl: Placement = places.get(belt.pieceId)!;
         // It would hide the numbers of modules that lie flat on the tile: it goes under them, unseen.
@@ -215,7 +221,8 @@ export class DesignTable {
         const hid = !solid?.moduleSeats && p.claims.some((_, i) => { const m = modulePose(stage, p, i, az); return Math.hypot(m.x + off.x - w.x, m.z + off.z - w.z) < 9 * m.s + 7; });
         const pitch = new THREE.Matrix4().makeRotationZ(Math.atan(f.slope));
         // Local +x along the travel.
-        return out.copy(T(w.x, f.y + surface + 0.03, w.z, pl.yaw + Math.atan2(-f.tz, f.tx), BUFFER_MATERIAL_SCALE * (hid ? 0.001 : end))).multiply(pitch);
+        const deep = under(belt, s);
+        return out.copy(T(w.x, f.y + surface + 0.03 - SINK * deep, w.z, pl.yaw + Math.atan2(-f.tz, f.tx), BUFFER_MATERIAL_SCALE * (hid ? 0.001 : end) * (1 - deep * (1 - SHRINK)))).multiply(pitch);
       });
     }
 

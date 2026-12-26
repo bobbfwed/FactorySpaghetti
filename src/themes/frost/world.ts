@@ -12,6 +12,7 @@ import { clamp, edgeSymmetricNoise, makeRng, smoothstep } from '../lib/noise';
 import { pieceInfo } from '../lib/pieceInfo';
 import type { Detail, P2, PieceBelt, PieceInfo, Port } from '../lib/types';
 import { Atlas, TAU, blend, lathe, matrixOf, pathBolt, pathMaterial, pathPlus, pathSquares, reversed, type At } from '../shared-frost/kit';
+import { SLOT, slotCorners } from '../lib/underground';
 import { TOP, ngon, ways } from './plan';
 
 export type { Detail };
@@ -189,9 +190,9 @@ export const GROUND = new THREE.MeshStandardMaterial({ map: snow, vertexColors: 
 GROUND.name = 'ground';
 
 const grounds = new Map<string, THREE.BufferGeometry>();
-/** The flat snow of a piece with its side down to the table; `turn` (0 to 5) turns the picture, for variety. Kept: do not change it. */
-export function snowOf(p: PieceInfo, turn: number): THREE.BufferGeometry {
-  const key = `${p.kind}|${turn % 6}`, hit = grounds.get(key);
+/** The flat snow of a piece with its side down to the table; `turn` (0 to 5) turns the picture, for variety; `open`: the belt points whose slots are cut out of it (lib/underground.ts). Kept: do not change it. */
+export function snowOf(p: PieceInfo, turn: number, open: readonly Port[] = []): THREE.BufferGeometry {
+  const key = `${p.kind}|${turn % 6}|${open.map(q => q.pos).join()}`, hit = grounds.get(key);
   if (hit) return hit;
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [];
   const ca = Math.cos((turn * TAU) / 6), sa = Math.sin((turn * TAU) / 6);
@@ -212,7 +213,11 @@ export function snowOf(p: PieceInfo, turn: number): THREE.BufferGeometry {
   };
   p.hexCentres.forEach((m, hex) => {
     const corner = (i: number): V => { const a = (Math.PI / 3) * i - Math.PI / 6; return [m.x + RADIUS * Math.cos(a), TOP, m.z + RADIUS * Math.sin(a)]; };
-    for (const [i, j, k] of [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5]] as const) tri(corner(i), corner(j), corner(k), hex, [0, 1, 0]);
+    if (open.length > 0) {
+      const rim = Array.from({ length: 6 }, (_, i) => corner(i)).map(c => new THREE.Vector2(c[0], c[2])), cuts = open.map(q => slotCorners(q).map(c => new THREE.Vector2(c.x, c.z)));
+      const all = [rim, ...cuts].flat().map((v): V => [v.x, TOP, v.y]);
+      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(rim, cuts) as [number, number, number][]) tri(all[i]!, all[j]!, all[k]!, hex, [0, 1, 0]);
+    } else for (const [i, j, k] of [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5]] as const) tri(corner(i), corner(j), corner(k), hex, [0, 1, 0]);
   });
   for (const e of p.edges) {
     const n: V = [e.nx, 0, e.nz], a0: V = [e.a.x, 0, e.a.z], a1: V = [e.a.x, TOP, e.a.z], b0: V = [e.b.x, 0, e.b.z], b1: V = [e.b.x, TOP, e.b.z];
@@ -430,13 +435,22 @@ export function stubDistance(p: PieceInfo, x: number, z: number): number {
   for (let i = 0; i < pts.length; i += 2) { const dx = pts[i]! - x, dz = pts[i + 1]! - z, q = dx * dx + dz * dz; if (q < d) d = q; }
   return Math.sqrt(d);
 }
-export interface Scout { near(x: number, z: number): number; free(x: number, z: number, margin?: number): boolean; readonly taken: { x: number; z: number; r: number }[] }
-/** Where the belts and channels of a piece are, for placing signs clear of them. */
-export function scout(p: PieceInfo, belts: readonly PieceBelt[]): Scout {
-  const taken: { x: number; z: number; r: number }[] = [], all: number[] = [];
-  for (const b of belts) for (let s = b.s0; s <= b.s1; s += 1.5) { const f = b.at(s); all.push(f.x, f.z); }
-  const near = (x: number, z: number): number => { let d = 1e9; for (let i = 0; i < all.length; i += 2) { const dx = all[i]! - x, dz = all[i + 1]! - z, q = dx * dx + dz * dz; if (q < d) d = q; } return Math.sqrt(d); };
-  return { near, taken, free: (x, z, margin = 6.5) => near(x, z) > margin && stubDistance(p, x, z) > margin && taken.every(f => Math.hypot(x - f.x, z - f.z) > f.r + margin - 4.5) };
+/** The slot a ribbon goes down into: a dark cut in the ice with a low bank of frost at its sides and over its inner end. */
+export function slot(bag: Bag, q: Port): void {
+  const [a, b, c, d] = slotCorners(q) as [P2, P2, P2, P2];
+  const face = (p: P2, r: P2, top: number, color: string): void => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([p.x, 0.01, p.z, p.x, top, p.z, r.x, top, r.z, p.x, 0.01, p.z, r.x, top, r.z, r.x, 0.01, r.z], 3));
+    bag.glow(g, undefined, color);
+  };
+  const floor = new THREE.BufferGeometry();
+  floor.setAttribute('position', new THREE.Float32BufferAttribute([a, d, c, a, c, b].flatMap(v => [v.x, 0.01, v.z]), 3));
+  bag.glow(floor, undefined, '#0b1230');
+  face(a, d, TOP, '#1c2a5c'); face(c, b, TOP, '#1c2a5c'); face(d, c, TOP, '#070c22');
+  const yaw = Math.atan2(q.nx, q.nz), at = (e: number, u: number): At => ({ x: q.x - q.nx * e + q.nz * u, y: TOP - 0.1, z: q.z - q.nz * e - q.nx * u, yaw }), long = SLOT.lip - SLOT.flat;
+  const bank = (w: number, h: number, l: number, p: At): void => { bag.ice(iced(new THREE.CylinderGeometry(0.5, 0.75, 1, 4, 1).rotateY(Math.PI / 4).scale(w, h, l).translate(0, h / 2, 0), { y0: -1, y1: 1.6, cap: false, foot: 0.2 }), p); };
+  for (const u of [-1, 1]) bank(0.9, 0.55, long, at(SLOT.flat + long / 2, u * (SLOT.half + 0.3)));
+  bank(SLOT.half * 2 + 1, 0.9, 1.5, at(SLOT.lip + 0.5, 0));
 }
 
 /** Where a ribbon may begin: a stud of dark glass in the snow with a ring of light in it. */
@@ -531,12 +545,11 @@ export function strip(bag: Bag, b: PieceBelt, color: THREE.ColorRepresentation, 
 
 const OPEN = { half: 3.9, top: 5.4, bar: 0.55 } as const;
 /**
- * Where a belt or a channel goes into a building: a dark opening under a round arch of light, laid
- * on the wall and bent round its corners. No shader: the belt simply runs into the wall behind it.
- * `foot` is the building's plan, `c` where the line crosses it; `layer`: openings that overlap on a
- * wall lie one over the other in this order, never in one plane.
+ * A building's door, where an input goes in or the output comes out: a dark opening under a round arch
+ * of light, laid on the wall and bent round its corners. No shader: the ribbon simply runs into the wall
+ * behind it. `foot` is the building's plan, `c` where the line crosses it.
  */
-export function opening(bag: Bag, foot: readonly P2[], c: Crossing, frame: THREE.ColorRepresentation, far: boolean, rise?: { top: number; color: THREE.ColorRepresentation }, layer = 0): void {
+export function opening(bag: Bag, foot: readonly P2[], c: Crossing, frame: THREE.ColorRepresentation, far: boolean): void {
   const n = foot.length, cx = foot.reduce((s, q) => s + q.x, 0) / n, cz = foot.reduce((s, q) => s + q.z, 0) / n;
   const side = (i: number): { a: P2; dx: number; dz: number; l: number; nx: number; nz: number } => {
     const a = foot[((i % n) + n) % n]!, b = foot[(((i + 1) % n) + n) % n]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, dx = (b.x - a.x) / l, dz = (b.z - a.z) / l;
@@ -564,11 +577,11 @@ export function opening(bag: Bag, foot: readonly P2[], c: Crossing, frame: THREE
   };
   const inner = (t: number): number => top - r0 + r0 * Math.sqrt(Math.max(0, 1 - (t / w) ** 2));
   const outer = (t: number): number => top - r0 + (r0 + OPEN.bar) * Math.sqrt(Math.max(0, 1 - (t / W) ** 2));
-  const hole: number[] = [], lightP: number[] = [], up: number[] = [], low = TOP - 0.2;
+  const hole: number[] = [], lightP: number[] = [], low = TOP - 0.2;
   for (let k = 1; k < list.length; k++) {
     const t0 = list[k - 1]!, t1 = list[k]!;
     if (t1 - t0 < 1e-4) continue;
-    const m = at((t0 + t1) / 2), s = side(m.i), u0 = m.u - (t1 - t0) / 2, u1 = m.u + (t1 - t0) / 2, out = 0.14 + layer * 0.03;
+    const m = at((t0 + t1) / 2), s = side(m.i), u0 = m.u - (t1 - t0) / 2, u1 = m.u + (t1 - t0) / 2, out = 0.14;
     const P = (u: number, y: number): [number, number, number] => [s.a.x + s.dx * u + s.nx * out, y, s.a.z + s.dz * u + s.nz * out];
     // Facing outwards whichever way the plan runs.
     const fwd = -s.dz * s.nx + s.dx * s.nz > 0;
@@ -579,18 +592,10 @@ export function opening(bag: Bag, foot: readonly P2[], c: Crossing, frame: THREE
     // Between the arch's legs the dark opening with the arch over it; beside them the legs themselves.
     if (Math.abs((t0 + t1) / 2) < w) { quad(hole, low, low, inner(t0), inner(t1)); quad(lightP, inner(t0), inner(t1), outer(t0), outer(t1)); }
     else quad(lightP, low, low, outer(t0), outer(t1));
-    // A belt's light shines on up the wall over its arch, to where its path goes on across the roof.
-    if (rise && rise.top > outer(t0) && rise.top > outer(t1)) quad(up, outer(t0), outer(t1), rise.top, rise.top);
   }
   const geo = (pos: number[]): G => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g; };
   if (hole.length) bag.glow(geo(hole), undefined, C.hole);
   if (lightP.length) bag.glow(geo(lightP), undefined, frame);
-  if (rise && up.length) bag.glow(geo(up), undefined, rise.color);
-}
-/** An opening for every place a belt goes into a building or comes out of it: its arch and the wall over it in the belt's own colour. */
-export function portals(bag: Bag, belts: readonly PieceBelt[], foot: readonly P2[], far: boolean, wallTop: number): void {
-  let layer = 0;
-  for (const b of belts) for (const c of beltCrossings(foot, b)) opening(bag, foot, c, blend(b.color, '#ffffff', 0.5), far, { top: wallTop, color: blend(b.color, '#eaf2ff', 0.12) }, ++layer);
 }
 /** An input or output: a ribbon like a belt's, of the building's own glass, from the tile's edge to its wall, and an opening where it goes in. `path`: from the edge inwards (plan.ts). */
 export function channel(bag: Bag, input: boolean, path: PieceBelt, foot: readonly P2[], far: boolean): void {

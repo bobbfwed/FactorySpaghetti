@@ -169,7 +169,7 @@ export function pathBelt(pts: readonly P2[], y: number | ((s: number, total: num
     tx /= l; tz /= l;
     return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, tx, tz, y: h(s), slope: (h(Math.min(total, s + 0.25)) - h(Math.max(0, s - 0.25))) / 0.5 };
   };
-  return { id: 'path', index: 0, from: 0, to: 0, owner: 'blue', color: '#000000', curve: null as unknown as PieceBelt['curve'], length: total, s0: 0, s1: total, at, prev: { pos: 0, joins: 'none' }, next: { pos: 0, joins: 'none' }, chainStart: 0, chainLength: 0, size: { width: 6.6, height: 1.5 }, cargo: [] };
+  return { id: 'path', index: 0, from: 0, to: 0, owner: 'blue', color: '#000000', curve: null as unknown as PieceBelt['curve'], length: total, s0: 0, s1: total, at, prev: { pos: 0, joins: 'none' }, next: { pos: 0, joins: 'none' }, chainStart: 0, chainLength: 0, buried: null, size: { width: 6.6, height: 1.5 }, cargo: [] };
 }
 
 /** The same path walked the other way. */

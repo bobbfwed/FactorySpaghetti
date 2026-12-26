@@ -6,10 +6,13 @@
 // Every part is one or two meshes of the theme's four materials, and exists in a `far` form.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fitted } from '../lib/belts';
+import { buriedMesh, buriedPath, buriedShape, TRACE_ORDER, aboveTrace, type BuriedLook } from '../lib/buriedPath';
+import { SLOT_END } from '../lib/underground';
 import { FACE_VIEWER, type Detail, type Material, type Parts, type PieceBelt, type PieceInfo, type Seat } from '../lib/types';
-import { GREEN, TAU, TOP, boltShape, dieFaces, lay, pips, roundedPoly, shade } from '../shared-colony/kit';
-import { ALONG, BELT, BELT_LAMP, BELT_PLAIN, C, FINISH, numeralRect } from './materials';
+import { GREEN, TAU, TOP, boltShape, dieFaces, lay, pips, roundedPoly, shade, symbolShape } from '../shared-colony/kit';
+import { ALONG, BELT, BELT_LAMP, BELT_PLAIN, C, FINISH, buried, numeralRect, trace } from './materials';
 import { bay, tesseract } from './pieces';
 import { TILT, standing, type BaySeat, type Screen } from './seats';
 import { Bag, Kit, box, cyl, disc, flat, ring, rod, stone, tie, trough } from './shapes';
@@ -21,9 +24,13 @@ const quad = (w: number, d: number): THREE.BufferGeometry => new THREE.PlaneGeom
 /** One mesh of the one conveyor material: the trough in the owner's colour, its ties, and what finishes each end. */
 function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
   const k = new Kit(detail), w = BELT.width / 2, plain = [0, BELT_PLAIN] as const, lit = [0, BELT_LAMP] as const;
-  trough(k.belt, b, b.color, k.far);
+  if (b.buried) {
+    // Under the ground: only its two ends are to be seen, each going down into its slot.
+    trough(k.belt, b, b.color, k.far, { s1: b.s0 + SLOT_END });
+    trough(k.belt, b, b.color, k.far, { s0: b.s1 - SLOT_END });
+  } else trough(k.belt, b, b.color, k.far);
   const across = (s: number): number => { const f = b.at(s); return Math.atan2(f.tx, f.tz); };
-  if (!k.far) {
+  if (!k.far && !b.buried) {
     // A tie under every arrow head. Where the belt climbs over another it stands on two legs instead.
     const fit = fitted(b, ALONG), start = b.chainStart * fit;
     for (let u = Math.ceil(start / ALONG - 0.5) * ALONG + ALONG / 2; u < start + (b.s1 - b.s0) * fit; u += ALONG) {
@@ -41,8 +48,22 @@ function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
     k.belt.add(box(BELT.width + 1.2, BELT.height + 1, 1.5), C.white, { x: f.x, y: f.y, z: f.z, yaw }, plain);
     if (!k.far) for (const side of [-1, 1]) k.belt.add(quad(1.4, 1.1), C.light, { x: f.x - f.tz * side * (w - 0.6), y: f.y + BELT.height + 1.03, z: f.z + f.tx * side * (w - 0.6), yaw }, lit);
   }
-  return k.build('belt');
+  const out = k.build('belt');
+  if (b.buried) {
+    const y = TOP + 0.06 + b.index * 0.04;
+    out.add(buriedMesh(buriedPath(b, y, b.planned ? PLANNED : PATH, detail), buried));
+    if (TRACE) out.add(buriedMesh(buriedPath(b, y, FAINT, detail), trace, TRACE_ORDER));
+  }
+  return out;
 }
+/** How a belt's path shows on the ground above it. */
+const PATH: BuriedLook = { half: BELT.width / 2, fill: 0.4, edge: 0.85, arrow: 0.7 };
+/** The same on a planned route, which is see-through as a whole already. */
+const PLANNED: BuriedLook = { ...PATH, fill: 0.75, edge: 1, arrow: 1 };
+/** Whether a faint trace of it also shows through the building that stands on it, and how. */
+const TRACE = false;
+const above = <T extends THREE.Object3D>(o: T): T => (TRACE ? aboveTrace(o) : o);
+const FAINT: BuriedLook = { half: BELT.width / 2, fill: 0.07, edge: 0.32, arrow: 0.22, premultiplied: true };
 
 // ── Control Module ──────────────────────────────────────────────────────────────────────────────
 
@@ -113,6 +134,14 @@ function material(m: Material, detail?: Detail): THREE.Object3D {
     return out;
   }
   return k.build(m);
+}
+
+/** Material under the ground: its symbol, faint. */
+function buriedMaterial(m: Material): THREE.Object3D {
+  const out = new THREE.Group(), shape = (size: number): THREE.BufferGeometry => flat(symbolShape(m, size), 6);
+  const g = mergeGeometries([buriedShape(shape(11.4), C.white, 0.5, 0.26), buriedShape(shape(9), GREEN[m], 0.85, 0.28)].map(x => { x.deleteAttribute('uv'); return x; }));
+  out.add(buriedMesh(g, buried));
+  return out;
 }
 
 // ── The rest ────────────────────────────────────────────────────────────────────────────────────
@@ -267,6 +296,8 @@ function cardBack(g: CanvasRenderingContext2D, w: number, h: number): void {
 
 export const parts: Parts = {
   belt,
-  controlModule: (m, seat, detail) => controlModule(m.n, m.color, seat, detail),
-  meeple, teleporter, material, powerToken, startingPlayer, moduleTray, die, cardBack,
+  controlModule: (m, seat, detail) => above(controlModule(m.n, m.color, seat, detail)),
+  meeple: (color, detail) => above(meeple(color, detail)),
+  teleporter: (color, buffer, detail) => above(teleporter(color, buffer, detail)),
+  material: (m, detail) => above(material(m, detail)), buried: buriedMaterial, powerToken, startingPlayer, moduleTray, die, cardBack,
 };

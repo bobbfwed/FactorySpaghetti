@@ -6,7 +6,6 @@ import { TOP } from '../shared-colony/kit';
 import { BELT, SPEED, SURFACE, runBelts } from './materials';
 import { parts } from './parts';
 import { MEEPLE, buildPiece } from './pieces';
-import { overWays } from './plan';
 import { seats } from './seats';
 
 /** The table: the dark plain the base stands on, under a black sky. */
@@ -26,7 +25,7 @@ function paintTable(g: CanvasRenderingContext2D, px: number): void {
 
 const design: SolidDesign = {
   type: 'solid', id: 'solid-colony', name: 'Regolith Colony', group: 'planet',
-  blurb: 'A near-future lunar base: cratered grey regolith, white and gold-foil hulls, domes and solar wings in hard sunlight. Belts are conveyors in their owner\'s colour that go through the buildings by hooded doors; a ribbon of light in the belt\'s colour runs over the roof above each one.',
+  blurb: 'A near-future lunar base: cratered grey regolith, white and gold-foil hulls, domes and solar wings in hard sunlight. Belts are conveyors in their owner\'s colour; where a building stands they run under the ground, their path showing faintly through it.',
   variants: { blank: 5, plateFact: 2, sphereFact: 2, tesseractFact: 2, powerPlant: 2 },
   look: {
     toneMapping: 'neutral', exposure: 1.02, background: '#050609', environment: 0.5,
@@ -44,7 +43,7 @@ const design: SolidDesign = {
     return s ? { x: s.x, z: s.z, y: TOP + 0.75 } : { ...MEEPLE, y: TOP };
   },
   materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + SURFACE }),
-  beltLift: overWays,
+  underground: true,
   teleporterY: TOP,
   // The conveyors run: one texture offset for all of them.
   tick: runBelts,

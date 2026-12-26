@@ -25,7 +25,11 @@ const ARCHED_SEGMENTS = 32;
  * A point of a drawn way; `lift`: how far a belt arching over another (beltLift.ts), or Control Modules
  * lying on top of the belt (modulePlace.ts), raise it there (mm).
  */
-export interface FlowPoint extends XZ { readonly lift?: number }
+export interface FlowPoint extends XZ {
+  readonly lift?: number;
+  /** How far the material is under the ground there, 0 to 1 (3D themes: belts pass under buildings). */
+  readonly under?: number;
+}
 
 export interface FlowSource { readonly pieceId: string; readonly kind: 'mine' | 'output'; readonly slot: number }
 export interface FlowTrace { readonly source: number; readonly points: FlowPoint[]; readonly belts: number }
@@ -163,7 +167,8 @@ export function pointAlong(points: readonly FlowPoint[], t: number): FlowPoint {
       const k = target / d;
       const p = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
       if (a.lift === undefined && b.lift === undefined) return p;
-      return { ...p, lift: (a.lift ?? 0) + ((b.lift ?? 0) - (a.lift ?? 0)) * k };
+      const lift = (a.lift ?? 0) + ((b.lift ?? 0) - (a.lift ?? 0)) * k;
+      return a.under || b.under ? { ...p, lift, under: (a.under ?? 0) + ((b.under ?? 0) - (a.under ?? 0)) * k } : { ...p, lift };
     }
     target -= d;
   }
