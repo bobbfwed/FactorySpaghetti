@@ -32,7 +32,7 @@ import type { View } from '../menuView';
 import { tableFailed } from '../viewPref';
 import { borrowTable } from '../tableHost';
 import { ThemeKeeper, warmTheme } from '../tableTheme';
-import { DEFAULT_THEME, themeOf } from '../../themes';
+import { DEFAULT_THEME, themeOf, type ThemeId } from '../../themes';
 import { takeBackdrop } from '../backdrop/backdropMount';
 import { gameEntry } from '../backdrop/backdrop';
 import { bankPanel } from './bank';
@@ -398,8 +398,8 @@ export function tableGameView(ctrl: AppController): View {
   // The piece to place, pictured in the bottom-right corner (placePreview.ts).
   const placePreview = new PlacePreview({
     azimuth: (): number => table?.azimuth?.() ?? 0,
-    look: () => table?.theme?.() ?? DEFAULT_THEME,
-    lookPicture: job => table?.pictureOf?.({ type: job.type, id: job.id, rotation: job.rotation }, { azimuth: -job.turn * Math.PI / 3, w: job.w, h: job.h }) ?? Promise.resolve(null),
+    look: (): ThemeId => table?.theme?.() ?? DEFAULT_THEME,
+    lookPicture: (job): Promise<string | null> => table?.pictureOf?.({ type: job.type, id: job.id, rotation: job.rotation }, { azimuth: -job.turn * Math.PI / 3, w: job.w, h: job.h }) ?? Promise.resolve(null),
     point: (t): { x: number; y: number } | null => debug.point(t),
     redraw: (): void => schedule(),
   });

@@ -2,6 +2,7 @@
 // it is put back, a chit-board piece waits for its own picture, and what was made is let go. The
 // renderer is a stand-in; the drawing itself is checked in a browser.
 
+/* eslint-disable @typescript-eslint/explicit-function-return-type -- small stand-ins */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { MadeParts } from '../look';

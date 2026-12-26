@@ -10,7 +10,7 @@ import { GlowParts } from './glow';
 import { InstancedPart } from './instancedPart';
 import { partsOf, type ModelLib } from './models';
 import {
-  CARD, HEX_RADIUS, TILE_TOP, beltCurve, ghostPlacement,
+  CARD, TILE_TOP, beltCurve, ghostPlacement,
   pieceCells, pointCount, pointRole, pointWorld, revealedStack, sampleCurve, curveFrameAt, axialToWorld,
   type SideLayout,
 } from './layout';
