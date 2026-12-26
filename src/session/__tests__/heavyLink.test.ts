@@ -59,8 +59,8 @@ describe('heavy 4-player late games from legal play', () => {
   // a different game, the choice in the fingerprint, RULES_REVISION 7): 5647, 6222, 7314 before.
   // The time limit for each step (app 0.2.1, one more setting in the room): 5626, 6135, 7315 before.
   // RULES_REVISION 8 (#70; only the fingerprint differs): 5637, 6147, 7325 before.
-  // The look of the board (app 0.2.5, one more setting in the room): 5635, 6146, 7325 before.
-  for (const [beltsEach, v1Length] of [[30, 5647], [40, 6158], [60, 7338]] as const) {
+  // The look of the board (app 0.2.5, one more setting in the room, Orbital Survey in a new one): 5635, 6146, 7325 before.
+  for (const [beltsEach, v1Length] of [[30, 5649], [40, 6159], [60, 7338]] as const) {
     it(`${beltsEach} belts per player: the link is far under ${LIMIT} characters, and it round-trips`, async () => {
       const s = heavyGame(beltsEach);
       // The room's timers as they were when these lengths were measured (8 s and 20 s then).
