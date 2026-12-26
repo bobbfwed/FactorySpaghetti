@@ -20,7 +20,10 @@ import { isTableStep, type AnimStep, type Buf } from './transition';
  * about its middle; Math.PI = face down), for a tile lifted face down off a stack.
  */
 export interface PiecePose { x: number; y: number; z: number; yaw: number; roll?: number }
-export interface ExtraMaterial { material: Material; x: number; y: number; z: number; yaw: number; s: number }
+/** `under`: how far it is under the ground, 0 to 1 (a 3D theme's belt passing under a building). */
+export interface ExtraMaterial { material: Material; x: number; y: number; z: number; yaw: number; s: number; under?: number }
+/** The size of material under the ground, as a part of its own. */
+const UNDER_SIZE = 0.6;
 export interface DiePose { x: number; y: number; z: number; rx: number; ry: number; rz: number; s: number }
 
 /**
@@ -305,9 +308,10 @@ export class Animator implements SceneFx {
         if (piece && at && lay) this.extraList.push({ material: s.material, ...this.restAt(piece, at), yaw: piecePlacement(piece).yaw });
       } else if (s.kind === 'flow' && p > 0 && p < 1) {
         const e = easeInOut(p);
-        const at = pointAlong(this.wayOf(s), e);
+        const at = pointAlong(this.wayOf(s), e), deep = at.under ?? 0;
         // Drawn a little larger than a buffered piece, hopping along the belt (over its arches), so it can be followed.
-        this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + BELT_THICKNESS + (at.lift ?? 0) + 4 * Math.abs(Math.sin(Math.PI * 4 * e)), z: at.z, yaw: e * 6, s: 1.1 });
+        // Under the ground it does not hop, and is smaller.
+        this.extraList.push({ material: s.material, x: at.x, y: TILE_TOP + BELT_THICKNESS + (at.lift ?? 0) + (1 - deep) * 4 * Math.abs(Math.sin(Math.PI * 4 * e)), z: at.z, yaw: e * 6, s: 1.1 * (1 - deep * (1 - UNDER_SIZE)), ...(deep > 0 ? { under: deep } : {}) });
       } else if (s.kind === 'pulse' && p > 0 && p < 1) {
         const piece = this.next?.board.find(b => b.id === s.pieceId);
         if (piece) ring = this.drawPulse(ring, piece, s.owner, p);

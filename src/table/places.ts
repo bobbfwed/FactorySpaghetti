@@ -44,14 +44,14 @@ export interface Places {
   teleporter(piece: BufferPiece, buffer: 'input' | 'output', slot: number): XYZ & { readonly yaw: number };
   /** The middle of that Teleporter's glowing portal. */
   portal(piece: BufferPiece, buffer: 'input' | 'output', slot: number): XYZ;
-  /** Every belt's height above the tile's top, along its stored fromPoint -> toPoint. */
+  /** Every belt's height above the tile's top, along its stored fromPoint -> toPoint. Where a 3D theme's belt runs under the ground: that of its path on the ground (negative). */
   lifts(game: Game): ReadonlyMap<string, LiftProfile>;
   /** The same for belts not laid yet, each along its own from -> to. */
   planned(game: Game | null, segs: readonly PlannedBelt[]): LiftProfile[];
   /** Width of a belt, and height of the surface material rides on above the belt's underside (mm). */
   readonly beltWidth: number;
   readonly beltTop: number;
-  /** A drawn way (flowPath.ts) as material travels it in this theme: `lift` over TILE_TOP + BELT_THICKNESS. */
+  /** A drawn way (flowPath.ts) as material travels it in this theme: `lift` over TILE_TOP + BELT_THICKNESS, `under` where it is under the ground. */
   flow(game: Game, path: readonly XZ[]): readonly FlowPoint[];
   /** The height a pop-over about the whole piece points at. */
   top(piece: Placed): number;

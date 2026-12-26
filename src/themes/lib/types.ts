@@ -155,6 +155,8 @@ export interface PieceBelt {
   readonly chainLength: number;
   /** Width and height of the design's belts (SolidDesign.beltSize), for the corridor helpers. */
   readonly size: BeltSize;
+  /** On a piece with a building, in a theme with `underground`: the stretch where it runs out of sight under the ground (underground.ts), else null. `at` gives its own height there, below the ground. */
+  readonly buried: { readonly from: number; readonly to: number } | null;
   /** Material riding on it at the start (the viewer draws and moves it, see beltSpeed). */
   readonly cargo: readonly { readonly material: Material; readonly s: number }[];
 }
@@ -248,6 +250,8 @@ export interface Parts {
   teleporter?(color: string, buffer: 'input' | 'output', detail?: Detail): THREE.Object3D;
   /** Origin at the bottom centre. Drawn at 0.8 on stubs and belts, so draw it at the printed size: about 12 to 16 across, 4 high (Tesseract 9.5 across, 11.5 high). */
   material?(m: Material, detail?: Detail): THREE.Object3D;
+  /** Material that travels under the ground (`underground`), as it is seen through it: flat, faint, on y = 0, its top at -z. */
+  buried?(m: Material, detail?: Detail): THREE.Object3D;
   /** Today: 22 across, 2.4 high. */
   powerToken?(detail?: Detail): THREE.Object3D;
   /** Today: 33 x 33, 41 high. */
@@ -291,6 +295,8 @@ export interface SolidDesign extends DesignBase {
   materialSpot?(p: PieceInfo, stub: Stub): { x: number; z: number; y: number; scale?: number };
   /** Foot height of a Teleporter (default 3). */
   readonly teleporterY?: number;
+  /** Belts on a piece with a building run under the ground, from slot to slot (underground.ts): draw the slots in `build` and the belt's two ends and its path on the ground in `parts.belt`. No arches there. */
+  readonly underground?: boolean;
   /**
    * Extra height of a belt above its usual place at distance s (0 .. belt.length): ramps, trestles,
    * bridges. Must be 0 near both ends: the viewer fades it in over the first and last few mm. Belts

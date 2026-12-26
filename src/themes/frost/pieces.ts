@@ -4,23 +4,21 @@
 // round a tall lantern in which the green heart turns (Tesseract Factory, the tallest piece), a
 // round drum under horns that hold a ball of gold lightning (Power Plant).
 //
-// A belt goes into a building through an arch in its own colour, and its ribbon shines on through
-// the ice: its path is let into the roofs as a strip of its colour with the same running arrows,
-// from the arch where it goes in to the arch where it comes out, later belts over earlier ones.
-// Nothing in a building's plan is lower than the goods that ride through it.
+// An arch in a wall is an input or the output of that building, nothing else: belts that cross its
+// piece run under the snow, from a slot at one edge to a slot at the other (lib/underground.ts).
 //
 // A blank is flat snow and does not depend on its belts: what lies on it lies flat under them, and
 // crystals stand only in the corners, where no belt can run. Signs lie in the same places on every
-// piece of a kind; a sign a belt crosses is lifted over the belt, it never moves.
+// piece of a kind and belts run under them.
 
 import * as THREE from 'three';
 import { edgeFrame } from '../lib/noise';
-import { within } from '../lib/solid';
+import { openSlots, outsideSlot } from '../lib/underground';
 import type { P2, PieceBelt, PieceInfo, PieceKind, Seat } from '../lib/types';
 import { TAU, bar, pathBelt, prism, stroke, tube } from '../shared-frost/kit';
 import {
-  BELT, Bag, C, GROUND, LANE, TOP, band, block, channel, iced, meshOf, ngon, outside, pool, portals, ribbonV, rim, scout, shard, sign, snowOf, socket, spire,
-  strip, stubDistance, stud, tinted, type Detail, type IceOptions, type Scout, type Sign,
+  BELT, Bag, C, GROUND, LANE, TOP, band, block, channel, iced, meshOf, ngon, outside, pool, rim, sign, slot, snowOf, socket, spire,
+  strip, stubDistance, stud, type Detail, type IceOptions, type Sign,
 } from './world';
 import { PLATE, POWER, RAD, SLAB, SPHERE, TESS_FOOT, oct, polar, ways } from './plan';
 
@@ -73,84 +71,6 @@ export function seats(p: PieceInfo): Seat[] {
   }
 }
 
-// ── A belt's path through the building, let into its roofs ──────────────────────────────────────
-
-/** One level of a building's roofs: a plan and the height of its top. */
-interface Tier { readonly poly: readonly P2[]; readonly top: number }
-const roofAt = (tiers: readonly Tier[], x: number, z: number): number | null => { let h: number | null = null; for (const t of tiers) if ((h === null || t.top > h) && within(t.poly, { x, z })) h = t.top; return h; };
-/**
- * The ribbon shining on through the ice: for every belt a strip of its colour, with the ribbons'
- * own running arrows, laid on whatever roof is over its path and stepping up and down with the
- * roofs. A later belt's strip lies over an earlier one's, as the belts themselves do. A few lanes
- * side by side, each ending along the wall it meets, so the strip follows walls it crosses on the
- * slant and the corners of roofs it only brushes.
- */
-function inlay(bag: Bag, belts: readonly PieceBelt[], tiers: readonly Tier[], far: boolean): void {
-  const lanes = far ? 2 : 3, half = 2.8;
-  // Nothing of the building lies further out than this: places beyond it need no closer look.
-  const reach2 = (Math.max(...tiers[0]!.poly.map(q => Math.hypot(q.x, q.z))) + 0.5) ** 2;
-  const over = (x: number, z: number): number | null => (x * x + z * z > reach2 ? null : roofAt(tiers, x, z));
-  for (const b of belts) {
-    // The belt's line, walked once for all its lanes.
-    const n = Math.max(1, Math.ceil((b.s1 - b.s0) / 0.8)), line = Array.from({ length: n + 1 }, (_, i) => b.at(b.s0 + ((b.s1 - b.s0) * i) / n));
-    const pos: number[] = [], uv: number[] = [], lift = 0.1 + b.index * 0.07, u0 = b.chainStart - b.s0;
-    const roof = (s: number, w: number): number | null => { const f = b.at(s); return over(f.x - f.tz * w, f.z + f.tx * w); };
-    const P = (s: number, w: number, y: number): V3 => { const f = b.at(s); return [f.x - f.tz * w, y, f.z + f.tx * w]; };
-    /** Where, near s, the roof under the line w mm beside the belt's middle changes from one height to the other. */
-    const change = (s: number, w: number, before: number | null, after: number | null): number => {
-      for (const reach of [3.6, 1.8, 0.9]) {
-        let lo = Math.max(b.s0, s - reach), hi = Math.min(b.s1, s + reach);
-        if (roof(lo, w) !== before || roof(hi, w) !== after) continue;
-        for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (roof(m, w) === before) lo = m; else hi = m; }
-        return (lo + hi) / 2;
-      }
-      return s;
-    };
-    for (let l = 0; l < lanes; l++) {
-      const w0 = -half + (2 * half * l) / lanes, w1 = w0 + (2 * half) / lanes, wc = (w0 + w1) / 2, v0 = ribbonV(l / lanes), v1 = ribbonV((l + 1) / lanes);
-      // The heights along the lane's middle, and where each gives way to the next (on the lane's left and right edge).
-      const levels: (number | null)[] = [roof(b.s0, wc)], cuts: { a: number; b: number }[] = [{ a: b.s0, b: b.s0 }];
-      let sp = b.s0, hp: number | null = levels[0] ?? null;
-      for (let i = 1; i <= n; i++) {
-        const s = b.s0 + ((b.s1 - b.s0) * i) / n, f = line[i]!, h = over(f.x - f.tz * wc, f.z + f.tx * wc);
-        if (h !== hp) {
-          let lo = sp, hi = s;
-          for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; if (roof(m, wc) === hp) lo = m; else hi = m; }
-          const sm = (lo + hi) / 2, last = cuts[cuts.length - 1]!;
-          cuts.push({ a: Math.max(last.a, change(sm, w0, hp, h)), b: Math.max(last.b, change(sm, w1, hp, h)) });
-          levels.push(h);
-          hp = h;
-        }
-        sp = s;
-      }
-      cuts.push({ a: b.s1, b: b.s1 });
-      levels.forEach((h, k) => {
-        const from = cuts[k]!, to = cuts[k + 1]!;
-        if (h !== null) {
-          const steps = Math.max(1, Math.ceil(Math.max(to.a - from.a, to.b - from.b) / (far ? 5 : 2.2)));
-          for (let i = 1; i <= steps; i++) {
-            const a0 = from.a + ((to.a - from.a) * (i - 1)) / steps, a1 = from.a + ((to.a - from.a) * i) / steps, b0 = from.b + ((to.b - from.b) * (i - 1)) / steps, b1 = from.b + ((to.b - from.b) * i) / steps;
-            if (a1 - a0 < 1e-4 && b1 - b0 < 1e-4) continue;
-            pos.push(...P(a0, w0, h + lift), ...P(b0, w1, h + lift), ...P(b1, w1, h + lift), ...P(a0, w0, h + lift), ...P(b1, w1, h + lift), ...P(a1, w0, h + lift));
-            uv.push(u0 + a0, v0, u0 + b0, v1, u0 + b1, v1, u0 + a0, v0, u0 + b1, v1, u0 + a1, v0);
-          }
-        }
-        // The step to the next roof: up or down the wall between them, a hair in front of it, seen from either side.
-        const next = levels[k + 1];
-        if (h === null || next === null || next === undefined) return;
-        const off = next > h ? -0.12 : 0.12, A = P(to.a + off, w0, h + lift), B = P(to.b + off, w1, h + lift), Cc = P(to.b + off, w1, next + lift), D = P(to.a + off, w0, next + lift);
-        pos.push(...A, ...B, ...Cc, ...A, ...Cc, ...D, ...A, ...Cc, ...B, ...A, ...D, ...Cc);
-        for (let q = 0; q < 2; q++) uv.push(u0 + to.a, v0, u0 + to.b, v1, u0 + to.b, v1, u0 + to.a, v0, u0 + to.b, v1, u0 + to.a, v0);
-      });
-    }
-    if (pos.length === 0) continue;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    bag.ribbon(tinted(g, b.color));
-  }
-}
-
 // ── Signs: the same places on every piece of a kind ─────────────────────────────────────────────
 
 /** Roughly where: beside the input from the left, the one from the back left, the one from the front left; beside the output; the power in front on the right, where the building never hides it. */
@@ -162,10 +82,11 @@ const BOLT_STEP = 5.4;
 function signsOf(p: PieceInfo, foot: readonly P2[]): readonly SignAt[] {
   const hit = signPlaces.get(p.kind);
   if (hit) return hit;
-  const studs = p.ports.filter(o => o.role === 'belt').map(o => ({ x: o.hole.x + o.nx * 1.2, z: o.hole.z + o.nz * 1.2 }));
+  const slots = p.ports.filter(o => o.role === 'belt'), studs = slots.map(o => ({ x: o.hole.x + o.nx * 1.2, z: o.hole.z + o.nz * 1.2 }));
   const taken: { x: number; z: number; r: number }[] = p.meeple ? [{ x: p.meeple.x, z: p.meeple.z, r: 4.8 }] : [], out: SignAt[] = [];
   const room = (x: number, z: number): number => {
     let c = Math.min(edgeFrame(p, x, z).d - 1.0, stubDistance(p, x, z) - LANE - 0.2, outside(foot, { x, z }) - 0.5);
+    for (const q of slots) c = Math.min(c, outsideSlot(q, x, z) - 1.6);
     for (const o of studs) c = Math.min(c, Math.hypot(o.x - x, o.z - z) - 2.7);
     for (const t of taken) c = Math.min(c, Math.hypot(t.x - x, t.z - z) - t.r - 0.5);
     return c;
@@ -197,12 +118,10 @@ function signsOf(p: PieceInfo, foot: readonly P2[]): readonly SignAt[] {
   signPlaces.set(p.kind, out);
   return out;
 }
-/** How far a sign is lifted where a belt runs under it. */
-const SIGN_LIFT = 6.4;
-function signs(bag: Bag, p: PieceInfo, land: Scout, foot: readonly P2[]): void {
+/** They lie on the snow: the belts run under it. */
+function signs(bag: Bag, p: PieceInfo, foot: readonly P2[]): void {
+  const y = TOP;
   for (const s of signsOf(p, foot)) {
-    // It keeps its place whatever is laid: a belt across it goes under it.
-    const y = TOP + (s.discs.some(o => land.near(s.x + o.x, s.z + o.z) < s.r + 3.5) ? SIGN_LIFT : 0);
     if (s.bolts === undefined) { sign(bag, s.what, s.x, y, s.z, s.r / 0.74); continue; }
     // A bar of frosted ice with the bolts let into it.
     const n = s.bolts, w = n * BOLT_STEP + 2.4, d = s.r;
@@ -250,22 +169,21 @@ function shell(g0: THREE.BufferGeometry, color: string, y0: number, y1: number, 
   return g;
 }
 
-interface Site { readonly root: THREE.Group; readonly bag: Bag; readonly p: PieceInfo; readonly belts: readonly PieceBelt[]; readonly foot: readonly P2[]; readonly far: boolean; readonly lit: boolean; readonly ice: IceOptions; /** The kind's light now. */ readonly on: string; /** A pale light for edges. */ readonly edge: string }
-/** What every building begins with: snow, its pool of light, studs, channels up to the wall, an arch for every belt. `wall`: the height of its outer wall. */
-function begin(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail, foot: readonly P2[], wall: number, reach: number, cz = 0): Site {
+interface Site { readonly root: THREE.Group; readonly bag: Bag; readonly p: PieceInfo; readonly foot: readonly P2[]; readonly far: boolean; readonly lit: boolean; readonly ice: IceOptions; /** The kind's light now. */ readonly on: string; /** A pale light for edges. */ readonly edge: string }
+/** What every building begins with: snow, its pool of light, studs or, where a belt goes down, slots, channels up to the wall. */
+function begin(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail, foot: readonly P2[], reach: number, cz = 0): Site {
   const root = new THREE.Group(), bag = new Bag(), far = detail === 'far', lit = filled > 0, t = TINT[p.kind as keyof typeof TINT];
   root.name = p.kind;
-  root.add(meshOf(snowOf(p, variant), GROUND));
+  const open = openSlots(p, belts);
+  root.add(meshOf(snowOf(p, variant, open), GROUND));
   pool(bag, 0, cz, reach + 8, t.on, lit ? 0.3 : 0.1, far);
-  for (const port of p.ports) if (port.role === 'belt') stud(bag, port, far);
+  for (const port of p.ports) if (port.role === 'belt') { if (open.includes(port)) slot(bag, port); else stud(bag, port, far); }
   ways(p).forEach((w, i) => { channel(bag, p.stubs[i]!.kind === 'input', w, foot, far); });
-  portals(bag, belts, foot, far, TOP + wall - 0.75);
-  return { root, bag, p, belts, foot, far, lit, ice: { lit, cap: t.roof }, on: lit ? t.on : t.off, edge: lit ? C.light : '#a6c0de' };
+  return { root, bag, p, foot, far, lit, ice: { lit, cap: t.roof }, on: lit ? t.on : t.off, edge: lit ? C.light : '#a6c0de' };
 }
-/** And ends with: the belts' paths over its roofs, its signs. */
-function end(s: Site, tiers: readonly Tier[]): THREE.Group {
-  inlay(s.bag, s.belts, tiers, s.far);
-  signs(s.bag, s.p, scout(s.p, s.belts), s.foot);
+/** And ends with its signs. */
+function end(s: Site): THREE.Group {
+  signs(s.bag, s.p, s.foot);
   return s.bag.build('', s.root);
 }
 
@@ -329,7 +247,7 @@ function blank(p: PieceInfo, variant: number, rng: Rng, detail: Detail): THREE.G
 // ── Plate Factory: a slab pressing a sheet of lamp-light ────────────────────────────────────────
 
 function plateFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail): THREE.Group {
-  const { l, d, h, z, tier } = SLAB, s = begin(p, variant, belts, filled, detail, PLATE, h, 17, z), { bag, far } = s;
+  const { l, d, h, z, tier } = SLAB, s = begin(p, variant, belts, filled, detail, PLATE, 17, z), { bag, far } = s;
   // One block; the sheet of light it presses shows as a band right round it; a smaller slab on top carries the sockets.
   bag.ice(iced(block(PLATE, h + 0.3, 0.7, 2), { ...s.ice, y0: 0, y1: h + 2 }), { y: TOP - 0.3 });
   band(bag, PLATE, TOP + 4.1, TOP + 5.5, s.on);
@@ -355,13 +273,13 @@ function plateFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[]
     bag.glow(new THREE.CylinderGeometry(2.1, 2.1, 0.6, 6, 1, true).translate(0, 0.3, 0), { x, y: y + 2.6, z: zz }, s.on);
   }
   if (v === 2) { spire(bag, 3.0, 11.5, { x: l / 2 - 4.6, y, z: back + 3.4, roll: -0.2, pitch: -0.1 }, { ...s.ice, far }); spire(bag, 1.6, 5, { x: l / 2 - 8.6, y, z: back + 2.4, roll: 0.2, pitch: -0.3 }, { ...s.ice, far }); }
-  return end(s, [{ poly: PLATE, top: TOP + h }, { poly: PLATE_TOP, top: TOP + h + tier }]);
+  return end(s);
 }
 
 // ── Sphere Factory: the observatory ─────────────────────────────────────────────────────────────
 
 function sphereFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail): THREE.Group {
-  const h = HIGH.sphereFact, s = begin(p, variant, belts, filled, detail, SPHERE, h, 19), { bag, far, lit } = s;
+  const h = HIGH.sphereFact, s = begin(p, variant, belts, filled, detail, SPHERE, 19), { bag, far, lit } = s;
   bag.ice(iced(block(SPHERE, h + 0.3, 0.7, 4), { ...s.ice, y0: 0, y1: h + 2 }), { y: TOP - 0.3 });
   band(bag, SPHERE, TOP + 8.3, TOP + 9.1, s.on);
   bag.ice(iced(block(SPHERE_TIER, 1.6, 0.4, 7), { ...s.ice, y0: -8, y1: 1.6 }), { y: TOP + h });
@@ -388,13 +306,13 @@ function sphereFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[
   const heights = v === 0 ? [5.6, 4.2, 5] : v === 1 ? [3.6, 3.4, 10.5] : [3.4, 4, 3.6];
   heights.forEach((hh, i) => { const q = mid(i); spire(bag, hh > 8 ? 1.5 : 1.15, hh, { x: q.x, y, z: q.z, yaw: i }, { ...s.ice, far }); });
   if (v === 2) for (const yaw of [0.5, 0.5 + Math.PI / 2]) bag.solid(new THREE.TorusGeometry(R + 1.4, 0.34, 4, far ? 8 : 20, Math.PI), { y: dy - 0.4, yaw }, C.silver);
-  return end(s, [{ poly: SPHERE, top: TOP + h }, { poly: SPHERE_TIER, top: dy }]);
+  return end(s);
 }
 
 // ── Tesseract Factory: the cathedral, the tallest piece on the board ────────────────────────────
 
 function tesseractFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail): THREE.Group {
-  const s = begin(p, variant, belts, filled, detail, TESS_FOOT, TESS.foot, 18), { bag, far, lit } = s, v = variant % 2;
+  const s = begin(p, variant, belts, filled, detail, TESS_FOOT, 18), { bag, far, lit } = s, v = variant % 2;
   const y1 = TOP + TESS.foot, y2 = TOP + TESS.hall, y3 = TOP + TESS.plinth;
   // Three steps: the round foot, the six-sided hall with a tall window of green light in each wall, the lantern's plinth.
   bag.ice(iced(block(TESS_FOOT, TESS.foot + 0.3, 0.6, 3), { ...s.ice, y0: 0, y1: TESS.hall }), { y: TOP - 0.3 });
@@ -436,13 +354,13 @@ function tesseractFactory(p: PieceInfo, variant: number, belts: readonly PieceBe
     spire(bag, tall ? 2.3 : 1.7, tall ? great[i / 2]! : lesser[(i - 1) / 2]!, { x, y: y1 - 0.3, z, yaw: i }, { ...s.ice, far, lit: tall || lit });
   }
   [7.5, 6, 8].forEach((hh, i) => { const q = polar((i * TAU) / 3 + TAU / 6, 10.6); spire(bag, 1.5, hh, { x: q.x, y: y2 - 0.3, z: q.z, yaw: i }, { ...s.ice, far }); });
-  return end(s, [{ poly: TESS_FOOT, top: y1 }, { poly: TESS_HALL, top: y2 }, { poly: TESS_PLINTH, top: y3 }]);
+  return end(s);
 }
 
 // ── Power Plant: the horns ──────────────────────────────────────────────────────────────────────
 
 function powerPlant(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail): THREE.Group {
-  const h = HIGH.powerPlant, s = begin(p, variant, belts, filled, detail, POWER, h, 16), { bag, far, lit } = s, v = variant % 2, gold = s.on;
+  const h = HIGH.powerPlant, s = begin(p, variant, belts, filled, detail, POWER, 16), { bag, far, lit } = s, v = variant % 2, gold = s.on;
   bag.ice(iced(block(POWER, h + 0.3, 0.7, 1), { ...s.ice, y0: 0, y1: h + 2 }), { y: TOP - 0.3 });
   band(bag, POWER, TOP + 8.2, TOP + 9.2, gold);
   bag.ice(iced(block(POWER_BOWL, 2.0, 0.4, 3), { ...s.ice, y0: -8, y1: 2 }), { y: TOP + h });
@@ -468,7 +386,7 @@ function powerPlant(p: PieceInfo, variant: number, belts: readonly PieceBelt[], 
       for (let j = 1; j < pts.length; j++) bag.glow(bar(pts[j - 1]!, pts[j]!, 0.28), undefined, lit ? '#fff6b0' : '#8f8a6a');
     });
   }
-  return end(s, [{ poly: POWER, top: TOP + h }, { poly: POWER_BOWL, top: TOP + h + 2 }]);
+  return end(s);
 }
 
 // ── Mines: the lode in its ring ─────────────────────────────────────────────────────────────────
@@ -546,11 +464,3 @@ export function buildPiece(p: PieceInfo, variant: number, rng: Rng, belts: reado
     default: return mine(p, rng, detail);
   }
 }
-
-/** A ribbon rises in a low arc where it crosses an input or output. */
-export function liftOverChannels(p: PieceInfo, belt: PieceBelt, s: number): number {
-  if (p.stubs.length === 0) return 0;
-  const f = belt.at(s), d = stubDistance(p, f.x, f.z);
-  return d > 10 ? 0 : 2.4 * (1 - Math.min(1, Math.max(0, (d - 4.2) / 5.8)) ** 2);
-}
-void shard;

@@ -9,6 +9,7 @@
 // No material is made per piece, per belt or per player.
 
 import * as THREE from 'three';
+import { traceMaterial } from '../lib/buriedPath';
 import { canvasTexture } from '../lib/solid';
 import { makeRng } from '../lib/noise';
 
@@ -246,6 +247,11 @@ export function runBelts(t: number): void {
   const x = -(((t * SPEED) / ALONG) % 1);
   beltMap.offset.x = x; beltGlow.offset.x = x;
 }
+
+/** What is seen through the ground: the path of a belt under it, and material on its way there. The one see-through material. */
+export const buried = new THREE.MeshLambertMaterial({ name: 'buried', vertexColors: true, transparent: true, depthWrite: false });
+/** The same behind what stands on it: the path under a building, a mere trace. */
+export const trace = traceMaterial();
 
 // ── Colours ─────────────────────────────────────────────────────────────────────────────────────
 
