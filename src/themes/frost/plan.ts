@@ -2,7 +2,7 @@
 // drawing here.
 
 import { stubWay } from '../lib/pieceInfo';
-import type { P2, PieceBelt, PieceInfo, PieceKind } from '../lib/types';
+import type { P2, PieceBelt, PieceInfo, PieceKind, Stub } from '../lib/types';
 import { TAU, pathBelt } from '../shared-frost/kit';
 
 export const TOP = 3;
@@ -41,4 +41,11 @@ export function ways(p: PieceInfo): readonly PieceBelt[] {
     }));
   }
   return made;
+}
+
+/** A Teleporter stands across a way, its middle this far in from the tile's edge, so that bare snow shows between them. Material comes out of its middle. */
+export const GATE = { inset: 8.2, portal: 1 };
+export function teleporterSpot(p: PieceInfo, stub: Stub): { x: number; z: number; yaw: number; portal: number } {
+  const f = ways(p)[p.stubs.indexOf(stub)]!.at(GATE.inset);
+  return { x: f.x, z: f.z, yaw: Math.atan2(-f.tz, f.tx), portal: GATE.portal };
 }

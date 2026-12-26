@@ -8,10 +8,11 @@ import { fitted } from '../lib/belts';
 import { buriedMesh, buriedPath, buriedShape, type BuriedLook } from '../lib/buriedPath';
 import { SLOT, SLOT_END, fromEdge } from '../lib/underground';
 import { makeRng } from '../lib/noise';
-import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type PieceInfo, type Seat } from '../lib/types';
+import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type PieceInfo, type Seat, type Stub } from '../lib/types';
 import { symbolShape } from '../shared-colony/kit';
 import { TAU, bar, blend, pathMaterial, prism } from '../shared-frost/kit';
-import { BELT, Bag, C, HALO, PERIOD, RIBBON_PLAIN, TOP, shard, strip, tinted, type Detail, type Sign } from './world';
+import { GATE, footprintOf, ways } from './plan';
+import { BELT, Bag, C, HALO, PERIOD, RIBBON_PLAIN, TOP, channel, shard, strip, tinted, type Detail, type Sign } from './world';
 
 const M4 = THREE.Matrix4;
 const move = (x: number, y: number, z: number): THREE.Matrix4 => new M4().makeTranslation(x, y, z);
@@ -35,6 +36,12 @@ function belt(b: PieceBelt, _p?: PieceInfo, detail: Detail = 'near'): THREE.Obje
   // Over the pools of light round a building, not mixed with them.
   if (b.buried) out.add(buriedMesh(buriedPath(b, TOP + 0.12 + b.index * 0.04, b.planned ? PLANNED : PATH, detail), HALO, 1));
   return out;
+}
+/** The ribbon of an input or output. With a Teleporter on it, it comes out of the ring (or goes into it), and there is only snow from there to the edge. */
+function way(p: PieceInfo, stub: Stub, teleporter: boolean, detail: Detail = 'near'): THREE.Object3D {
+  const bag = new Bag();
+  channel(bag, stub.kind === 'input', ways(p)[p.stubs.indexOf(stub)]!, footprintOf(p.kind)!, detail === 'far', teleporter ? GATE.inset : 0);
+  return bag.build('way');
 }
 /** Closes off an end that connects to nothing: a bar of pale ice across the ribbon, between two crystals. */
 function barrier(detail: Detail = 'near'): THREE.Object3D {
@@ -118,14 +125,14 @@ function meeple(color: string, detail: Detail = 'near'): THREE.Object3D {
 // ── Teleporter: a ring of crystal with a skin of light ──────────────────────────────────────────
 
 function teleporter(color: string, _buffer?: 'input' | 'output', detail: Detail = 'near'): THREE.Object3D {
-  const bag = new Bag(), far = detail === 'far', y = 6.2, r = 4.9, film = blend(color, '#ffffff', 0.5);
+  const bag = new Bag(), far = detail === 'far', y = 4.7, r = 4.5, film = blend(color, '#ffffff', 0.5);
   // A thick ring, so it shows from the side as well, with a lens of light in it.
-  bag.solid(new THREE.TorusGeometry(r, 1.0, far ? 4 : 6, far ? 9 : 16).rotateY(Math.PI / 2).scale(2.6, 1, 1), { y }, color, GEM);
+  bag.solid(new THREE.TorusGeometry(r, 0.9, far ? 4 : 6, far ? 9 : 16).rotateY(Math.PI / 2).scale(2.3, 1, 1), { y }, color, GEM);
   bag.glow(new THREE.SphereGeometry(r - 0.7, far ? 6 : 10, far ? 3 : 4).scale(0.32, 1, 1), { y }, film);
   if (!far) {
-    // Crystals grown out of the ring, the two at its foot standing in the snow.
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + TAU / 10; bag.solid(shard(1.2, 3.6).translate(0, -1.0, 0).rotateX(a), { y: y + Math.cos(a) * r, z: Math.sin(a) * r }, color, GEM); }
-    for (const s of [-1, 1]) bag.solid(new THREE.CylinderGeometry(1.6, 2.2, 1.6, 6).translate(0, 0.8, 0), { z: s * 4.4 }, C.navy);
+    // Crystals grown out of the top of the ring; its foot is let into the snow, between two posts.
+    for (const a of [-0.8, 0, 0.8]) { bag.solid(shard(1.2, 3.6).translate(0, -1.0, 0).rotateX(a), { y: y + Math.cos(a) * r, z: Math.sin(a) * r }, color, GEM); }
+    for (const s of [-1, 1]) bag.solid(new THREE.CylinderGeometry(1.2, 1.5, 1.8, 6).translate(0, 0.9, 0), { z: s * 4.1 }, C.navy);
   }
   return bag.build('arch');
 }
@@ -291,7 +298,7 @@ function buriedMaterial(m: Material): THREE.Object3D {
 }
 
 export const parts: Parts = {
-  belt, barrier, buried: buriedMaterial,
+  belt, barrier, way, buried: buriedMaterial,
   controlModule: (m, seat, detail) => controlModule(m, seat, detail),
   meeple: (color, detail) => meeple(color, detail),
   teleporter: (color, buffer, detail) => teleporter(color, buffer, detail),

@@ -20,6 +20,7 @@ import { Proto, type PlaceAt } from './instances';
 import { hashString } from './noise';
 import { kindOf, pieceInfo } from './pieceInfo';
 import { Printed } from './printed';
+import { barrierAt, openEnds } from '../../../src/themes/lib/connect';
 import { fullLook, lookOf, type FullLook } from '../../../src/themes/lib/looks';
 import { SHRINK, SINK, under } from '../../../src/themes/lib/underground';
 import type { Animated, Design, Detail, Look, ModuleFace, PieceBelt, Seat, SolidDesign } from './types';
@@ -146,6 +147,7 @@ export class DesignTable {
   private addPieces(): void {
     const { stage, solid, design } = this;
     const belts = boardBelts(stage.board, stage.belts, COLORS, solid ?? undefined, stage.cargoEvery);
+    const open = solid?.parts?.barrier ? openEnds(stage) : [];
     const color = (i: number): string => PLAYER_COLOR_HEX[COLORS[i]!];
     const places = new Map(stage.board.map(p => [p.id, placeOf(stage, p)]));
     const printedBelts = new Map<string, { belt: BoardBelt; piece: BoardPiece }[]>();
@@ -159,6 +161,15 @@ export class DesignTable {
       else {
         const key = `tile|${kind}|${variant}|${on.map(b => `${b.from}>${b.to}${b.owner}${b.prev.joins}${b.next.joins}`).join(',')}|${p.claims.length}`;
         this.put(key, 'piece', () => design.build(info, variant, pieceRng(kind, variant), on, p.claims.length, this.detail), world);
+        const way = design.parts?.way, barrier = design.parts?.barrier;
+        if (way) for (const s of info.stubs) {
+          const cut = teleporterOn(s.kind === 'input' ? p.input : p.output, s.slot) !== null;
+          this.put(`way|${kind}|${s.kind}|${s.slot}|${cut}`, 'way', () => way(info, s, cut, this.detail), world);
+        }
+        if (barrier) for (const e of open.filter(o => o.pieceId === p.id)) {
+          const at = barrierAt(kind, e.pos)!, w = modelToWorld(pl, at.x, at.z);
+          this.put('barrier', 'barrier', () => barrier(this.detail), still(T(w.x, TILE_TOP, w.z, pl.yaw + at.yaw)));
+        }
       }
 
       // Belts.
@@ -194,7 +205,7 @@ export class DesignTable {
           this.put(x.key, x.what, x.make, still(T(w.x + (free ? 0 : off.x), (spot?.y ?? TILE_TOP) + 0.05, w.z + (free ? 0 : off.z), pl.yaw, spot?.scale ?? BUFFER_MATERIAL_SCALE)));
         }
         if (tele !== null) {
-          const own = solid?.parts?.teleporter, t = st.teleporter, at = design ? { ...modelToWorld(pl, t.x, t.z), yaw: pl.yaw + t.yaw } : teleporterPlacement(p, st.kind, st.slot), o = design ? { x: 0, z: 0 } : off, c = color(tele);
+          const own = solid?.parts?.teleporter, t = solid?.teleporterSpot?.(info, st) ?? st.teleporter, at = design ? { ...modelToWorld(pl, t.x, t.z), yaw: pl.yaw + t.yaw } : teleporterPlacement(p, st.kind, st.slot), o = design ? { x: 0, z: 0 } : off, c = color(tele);
           this.put(`teleporter|${c}|${st.kind}`, own ? 'teleporter' : 'fixed', () => (own ? own(c, st.kind, this.detail) : this.printed.teleporter(c)), still(T(at.x + o.x, solid?.teleporterY ?? TILE_TOP, at.z + o.z, at.yaw)));
         }
       }

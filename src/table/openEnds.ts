@@ -4,7 +4,7 @@
 // to leave, and a piece a player is only trying counts as if it lay there, for its neighbours as well.
 
 import * as THREE from 'three';
-import type { Belt, BoardPiece, GameState, PieceType } from '../engine/state';
+import type { Belt, BoardPiece, GameState, PieceType, PlayerId } from '../engine/state';
 import { teleportersOf, withTeleporter } from '../engine/rules/teleporters';
 import { barrierAt, openEnds, type OpenEnd } from '../themes/lib/connect';
 import { kindOf } from '../themes/lib/pieceInfo';
@@ -44,7 +44,7 @@ export function standing(game: GameState, fx: SceneFx | null, settled: ReadonlyS
         moving.set(p.id, at === 'hide' ? null : pose(at.x, at.y, at.z, at.yaw));
         return [p];
       }
-      return [landed(p, fx)];
+      return [landed(p, fx, gone)];
     });
     belts = game.belts.filter(b => fx.belt(b.id) === null);
   }
@@ -53,7 +53,6 @@ export function standing(game: GameState, fx: SceneFx | null, settled: ReadonlyS
     if (back.length > 0) board = [...board, ...back];
     const lying = gone.belts.filter(still).flatMap(g => g.game.belts.filter(b => b.id === g.beltId));
     if (lying.length > 0) belts = [...belts, ...lying];
-    for (const t of gone.teleporters) if (still(t)) board = board.map(p => (p.id === t.piece.id && p[t.buffer] ? { ...p, [t.buffer]: withTeleporter(p[t.buffer]!, t.slot, t.owner as BoardPiece['claims'][number]['ownerId']) } : p));
   }
   if (tried.length > 0) {
     board = [...board, ...tried.map((t): BoardPiece => ({ id: t.id, type: t.type, coord: { q: t.q, r: t.r }, rotation: t.rotation, claims: [], input: null, output: null }))];
@@ -65,13 +64,19 @@ export function standing(game: GameState, fx: SceneFx | null, settled: ReadonlyS
 const still = (g: { readonly y: number; readonly s: number }): boolean => g.y === 0 && g.s === 1;
 
 /** A piece with only those Control Modules and Teleporters on it that have landed. */
-function landed(p: BoardPiece, fx: SceneFx): BoardPiece {
+function landed(p: BoardPiece, fx: SceneFx, gone?: Leaving): BoardPiece {
+  const out = teleportersLanded(p, fx, gone);
+  return p.claims.some((_, i) => fx.claim(p.id, i) === 'hide') ? { ...out, claims: p.claims.filter((_, i) => fx.claim(p.id, i) !== 'hide') } : out;
+}
+/** A piece with only those Teleporters on it that have landed (`gone`: and those about to leave). */
+export function teleportersLanded(p: BoardPiece, fx: SceneFx | null, gone?: Leaving): BoardPiece {
   let out = p;
-  if (p.claims.some((_, i) => fx.claim(p.id, i) === 'hide')) out = { ...out, claims: p.claims.filter((_, i) => fx.claim(p.id, i) !== 'hide') };
+  if (!fx?.active) return out;
   for (const b of BUFFERS) for (const { slot } of teleportersOf(p[b])) {
     const k = fx.teleporter(p.id, b, slot);
     if (k !== null && k < 0.5) out = { ...out, [b]: withTeleporter(out[b]!, slot, null) };
   }
+  for (const t of gone?.teleporters ?? []) if (t.piece.id === p.id && still(t) && out[t.buffer]) out = { ...out, [t.buffer]: withTeleporter(out[t.buffer]!, t.slot, t.owner as PlayerId) };
   return out;
 }
 

@@ -17,7 +17,7 @@ import { openSlots, outsideSlot } from '../lib/underground';
 import type { P2, PieceBelt, PieceInfo, PieceKind, Seat } from '../lib/types';
 import { TAU, bar, pathBelt, prism, stroke, tube } from '../shared-frost/kit';
 import {
-  BELT, Bag, C, GROUND, LANE, TOP, band, block, channel, iced, meshOf, ngon, outside, pool, rim, sign, slot, snowOf, socket, spire,
+  BELT, Bag, C, GROUND, LANE, TOP, band, block, doorway, iced, meshOf, ngon, outside, pool, rim, sign, slot, snowOf, socket, spire,
   strip, stubDistance, stud, type Detail, type IceOptions, type Sign,
 } from './world';
 import { PLATE, POWER, RAD, SLAB, SPHERE, TESS_FOOT, oct, polar, ways } from './plan';
@@ -178,7 +178,7 @@ function begin(p: PieceInfo, variant: number, belts: readonly PieceBelt[], fille
   root.add(meshOf(snowOf(p, variant, open), GROUND));
   pool(bag, 0, cz, reach + 8, t.on, lit ? 0.3 : 0.1, far);
   for (const port of p.ports) if (port.role === 'belt') { if (open.includes(port)) slot(bag, port); else stud(bag, port, far); }
-  ways(p).forEach((w, i) => { channel(bag, p.stubs[i]!.kind === 'input', w, foot, far); });
+  ways(p).forEach((w, i) => { doorway(bag, p.stubs[i]!.kind === 'input', w, foot, far); });
   return { root, bag, p, foot, far, lit, ice: { lit, cap: t.roof }, on: lit ? t.on : t.off, edge: lit ? C.light : '#a6c0de' };
 }
 /** And ends with its signs. */

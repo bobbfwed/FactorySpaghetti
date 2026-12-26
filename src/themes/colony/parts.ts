@@ -13,7 +13,7 @@ import { SLOT_END } from '../lib/underground';
 import { FACE_VIEWER, type Detail, type Material, type Parts, type PieceBelt, type PieceInfo, type Seat } from '../lib/types';
 import { GREEN, TAU, TOP, boltShape, dieFaces, lay, pips, roundedPoly, shade, symbolShape } from '../shared-colony/kit';
 import { ALONG, BELT, BELT_LAMP, BELT_PLAIN, C, FINISH, buried, numeralRect } from './materials';
-import { bay, tesseract } from './pieces';
+import { bay, tesseract, way } from './pieces';
 import { TILT, standing, type BaySeat, type Screen } from './seats';
 import { Bag, Kit, box, cyl, disc, flat, ring, rod, stone, tie, trough } from './shapes';
 
@@ -173,15 +173,15 @@ function meeple(color: string, detail?: Detail): THREE.Object3D {
 /** An airlock gate over the conveyor: half a ball, its open mouth and the field in it towards the building (+x). */
 function teleporter(color: string, _buffer: 'input' | 'output', detail?: Detail): THREE.Object3D {
   const k = new Kit(detail), y = 4.2, n = k.n(16, 8);
-  k.hull.add(new THREE.SphereGeometry(5.3, k.n(12, 8), k.n(6, 3), 0, Math.PI).rotateY(-Math.PI / 2), color, { x: 1.6, y }, FINISH.player);
-  for (const s of [-1, 1]) k.hull.add(box(6.2, 1.3, 1.5), color, { x: -0.6, z: s * 5.25 }, FINISH.player);
+  k.hull.add(new THREE.SphereGeometry(5, k.n(12, 8), k.n(6, 3), 0, Math.PI).rotateY(-Math.PI / 2).scale(0.72, 1, 1), color, { x: 1.6, y }, FINISH.player);
+  for (const s of [-1, 1]) k.hull.add(box(3.9, 1.3, 1.1), color, { x: 0.5, z: s * 4.65 }, FINISH.player);
   const upright = (g: THREE.BufferGeometry, x: number): THREE.BufferGeometry => g.rotateZ(-Math.PI / 2).translate(x, y, 0);
-  k.lamp.add(upright(disc(4.75, n), 1.62), shade(color, 0.62));
-  k.hull.add(upright(ring(4.7, 5.5, n), 1.66), C.white);
+  k.lamp.add(upright(disc(4.45, n), 1.62), shade(color, 0.62));
+  k.hull.add(upright(ring(4.4, 5.2, n), 1.66), C.white);
   if (!k.far) {
     for (const [a, c] of [[3.1, 3.6], [1.5, 2]] as const) k.lamp.add(upright(ring(a, c, n), 1.7), '#ffffff');
     // A rib over its back.
-    k.hull.add(new THREE.TorusGeometry(5.36, 0.32, 4, 8, Math.PI).rotateY(Math.PI / 2).translate(1.6, y, 0), C.white);
+    k.hull.add(new THREE.TorusGeometry(5.06, 0.32, 4, 8, Math.PI).rotateY(Math.PI / 2).translate(1.6, y, 0), C.white);
   }
   return k.build('teleporter');
 }
@@ -290,7 +290,7 @@ function cardBack(g: CanvasRenderingContext2D, w: number, h: number): void {
 }
 
 export const parts: Parts = {
-  belt, barrier,
+  belt, barrier, way,
   controlModule: (m, seat, detail) => controlModule(m.n, m.color, seat, detail),
   meeple: (color, detail) => meeple(color, detail),
   teleporter: (color, buffer, detail) => teleporter(color, buffer, detail),

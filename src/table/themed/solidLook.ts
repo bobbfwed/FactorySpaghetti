@@ -12,7 +12,8 @@ import { pieceRng, variantsOf } from '../../themes/lib/face';
 import { hashString } from '../../themes/lib/noise';
 import { kindOf, pieceInfo } from '../../themes/lib/pieceInfo';
 import { releaseTunnel, restTunnels, type TunnelData } from '../../themes/lib/tunnels';
-import { PIECE_KINDS, type Animated, type Detail, type PieceBelt, type PlayerColor, type SolidDesign } from '../../themes/lib/types';
+import { PIECE_KINDS, type Animated, type Detail, type Parts, type PieceBelt, type PieceInfo, type PlayerColor, type SolidDesign, type Stub } from '../../themes/lib/types';
+import { teleporterOn } from '../../engine/rules/teleporters';
 import type { Leaving } from '../animator';
 import { DIE_SIZE, HEX_RADIUS, TILE_TOP, piecePlacement, type Placement } from '../layout';
 import type { Look, LookFrame, LookPart, MadeParts, Owner, PieceLike } from '../look';
@@ -278,6 +279,8 @@ export class SolidLook implements Look {
       const { key, make } = this.pieceKey(like, [], 0, v);
       this.shape(key, null, 'piece', make);
     }
+    const way = this.design.parts?.way;
+    if (way) for (const kind of PIECE_KINDS) for (const s of pieceInfo(kind).stubs) for (const cut of [false, true]) this.way(way, pieceInfo(kind), s, cut);
   }
 
   get pending(): number { return this.wanted.size + this.later.size; }
@@ -389,9 +392,21 @@ export class SolidLook implements Look {
       return;
     }
     this.draw(s, at);
+    this.ways(piece, on, at);
     // Turning over: the plain underside closes it (a design builds nothing there).
     if (!on && tilted(at)) this.slabs.push(_m.copy(at).multiply(_r.makeScale(1, 0.1, 1)), this.slabColors[0]);
     if (on) this.bodies.set(piece.id, { shape: s, at: piecePlacement(on) });
+  }
+
+  /** The conveyors of a building's inputs and outputs. One with a Teleporter on it goes no further than that. */
+  private ways(piece: PieceLike, on: BoardPiece | null, at: THREE.Matrix4): void {
+    const own = this.design.parts?.way;
+    if (!own) return;
+    const info = pieceInfo(kindOf(piece));
+    for (const s of info.stubs) this.draw(this.way(own, info, s, !!on && teleporterOn(on[s.kind], s.slot) !== null), at);
+  }
+  private way(own: NonNullable<Parts['way']>, info: PieceInfo, s: Stub, teleporter: boolean): Shape | null {
+    return this.part('way', `${info.kind}|${s.kind}|${s.slot}|${teleporter ? 'cut' : ''}`, d => own(info, s, teleporter, d));
   }
 
   private part(what: Exclude<Animated, 'piece'>, key: string, make: Make): Shape | null { return this.shape(`${what}|${key}`, null, what, make, true); }
@@ -526,7 +541,12 @@ export class SolidLook implements Look {
     return { parts, dispose: (): void => { for (const p of parts) p.geometry.dispose(); for (const t of tunnels) releaseTunnel(t); } };
   }
 
-  copyPiece(piece: PieceLike, detail: Detail = this.detail): MadeParts { return this.copy([{ root: this.pieceKey(piece, [], 0).make(detail) }]); }
+  copyPiece(piece: PieceLike, detail: Detail = this.detail): MadeParts {
+    const root = new THREE.Group(), info = pieceInfo(kindOf(piece)), way = this.design.parts?.way;
+    root.add(this.pieceKey(piece, [], 0).make(detail));
+    if (way) for (const s of info.stubs) root.add(way(info, s, false, detail));
+    return this.copy([{ root }]);
+  }
 
   copyMeeple(color: THREE.Color): MadeParts {
     const own = this.design.parts?.meeple;

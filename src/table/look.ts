@@ -52,7 +52,7 @@ export interface Look {
 
   // One rebuild: begin, any number of these, end.
   begin(f: LookFrame): void;
-  /** A piece. `on`: it lies on the board as this piece says (its belts and Control Modules are on it). */
+  /** A piece. `on`: it lies on the board as this piece says (its belts, Control Modules and Teleporters are on it: only those Teleporters that have landed). */
   tile(piece: PieceLike, m: THREE.Matrix4, on: BoardPiece | null): void;
   /** A Control Module with number `n`; `skipped`: it can never be rolled now, so it is greyed out. */
   module(at: ModuleAt, n: number, owner: Owner, skipped: boolean): void;

@@ -2,7 +2,7 @@
 // no drawing here.
 
 import { stubWay } from '../lib/pieceInfo';
-import type { P2, PieceBelt, PieceInfo, PieceKind } from '../lib/types';
+import type { P2, PieceBelt, PieceInfo, PieceKind, Stub } from '../lib/types';
 import { TOP, cutRect, moved, ngon, wayPath } from '../shared-colony/kit';
 
 /** The Sphere Factory's dome. */
@@ -25,6 +25,13 @@ export function ways(p: PieceInfo): readonly PieceBelt[] {
   let made = wayLists.get(p.kind);
   if (!made) wayLists.set(p.kind, made = p.stubs.map((s) => { const d = s.kind === 'input' ? DOORS[p.kind]?.input[s.slot] : DOORS[p.kind]?.output; return wayPath(d ? stubWay(p, s, { x: d[0], z: d[1] }, d[2]) : s.path, 16); }));
   return made;
+}
+
+/** A Teleporter stands across a way, its middle this far in from the tile's edge, so that bare ground shows between them; its portal is this much further in. */
+export const GATE = { inset: 8.4, portal: 1.7 };
+export function teleporterSpot(p: PieceInfo, stub: Stub): { x: number; z: number; yaw: number; portal: number } {
+  const f = ways(p)[p.stubs.indexOf(stub)]!.at(GATE.inset);
+  return { x: f.x, z: f.z, yaw: Math.atan2(-f.tz, f.tx), portal: GATE.portal };
 }
 
 /** The ground plan of each kind: where its walls stand and belts go in and out. */
