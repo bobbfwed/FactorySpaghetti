@@ -39,7 +39,7 @@ function belt(b: PieceBelt, _p?: PieceInfo, detail: Detail = 'near'): THREE.Obje
 /** Closes off an end that connects to nothing: a bar of pale ice across the ribbon, between two crystals. */
 function barrier(detail: Detail = 'near'): THREE.Object3D {
   const bag = new Bag(), far = detail === 'far', white = blend(C.snow, '#ffffff', 0.85), half = BELT.width / 2 + 0.4;
-  bag.ribbon(tinted(new THREE.BoxGeometry(half * 2, 2.2, 1.7).translate(0, 1.1, -0.95), white, [0, RIBBON_PLAIN]));
+  bag.ribbon(tinted(new THREE.BoxGeometry(half * 2, 2.2, 1.7).translate(0, 1.1, -0.95).toNonIndexed(), white, [0, RIBBON_PLAIN]));
   if (!far) for (const side of [-1, 1]) bag.ribbon(tinted(new THREE.OctahedronGeometry(1.5, 0).scale(0.9, 1.7, 0.6).translate(side * half, 1.9, -0.95), '#ffffff', [0, RIBBON_PLAIN]));
   return bag.build('barrier');
 }
