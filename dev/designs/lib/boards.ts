@@ -5,6 +5,7 @@
 import type { Belt, BoardPiece, Buffer, PlayerId } from '../../../src/engine/state';
 import type { Material } from '../../../src/engine/config';
 import { adjAt } from '../../../src/engine/rules/flow';
+import { hexNeighbours } from '../../../src/engine/rules/pieces';
 import { APOTHEM, HEX_RADIUS, axialToWorld, pieceCells, piecePlacement, pointRole, positionsWithRole, type Bounds, type Placement } from '../../../src/table/layout';
 import boardJson from '../boards/board.json';
 import lateJson from '../boards/late.json';
@@ -44,7 +45,7 @@ export interface Stage extends BoardFile {
   readonly el: number;
 }
 
-export const VIEWS = ['lineup', 'board', 'late', 'belts', 'parts', 'seams'] as const;
+export const VIEWS = ['lineup', 'board', 'late', 'belts', 'parts', 'seams', 'joins'] as const;
 export type View = typeof VIEWS[number];
 
 export const KIND_NAME: Readonly<Record<PieceKind, string>> = {
@@ -270,6 +271,106 @@ function seams(): Stage {
   return { ...none, note: 'Edges against edges', mineCount: 3, board, belts: [], players: NO_PLAYERS, el: 90 };
 }
 
+// ── joins ───────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Every pair of ways that can meet at an edge, at least once: belts, inputs (straight and slanted),
+ * outputs, and all exits of Mine 1. Sections (focus=): `mine-belts`, `mine-buildings`, `buildings`
+ * (output or input against input), `belts` (belts into inputs and out of outputs), `ends` (where a
+ * belt's end is joined, and where it is not).
+ */
+function joins(): Stage {
+  const board: BoardPiece[] = [], belts: Belt[] = [], labels: { x: number; z: number; text: string }[] = [];
+  const shift = new Map<string, { x: number; z: number }>(), sections = new Map<string, Bounds>();
+  let far = 0;
+  /** Pieces that touch, given with hex places from (0, 0), set down with that place at (x, z). */
+  const set = (x: number, z: number, ps: readonly BoardPiece[], text?: string): readonly BoardPiece[] => {
+    far += 14;
+    const o = axialToWorld({ q: far * 2, r: -far }), moved = ps.map(p => ({ ...p, coord: { q: p.coord.q + far * 2, r: p.coord.r - far } }));
+    for (const p of moved) { board.push(p); shift.set(p.id, { x: x - o.x, z: z - o.z }); }
+    if (text) labels.push({ x: x + 34.4 * Math.max(...ps.map(p => p.coord.q)), z: z + HEX_RADIUS + 3 + 59.6 * Math.max(...ps.map(p => p.coord.r)), text });
+    return moved;
+  };
+  const section = (name: string, minX: number, maxX: number, minZ: number, maxZ: number): void => { sections.set(name, { minX, maxX, minZ, maxZ }); };
+  /** The turn that brings the edge of position `pos` to the right (or left) side of a single-hex piece. */
+  const right = (pos: number): number => (9 - Math.floor(pos / 2)) % 6, left = (pos: number): number => (6 - Math.floor(pos / 2)) % 6;
+  const own = (): Extra => ({ claims: [[0, 5]] });
+
+  // Mine 1 with a belt at every one of its thirteen exits, straight ones and curved ones in turn.
+  const ringOf = (m: BoardPiece): { q: number; r: number }[] => {
+    const cells = pieceCells(m), out: { q: number; r: number }[] = [];
+    for (const c of cells) for (const n of hexNeighbours(c)) if (![...cells, ...out].some(o => o.q === n.q && o.r === n.r)) out.push({ q: n.q, r: n.r });
+    return out;
+  };
+  const mineA = piece('mine-1', 0, 0, 0);
+  const first = set(0, 0, [mineA, ...ringOf(mineA).map(c => piece('blank', c.q, c.r, 0))], 'Mine 1: a belt at every exit');
+  first.slice(1).forEach((b, k) => {
+    for (let i = 0; i < 12; i++) {
+      const n = adjAt(b.coord, 0, i, first);
+      if (!n || pointRole(n.piece, n.pos) !== 'ore_output') continue;
+      belts.push(belt(b, i, (i + (i % 2 ? [5, 3, 4][k % 3]! : [7, 9, 8][k % 3]!)) % 12, k % 4));
+    }
+  });
+  section('mine-belts', -72, 142, -104, 104);
+
+  // Mine 1 again, with buildings against its exits, each turned so that a certain input faces one.
+  const mineB: BoardPiece = { ...piece('mine-1', 0, 0, 0), id: 'mine-1b' };
+  const met = (kind: PieceKind, c: { q: number; r: number }, want: number): BoardPiece => {
+    const p = piece(kind, c.q, c.r, 0, own());
+    let best = p, score = -1;
+    for (let rot = 0; rot < 6; rot++) {
+      let n = 0;
+      positionsWithRole(p, 'input_buffer').forEach((pos, slot) => { const a = adjAt(p.coord, rot, pos, [mineB]); if (a && pointRole(a.piece, a.pos) === 'ore_output') n += slot === want ? 3 : 1; });
+      if (n > score) { score = n; best = { ...p, rotation: rot }; }
+    }
+    return best;
+  };
+  const guests: readonly (readonly [PieceKind, number])[] = [['sphereFact', 1], ['tesseractFact', 2], ['plateFact', 0], ['sphereFact', 1], ['powerPlant', 0], ['tesseractFact', 1], ['sphereFact', 0], ['tesseractFact', 2]];
+  set(290, 0, [mineB, ...ringOf(mineB).map((c, i) => met(...([guests[i % 8]![0], c, guests[i % 8]![1]] as const)))], 'Mine 1: buildings at its exits');
+  section('mine-buildings', 218, 432, -104, 104);
+
+  // Building against building.
+  const pairs: readonly (readonly [PieceKind, number, PieceKind, number, string])[] = [
+    ['plateFact', 7, 'plateFact', 0, 'Output, straight input'], ['plateFact', 7, 'sphereFact', 2, 'Output, slanted input'], ['sphereFact', 7, 'tesseractFact', 2, 'Output, slanted input'],
+    ['tesseractFact', 11, 'powerPlant', 0, 'Two inputs'], ['tesseractFact', 11, 'sphereFact', 2, 'Two inputs'],
+  ];
+  pairs.forEach(([a, pa, b, pb, text], i) => {
+    set(-34 + (i % 3) * 158, 172 + Math.floor(i / 3) * 104, [piece(a, 0, 0, right(pa), own()), piece(b, 1, 0, left(pb), own())], text);
+  });
+  // Two Mines, exits against exits.
+  const m2 = piece('mine-2', 0, 0, 0), dir = pieceCells(m2)[1]!;
+  set(-34 + 2 * 158 + 172, 276, [m2, { ...piece('mine-3', -dir.q, -dir.r, 0), rotation: 1 }], 'Two Mines');
+  section('buildings', -72, 560, 128, 320);
+
+  // Belts into every kind of input, and out of an output: straight and curved.
+  const into: readonly (readonly [PieceKind, number, number, string])[] = [
+    ['plateFact', 0, 5, 'Straight belt, input'], ['plateFact', 0, 3, 'Curved belt, input'], ['sphereFact', 2, 5, 'Sphere, input 2'], ['sphereFact', 2, 9, 'Sphere, input 2, curved'],
+    ['tesseractFact', 2, 3, 'Tesseract, input 2'], ['tesseractFact', 11, 7, 'Tesseract, input 3'], ['tesseractFact', 11, 9, 'Tesseract, input 3, curved'], ['powerPlant', 0, 8, 'Power Plant'],
+    ['sphereFact', 7, 7, 'Output, straight belt'], ['tesseractFact', 7, 9, 'Output, curved belt'], ['plateFact', 7, 4, 'Output, belt curved back'],
+  ];
+  into.forEach(([kind, pos, step, text], i) => {
+    // The blank lies left of an input, right of an output.
+    const x = -34 + (i % 4) * 158, z = 400 + Math.floor(i / 4) * 104;
+    const here = pos === 7 ? set(x, z, [piece(kind, 0, 0, right(pos), own()), piece('blank', 1, 0)], text) : set(x, z, [piece('blank', 0, 0), piece(kind, 1, 0, left(pos), own())], text);
+    const b = here.find(p => p.type === 'blank')!;
+    const at = Array.from({ length: 12 }, (_, k) => k).find(k => { const n = adjAt(b.coord, 0, k, here); return n?.pos === pos; })!;
+    belts.push(belt(b, at, (at + step) % 12, 0));
+  });
+  section('belts', -72, 546, 356, 652);
+
+  // Ends: joined to the same player's belt; loose; at another player's belt; at a building only another player has claimed; at nobody's; at a point where nothing attaches.
+  const row = (k: number, text: string, pieces: readonly BoardPiece[]): readonly BoardPiece[] => set(-34 + (k % 4) * 158, 712 + Math.floor(k / 4) * 104, pieces, text);
+  const blank2 = (): BoardPiece[] => [piece('blank', 0, 0), piece('blank', 1, 0)];
+  const a = row(0, 'Joined', blank2()); belts.push(belt(a[0]!, 1, 6, 0), belt(a[0]!, 10, 7, 0), belt(a[1]!, 1, 9, 0), belt(a[1]!, 0, 5, 0));
+  const b = row(1, 'Loose', blank2()); belts.push(belt(b[0]!, 1, 6, 0), belt(b[0]!, 10, 7, 0));
+  const c = row(2, 'Two players', blank2()); belts.push(belt(c[0]!, 1, 6, 0), belt(c[1]!, 1, 9, 1));
+  const d = row(3, "Another player's building", [piece('blank', 0, 0), piece('plateFact', 1, 0, 0, { claims: [[1, 7]] })]); belts.push(belt(d[0]!, 0, 7, 0), belt(d[0]!, 9, 6, 0));
+  const e = row(4, "Nobody's building", [piece('blank', 0, 0), piece('sphereFact', 1, 0, 0)]); belts.push(belt(e[0]!, 0, 7, 0), belt(e[0]!, 2, 6, 1));
+  const f = row(5, 'A Mine without an exit there', [{ ...piece('mine-2', 0, 0, 0), id: 'mine-2b' }, piece('blank', dir.q * 2, dir.r * 2)]); belts.push(belt(f[1]!, 0, 7, 2), belt(f[1]!, 1, 4, 0));
+  section('ends', -72, 546, 668, 860);
+  return { ...none, note: 'Every pair of ways that can meet', mineCount: 3, board, belts, players: NO_PLAYERS, shift, labels, sections, cargoEvery: 0, el: 60 };
+}
+
 export function makeStage(view: View, design: Design | null): Stage {
   nextId = 0; nextBelt = 0;
   switch (view) {
@@ -279,5 +380,6 @@ export function makeStage(view: View, design: Design | null): Stage {
     case 'belts': return beltsView();
     case 'parts': return partsView();
     case 'seams': return seams();
+    case 'joins': return joins();
   }
 }
