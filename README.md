@@ -2,7 +2,7 @@
 
 An online, isometric 3D version of the board game **Factory Spaghetti** (2–6 players). The aim is a game that looks and plays like the physical, 3D-printed game: the same pieces on the table and the same steps in a turn, with only legal moves on offer.
 
-![A Mine in the look Orbital Survey, with belts of all four players winding around it, each belt arching over the belts it crosses](docs/screens/v0205-belts-mine.png)
+![A Mine in the look Regolith Colony: conveyor belts curve out of it, run through the buildings and arch over each other](docs/screens/v0205-belts-mine.png)
 
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
@@ -14,32 +14,32 @@ The digital version is **0.2.05** and it plays **Factory Spaghetti rules v0.71**
 
 The start menu, with a game of bots being played on the table behind it. The background shows the five looks of the board in turn, starting with Regolith Colony:
 
-![The start menu on a desktop, with a game in the look Orbital Survey on the table behind it](docs/screens/v0205-menu-desktop.png)
+![The start menu on a desktop, with a game in the look Regolith Colony on the table behind it](docs/screens/v0205-menu-desktop.png)
 
 The game on a desktop, in the middle of a game on your Actions step: the other players along the top, the turn order and the bank at the sides, and your Control Modules, components, materials and Leverage cards along the bottom.
 
-![The game screen on a desktop, in the look Orbital Survey](docs/screens/v0205-desktop-actions.png)
+![The game screen on a desktop, in the look Regolith Colony](docs/screens/v0205-desktop-actions.png)
 
-The spaghetti: late in a game the belts of all four players wind from the Mines through factories and across each other, and where belts cross, the one laid later arches over the others. Here in the look Regolith Colony. (This board and the one at the top of the page were made up for the pictures, with every belt laid as a legal move; `dev/spaghetti.html` rebuilds them.)
+The spaghetti: late in a game the belts of all four players wind from the Mines through factories and across each other, and where belts cross, the one laid later arches over the others. Here in the look Orbital Survey. (This board and the one at the top of the page were made up for the pictures, with every belt laid as a legal move; `dev/spaghetti.html` rebuilds them.)
 
-![A late-game board in the look Regolith Colony, with belts of four colours crossing between two Mines](docs/screens/v0205-belts-wide.png)
+![A late-game board in the look Orbital Survey, with belts of four colours crossing between two Mines](docs/screens/v0205-belts-wide.png)
 
 ### Looks of the board
 
-The host chooses one of five looks for everyone at the table, in the lobby or during the game: two are like printed cardboard, two are 3D worlds, and one is the original 3D-printed game. The pictures show the same board in each look.
-
-Like printed cardboard: **Orbital Survey** and **Mainboard**.
-
-<p>
-<img src="docs/screens/v0205-look-survey.png" width="49%" alt="Orbital Survey: the buildings of a base on an asteroid, photographed from above">
-<img src="docs/screens/v0205-look-mainboard.png" width="49%" alt="Mainboard: the same board as one large, dark circuit board">
-</p>
+The host chooses one of five looks for everyone at the table, in the lobby or during the game: two are 3D worlds, two are like printed cardboard, and one is the original 3D-printed game. The pictures show the same board in each look.
 
 3D worlds: **Regolith Colony** (the look of new games) and **Frost Moon**.
 
 <p>
-<img src="docs/screens/v0205-look-colony.png" width="49%" alt="Regolith Colony: the same board as a moon base with white buildings and conveyor belts">
+<img src="docs/screens/v0205-look-colony.png" width="49%" alt="Regolith Colony: the board as a moon base with white buildings and conveyor belts">
 <img src="docs/screens/v0205-look-frost.png" width="49%" alt="Frost Moon: the same board on a blue ice moon at night, with glowing belts">
+</p>
+
+Like printed cardboard: **Orbital Survey** and **Mainboard**.
+
+<p>
+<img src="docs/screens/v0205-look-survey.png" width="49%" alt="Orbital Survey: the same board as a base on an asteroid, photographed from above">
+<img src="docs/screens/v0205-look-mainboard.png" width="49%" alt="Mainboard: the same board as one large, dark circuit board">
 </p>
 
 The original pieces: **3D-printed**.
