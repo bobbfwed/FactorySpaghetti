@@ -2,11 +2,12 @@
  "design": "flat-circuit",
  "pxPerMm": 10,
  "bleed": 3,
- "source": "2f1c0925d2c4502b",
+ "source": "7cea357c3c3553ea",
  "sourceFiles": [
   "src/themes/lib/face.ts",
   "src/themes/lib/flat.ts",
   "src/themes/lib/noise.ts",
+  "src/themes/lib/pieceInfo.ts",
   "src/themes/mainboard/chips.ts",
   "src/themes/mainboard/index.ts",
   "src/themes/mainboard/parts.ts",

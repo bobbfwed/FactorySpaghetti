@@ -2,11 +2,12 @@
  "design": "flat-survey",
  "pxPerMm": 10,
  "bleed": 3,
- "source": "14c373f08fb9dfa6",
+ "source": "8b48fde5968f3fe6",
  "sourceFiles": [
   "src/themes/lib/face.ts",
   "src/themes/lib/flat.ts",
   "src/themes/lib/noise.ts",
+  "src/themes/lib/pieceInfo.ts",
   "src/themes/shared-survey/common.ts",
   "src/themes/survey/index.ts"
  ],
