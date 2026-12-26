@@ -18,7 +18,9 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 **Better**
 - The introduction shows Regolith Colony, and the game guide shows the look of the game you are in.
 - In Regolith Colony and Frost Moon, a belt that crosses a building's piece runs under the ground, so it no longer looks as if it goes into the building. Its path shows faintly through the ground.
-- In the new looks, belts, buildings and Mines join in one smooth curve. In the 3D worlds a barrier stands at a belt's end only when it connects to nothing.
+- In the new looks, belts, buildings and Mines join in one smooth curve.
+- In Regolith Colony and Frost Moon, a barrier stands at every belt end, input and output that connects to nothing. You see it while you try a board piece, before you place it: turn the piece, and the barriers show at once what would connect and what would not.
+- In the same two looks, a building's conveyor ends in the Teleporter that stands on it, so you can see that nothing arrives there from the next piece any more.
 - Laying a belt on a crowded board is smoother.
 
 ## 0.2.04 · 23 December 2026

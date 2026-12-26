@@ -196,9 +196,10 @@ Rules that follow from this:
   between belts, buildings and Mines in the new looks, and barriers only at belt ends that connect to
   nothing; and then, in a second round, belts that run under buildings in the 3D looks, clearer belt
   connection points in Regolith Colony, the look of the game in the guide and Regolith Colony in the
-  introduction, and the look Mainboard taken out. The pushes that carry them have product code without a
-  bump. The tag `v0.2.05` stays on the
-  first commit. From then on the steps above apply with no exception: the next release is 0.2.6.
+  introduction, and the look Mainboard taken out; and on 2026-12-26, in a third round ("include all of
+  these changes in 0.2.05"), barriers in the 3D looks at every input and output that connects to nothing,
+  also while a piece is tried, and conveyors that end at a Teleporter. The pushes that carry them have
+  product code without a bump. The tag `v0.2.05` stays on the first commit. From then on the steps above apply with no exception: the next release is 0.2.6.
 
 ## Release tags
 
