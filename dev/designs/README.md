@@ -40,6 +40,8 @@ node tools/designs/shoot.mjs <flat id> --only --print all  # 300 dpi faces with 
 ```
 About 5 s for a 3D design, 15 s for a flat one. Each run has its own server and browser, so several may run at once. Page errors are printed and the exit code is 1. `current` is today's printed set, for comparison. **Look at your pictures** (Read tool) and use `--extra` close-ups: `focus=` takes a kind (`sphereFact`, `sphereFact:4` for the fourth) or a section of `parts` (`belts`, `buildings`, `small`); `az`, `el` in degrees; `zoom` (1 = all); `t` seconds. In `belts`, building number 1 of each kind has one straight belt, 2 a curved one, 3 two that cross, 4 as many as fit.
 
+How ways meet at the edges (belts, inputs, outputs, Mine exits in every pairing): `--views joins` gives the sheet and a closer picture of each of its sections (`mine-belts`, `mine-buildings`, `buildings`, `belts`, `ends`).
+
 To see it live: `npx vite`, then `/dev/designs.html?design=<id>&view=board` (left and right arrow keys flip between designs, the camera stays).
 
 Types: `npx tsc --noEmit -p dev/designs`. The boards are stored in `boards/*.json`, written by `boards/make.ts`.

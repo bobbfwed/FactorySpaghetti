@@ -6,6 +6,7 @@ import { TOP } from '../shared-colony/kit';
 import { BELT, SPEED, SURFACE, runBelts } from './materials';
 import { parts } from './parts';
 import { MEEPLE, buildPiece } from './pieces';
+import { overWays } from './plan';
 import { seats } from './seats';
 
 /** The table: the dark plain the base stands on, under a black sky. */
@@ -43,6 +44,7 @@ const design: SolidDesign = {
     return s ? { x: s.x, z: s.z, y: TOP + 0.75 } : { ...MEEPLE, y: TOP };
   },
   materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + SURFACE }),
+  beltLift: overWays,
   teleporterY: TOP,
   // The conveyors run: one texture offset for all of them.
   tick: runBelts,

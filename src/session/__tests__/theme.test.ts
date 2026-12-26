@@ -23,8 +23,8 @@ const resumed = (save: SaveEnvelope): HostSession =>
   new HostSession({ code: 'RESUM', hostName: 'Ann', hostToken: 'tok-ann-0123456789', room: save.room, mode: 'resume', hostSeat: 0, scheduler: new ManualScheduler() });
 
 describe('the host chooses the look of the board', () => {
-  it('a new room has Orbital Survey, the first of the list; a room that says no look has the 3D-printed one', () => {
-    expect([defaultSettings().theme, NEW_GAME_THEME, THEMES[0]!.id]).toEqual(['survey', 'survey', 'survey']);
+  it('a new room has Regolith Colony, the first of the list; a room that says no look has the 3D-printed one', () => {
+    expect([defaultSettings().theme, NEW_GAME_THEME, THEMES[0]!.id]).toEqual(['colony', 'colony', 'colony']);
     const old: Partial<Room['settings']> = defaultSettings();
     delete old.theme;
     expect([normalizeSettings(old as Room['settings']).theme, UNSAID_THEME]).toEqual(['printed', 'printed']);
@@ -52,7 +52,7 @@ describe('the host chooses the look of the board', () => {
     for (const bad of ['', 'gold', 'toString', 3, null, {}, ['frost']]) {
       expect(await me.configure({ theme: bad as never, playerCount: 2 })).toMatchObject({ ok: false, error: { code: 'BAD_SETTINGS' } });
     }
-    expect(host.room.settings).toMatchObject({ theme: 'survey', playerCount: 4 });
+    expect(host.room.settings).toMatchObject({ theme: NEW_GAME_THEME, playerCount: 4 });
     host.dispose();
   });
 
@@ -64,15 +64,15 @@ describe('the host chooses the look of the board', () => {
     expect((await me.start()).ok).toBe(true);
     await settle();
     const { seq, log } = host.room;
-    expect(await me.configure({ theme: 'colony' })).toEqual({ ok: true });
+    expect(await me.configure({ theme: 'survey' })).toEqual({ ok: true });
     await settle();
     expect(bea.room!.phase).toBe('playing');
-    expect(bea.room!.settings.theme).toBe('colony');
+    expect(bea.room!.settings.theme).toBe('survey');
     expect(host.room.seq).toBe(seq);
     expect(host.room.log).toEqual(log);
     expect(await bea.configure({ theme: 'frost' })).toMatchObject({ ok: false, error: { code: 'NOT_HOST' } });
     expect(await me.configure({ theme: 'frost', stepTimeoutMs: 40_000 })).toMatchObject({ ok: false, error: { code: 'NOT_IN_LOBBY' } });
-    expect(host.room.settings.theme).toBe('colony');
+    expect(host.room.settings.theme).toBe('survey');
     host.dispose();
   });
 

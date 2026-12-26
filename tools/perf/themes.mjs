@@ -149,6 +149,15 @@ try {
         t.animateTo(g, steps, 1);
         return new Promise(r => setTimeout(r, 1500));
       });
+      // Ore on its way out of the Mine in the middle, at three moments of every exit.
+      await step('close-ore', () => {
+        const { table: t, game: g } = window.__shot, steps = [];
+        for (const m of g.board.filter(p => p.type === 'mine')) for (const path of window.__shot.minePaths(m)) {
+          for (const at of [0, 450, 900]) steps.push({ kind: 'flow', material: 'ore', path, toPieceId: 'none', slot: 0, fromPieceId: null, at, dur: 2400 });
+        }
+        t.animateTo(g, steps, 1);
+        return new Promise(r => setTimeout(r, 1500));
+      });
       await page.close();
     }
     const game = async (name, query, act) => {

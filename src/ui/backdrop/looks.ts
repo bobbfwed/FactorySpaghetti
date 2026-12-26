@@ -9,7 +9,7 @@
 import { NEW_GAME_THEME, type ThemeId } from '../../themes';
 
 /** The turn on the menu: first the look of new games, then a 3D world and a chit board by turns, the printed pieces last. */
-export const LOOK_ORDER: readonly ThemeId[] = [NEW_GAME_THEME, 'colony', 'mainboard', 'frost', 'printed'];
+export const LOOK_ORDER: readonly ThemeId[] = [NEW_GAME_THEME, 'survey', 'frost', 'mainboard', 'printed'];
 
 /** The look after `id` in the turn. */
 export const lookAfter = (id: ThemeId): ThemeId => LOOK_ORDER[(LOOK_ORDER.indexOf(id) + 1) % LOOK_ORDER.length]!;

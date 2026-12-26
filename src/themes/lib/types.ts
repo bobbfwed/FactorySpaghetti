@@ -58,9 +58,17 @@ export interface Stub {
   readonly dir: P2;
   /** ... for this many mm, until it meets the module square. */
   readonly length: number;
+  /**
+   * The way the stub should be drawn: from the connection point on the tile's edge inwards to the module
+   * square, a curve of the same family as the belts. It crosses the edge square to it, exactly at the
+   * point, and runs straight for the first JOIN_STRAIGHT mm, so it goes on into whatever lies across the
+   * edge (a belt, a Mine's exit, another building) as one belt goes on into the next. A design whose
+   * building has walls elsewhere makes its own with stubWay (pieceInfo.ts).
+   */
+  readonly path: readonly P2[];
   /** Where its material lies (centre). Keep it readable: 13 mm wide, 11 mm deep. */
   readonly material: P2;
-  /** Where a Teleporter stands on it: centre and yaw (rotation.y), about 11.3 x 7.8 mm, 8.9 mm tall. */
+  /** Where a Teleporter stands on it: centre and yaw (rotation.y), about 11.3 x 7.8 mm, 8.9 mm tall: on the straight part of the way, square to the edge. */
   readonly teleporter: { readonly x: number; readonly z: number; readonly yaw: number };
 }
 
@@ -98,10 +106,13 @@ export interface PieceInfo {
 /** What an end of a belt meets across the edge. */
 export interface BeltEnd {
   readonly pos: number;
-  /** 'belt': another belt; 'input' / 'output' of a building; 'ore': a mine's exit; 'none': a loose end. */
+  /**
+   * What it is joined to, by the game's rules (belts.ts): 'belt': a belt of the same player; 'input' /
+   * 'output' of a building its owner may use (their own, or one nobody has claimed); 'ore': a Mine's
+   * exit. 'none': an end that connects to nothing, whatever lies there: no piece, a point where nothing
+   * attaches, another player's belt, a building only others have claimed. Only a 'none' end is closed off.
+   */
   readonly joins: 'belt' | 'input' | 'output' | 'ore' | 'none';
-  /** joins 'belt': that belt's colour (it may belong to another player). */
-  readonly color?: PlayerColor;
 }
 
 export interface BeltFrame {
@@ -137,6 +148,11 @@ export interface PieceBelt {
   readonly prev: BeltEnd; readonly next: BeltEnd;
   /** How far along its whole chain this belt's s = s0 is: use `chainStart + (s - s0)` so patterns run on from belt to belt. */
   readonly chainStart: number;
+  /**
+   * The length of its whole chain when it ends at an input, else 0: an input's own pattern begins at the
+   * tile's edge, so stretch the belts' pattern a little to end on a whole repeat there (`fitted`).
+   */
+  readonly chainLength: number;
   /** Width and height of the design's belts (SolidDesign.beltSize), for the corridor helpers. */
   readonly size: BeltSize;
   /** Material riding on it at the start (the viewer draws and moves it, see beltSpeed). */

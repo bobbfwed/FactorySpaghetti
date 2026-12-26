@@ -16,7 +16,8 @@
 //   voice clips (voice/*.mp3)  stored copy first, else fetched and stored (their own store)
 //   pictures of a look of the board (themes/<look>/...)  stored copy of this version first, else
 //                              fetched and stored (their own store; an older copy when offline);
-//                              the look new games start with is among the files of this version
+//                              the pictures of the look new games start with would be among the files
+//                              of this version (Regolith Colony is drawn by code and has none)
 //   files of this version      from this version's store (they match the running scripts)
 //   other same-origin GETs     network first, stored copy when offline
 //   anything cross-origin      never touched (the PeerJS broker, STUN/TURN, ...)
@@ -35,7 +36,7 @@ const RUNTIME_CACHE = `${PREFIX}runtime-v1`; // same-origin files outside the bu
 // after their content, so a stored clip is never stale. A new set of clips gets a new store.
 const VOICE_CACHE = `${PREFIX}voice-${VOICE_VERSION}`;
 // The pictures of the looks of the board (some megabytes a look), stored as a look is first used, never
-// at install (but for the look of new games, which is in PRECACHE). Each copy carries its revision, so a new version fetches again only what changed.
+// at install (but for pictures of the look of new games, which would be in PRECACHE). Each copy carries its revision, so a new version fetches again only what changed.
 const THEME_CACHE = `${PREFIX}themes-v1`;
 const REV_HEADER = 'X-FS-Rev';
 
@@ -99,15 +100,16 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((names) =>
-        Promise.all(
+      .then(async (names) => {
+        await keepInstalledThemeFiles(names).catch(() => undefined);
+        await Promise.all(
           names
             // Only our own caches: other sites on the same github.io origin share this storage.
             // (the stores of older voice clip sets go too; this set's stays)
             .filter((name) => name.startsWith(PREFIX) && name !== SHELL_CACHE && name !== RUNTIME_CACHE && name !== VOICE_CACHE && name !== THEME_CACHE)
             .map((name) => caches.delete(name)),
-        ),
-      )
+        );
+      })
       .then(() => dropOldThemeFiles().catch(() => undefined))
       .then(() => self.clients.claim()),
   );
@@ -121,6 +123,23 @@ self.addEventListener('message', (event) => {
     offlineStatus().then((status) => event.ports[0].postMessage(status));
   }
 });
+
+/**
+ * Pictures of a look that an older version stored at install (its look of new games then) and this one
+ * does not: kept with the other used looks before the older store goes, so the look still works offline
+ * after the update. Each keeps its revision, so a changed picture is fetched again when next used.
+ */
+async function keepInstalledThemeFiles(names) {
+  const cache = await caches.open(THEME_CACHE);
+  for (const name of names.filter((n) => n.startsWith(`${PREFIX}shell-`) && n !== SHELL_CACHE)) {
+    const old = await caches.open(name);
+    for (const request of await old.keys()) {
+      if (!THEME_REVS.has(request.url) || (await cache.match(request.url))) continue;
+      const hit = await old.match(request.url);
+      if (hit) await cache.put(request.url, hit);
+    }
+  }
+}
 
 /**
  * Stored pictures of looks that this version no longer has (or has in its own store), and the copies an

@@ -6,12 +6,13 @@
 // Every part is one or two meshes of the theme's four materials, and exists in a `far` form.
 
 import * as THREE from 'three';
+import { fitted } from '../lib/belts';
 import { FACE_VIEWER, type Detail, type Material, type Parts, type PieceBelt, type PieceInfo, type Seat } from '../lib/types';
 import { GREEN, TAU, TOP, boltShape, dieFaces, lay, pips, roundedPoly, shade } from '../shared-colony/kit';
-import { BELT, BELT_LAMP, BELT_PLAIN, C, FINISH, numeralRect } from './materials';
+import { ALONG, BELT, BELT_LAMP, BELT_PLAIN, C, FINISH, numeralRect } from './materials';
 import { bay, tesseract } from './pieces';
 import { TILT, standing, type BaySeat, type Screen } from './seats';
-import { Bag, Kit, box, cyl, disc, flat, ring, rod, stone, trough } from './shapes';
+import { Bag, Kit, box, cyl, disc, flat, ring, rod, stone, tie, trough } from './shapes';
 
 const quad = (w: number, d: number): THREE.BufferGeometry => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
 
@@ -23,19 +24,20 @@ function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
   trough(k.belt, b, b.color, k.far);
   const across = (s: number): number => { const f = b.at(s); return Math.atan2(f.tx, f.tz); };
   if (!k.far) {
-    // A tie under it every 12 mm of the chain: it reaches down into the ground, so over a crater it is a trestle. Where the belt climbs over another it stands on two legs instead.
-    for (let u = Math.ceil((b.chainStart - 6) / 12) * 12 + 6; u < b.chainStart + (b.s1 - b.s0); u += 12) {
-      const s = b.s0 + u - b.chainStart;
+    // A tie under every arrow head. Where the belt climbs over another it stands on two legs instead.
+    const fit = fitted(b, ALONG), start = b.chainStart * fit;
+    for (let u = Math.ceil(start / ALONG - 0.5) * ALONG + ALONG / 2; u < start + (b.s1 - b.s0) * fit; u += ALONG) {
+      const s = b.s0 + (u - start) / fit;
       if (s < b.s0 + 1.2 || s > b.s1 - 1.2) continue;
       const f = b.at(s), lift = f.y - TOP;
-      if (lift < 0.25) k.belt.add(box(BELT.width + 1.7, 3.4, 1.3), C.steel, { x: f.x, y: TOP - 2.5, z: f.z, yaw: across(s) }, plain);
+      if (lift < 0.25) tie(k.belt, b, s);
       else if (lift < 1.3) for (const side of [-1, 1]) k.belt.add(box(1.1, lift + 3.3, 1.4), C.steel, { x: f.x - f.tz * side * (w + 0.35), y: TOP - 2.5, z: f.z + f.tx * side * (w + 0.35), yaw: across(s) }, plain);
     }
   }
-  // Each end: a coupling where it is joined, a stop with two lamps where it ends loose.
+  // An end that connects to nothing: a stop with two lamps. A joined end has nothing at all, so the band runs on across the edge.
   for (const [end, s, dir] of [[b.prev, b.s0, 1], [b.next, b.s1, -1]] as const) {
-    const loose = end.joins === 'none', at = s + dir * (loose ? 0.75 : 0.24), f = b.at(at), yaw = across(at);
-    if (!loose) { if (!k.far) k.belt.add(box(BELT.width + 0.9, BELT.height + 0.35, 0.48), C.white, { x: f.x, y: f.y, z: f.z, yaw }, plain); continue; }
+    if (end.joins !== 'none') continue;
+    const at = s + dir * 0.75, f = b.at(at), yaw = across(at);
     k.belt.add(box(BELT.width + 1.2, BELT.height + 1, 1.5), C.white, { x: f.x, y: f.y, z: f.z, yaw }, plain);
     if (!k.far) for (const side of [-1, 1]) k.belt.add(quad(1.4, 1.1), C.light, { x: f.x - f.tz * side * (w - 0.6), y: f.y + BELT.height + 1.03, z: f.z + f.tx * side * (w - 0.6), yaw }, lit);
   }

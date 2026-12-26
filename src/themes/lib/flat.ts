@@ -181,6 +181,65 @@ export function polyline(ctx: Ctx, pts: readonly P2[], curve = false): void {
   });
 }
 
+// ── Ways: inputs, outputs and mine exits, drawn along Stub.path and Track.points ────────────────
+
+/** How far apart the arrows of a way stand (mm). The first stands half of it in from the tile's edge, so the rhythm runs on across every seam. */
+export const WAY_PITCH = 5.4;
+
+/** A line made longer at both ends, straight on: `before` and `after` in mm (negative: made shorter). */
+export function runOn(pts: readonly P2[], before: number, after: number): P2[] {
+  const grow = (l: readonly P2[], d: number): P2[] => {
+    const a = l[0]!, b = l[1]!, n = Math.hypot(a.x - b.x, a.z - b.z) || 1;
+    if (d > 0) return [{ x: a.x + ((a.x - b.x) / n) * d, z: a.z + ((a.z - b.z) / n) * d }, ...l];
+    if (d === 0) return l.slice();
+    let left = -d;
+    for (let i = 1; i < l.length; i++) {
+      const p = l[i - 1]!, q = l[i]!, m = Math.hypot(q.x - p.x, q.z - p.z);
+      if (m > left) return [{ x: p.x + ((q.x - p.x) * left) / m, z: p.z + ((q.z - p.z) * left) / m }, ...l.slice(i)];
+      left -= m;
+    }
+    return l.slice(-2);
+  };
+  const line = pts.filter((q, i) => i === 0 || Math.hypot(q.x - pts[i - 1]!.x, q.z - pts[i - 1]!.z) > 1e-6); // a point twice has no direction
+  return grow(grow(line, before).reverse(), after).reverse();
+}
+
+export interface WayPoint extends P2 { readonly tx: number; readonly tz: number; /** mm from the line's start. */ readonly s: number }
+/** The place `s` mm along a line, with the direction there; null past its end. */
+export function alongWay(pts: readonly P2[], s: number): WayPoint | null {
+  let run = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!, b = pts[i]!, l = Math.hypot(b.x - a.x, b.z - a.z);
+    if (l < 1e-9) continue;
+    if (run + l >= s) { const tx = (b.x - a.x) / l, tz = (b.z - a.z) / l; return { x: a.x + tx * (s - run), z: a.z + tz * (s - run), tx, tz, s }; }
+    run += l;
+  }
+  return null;
+}
+/**
+ * The arrows of a piece's ways: every WAY_PITCH mm, the first half of that in from the tile's edge
+ * (which lies `edge` mm along each line). Where two ways of a mine share their beginning, only the
+ * longer one has arrows there.
+ */
+export function wayArrows(ways: readonly (readonly P2[])[], edge: number): WayPoint[][] {
+  const all = ways.map(pts => { const out: WayPoint[] = []; for (let s = WAY_PITCH / 2, a; (a = alongWay(pts, edge + s)); s += WAY_PITCH) out.push(a); return out; });
+  return all.map((list, i) => list.filter((a, k) => k === 0 || !all.some((o, j) => (o.length > list.length || (o.length === list.length && j < i))
+    && o.some(b => Math.hypot(a.x - b.x, a.z - b.z) < 5.6))));
+}
+/** Where a line first gets to a place `inside` says yes to, with its direction there: where a door, gate or clamp belongs. Its last point if it never does. */
+export function wayMeets(pts: readonly P2[], inside: (x: number, z: number) => boolean): WayPoint {
+  let run = 0, last: WayPoint = { ...pts[0]!, tx: 1, tz: 0, s: 0 };
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!, b = pts[i]!, l = Math.hypot(b.x - a.x, b.z - a.z);
+    if (l < 1e-9) continue;
+    const tx = (b.x - a.x) / l, tz = (b.z - a.z) / l;
+    for (let d = 0; d < l; d += 0.1) if (inside(a.x + tx * d, a.z + tz * d)) return { x: a.x + tx * d, z: a.z + tz * d, tx, tz, s: run + d };
+    run += l;
+    last = { x: b.x, z: b.z, tx, tz, s: run };
+  }
+  return last;
+}
+
 // ── The belt holes ──────────────────────────────────────────────────────────────────────────────
 
 /**

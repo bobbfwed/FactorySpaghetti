@@ -886,64 +886,64 @@ describe('gameEntry: how a game screen opens after the menu', () => {
 describe('BackdropPlayer: the look of the board', () => {
   it('the board first shows once its first look (that of new games) is there, out of sight until then', async () => {
     const r = rig();
-    r.table.hold.add('survey');
+    r.table.hold.add('colony');
     await boardUp(r);
     expect(r.view.board).toBe(false);
     expect(r.table.shown).not.toBeNull();
     r.clock.advance(5000);
     expect(r.view.board).toBe(false);
-    r.table.late.get('survey')!();
+    r.table.late.get('colony')!();
     await r.settle();
     expect(r.view.board).toBe(true);
-    expect(r.table.looks).toEqual([['survey', 0]]);
+    expect(r.table.looks).toEqual([['colony', 0]]);
     expect(r.player.stats.clips).toHaveLength(1);
   });
 
   it('a first look that takes too long: the board shows as the table has it, and the look fades in when it comes', async () => {
     const r = rig();
-    r.table.hold.add('survey');
+    r.table.hold.add('colony');
     await boardUp(r);
     play(r, B.lookWaitMs);
     expect(r.view.board).toBe(true);
-    r.table.late.get('survey')!();
+    r.table.late.get('colony')!();
     await r.settle();
-    expect(r.table.looks).toEqual([['survey', B.lookFadeMs]]);
+    expect(r.table.looks).toEqual([['colony', B.lookFadeMs]]);
   });
 
   it('in turn: the bots finish their move and wait with the next one, and go on once the look is there', async () => {
     const r = rig({ lookMs: 5000 });
     await boardUp(r);
-    r.table.hold.add('colony');
+    r.table.hold.add('survey');
     play(r, 4000);
     while (!r.table.animating) r.clock.advance(1);
     expect(r.clock.t).toBeLessThan(5000);
     r.clock.advance(1100); // its turn comes in the middle of a move
     await r.settle();
-    expect(r.table.late.has('colony')).toBe(false);
+    expect(r.table.late.has('survey')).toBe(false);
     r.table.end();
     r.clock.advance(60);
     await r.settle();
-    expect(r.table.late.has('colony')).toBe(true);
+    expect(r.table.late.has('survey')).toBe(true);
     expect(r.table.follow).toBeNull();
     const moves = r.player.stats.moves;
     play(r, B.lookRestMs - 200);
     expect(r.player.stats.moves).toBe(moves);
-    r.table.late.get('colony')!();
+    r.table.late.get('survey')!();
     await r.settle();
-    expect(r.table.look).toBe('colony');
+    expect(r.table.look).toBe('survey');
     play(r, B.restMs + 100);
     expect(r.player.stats.moves).toBeGreaterThan(moves);
   });
 
   it('a look that takes long holds the bots up only for a moment', async () => {
     const r = rig({ lookMs: 5000 });
-    r.table.hold.add('colony');
+    r.table.hold.add('survey');
     await boardUp(r);
-    while (!r.table.late.has('colony')) { play(r, 16); await r.settle(); }
+    while (!r.table.late.has('survey')) { play(r, 16); await r.settle(); }
     const moves = r.player.stats.moves;
     play(r, B.lookRestMs + B.restMs + 200);
     expect(r.player.stats.moves).toBeGreaterThan(moves);
-    expect(r.table.look).toBe('survey');
+    expect(r.table.look).toBe('colony');
   });
 
   it('the camera rests while one look fades into the next', async () => {
@@ -968,7 +968,7 @@ describe('BackdropPlayer: the look of the board', () => {
     await boardUp(r);
     play(r, 60_000);
     await r.settle();
-    expect(r.table.looks.map(l => l[0])).toEqual(['survey']);
+    expect(r.table.looks.map(l => l[0])).toEqual(['colony']);
     // The look chosen in the lobby is shown all the same, with a quick fade where motion is not wanted.
     r.player.setLook('frost');
     await r.settle();
@@ -1002,6 +1002,6 @@ describe('BackdropPlayer: the look of the board', () => {
     r.clock.advance(B.graceMs + 1);
     r.player.setActive(true);
     await r.settle();
-    expect(r.table.looks.map(l => l[0])).toEqual(['survey', 'frost', 'survey']);
+    expect(r.table.looks.map(l => l[0])).toEqual(['colony', 'frost', 'colony']);
   });
 });

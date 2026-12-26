@@ -19,7 +19,7 @@ const DESIGNS: Readonly<Record<string, FlatDesign>> = { survey, mainboard };
 /** As tools/designs/bake.mjs: the files a theme's pictures are drawn from, and one hash over them. */
 function sourceFiles(dir: string): string[] {
   const walk = (d: string): string[] => readdirSync(join(ROOT, d)).flatMap(f => (statSync(join(ROOT, d, f)).isDirectory() ? walk(`${d}/${f}`) : [`${d}/${f}`]));
-  return [...walk(`src/themes/${dir}`), ...walk(`src/themes/shared-${dir}`), 'src/themes/lib/face.ts', 'src/themes/lib/flat.ts', 'src/themes/lib/noise.ts'].filter(f => !f.includes('__tests__')).sort();
+  return [...walk(`src/themes/${dir}`), ...walk(`src/themes/shared-${dir}`), 'src/themes/lib/face.ts', 'src/themes/lib/flat.ts', 'src/themes/lib/noise.ts', 'src/themes/lib/pieceInfo.ts'].filter(f => !f.includes('__tests__')).sort();
 }
 function sourceHash(files: readonly string[]): string {
   const h = createHash('sha256');

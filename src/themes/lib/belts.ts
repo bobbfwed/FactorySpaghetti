@@ -6,10 +6,10 @@
 // they start from the design's own beltLift, so a belt on a bridge is not lifted again, and one on
 // the ground may pass under it.
 
-import type { Belt, BoardPiece } from '../../engine/state';
+import type { Belt, BoardPiece, PlayerId } from '../../engine/state';
 import type { Material } from '../../engine/config';
 import { FACTORY_RECIPES } from '../../engine/config';
-import { adjAt } from '../../engine/rules/flow';
+import { adjAt, isReservedPoint } from '../../engine/rules/flow';
 import { beltDirections } from '../../engine/rules/beltDirection';
 import { PLAYER_COLOR_HEX, PLAYER_COLOR_IDS, type PlayerColor } from '../../session/playerColors';
 import { POINT_INSET, TILE_TOP, beltCurve, curveFrameAt, pointRole, sampleCurve, type BeltCurve, type XZ } from '../../table/layout';
@@ -126,17 +126,18 @@ export function boardBelts(board: readonly BoardPiece[], belts: readonly Belt[],
   const at = new Map<string, number>();
   belts.forEach((b, i) => { at.set(`${b.pieceId}:${b.fromPoint}`, i); at.set(`${b.pieceId}:${b.toPoint}`, i); });
   const pieces = new Map(board.map(p => [p.id, p]));
-  const joined = (piece: BoardPiece, pos: number): { end: BeltEnd; belt: number | null; piece: BoardPiece | null } => {
-    const n = adjAt(piece.coord, piece.rotation ?? 0, pos, board);
-    if (!n) return { end: { pos, joins: 'none' }, belt: null, piece: null };
+  /** What the end of `owner`'s belt at `pos` of `piece` is joined to: belts of one player join, and a building's input or output is closed to a player who has no part in it while others do (flow.ts). */
+  const joined = (piece: BoardPiece, pos: number, owner: PlayerId): { end: BeltEnd; belt: number | null; piece: BoardPiece | null } => {
+    const none = { end: { pos, joins: 'none' }, belt: null, piece: null } as const, n = adjAt(piece.coord, piece.rotation ?? 0, pos, board);
+    if (!n || isReservedPoint(n.piece, n.pos, owner)) return none;
     const i = at.get(`${n.piece.id}:${n.pos}`);
-    if (i !== undefined) return { end: { pos, joins: 'belt', color: colors[belts[i]!.ownerId]! }, belt: i, piece: n.piece };
+    if (i !== undefined) return belts[i]!.ownerId === owner ? { end: { pos, joins: 'belt' }, belt: i, piece: n.piece } : none;
     const role = pointRole(n.piece, n.pos);
     return { end: { pos, joins: role === 'input_buffer' ? 'input' : role === 'output_buffer' ? 'output' : role === 'ore_output' ? 'ore' : 'none' }, belt: null, piece: n.piece };
   };
 
   // Along each piece: curves and heights.
-  const ends = belts.map((b, i) => ({ prev: joined(pieces.get(b.pieceId)!, dirs[i]!.tail), next: joined(pieces.get(b.pieceId)!, dirs[i]!.head) }));
+  const ends = belts.map((b, i) => ({ prev: joined(pieces.get(b.pieceId)!, dirs[i]!.tail, b.ownerId), next: joined(pieces.get(b.pieceId)!, dirs[i]!.head, b.ownerId) }));
   const lines = belts.map((b, i) => { const p = localPiece(kindOf(pieces.get(b.pieceId)!)); const curve = beltCurve(p, dirs[i]!.tail, dirs[i]!.head); return { curve, line: lineOf(curve) }; });
   const onPiece = new Map<string, number[]>();
   belts.forEach((b, i) => { const l = onPiece.get(b.pieceId); if (l) l.push(i); else onPiece.set(b.pieceId, [i]); });
@@ -189,7 +190,7 @@ export function boardBelts(board: readonly BoardPiece[], belts: readonly Belt[],
       const run = runs[chainOf[i]!]!, first = start[i]!, long = L + 2 * POINT_INSET;
       return {
         id: b.id, pieceId, index, from: dirs[i]!.tail, to: dirs[i]!.head, owner, color: PLAYER_COLOR_HEX[owner], curve, length: L,
-        s0: -POINT_INSET, s1: L + POINT_INSET, at: frame, prev: ends[i]!.prev.end, next: ends[i]!.next.end, chain: chainOf[i]!, chainStart: first, size, lift: Array.from({ length: Math.ceil(L / STEP) + 1 }, (_, q) => up((q / Math.ceil(L / STEP)) * L)),
+        s0: -POINT_INSET, s1: L + POINT_INSET, at: frame, prev: ends[i]!.prev.end, next: ends[i]!.next.end, chain: chainOf[i]!, chainStart: first, chainLength: ends[run.ids[run.ids.length - 1]!]!.next.end.joins === 'input' ? run.length : 0, size, lift: Array.from({ length: Math.ceil(L / STEP) + 1 }, (_, q) => up((q / Math.ceil(L / STEP)) * L)),
         cargo: cargo[runs.indexOf(run)]!.filter(m => m.at >= first && m.at < first + long).map(m => ({ material: m.material, s: m.at - first - POINT_INSET })),
       };
     };
@@ -204,6 +205,9 @@ export function boardBelts(board: readonly BoardPiece[], belts: readonly Belt[],
   const chains = runs.map((r, id): BeltChain => ({ id, belts: r.ids.map(i => all[i]!), length: r.length, loop: r.loop, cargo: cargo[id]! }));
   return { all, chains, byPiece: new Map([...onPiece].map(([id, ids]) => [id, ids.map(i => all[i]!)])) };
 }
+
+/** How much a pattern repeated every `period` mm is stretched along a belt, so that its chain ends at an input on a whole repeat. */
+export const fitted = (b: Pick<PieceBelt, 'chainLength'>, period: number): number => (b.chainLength > 0 ? (Math.max(1, Math.round(b.chainLength / period)) * period) / b.chainLength : 1);
 
 /** Where cargo is on its chain after it has moved: the belt, the distance s along it, and its size (it grows in and shrinks away at the chain's ends). */
 export function onChain(c: BeltChain, at: number): { belt: BoardBelt; s: number; end: number } {

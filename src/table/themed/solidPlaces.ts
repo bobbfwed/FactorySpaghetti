@@ -12,6 +12,7 @@ import type { LiftProfile } from '../beltLift';
 import type { FlowPoint } from '../flowPath';
 import { pieceAt } from '../pick';
 import { PRINTED_PLACES, type Places, type PlannedBelt } from '../places';
+import { alongMineWay, stubPlaces } from './stubPlaces';
 
 type Game = Pick<GameState, 'board' | 'belts'>;
 
@@ -31,22 +32,21 @@ export class DesignBelts {
     return belts;
   }
 
-  /** The state with belts not laid yet, each the newest on its piece. They are the last ones in the result. */
-  planned(game: Game | null, segs: readonly PlannedBelt[]): (BoardBelt | null)[] {
+  /** The state with belts of player `owner` not laid yet, each the newest on its piece. They are the last ones in the result. */
+  planned(game: Game | null, segs: readonly PlannedBelt[], owner = 0): (BoardBelt | null)[] {
     if (!game || segs.length === 0) return segs.map(() => null);
     const laid: Belt[] = [], at: (number | null)[] = segs.map((s, i) => {
       if (!game.board.some(p => p.id === s.pieceId)) return null;
-      laid.push({ id: `\u0000plan-${i}`, ownerId: 0 as PlayerId, pieceId: s.pieceId, fromPoint: s.from, toPoint: s.to });
+      laid.push({ id: `\u0000plan-${i}`, ownerId: owner as PlayerId, pieceId: s.pieceId, fromPoint: s.from, toPoint: s.to });
       return game.belts.length + laid.length - 1;
     });
-    // Only the pieces concerned: their belts and arches; what a planned belt meets does not matter here.
     const all = this.of(this.withPlan(game, laid));
     return at.map(i => (i === null ? null : all.all[i]!));
   }
 
   private plan: { game: Game; key: string; made: Game } | null = null;
   private withPlan(game: Game, laid: readonly Belt[]): Game {
-    const key = laid.map(b => `${b.pieceId}/${b.fromPoint}/${b.toPoint}`).join('|');
+    const key = laid.map(b => `${b.ownerId}/${b.pieceId}/${b.fromPoint}/${b.toPoint}`).join('|');
     if (this.plan?.game.belts !== game.belts || this.plan.game.board !== game.board || this.plan.key !== key) this.plan = { game, key, made: { board: game.board, belts: [...game.belts, ...laid] } };
     return this.plan.made;
   }
@@ -91,11 +91,7 @@ export function solidPlaces(design: SolidDesign, belts: DesignBelts): Places {
       const w = modelToWorld(piecePlacement(piece), spot.x, spot.z);
       return { x: w.x, y: spot.y + 0.05, z: w.z };
     },
-    teleporter: (piece, buffer, slot) => ({ ...PRINTED_PLACES.teleporter(piece, buffer, slot), y: teleY }),
-    portal(piece, buffer, slot) {
-      const p = PRINTED_PLACES.portal(piece, buffer, slot);
-      return { x: p.x, y: p.y + teleY - TILE_TOP, z: p.z };
-    },
+    ...stubPlaces(teleY),
     lifts(game) {
       if (!own) return PRINTED_PLACES.lifts(game);
       const all = belts.of(game);
@@ -109,7 +105,7 @@ export function solidPlaces(design: SolidDesign, belts: DesignBelts): Places {
     },
     beltWidth: own ? size.width : PRINTED_PLACES.beltWidth,
     beltTop,
-    flow: (game, path) => wayOver(places, belts.of(game), game, path),
+    flow: (game, path) => wayOver(places, belts.of(game), game, alongMineWay(game, path)),
     top(piece) {
       const info = pieceInfo(kindOf(piece)), seat = info.moduleSquare ? design.moduleSeats?.(info, 1)[0] : undefined;
       return Math.max(TILE_TOP, seat?.y ?? 0);

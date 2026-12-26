@@ -4,7 +4,7 @@
 import { bolt, icon, plus } from '../lib/flat';
 import { holePath } from '../lib/flat';
 import type { Material, P2, Port } from '../lib/types';
-import { GREEN, POWER, TAU, at, box, fillCircle, halo, line, linear, ngon, radial, rgba, strokeCircle, tone, type Ctx, type Rng } from '../shared-mainboard/kit';
+import { GREEN, POWER, TAU, at, blend, box, fillCircle, halo, line, linear, ngon, radial, strokeCircle, tone, type Ctx, type Rng } from '../shared-mainboard/kit';
 
 /**
  * The board is a deep green-black solder mask. Gold (muted) is kept for the way material takes:
@@ -45,28 +45,29 @@ export function via(ctx: Ctx, x: number, z: number, r = 0.66): void {
   fillCircle(ctx, x, z, r * 0.36, '#070b09');
 }
 
-const goldAcross = (ctx: Ctx, a: P2, b: P2): CanvasGradient => linear(ctx, a.x, a.z, b.x, b.z, [[0, C.goldLo], [0.14, C.gold], [0.5, C.goldHi], [0.86, C.gold], [1, C.goldLo]]);
-
-/** A bare gold lane along a line (an input, an output, a mine's exit): the board's own conveyor. */
-export function goldLane(ctx: Ctx, pts: readonly P2[], w = 6.4): void {
-  const a = pts[0]!, b = pts[pts.length - 1]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = (-(b.z - a.z) / l) * w / 2, nz = ((b.x - a.x) / l) * w / 2;
+/** Width of every bare gold lane: a belt's, so that a belt runs on into it. */
+export const LANE = 6.6;
+/**
+ * Bare gold lanes (inputs, outputs, a mine's exits): the board's own conveyors. They shine along
+ * their middle, bends and all, and are drawn the same everywhere, so any two run on into each other
+ * across a seam. All of a piece are drawn together, layer by layer: where two part, the gold is one.
+ */
+export function goldLanes(ctx: Ctx, list: readonly (readonly P2[])[], w: number = LANE): void {
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
-  line(ctx, pts); ctx.strokeStyle = C.maskDeep; ctx.lineWidth = w + 0.9; ctx.stroke();
-  // Straight lanes shine along their middle; a winding one is laid in three passes.
-  const straight = pts.length === 2;
-  line(ctx, pts); ctx.strokeStyle = straight ? goldAcross(ctx, { x: a.x + nx, z: a.z + nz }, { x: a.x - nx, z: a.z - nz }) : C.goldLo; ctx.lineWidth = w; ctx.stroke();
-  if (!straight) {
-    line(ctx, pts); ctx.strokeStyle = C.gold; ctx.lineWidth = w * 0.74; ctx.stroke();
-    line(ctx, pts); ctx.strokeStyle = rgba(C.goldHi, 0.8); ctx.lineWidth = w * 0.3; ctx.stroke();
+  const pass = (color: string, width: number): void => { ctx.strokeStyle = color; ctx.lineWidth = width; for (const pts of list) { line(ctx, pts); ctx.stroke(); } };
+  pass(C.maskDeep, w + 0.9);
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 15; // 0 at the lane's sides, 1 at its middle
+    pass(t < 0.28 ? blend(C.goldLo, C.gold, t / 0.28) : blend(C.gold, C.goldHi, (t - 0.28) / 0.72), w * (1 - t));
   }
   ctx.restore();
 }
 /** An arrow head etched out of a gold lane. */
-export function laneArrow(ctx: Ctx, x: number, z: number, turn: number, w = 6.4): void {
+export function laneArrow(ctx: Ctx, x: number, z: number, turn: number, w: number = LANE): void {
   at(ctx, x, z, turn, () => {
     ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
-    ctx.beginPath(); ctx.moveTo(-w * 0.22, -w * 0.34); ctx.lineTo(w * 0.16, 0); ctx.lineTo(-w * 0.22, w * 0.34);
+    ctx.beginPath(); ctx.moveTo(-w * 0.19, -w * 0.34); ctx.lineTo(w * 0.19, 0); ctx.lineTo(-w * 0.19, w * 0.34);
     ctx.strokeStyle = C.mask; ctx.lineWidth = w * 0.2; ctx.stroke();
   });
 }

@@ -4,9 +4,10 @@
 // with only the faces that can be seen, and the trough that is swept along a conveyor.
 
 import * as THREE from 'three';
+import { fitted } from '../lib/belts';
 import { placed, type Place } from '../lib/solid';
 import type { Detail, PieceBelt } from '../lib/types';
-import { ALONG, BELT_PLAIN, FINISH, LIT, UNROLLED, belt, hull, lamp, troughV, type Rect, type UV } from './materials';
+import { ALONG, BELT, BELT_PLAIN, C, FINISH, LIT, SURFACE, UNROLLED, belt, hull, lamp, troughV, type Rect, type UV } from './materials';
 
 const colours = new Map<string, THREE.Color>();
 export function colourOf(c: string | THREE.Color): THREE.Color {
@@ -154,15 +155,15 @@ const TROUGH_FAR: readonly (readonly [number, number, number])[] = [[-4.5, 0, 0]
 
 /** How far apart the cross-sections of a swept shape are: close where the path rises or bends, far on a straight. */
 export function stations(path: PieceBelt, s0: number, s1: number, far: boolean): number[] {
-  const out = [s0], most = far ? 9 : 4.5, least = far ? 3 : 1.5;
+  const out = [s0], most = far ? 9 : 4.5, least = far ? 3 : 1.2;
   let s = s0, f = path.at(s0);
   while (s < s1 - 1e-6) {
-    // The longest step that turns less than 0.2 (near) and leaves the height nearly straight.
+    // The longest step that turns less than 0.13 (near) and leaves the height nearly straight.
     let step = Math.min(most, s1 - s);
     for (;;) {
       const g = path.at(s + step), mid = path.at(s + step / 2);
       const turn = Math.abs(Math.atan2(f.tx * g.tz - f.tz * g.tx, f.tx * g.tx + f.tz * g.tz)), sag = Math.abs(mid.y - (f.y + g.y) / 2);
-      if (step <= least || (turn < (far ? 0.42 : 0.2) && sag < (far ? 0.3 : 0.07))) break;
+      if (step <= least || (turn < (far ? 0.42 : 0.13) && sag < (far ? 0.3 : 0.07))) break;
       step = Math.max(least, step * 0.6);
     }
     s = Math.min(s1, s + step);
@@ -173,23 +174,37 @@ export function stations(path: PieceBelt, s0: number, s1: number, far: boolean):
   return out;
 }
 
-/** A conveyor along a path from s0 to s1, in one colour: the owner's, or the base's grey. `start`: millimetres of chain before s0 of the path, so the arrow heads run on from belt to belt. */
-export function trough(bag: Bag, path: PieceBelt, color: string | THREE.Color, far: boolean, o: { s0?: number; s1?: number; start?: number } = {}): void {
-  const a = o.s0 ?? path.s0, b = o.s1 ?? path.s1, prof = far ? TROUGH_FAR : TROUGH_NEAR, at = stations(path, a, b, far);
-  const start = o.start ?? path.chainStart - path.s0;
-  const cross = (s: number): [number, number, number][] => {
+/** A conveyor along a path from s0 to s1, in one colour: the owner's, or the base's grey. `start`: millimetres of chain before s0 of the path, so the arrow heads run on from belt to belt (default: the path's own chain, fitted to the input it ends at). `open`: where a side (-1 left, 1 right of the travel) has no lip, because another way joins there; `drop`: this much lower, to lie under that one. */
+export function trough(bag: Bag, path: PieceBelt, color: string | THREE.Color, far: boolean, o: { s0?: number; s1?: number; start?: number; open?: (s: number, side: -1 | 1) => boolean; drop?: number } = {}): void {
+  const a = o.s0 ?? path.s0, b = o.s1 ?? path.s1, prof = far ? TROUGH_FAR : TROUGH_NEAR, drop = o.drop ?? 0;
+  const at = o.open && !far ? Array.from({ length: Math.ceil(b - a) + 1 }, (_, i) => Math.min(b, a + i)) : stations(path, a, b, far);
+  const start = o.start ?? path.chainStart - path.s0, fit = o.start === undefined ? fitted(path, ALONG) : 1;
+  const cross = (s: number): { p: [number, number, number]; v: number }[] => {
     const f = path.at(s), up = 1 / Math.hypot(1, f.slope);
-    return prof.map(([w, h]) => [f.x - f.tz * w - f.tx * h * f.slope * up, f.y + h * up, f.z + f.tx * w - f.tz * h * f.slope * up]);
+    return prof.map(([w, h0, mm]) => {
+      // Where another way joins at the side, no lip: the band goes on to the edge.
+      const flush = !far && h0 > SURFACE && !!o.open?.(s, w < 0 ? -1 : 1), h = (flush ? SURFACE : h0) - (h0 > 0 ? drop : 0);
+      return { p: [f.x - f.tz * w - f.tx * h * f.slope * up, f.y + h * up, f.z + f.tx * w - f.tz * h * f.slope * up], v: troughV(flush ? WALL + LIP + (w < 0 ? 0.2 : BAND - 0.2) : mm) };
+    });
   };
   let r0 = cross(at[0]!);
   for (let i = 1; i < at.length; i++) {
-    const r1 = cross(at[i]!), u0 = (start + at[i - 1]!) / ALONG, u1 = (start + at[i]!) / ALONG;
+    const r1 = cross(at[i]!), u0 = ((start + at[i - 1]!) * fit) / ALONG, u1 = ((start + at[i]!) * fit) / ALONG;
     for (let k = 1; k < prof.length; k++) {
-      const v0 = troughV(prof[k - 1]![2]), v1 = troughV(prof[k]![2]);
-      bag.face([r0[k - 1]!, r0[k]!, r1[k]!, r1[k - 1]!], color, undefined, [[u0, v0], [u0, v1], [u1, v1], [u1, v0]]);
+      const a0 = r0[k - 1]!, b0 = r0[k]!, b1 = r1[k]!, a1 = r1[k - 1]!;
+      bag.face([a0.p, b0.p, b1.p, a1.p], color, undefined, [[u0, a0.v], [u0, b0.v], [u1, b1.v], [u1, a1.v]]);
     }
     r0 = r1;
   }
+}
+
+/** The ties of a conveyor that lies on the ground: one under every arrow head, reaching down into the ground, so over a crater it is a trestle. `from` to `to`: the stretch that shows; `start`: as for `trough`. */
+export function ties(bag: Bag, path: PieceBelt, from: number, to: number, start: number): void {
+  for (let u = Math.ceil((start + from + 1.2 - ALONG / 2) / ALONG) * ALONG + ALONG / 2; u - start <= to - 1.2; u += ALONG) tie(bag, path, u - start);
+}
+export function tie(bag: Bag, path: PieceBelt, s: number): void {
+  const f = path.at(s);
+  bag.add(box(BELT.width + 1.7, 3.4, 1.3), C.steel, { x: f.x, y: f.y - 2.5, z: f.z, yaw: Math.atan2(f.tx, f.tz) }, [0, BELT_PLAIN]);
 }
 
 /** A cross-section swept along a path: `profile` [side, up] in order, clockwise as seen looking along the travel. One colour, one finish. */

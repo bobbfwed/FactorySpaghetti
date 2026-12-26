@@ -8,6 +8,7 @@
 //   above it (Tesseract: below) the power cost, one bolt per Power Token
 // All of it stays clear of the stubs, of the material lying on them and of the meeple's place.
 
+import { runOn } from '../lib/flat';
 import { edgeFrame } from '../lib/noise';
 import type { Material, P2, PieceInfo, Port, Stub } from '../lib/types';
 
@@ -63,19 +64,13 @@ export function atPort(ctx: CanvasRenderingContext2D, q: Port, draw: () => void)
 export const portOf = (p: PieceInfo, pos: number): Port => p.ports.find(q => q.pos === pos)!;
 
 /**
- * The centre line of a stub as points, from `out` mm outside the edge to `into` mm past its end at
- * the module square. It leaves the edge exactly at the connection point and square to it (the
- * printed slanted bars miss the point by a millimetre), then bends onto the printed line.
+ * The centre line of a stub as points: Stub.path, from `out` mm outside the edge to `into` mm past
+ * its end at the module square. A straight one is just three points.
  */
-export function stubPath(p: PieceInfo, s: Stub, out = 3.5, into = 0): P2[] {
-  const q = portOf(p, s.pos), end = { x: s.start.x + s.dir.x * (s.length + into), z: s.start.z + s.dir.z * (s.length + into) };
-  const pts: P2[] = [inward(q, -out), inward(q, 0)];
-  const straight = Math.abs(s.dir.x * q.nz - s.dir.z * q.nx) < 0.05;
-  if (straight) { pts.push(end); return pts; }
-  const a = inward(q, 3.2), c = inward(q, 8.5);
-  pts.push(a);
-  for (let i = 1; i <= 10; i++) { const t = i / 10, w = 1 - t; pts.push({ x: w * w * a.x + 2 * w * t * c.x + t * t * end.x, z: w * w * a.z + 2 * w * t * c.z + t * t * end.z }); }
-  return pts;
+export function stubPath(_p: PieceInfo, s: Stub, out = 3.5, into = 0): P2[] {
+  const pts = runOn(s.path, out, into), a = pts[0]!, e = pts[pts.length - 1]!, l = Math.hypot(e.x - a.x, e.z - a.z) || 1;
+  const bent = pts.some(q => Math.abs((q.x - a.x) * (e.z - a.z) - (q.z - a.z) * (e.x - a.x)) / l > 0.05);
+  return bent ? pts : [a, s.path[0]!, e];
 }
 
 /** A smooth line from one port to another that leaves both edges square to them, as points (edge to edge; `out` mm more into the bleed). */
@@ -112,17 +107,8 @@ export function walk(pts: readonly P2[], step: number, start = step / 2): { x: n
 
 export const lineLength = (pts: readonly P2[]): number => pts.reduce((s, q, i) => (i ? s + Math.hypot(q.x - pts[i - 1]!.x, q.z - pts[i - 1]!.z) : 0), 0);
 
-/** The way of a mine's ore from the pit to its exit: the printed line, bent so that it leaves the edge square at the connection point, and run `out` mm into the bleed. */
-export function trackPath(p: PieceInfo, pos: number, out = 3.5): P2[] {
-  const t = p.tracks.find(k => k.pos === pos)!, q = portOf(p, pos);
-  if (t.points.length > 2) { // a winding one: keep it, square off the last few mm
-    const keep = t.points.filter(k => Math.hypot(k.x - q.x, k.z - q.z) > 9);
-    return [...keep, inward(q, 5), inward(q, 0), inward(q, -out)];
-  }
-  const a = t.points[0]!, c = inward(q, 10), e = inward(q, 0), pts: P2[] = [];
-  for (let i = 0; i <= 10; i++) { const u = i / 10, w = 1 - u; pts.push({ x: w * w * a.x + 2 * w * u * c.x + u * u * e.x, z: w * w * a.z + 2 * w * u * c.z + u * u * e.z }); }
-  return [...pts, inward(q, -out)];
-}
+/** The way of a mine's ore from the pit to its exit: Track.points, and `out` mm more into the bleed. */
+export const trackPath = (p: PieceInfo, pos: number, out = 3.5): P2[] => runOn(p.tracks.find(k => k.pos === pos)!.points, 0, out);
 
 /** Pixels per mm the context is drawing at: for shadowBlur and other things canvas measures in pixels. */
 export const scaleOf = (ctx: CanvasRenderingContext2D): number => Math.hypot(ctx.getTransform().a, ctx.getTransform().b);
