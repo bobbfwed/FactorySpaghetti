@@ -8,10 +8,11 @@ import { fitted } from '../lib/belts';
 import { buriedMesh, buriedPath, buriedShape, type BuriedLook } from '../lib/buriedPath';
 import { SLOT, SLOT_END, fromEdge } from '../lib/underground';
 import { makeRng } from '../lib/noise';
-import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type PieceInfo, type Seat } from '../lib/types';
+import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type PieceInfo, type Seat, type Stub } from '../lib/types';
 import { symbolShape } from '../shared-colony/kit';
 import { TAU, bar, blend, pathMaterial, prism } from '../shared-frost/kit';
-import { BELT, Bag, C, HALO, PERIOD, RIBBON_PLAIN, TOP, shard, strip, tinted, type Detail, type Sign } from './world';
+import { footprintOf, insetOf, ways } from './plan';
+import { BELT, Bag, C, HALO, PERIOD, RIBBON_PLAIN, TOP, channel, shard, strip, tinted, type Detail, type Sign } from './world';
 
 const M4 = THREE.Matrix4;
 const move = (x: number, y: number, z: number): THREE.Matrix4 => new M4().makeTranslation(x, y, z);
@@ -20,39 +21,34 @@ const flatDisc = (r: number, sides: number): THREE.BufferGeometry => new THREE.C
 // ── Belts: ribbons of light ─────────────────────────────────────────────────────────────────────
 
 function belt(b: PieceBelt, _p?: PieceInfo, detail: Detail = 'near'): THREE.Object3D {
-  const bag = new Bag(), far = detail === 'far', hw = BELT.width / 2 - 0.6;
-  // Loose ends run out to a point; joined ones go on.
-  const back = b.buried ? 1.2 : 5, a = b.prev.joins === 'none' ? b.s0 + back : b.s0, e = b.next.joins === 'none' ? b.s1 - back : b.s1;
-  // Ribbons that brush each other without crossing lie one over the other, never in one plane.
-  const over = 0.9 + b.index * 0.02;
+  const bag = new Bag(), far = detail === 'far';
   // Its light on the snow runs on across every join, into the light of what it is joined to; it dies
-  // away softly at a loose end, and at once where the ribbon goes down into the snow.
-  const spill = (s: number): number => {
-    let f = 1;
-    if (b.prev.joins === 'none') f = Math.min(f, (s - b.s0 - 1) / 6);
-    if (b.next.joins === 'none') f = Math.min(f, (b.s1 - 1 - s) / 6);
-    if (b.buried) f = Math.min(f, (SLOT.flat + 0.6 - fromEdge(b, s)) / 2);
-    return Math.max(0, Math.min(1, f));
-  };
+  // away at once where the ribbon goes down into the snow.
+  const spill = (s: number): number => (b.buried ? Math.max(0, Math.min(1, (SLOT.flat + 0.6 - fromEdge(b, s)) / 2)) : 1);
+  // Ribbons that brush each other without crossing lie one over the other, never in one plane.
   const lie = { far, up: b.index * 0.02, fit: fitted(b, PERIOD) };
   if (b.buried) {
     // Under the snow: only its two ends are to be seen, each going down into its slot.
-    strip(bag, b, b.color, { ...lie, s0: a, s1: b.s0 + SLOT_END, spill });
-    strip(bag, b, b.color, { ...lie, s0: b.s1 - SLOT_END, s1: e });
-  } else strip(bag, b, b.color, { ...lie, s0: a, s1: e, spill });
-  for (const [end, s, dir] of [[b.prev, b.s0, 1], [b.next, b.s1, -1]] as const) {
-    if (end.joins !== 'none') continue;
-    const f = b.at(s + dir * 5), tipAt = b.at(s + dir * 0.6), nx = -f.tz, nz = f.tx;
-    const tri = new THREE.BufferGeometry(), p0 = [f.x + nx * hw, f.y + over, f.z + nz * hw], p1 = [f.x - nx * hw, f.y + over, f.z - nz * hw], p2 = [tipAt.x, tipAt.y + over, tipAt.z];
-    tri.setAttribute('position', new THREE.Float32BufferAttribute(dir > 0 ? [...p0, ...p1, ...p2] : [...p0, ...p2, ...p1], 3));
-    if (!b.buried) bag.ribbon(tinted(tri, b.color, [0, RIBBON_PLAIN]));
-    // The crystal it springs from.
-    bag.ribbon(tinted(new THREE.OctahedronGeometry(1.5, 0).scale(1, 1.2, 1).rotateY(0.6).translate(tipAt.x, tipAt.y + 1.4, tipAt.z), blend(b.color, '#ffffff', 0.75), [0, RIBBON_PLAIN]));
-  }
+    strip(bag, b, b.color, { ...lie, s1: b.s0 + SLOT_END, spill });
+    strip(bag, b, b.color, { ...lie, s0: b.s1 - SLOT_END });
+  } else strip(bag, b, b.color, { ...lie, spill });
   const out = bag.build('ribbon');
   // Over the pools of light round a building, not mixed with them.
   if (b.buried) out.add(buriedMesh(buriedPath(b, TOP + 0.12 + b.index * 0.04, b.planned ? PLANNED : PATH, detail), HALO, 1));
   return out;
+}
+/** The ribbon of an input or output. With a Teleporter on it, it comes out of the ring (or goes into it), and there is only snow from there to the edge. */
+function way(p: PieceInfo, stub: Stub, teleporter: boolean, detail: Detail = 'near'): THREE.Object3D {
+  const bag = new Bag();
+  channel(bag, stub.kind === 'input', ways(p)[p.stubs.indexOf(stub)]!, footprintOf(p.kind)!, detail === 'far', teleporter ? insetOf(p) : 0);
+  return bag.build('way');
+}
+/** Closes off an end that connects to nothing: a bar of pale ice across the ribbon, between two crystals. */
+function barrier(detail: Detail = 'near'): THREE.Object3D {
+  const bag = new Bag(), far = detail === 'far', white = blend(C.snow, '#ffffff', 0.85), half = BELT.width / 2 + 0.4;
+  bag.ribbon(tinted(new THREE.BoxGeometry(half * 2, 2.2, 1.7).translate(0, 1.1, -0.95).toNonIndexed(), white, [0, RIBBON_PLAIN]));
+  if (!far) for (const side of [-1, 1]) bag.ribbon(tinted(new THREE.OctahedronGeometry(1.5, 0).scale(0.9, 1.7, 0.6).translate(side * half, 1.9, -0.95), '#ffffff', [0, RIBBON_PLAIN]));
+  return bag.build('barrier');
 }
 /** How a ribbon's path shows through the snow above it. */
 const PATH: BuriedLook = { half: BELT.width / 2 - 0.6, fill: 0.45, edge: 0.8, arrow: 0.7, edgeLight: 0.35, premultiplied: true };
@@ -129,14 +125,14 @@ function meeple(color: string, detail: Detail = 'near'): THREE.Object3D {
 // ── Teleporter: a ring of crystal with a skin of light ──────────────────────────────────────────
 
 function teleporter(color: string, _buffer?: 'input' | 'output', detail: Detail = 'near'): THREE.Object3D {
-  const bag = new Bag(), far = detail === 'far', y = 6.2, r = 4.9, film = blend(color, '#ffffff', 0.5);
+  const bag = new Bag(), far = detail === 'far', y = 4.7, r = 4.5, film = blend(color, '#ffffff', 0.5);
   // A thick ring, so it shows from the side as well, with a lens of light in it.
-  bag.solid(new THREE.TorusGeometry(r, 1.0, far ? 4 : 6, far ? 9 : 16).rotateY(Math.PI / 2).scale(2.6, 1, 1), { y }, color, GEM);
+  bag.solid(new THREE.TorusGeometry(r, 0.9, far ? 4 : 6, far ? 9 : 16).rotateY(Math.PI / 2).scale(2.3, 1, 1), { y }, color, GEM);
   bag.glow(new THREE.SphereGeometry(r - 0.7, far ? 6 : 10, far ? 3 : 4).scale(0.32, 1, 1), { y }, film);
   if (!far) {
-    // Crystals grown out of the ring, the two at its foot standing in the snow.
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + TAU / 10; bag.solid(shard(1.2, 3.6).translate(0, -1.0, 0).rotateX(a), { y: y + Math.cos(a) * r, z: Math.sin(a) * r }, color, GEM); }
-    for (const s of [-1, 1]) bag.solid(new THREE.CylinderGeometry(1.6, 2.2, 1.6, 6).translate(0, 0.8, 0), { z: s * 4.4 }, C.navy);
+    // Crystals grown out of the top of the ring; its foot is let into the snow, between two posts.
+    for (const a of [-0.8, 0, 0.8]) { bag.solid(shard(1.2, 3.6).translate(0, -1.0, 0).rotateX(a), { y: y + Math.cos(a) * r, z: Math.sin(a) * r }, color, GEM); }
+    for (const s of [-1, 1]) bag.solid(new THREE.CylinderGeometry(1.1, 1.3, 1.8, 6).translate(0, 0.9, 0), { z: s * 4.1 }, C.navy);
   }
   return bag.build('arch');
 }
@@ -302,7 +298,7 @@ function buriedMaterial(m: Material): THREE.Object3D {
 }
 
 export const parts: Parts = {
-  belt, buried: buriedMaterial,
+  belt, barrier, way, buried: buriedMaterial,
   controlModule: (m, seat, detail) => controlModule(m, seat, detail),
   meeple: (color, detail) => meeple(color, detail),
   teleporter: (color, buffer, detail) => teleporter(color, buffer, detail),

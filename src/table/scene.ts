@@ -17,6 +17,7 @@ import {
 } from './layout';
 import type { Look, Owner } from './look';
 import type { ModuleAt } from './places';
+import { Barriers, teleportersLanded, type Tried } from './openEnds';
 import { freshView, shownGame, sideAnchor } from './framing';
 import { pileLiftScale } from './pileFade';
 import { PrintedLook } from './printedLook';
@@ -84,6 +85,9 @@ export class TableScene {
   private colors: THREE.Color[] = [];
   private colorKey = '';
   private readonly textures: THREE.Texture[] = [];
+
+  /** Where a 3D theme closes off what connects to nothing. */
+  private readonly ends = new Barriers();
 
   /** A transition being played (N8): asked while drawing where things are in between two states. */
   fx: SceneFx | null = null;
@@ -222,8 +226,10 @@ export class TableScene {
     look.begin({ game, az, colorOf: id => this.colorOf(id), colorKey: this.colorKey });
     this.shadowCasters.begin();
 
+    // Pieces, belts, Teleporters and Control Modules no longer in the state, still leaving the table.
+    const gone = this.fx?.leaving?.();
     if (game) {
-      for (const piece of game.board) this.addPiece(piece, now, az);
+      for (const piece of game.board) this.addPiece(piece, now, az, gone);
       this.addMeeples(game, az);
     }
     // Material that exists only in between two states (travelling, being used up).
@@ -231,8 +237,6 @@ export class TableScene {
       if (e.s > 0.01) look.material(e.material, mat4(e.x, e.y, e.z, e.yaw, e.s));
       if (e.under && e.under > 0.5) look.buried?.(e.material, mat4(e.x, TILE_TOP, e.z, az, Math.min(1, e.under * 2 - 1)));
     }
-    // Pieces, Teleporters and Control Modules no longer in the state, still leaving the table.
-    const gone = this.fx?.leaving?.();
     if (gone) this.addLeaving(gone, az);
     // Piles (the drawn piece above its pile is one of the tile instances).
     this.buildStacks(game, now);
@@ -241,9 +245,20 @@ export class TableScene {
     this.buildDice(game);
     this.addBelts(game, gone?.belts ?? []);
     look.end();
+    this.placeBarriers(now);
   }
 
-  private addPiece(piece: BoardPiece, now: number, az: number): void {
+  /** The pieces players are trying now (previews, the ghost). True: something changed, so `placeBarriers` or a rebuild is due. */
+  setTried(tried: readonly Tried[]): boolean { return this.ends.trying(tried); }
+  /** Pieces just placed exactly where they had been tried: they count as standing there from now on, whatever moves. */
+  settle(ids: ReadonlySet<string>): void { this.ends.settled = ids; }
+  /** Put the barriers where they belong now. Cheap: nothing else is laid out again. */
+  placeBarriers(now: number): void {
+    const look = this.current;
+    look.barriers?.(this.ends.at(this.game, this.fx, id => this.drop(id, now)));
+  }
+
+  private addPiece(piece: BoardPiece, now: number, az: number, gone?: Leaving): void {
     const fx = this.fx, look = this.current, places = look.places;
     const pose = fx ? fx.piece(piece.id) : null;
     if (pose === 'hide') return;
@@ -258,7 +273,7 @@ export class TableScene {
       const c = axialToWorld(cell);
       this.shadowCasters.push(mat4(c.x, y, c.z, 0));
     }
-    look.tile(piece, mat4(pl.x, y, pl.z, pl.yaw), piece);
+    look.tile(piece, mat4(pl.x, y, pl.z, pl.yaw), teleportersLanded(piece, fx, gone));
     // Control Modules, turned to face the viewer, where no belt covers them (modulePlace.ts).
     piece.claims.forEach((claim, i) => {
       const a = fx ? fx.claim(piece.id, i) : null;

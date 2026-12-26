@@ -51,6 +51,8 @@ export interface SceneFx {
   stackExtra?(index: number): number;
   /** The piece (or waiting Mine) on its way back to its pile (#69): not drawn on the pile until it lands. */
   returning?(pieceId: string): boolean;
+  /** The transition being played: a new object for every one, with the state it started from. */
+  readonly transition?: { readonly from: GameState | null } | null;
   /** Nothing moves (a transition held at its first moment): no need to draw frame after frame. */
   readonly still?: boolean;
 }
@@ -198,6 +200,7 @@ export class Animator implements SceneFx {
   }
 
   get active(): boolean { return this.steps.length > 0; }
+  transition: { readonly from: GameState | null } | null = null;
   get still(): boolean { return this.held && this.steps.length > 0; }
 
   /**
@@ -211,6 +214,7 @@ export class Animator implements SceneFx {
     from?: ReadonlyMap<string, PiecePose>, opts?: { hold?: boolean; aside?: XZ },
   ): void {
     this.prev = prev;
+    this.transition = { from: prev };
     this.next = next;
     this.side = side;
     this.fromPose = from ?? new Map();

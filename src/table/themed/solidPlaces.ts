@@ -92,7 +92,7 @@ export function solidPlaces(design: SolidDesign, belts: DesignBelts): Places {
       const w = modelToWorld(piecePlacement(piece), spot.x, spot.z);
       return { x: w.x, y: spot.y + 0.05, z: w.z };
     },
-    ...stubPlaces(teleY),
+    ...stubPlaces(teleY, design.teleporterSpot),
     lifts(game) {
       if (!own) return PRINTED_PLACES.lifts(game);
       const all = belts.of(game);

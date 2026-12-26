@@ -8,7 +8,7 @@ import { roundEndFollowUpMs } from '../../../session/room';
 import { W } from '../../../play/words';
 import type { Block, Topic } from '../types';
 import {
-  MINE_NUMBERS, MINE_RESOURCE_REWARD, ORDINAL, amount, cardPriceWords, diceOdds, likeliest, listWords, upgradePointWords,
+  MINE_NUMBERS, MINE_RESOURCE_REWARD, ORDINAL, amount, cardPriceWords, diceOdds, likeliest, listWords, looks3D, upgradePointWords,
   minePriceWords, percent,
 } from './facts';
 import { ROLL_FIGURE, TURN_STEPS_FIGURE, UPGRADE_FIGURE } from './figures';
@@ -63,6 +63,7 @@ export const stepPlace: Topic = {
     { k: 'p', t: 'If more than one stack is open, first choose which stack to draw from; the open stacks glow. You see the piece only once you have drawn it, and you must place what you drew. If only one stack is open, its top piece is yours to place straight away.' },
     { k: 'p', t: 'Tap a glowing space next to the board, turn the piece until it faces the way you want, and confirm. Any free space that touches the board will do, in any of the six directions.' },
     PLACE_PLAY_FIGURE,
+    { k: 'p', t: `With the looks ${looks3D()}, a white barrier stands at every input, output and belt end that connects to nothing. While you turn the piece, before you confirm, the barriers already show what it would connect to there, on the piece and on its neighbours.` },
     ...(GO_BACK_TO_PLACEMENT ? [{ k: 'p' as const, t: 'Not happy with it? Until you roll, **Move the piece** (or **Move the Mine**) gives you the same piece back to place again; it is a convenience of this digital version, not a rule of the printed game.' }] : []),
     { k: 'note', tone: 'tip', t: 'Turn a building so its input faces something useful: a Mine\'s ore exit, another building\'s output, or a spot where your belts can reach it.' },
     { k: 'h', t: 'When a stack runs out' },

@@ -207,6 +207,8 @@ export function createFigureRenderer(t: TableRenderer): FigureRenderer {
     board.look.setTime(PORTAL_STILL_TIME);
     overlay.setTargets(shown, kit.table.side, { stackTop: () => 0, pile: () => 0 }, (spec.glow?.at ?? []).map(glowTarget), PLAYER_COLOR_HEX[spec.glow?.color ?? 'blue']);
     overlay.setGhost(ghost ? { pieceType: ghost.type, q: ghost.q, r: ghost.r, rotation: ghost.rot ?? 0, valid: true, pieceId: 'ghost' } : null, shown);
+    // What it would connect to there, and what not.
+    if (kit.table.setTried(overlay.tried())) kit.table.placeBarriers(performance.now());
     const framed = spec.frame ? game.board.filter(p => spec.frame!.pieces.includes(p.id)) : [];
     let b = boardBounds(framed.length ? framed : game.board);
     if (framed.length) {

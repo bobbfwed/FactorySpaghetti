@@ -20,6 +20,7 @@ import { TableScene } from './scene';
 import { Animator, type PiecePose } from './animator';
 import { Overlay } from './overlay';
 import { PreviewLayer, placedBetween } from './preview';
+import { settledAt } from './openEnds';
 import { printedStage, type Stage } from './stage';
 import { ThemeSwitch } from './themeSwitch';
 import type { ThemedLook } from './themed';
@@ -283,11 +284,17 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
     // The frame after a transition ends draws everything where the state says, once more.
     const settling = table.animating || wasAnimating;
     // Pieces only need rebuilding while they settle or while the view turns (modules face the viewer).
+    const trying = table.setTried([...previews.tried(table), ...overlay.tried()]);
     if (settling || pilesDirty || rig.azimuth !== lastAz) {
       table.rebuild(now, rig.azimuth);
       lastAz = rig.azimuth;
       pilesDirty = false;
       shadowDirty = true;
+    } else if (trying) {
+      // A piece being tried (or no longer): what connects to nothing now is closed off, all else stays.
+      table.placeBarriers(now);
+      // Their shadows once the piece is where it goes.
+      if (!previews.animating(now)) shadowDirty = true;
     }
     // A still swirl when portals are not to move (the setting, or reduced motion); otherwise it turns
     // with the clock, slowing to rest a while after the last change or touch (portal.ts).
@@ -779,13 +786,14 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       const placed = steps.filter(s => s.kind === 'place').map(s => (s as { pieceId: string }).pieceId);
       // A placed piece that a player was previewing replaces that preview (wherever it was drawn, even
       // on its way back to the pile) and starts from it, not from its pile (preview.ts handOver).
-      const from = new Map<string, PiecePose>();
+      const from = new Map<string, PiecePose>(), settled = settledAt(next, placed, [...previews.tried(table), ...overlay.tried()]);
       for (const [id, pose] of previews.handOver(placed, now, table)) from.set(id, { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw });
       for (const s of steps) if (s.kind === 'meeple') previews.consume({ kind: 'meeple', playerId: s.player });
       // Belts laid: they leave the other players' previewed routes (the real belts drop in instead).
       const laid = new Set(steps.filter(s => s.kind === 'belt').map(s => (s as { beltId: string }).beltId));
       previews.consumeBelts(next.belts.filter(b => laid.has(b.id)));
       setPileFade(opts?.piles, now);
+      table.settle(settled);
       showGame(next, !!opts?.keepLayout);
       table.clearAppear(placed);
       animator.start(prev, next, steps, scale, now, table.side, from, { hold: !!opts?.hold, ...asideSpot(next, steps) });

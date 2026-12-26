@@ -52,7 +52,7 @@ export interface Look {
 
   // One rebuild: begin, any number of these, end.
   begin(f: LookFrame): void;
-  /** A piece. `on`: it lies on the board as this piece says (its belts and Control Modules are on it). */
+  /** A piece. `on`: it lies on the board as this piece says (its belts, Control Modules and Teleporters are on it: only those Teleporters that have landed). */
   tile(piece: PieceLike, m: THREE.Matrix4, on: BoardPiece | null): void;
   /** A Control Module with number `n`; `skipped`: it can never be rolled now, so it is greyed out. */
   module(at: ModuleAt, n: number, owner: Owner, skipped: boolean): void;
@@ -64,6 +64,11 @@ export interface Look {
   teleporter(at: { x: number; y: number; z: number; yaw: number }, k: number, owner: Owner, buffer: 'input' | 'output'): void;
   /** Belts that lie, belts dropping in (height above their place), and belts leaving the table. */
   belts(laid: readonly Belt[], dropping: ReadonlyMap<string, number>, gone: Leaving['belts']): void;
+  /**
+   * Close off what connects to nothing (openEnds.ts): a barrier with its origin on each of these places,
+   * and nowhere else. May be asked at any time, also between rebuilds. Missing: the look has none.
+   */
+  barriers?(at: readonly THREE.Matrix4[]): void;
   /** Face-down pieces in a pile: tile `k` from the bottom, and the top one, turned over. */
   layer(m: THREE.Matrix4, k: number): void;
   back(m: THREE.Matrix4): void;

@@ -13,7 +13,7 @@ import { SLOT_END } from '../lib/underground';
 import { FACE_VIEWER, type Detail, type Material, type Parts, type PieceBelt, type PieceInfo, type Seat } from '../lib/types';
 import { GREEN, TAU, TOP, boltShape, dieFaces, lay, pips, roundedPoly, shade, symbolShape } from '../shared-colony/kit';
 import { ALONG, BELT, BELT_LAMP, BELT_PLAIN, C, FINISH, buried, numeralRect } from './materials';
-import { bay, tesseract } from './pieces';
+import { bay, tesseract, way } from './pieces';
 import { TILT, standing, type BaySeat, type Screen } from './seats';
 import { Bag, Kit, box, cyl, disc, flat, ring, rod, stone, tie, trough } from './shapes';
 
@@ -21,9 +21,9 @@ const quad = (w: number, d: number): THREE.BufferGeometry => new THREE.PlaneGeom
 
 // ── Belt ────────────────────────────────────────────────────────────────────────────────────────
 
-/** One mesh of the one conveyor material: the trough in the owner's colour, its ties, and what finishes each end. */
+/** One mesh of the one conveyor material: the trough in the owner's colour and its ties. */
 function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
-  const k = new Kit(detail), w = BELT.width / 2, plain = [0, BELT_PLAIN] as const, lit = [0, BELT_LAMP] as const;
+  const k = new Kit(detail), w = BELT.width / 2, plain = [0, BELT_PLAIN] as const;
   if (b.buried) {
     // Under the ground: only its two ends are to be seen, each going down into its slot.
     trough(k.belt, b, b.color, k.far, { s1: b.s0 + SLOT_END });
@@ -41,19 +41,19 @@ function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
       else if (lift < 1.3) for (const side of [-1, 1]) k.belt.add(box(1.1, lift + 3.3, 1.4), C.steel, { x: f.x - f.tz * side * (w + 0.35), y: TOP - 2.5, z: f.z + f.tx * side * (w + 0.35), yaw: across(s) }, plain);
     }
   }
-  // An end that connects to nothing: a stop with two lamps. A joined end has nothing at all, so the band runs on across the edge.
-  for (const [end, s, dir] of [[b.prev, b.s0, 1], [b.next, b.s1, -1]] as const) {
-    if (end.joins !== 'none') continue;
-    const at = s + dir * 0.75, f = b.at(at), yaw = across(at);
-    k.belt.add(box(BELT.width + 1.2, BELT.height + 1, 1.5), C.white, { x: f.x, y: f.y, z: f.z, yaw }, plain);
-    if (!k.far) for (const side of [-1, 1]) k.belt.add(quad(1.4, 1.1), C.light, { x: f.x - f.tz * side * (w - 0.6), y: f.y + BELT.height + 1.03, z: f.z + f.tx * side * (w - 0.6), yaw }, lit);
-  }
   const out = k.build('belt');
   if (b.buried) {
     const y = TOP + 0.06 + b.index * 0.04;
     out.add(buriedMesh(buriedPath(b, y, b.planned ? PLANNED : PATH, detail), buried));
   }
   return out;
+}
+/** Closes off an end that connects to nothing: a stop across the conveyor, with two lamps. A joined end has nothing at all, so the band runs on across the edge. */
+function barrier(detail?: Detail): THREE.Object3D {
+  const k = new Kit(detail);
+  k.belt.add(box(BELT.width + 1.2, BELT.height + 1, 1.5), C.white, { z: -0.75 }, [0, BELT_PLAIN]);
+  if (!k.far) for (const side of [-1, 1]) k.belt.add(quad(1.4, 1.1), C.light, { x: side * (BELT.width / 2 - 0.6), y: BELT.height + 1.03, z: -0.75 }, [0, BELT_LAMP]);
+  return k.build('barrier');
 }
 /** How a belt's path shows on the ground above it. */
 const PATH: BuriedLook = { half: BELT.width / 2, fill: 0.4, edge: 0.85, arrow: 0.7 };
@@ -173,15 +173,15 @@ function meeple(color: string, detail?: Detail): THREE.Object3D {
 /** An airlock gate over the conveyor: half a ball, its open mouth and the field in it towards the building (+x). */
 function teleporter(color: string, _buffer: 'input' | 'output', detail?: Detail): THREE.Object3D {
   const k = new Kit(detail), y = 4.2, n = k.n(16, 8);
-  k.hull.add(new THREE.SphereGeometry(5.3, k.n(12, 8), k.n(6, 3), 0, Math.PI).rotateY(-Math.PI / 2), color, { x: 1.6, y }, FINISH.player);
-  for (const s of [-1, 1]) k.hull.add(box(6.2, 1.3, 1.5), color, { x: -0.6, z: s * 5.25 }, FINISH.player);
+  k.hull.add(new THREE.SphereGeometry(5, k.n(12, 8), k.n(6, 3), 0, Math.PI).rotateY(-Math.PI / 2).scale(0.72, 1, 1), color, { x: 1.6, y }, FINISH.player);
+  for (const s of [-1, 1]) k.hull.add(box(3.9, 1.3, 1.1), color, { x: 0.5, z: s * 4.65 }, FINISH.player);
   const upright = (g: THREE.BufferGeometry, x: number): THREE.BufferGeometry => g.rotateZ(-Math.PI / 2).translate(x, y, 0);
-  k.lamp.add(upright(disc(4.75, n), 1.62), shade(color, 0.62));
-  k.hull.add(upright(ring(4.7, 5.5, n), 1.66), C.white);
+  k.lamp.add(upright(disc(4.45, n), 1.62), shade(color, 0.62));
+  k.hull.add(upright(ring(4.4, 5.2, n), 1.66), C.white);
   if (!k.far) {
     for (const [a, c] of [[3.1, 3.6], [1.5, 2]] as const) k.lamp.add(upright(ring(a, c, n), 1.7), '#ffffff');
     // A rib over its back.
-    k.hull.add(new THREE.TorusGeometry(5.36, 0.32, 4, 8, Math.PI).rotateY(Math.PI / 2).translate(1.6, y, 0), C.white);
+    k.hull.add(new THREE.TorusGeometry(5.06, 0.32, 4, 8, Math.PI).rotateY(Math.PI / 2).translate(1.6, y, 0), C.white);
   }
   return k.build('teleporter');
 }
@@ -290,7 +290,7 @@ function cardBack(g: CanvasRenderingContext2D, w: number, h: number): void {
 }
 
 export const parts: Parts = {
-  belt,
+  belt, barrier, way,
   controlModule: (m, seat, detail) => controlModule(m.n, m.color, seat, detail),
   meeple: (color, detail) => meeple(color, detail),
   teleporter: (color, buffer, detail) => teleporter(color, buffer, detail),

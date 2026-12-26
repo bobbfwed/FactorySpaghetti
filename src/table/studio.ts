@@ -181,6 +181,7 @@ export class Board {
     this.take(kit);
     const now = performance.now();
     kit.table.setColors(colors);
+    kit.table.setTried([]);
     kit.table.setGame(null, now); // nothing drops in or turns over in a picture
     kit.table.setGame(game, now);
     kit.table.side = { stacks: [FAR, FAR, FAR], deck: FAR, discard: FAR, dice: [] };

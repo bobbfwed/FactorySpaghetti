@@ -11,6 +11,7 @@ import { TAU } from '../shared-frost/kit';
 import { BELT, FLOAT, SPEED, TOP, runRibbons } from './world';
 import { buildPiece, seats } from './pieces';
 import { parts } from './parts';
+import { teleporterSpot } from './plan';
 
 /** The table: black ice with the aurora lying in it. */
 function table(g: CanvasRenderingContext2D, px: number): void {
@@ -58,7 +59,7 @@ const design: SolidDesign = {
   moduleSeats: p => seats(p),
   meepleSpot: (p, slot) => { const s = p.mineSlots[slot] ?? p.meeple ?? { x: 0, z: 0 }; return { x: s.x, z: s.z, y: p.mineSlots.length > 0 ? TOP + 0.8 : TOP }; },
   materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + 0.9 }),
-  underground: true,
+  underground: true, teleporterSpot,
   /** Once a frame: the arrows run along every ribbon (one texture offset). */
   tick: runRibbons,
   update(root, t, what) {

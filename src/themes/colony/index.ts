@@ -6,6 +6,7 @@ import { TOP } from '../shared-colony/kit';
 import { BELT, SPEED, SURFACE, runBelts } from './materials';
 import { parts } from './parts';
 import { MEEPLE, buildPiece } from './pieces';
+import { teleporterSpot } from './plan';
 import { seats } from './seats';
 
 /** The table: the dark plain the base stands on, under a black sky. */
@@ -44,7 +45,7 @@ const design: SolidDesign = {
   },
   materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + SURFACE }),
   underground: true,
-  teleporterY: TOP,
+  teleporterY: TOP, teleporterSpot,
   // The conveyors run: one texture offset for all of them.
   tick: runBelts,
   // The nested cube turns: on the Tesseract Factories, and the Tesseract itself.

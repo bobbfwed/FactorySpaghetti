@@ -12,11 +12,11 @@ import * as THREE from 'three';
 import type { Place } from '../lib/solid';
 import { SLOT, openSlots, slotCorners } from '../lib/underground';
 import { clamp, edgeFrame, hashString, makeRng, smoothstep } from '../lib/noise';
-import type { Detail, Material, P2, PieceBelt, PieceInfo, Port } from '../lib/types';
+import type { Detail, Material, P2, PieceBelt, PieceInfo, Port, Stub } from '../lib/types';
 import { GREEN, TAU, TOP, boltShape, keepClear, lid, ngon, outside, pathBelt, pathDistance, plusShape, recipeSymbols, rectShape, reversed, stackedSquares, symbolShape, walls, type Clear } from '../shared-colony/kit';
 import { beltRoom, groundOf, type Ground, type GroundSpec } from './ground';
 import { BELT, C, FINISH, PANEL, SOLAR, SURFACE, ground as groundMaterial } from './materials';
-import { DOME, groundPlan, ways } from './plan';
+import { DOME, GATE, WINGS, groundPlan, insetOf, ways } from './plan';
 import { Kit, box, cap, crossFace, cyl, disc, flat, ring, rod, stone, sweep, ties, trough } from './shapes';
 import { BAYS, ROOF, VAULT, around } from './seats';
 
@@ -67,16 +67,12 @@ function arch(w: number, h: number, r: number, far: boolean): [number, number][]
 
 /** Is a point inside the mass of a building's ground floor? */
 type Mass = (x: number, z: number, y: number) => boolean;
-interface Hood { readonly from: number; readonly to: number }
+interface Hood { readonly from: number; readonly to: number; readonly door: number; readonly mouth: number; readonly deep: number }
+interface HoodSize { w?: number; h?: number; shell?: string; roof?: number }
 
-/**
- * The hood where a path goes into a building (or comes out of it) near distance `at`: an arch that
- * stands proud of the wall, its rim lit in `rim`, a dark door inside it. It reaches from before the
- * place its first corner touches the building to where its last corner is inside, so it fits a wall
- * met at a slant and a dome alike (`roof`: under a flat roof, how high that is: a hood may rise over it). Returns the stretch of the path it covers.
- */
-function hood(k: Kit, path: PieceBelt, at: number, entering: boolean, rim: string, mass: Mass, o: { w?: number; h?: number; shell?: string; roof?: number } = {}): Hood | null {
-  const w = o.w ?? DOOR.w, h = o.h ?? DOOR.h, W = w + 0.55, H = h + 0.55, dir = entering ? 1 : -1;
+/** The stretch of a path its hood covers; null: it does not touch the building. */
+function hoodAt(path: PieceBelt, at: number, entering: boolean, mass: Mass, o: HoodSize = {}): Hood | null {
+  const W = (o.w ?? DOOR.w) + 0.55, H = (o.h ?? DOOR.h) + 0.55, dir = entering ? 1 : -1;
   const touch = (s: number, all: boolean): boolean => {
     const f = path.at(s);
     // Seven places across, so a corner of the wall between two of them does not stand in the door.
@@ -99,6 +95,19 @@ function hood(k: Kit, path: PieceBelt, at: number, entering: boolean, rim: strin
   if (first === null) return null;
   const lo = path.s0 + 0.25, hi = path.s1 - 0.25;
   const door = clamp(at + dir * (first * 0.5 - 0.45), lo, hi), mouth = clamp(door - dir * 1.5, lo, hi), deep = clamp(at + dir * ((last ?? first + 6) * 0.5 + 0.6), lo, hi);
+  return { from: Math.min(mouth, deep), to: Math.max(mouth, deep), door, mouth, deep };
+}
+
+/**
+ * The hood where a path goes into a building (or comes out of it) near distance `at`: an arch that
+ * stands proud of the wall, its rim lit in `rim`, a dark door inside it. It reaches from before the
+ * place its first corner touches the building to where its last corner is inside, so it fits a wall
+ * met at a slant and a dome alike (`roof`: under a flat roof, how high that is: a hood may rise over it).
+ */
+function hood(k: Kit, path: PieceBelt, at: number, entering: boolean, rim: string, mass: Mass, o: HoodSize = {}): void {
+  const w = o.w ?? DOOR.w, h = o.h ?? DOOR.h, W = w + 0.55, H = h + 0.55, dir = entering ? 1 : -1, span = hoodAt(path, at, entering, mass, o);
+  if (!span) return;
+  const { door, mouth, deep } = span;
   const outer = arch(W, H, 2.9, k.far), inner = arch(w, h, 2.4, k.far);
   sweep(k.hull, path, outer, Math.min(mouth, deep), Math.max(mouth, deep), o.shell ?? C.grey, { far: k.far });
   // The lit rim: the face of the hood round its mouth.
@@ -114,7 +123,6 @@ function hood(k: Kit, path: PieceBelt, at: number, entering: boolean, rim: strin
     // Closed at its inner end: a belt that arches inside lifts its hood above the roof.
     crossFace(k.hull, path, outer, deep, entering, o.shell ?? C.grey);
   }
-  return { from: Math.min(mouth, deep), to: Math.max(mouth, deep) };
 }
 
 // ── Signs ───────────────────────────────────────────────────────────────────────────────────────
@@ -377,29 +385,28 @@ function tesseractHull(c: Ctx, plan: readonly P2[], detail: Detail | undefined):
   return spin;
 }
 
-/** Power Plant: a small dark drum under two broad solar wings on a mast. Its sign (the bolt and the plus) is a panel of one wing: nothing can ever stand in front of it. */
+/** Power Plant: a small dark drum under two solar wings on a mast. Its sign (the bolt and the plus) is a panel of one wing: nothing can ever stand in front of it. */
 function powerHull(c: Ctx, plan: readonly P2[]): void {
-  const { k } = c, glow = c.on ? C.power : '#6d6426', y = ROOF + 7.6;
+  const { k } = c, glow = c.on ? C.power : '#6d6426', y = WINGS.y - 0.5;
   shell(c, plan, { hull: '#6b737e', roof: C.steel, rim: C.dark });
   k.lamp.add(ring(10.5, 11.15, k.n(16, 10)), glow, { y: ROOF + 0.05 });
-  // The mast, a boom through its head, a wing on each end, braced from below.
+  // The mast, and from its head two booms with a wing on each, braced from below.
   k.hull.add(cyl(1.7, y - ROOF + 0.4, k.n(8, 6), { top: 1.1 }), C.grey, { y: ROOF });
   k.lamp.add(cyl(1.62, 0.6, k.n(8, 6), { top: 1.52, caps: 'none' }), glow, { y: ROOF + 3 });
-  const panel = (x: number, tilt: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, y + 0.5, 0).multiply(new THREE.Matrix4().makeRotationX(tilt));
-  for (const side of [-1, 1]) {
-    const x = side * 19.4, tilt = side * 0.2;
-    // The inner panel of each wing is solar cells; the outer one too, but on the east wing it is the sign.
-    for (const at of [-3.9, 3.9]) {
-      const sign = side === 1 && at > 0, m = panel(x + at, sign ? 0 : tilt);
-      if (!sign) { k.hull.add(box(7.5, 0.45, 10.4, true).translate(0, -0.22, 0), C.cells, m, SOLAR); continue; }
-      k.hull.add(box(7.5, 0.5, 10.4, true).translate(0, -0.25, 0), C.sign, m);
-      k.hull.add(box(7.9, 0.3, 10.8, true).translate(0, -0.45, 0), C.shell, m);
+  for (const yaw of WINGS.yaws) {
+    const turn = new THREE.Matrix4().makeRotationY(yaw), on = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.applyMatrix4(turn);
+    // Solar cells; the outer panel of the east wing is the sign.
+    WINGS.at.forEach((x, i) => {
+      const sign = yaw === 0 && i === 1, m = turn.clone().multiply(new THREE.Matrix4().makeTranslation(x, WINGS.y, 0)).multiply(new THREE.Matrix4().makeRotationX(sign ? 0 : 0.2)), { l, w } = WINGS;
+      if (!sign) { k.hull.add(box(l, 0.45, w, true).translate(0, -0.22, 0), C.cells, m, SOLAR); return; }
+      k.hull.add(box(l, 0.5, w, true).translate(0, -0.25, 0), C.sign, m);
+      k.hull.add(box(l + 0.4, 0.3, w + 0.4, true).translate(0, -0.45, 0), C.shell, m);
       k.lamp.add(flat(boltShape(8)).translate(-0.1, 0.3, 1.1), C.power, m);
       k.lamp.add(flat(plusShape(3, 0.9)).translate(1.9, 0.3, -3), C.light, m);
-    }
-    k.hull.add(rod([0, y, 0], [x + side * 7.6, y, 0], 0.7), C.grey);
-    k.hull.add(rod([side * 1.2, ROOF + 3.6, 0], [x - side * 2, y - 0.2, 0], 0.36), C.grey);
-    k.lamp.add(stone(0.5, false), C.cold, { x: x + side * 8, y: y + 0.6, z: 0 });
+    });
+    k.hull.add(on(rod([0, y, 0], [WINGS.end - 0.4, y, 0], 0.7)), C.grey);
+    k.hull.add(on(rod([1.2, ROOF + 3.6, 0], [16, y - 0.2, 0], 0.36)), C.grey);
+    k.lamp.add(on(stone(0.5, false).translate(WINGS.end, y + 0.6, 0)), C.cold);
   }
   if (c.variant === 1 && !k.far) {
     // Radiator fins round the mast.
@@ -434,11 +441,41 @@ function stones(k: Kit, p: PieceInfo, variant: number, g: Ground, n: number, ok:
   }
 }
 
+/** The ways in and out of a building: the conveyor's path as the material goes (`run`), where it meets the wall (`at`), and what is counted as its start for the arrow heads: the edge, as a belt's are from edge to edge. */
+interface Doorway { readonly stub: Stub; readonly path: PieceBelt; readonly run: PieceBelt; readonly input: boolean; readonly at: number; readonly start: number }
+function doorways(p: PieceInfo): readonly Doorway[] {
+  const wide = groundPlan(p), lanes = ways(p);
+  return p.stubs.map((stub, i) => {
+    const path = lanes[i]!, input = stub.kind === 'input', len = path.s1;
+    let meet = 0;
+    while (meet < len && outside(wide, path.at(meet).x, path.at(meet).z) > 0) meet += 0.2;
+    return { stub, path, run: input ? path : reversed(path), input, at: input ? meet : len - meet, start: input ? 0 : -len };
+  });
+}
+const DOORWAY = { w: 4.8, h: 6.4 };
+/** The bulk of a building, for its doors. */
+function massOf(p: PieceInfo): Mass {
+  const wide = groundPlan(p);
+  return p.kind === 'sphereFact' ? (x, z, y): boolean => x * x + z * z + (y - DOME.cy) ** 2 < DOME.r * DOME.r : (x, z, y): boolean => y < ROOF && outside(wide, x, z) < 0;
+}
+const roofOf = (p: PieceInfo): { roof?: number } => (p.kind === 'sphereFact' ? {} : { roof: ROOF - 0.2 });
+
+/**
+ * The base's own conveyor on an input or output: a belt but for its colour, from the tile's edge into
+ * the hooded door. With a Teleporter on it, it begins (or ends) in the portal.
+ */
+export function way(p: PieceInfo, stub: Stub, teleporter: boolean, detail?: Detail): THREE.Object3D {
+  const k = new Kit(detail), { run, input, at, start, path } = doorways(p).find(d => d.stub === stub)!, len = path.s1;
+  const h = hoodAt(run, at, input, massOf(p), { ...DOORWAY, ...roofOf(p) }), edge = teleporter ? insetOf(p) + GATE.portal - 0.4 : 0;
+  const from = input ? edge : h ? h.to - 2.2 : at, to = input ? (h ? h.from + 2.2 : at) : len - edge;
+  trough(k.belt, run, C.conveyor, k.far, { s0: from, s1: to, start });
+  if (!k.far) ties(k.belt, run, input ? edge : h?.to ?? at, input ? h?.from ?? at : len - edge, start);
+  return k.build('way');
+}
+
 function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail | undefined): THREE.Object3D {
   const k = new Kit(detail), plan = groundPlan(p, k.far), wide = groundPlan(p), power = p.kind === 'powerPlant', dome = p.kind === 'sphereFact', on = filled > 0;
-  const lanes = ways(p), stubs = p.stubs.map((stub, i) => ({ stub, path: lanes[i]! }));
-  // Where each stub meets the wall.
-  const meet = stubs.map(({ path }) => { let s = 0; while (s < path.s1 && outside(wide, path.at(s).x, path.at(s).z) > 0) s += 0.2; return s; });
+  const lanes = ways(p);
 
   // What stones and craters keep off: signs, conveyors, belt points, where things stand.
   const clear: Clear = keepClear(p, MEEPLE, lanes), at = signsAt(p), ins = recipeSymbols(p).length;
@@ -454,27 +491,16 @@ function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], fi
   }), open.map(q => q.pos).join());
   stones(k, p, variant, gp, 3, (x, z, r) => outside(wide, x, z) > 5 + r && clear.free(x, z, r + 2.5));
 
-  const c: Ctx = { k, on, variant, free: (x, z) => stubs.every(s => pathDistance(s.path, x, z, 1) > 7.4) };
+  const c: Ctx = { k, on, variant, free: (x, z) => lanes.every(w => pathDistance(w, x, z, 1) > 7.4) };
   let spin: THREE.Object3D | null = null;
   if (p.kind === 'plateFact') plateHull(c, plan);
   else if (dome) sphereHull(c, plan);
   else if (p.kind === 'tesseractFact') spin = tesseractHull(c, plan, detail);
   else powerHull(c, plan);
-  const mass: Mass = dome
-    ? (x: number, z: number, y: number): boolean => x * x + z * z + (y - DOME.cy) ** 2 < DOME.r * DOME.r
-    : (x: number, z: number, y: number): boolean => y < ROOF && outside(wide, x, z) < 0;
-  const cover = { shell: dome ? C.shell : power ? C.mid : C.grey, ...(dome ? {} : { roof: ROOF - 0.2 }) };
 
-  // Inputs and the output: the base's own conveyor, a belt but for its colour, from the edge into a hooded door.
-  stubs.forEach(({ stub, path }, i) => {
-    const input = stub.kind === 'input', len = path.s1;
-    // The way the material goes; its arrow heads are counted from the edge, as a belt's are from edge to edge.
-    const run = input ? path : reversed(path), at = input ? meet[i]! : len - meet[i]!, start = input ? 0 : -len;
-    const h = hood(k, run, at, input, C.light, mass, { w: 4.8, h: 6.4, ...cover });
-    const seen = h ? (input ? h.from + 2.2 : h.to - 2.2) : at;
-    trough(k.belt, run, C.conveyor, k.far, input ? { s0: 0, s1: seen, start } : { s0: seen, s1: len, start });
-    if (!k.far) ties(k.belt, run, input ? 0 : (h?.to ?? at), input ? (h?.from ?? at) : len, start);
-  });
+  // Inputs and the output: a hooded door for each. The conveyor through it is a thing of its own (`way`).
+  const cover = { ...DOORWAY, ...roofOf(p), shell: dome ? C.shell : power ? C.mid : C.grey }, mass = massOf(p);
+  for (const d of doorways(p)) hood(k, d.run, d.at, d.input, C.light, mass, cover);
   for (const q of p.ports) if (q.role === 'belt') { if (open.includes(q)) slot(k, q); else socket(k, q.x, q.z, q.nx, q.nz); }
 
   // The Control Module bays.

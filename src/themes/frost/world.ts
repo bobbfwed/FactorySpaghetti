@@ -597,13 +597,17 @@ export function opening(bag: Bag, foot: readonly P2[], c: Crossing, frame: THREE
   if (hole.length) bag.glow(geo(hole), undefined, C.hole);
   if (lightP.length) bag.glow(geo(lightP), undefined, frame);
 }
-/** An input or output: a ribbon like a belt's, of the building's own glass, from the tile's edge to its wall, and an opening where it goes in. `path`: from the edge inwards (plan.ts). */
-export function channel(bag: Bag, input: boolean, path: PieceBelt, foot: readonly P2[], far: boolean): void {
-  const c = beltCrossings(foot, path)[0], wall = c?.s ?? path.s1, L = path.length;
-  // The arrow heads are counted from the edge, as a belt's are from edge to edge; the light on the snow dies away before the wall.
-  if (input) strip(bag, path, C.channel, { far, start: 0, spill: s => clamp((wall - s) / 5) });
-  else strip(bag, reversed(path), C.channel, { far, start: -L, spill: s => clamp((wall - (L - s)) / 5) });
+/** Where a way in or out goes through the wall: an opening. `path`: from the tile's edge inwards (plan.ts). */
+export function doorway(bag: Bag, input: boolean, path: PieceBelt, foot: readonly P2[], far: boolean): void {
+  const c = beltCrossings(foot, path)[0];
   if (c) opening(bag, foot, c, input ? C.light : '#d9ffe0', far);
+}
+/** An input or output: a ribbon like a belt's, of the building's own glass, from the tile's edge (or from `edge` mm in, out of the portal of a Teleporter) to its wall. */
+export function channel(bag: Bag, input: boolean, path: PieceBelt, foot: readonly P2[], far: boolean, edge = 0): void {
+  const wall = beltCrossings(foot, path)[0]?.s ?? path.s1, L = path.length, near = (s: number): number => (edge > 0 ? clamp((s - edge) / 2) : 1);
+  // The arrow heads are counted from the edge, as a belt's are from edge to edge; the light on the snow dies away before the wall.
+  if (input) strip(bag, path, C.channel, { far, start: 0, s0: edge, spill: s => near(s) * clamp((wall - s) / 5) });
+  else strip(bag, reversed(path), C.channel, { far, start: -L, s1: L - edge, spill: s => near(L - s) * clamp((wall - (L - s)) / 5) });
 }
 
 /** A strip of light round a building's wall, from y0 up to y1. */

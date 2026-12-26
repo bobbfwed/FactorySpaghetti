@@ -244,6 +244,19 @@ export interface ModuleFace { readonly n: number; readonly color: string; readon
 export interface Parts {
   /** The belt itself, in the piece's model frame: follow b.at(s) from b.s0 to b.s1. Today: 6.6 wide, 1.5 high. */
   belt?(b: PieceBelt, p: PieceInfo, detail?: Detail): THREE.Object3D;
+  /**
+   * What closes off a belt's end, an input or an output that connects to nothing (connect.ts). Origin
+   * at the connection point: on the tile's edge, on its top; +z out over the edge. Keep it on this side
+   * of the edge: the one across the way may have its own. With it, `belt` draws nothing for such an end.
+   */
+  barrier?(detail?: Detail): THREE.Object3D;
+  /**
+   * The conveyor of an input or output, in the piece's model frame, so that it can change without the
+   * piece being built again: `build` then draws none, only the door it goes through. `teleporter`: it
+   * carries one, which stands where `teleporterSpot` says. Then it runs only between that one's portal and
+   * the building; from there to the tile's edge the ground is bare.
+   */
+  way?(p: PieceInfo, stub: Stub, teleporter: boolean, detail?: Detail): THREE.Object3D;
   /** Origin at the seat; +z towards the reader, so the number's top is at -z (lying) or +y (standing). seat null: lying loose or in the tray. Today: 16 x 16 x 2. */
   controlModule?(m: ModuleFace, seat: Seat | null, detail?: Detail): THREE.Object3D;
   /** Origin at the feet, facing +z. Today: 18 x 18, 6 high (lying flat). */
@@ -295,6 +308,8 @@ export interface SolidDesign extends DesignBase {
   meepleSpot?(p: PieceInfo, slot: number): { x: number; z: number; y: number };
   /** Where a stub's material lies. Missing: stub.material on y = 3. (With a Teleporter on the stub the viewer uses today's place beside it, at this height.) */
   materialSpot?(p: PieceInfo, stub: Stub): { x: number; z: number; y: number; scale?: number };
+  /** Where a Teleporter stands on a stub: centre of its foot, yaw (+x towards the building), and how far in front of that centre material comes out of it (mm). Missing: Stub.teleporter, with the portal of the printed one. */
+  teleporterSpot?(p: PieceInfo, stub: Stub): { readonly x: number; readonly z: number; readonly yaw: number; readonly portal: number };
   /** Foot height of a Teleporter (default 3). */
   readonly teleporterY?: number;
   /** Belts on a piece with a building run under the ground, from slot to slot (underground.ts): draw the slots in `build` and the belt's two ends and its path on the ground in `parts.belt`. No arches there. */

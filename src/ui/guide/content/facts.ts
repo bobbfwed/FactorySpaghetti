@@ -9,6 +9,7 @@ import {
   PLAYER_COUNTS, STACK_COMPOSITION, STARTING_PIECES_PER_PLAYER, bonusInPlay, cardCost, tesseractsToWin,
 } from '../../../engine/config';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME } from '../../../session/describe';
+import { THEMES } from '../../../themes';
 
 export { CARD_NAME, MATERIAL_NAME, BUILDING_NAME };
 
@@ -28,6 +29,9 @@ export function amount(n: number, m: Material): string {
 export function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+/** The names of the 3D looks, which close off what connects to nothing: "**A** and **B**". */
+export const looks3D = (): string => listWords(THEMES.filter(t => t.kind === 'solid').map(t => `**${t.name}**`));
 
 /** "a, b and c" (or "a, b or c"). */
 export function listWords(items: readonly string[], conj: 'and' | 'or' = 'and'): string {

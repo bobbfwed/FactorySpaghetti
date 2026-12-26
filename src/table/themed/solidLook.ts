@@ -7,11 +7,13 @@ import * as THREE from 'three';
 import type { Belt, BoardPiece, GameState, Material, PieceType } from '../../engine/state';
 import { PLAYER_COLOR_HEX, PLAYER_COLOR_IDS } from '../../session/playerColors';
 import type { BoardBelt } from '../../themes/lib/belts';
+import { barrierAt } from '../../themes/lib/connect';
 import { pieceRng, variantsOf } from '../../themes/lib/face';
 import { hashString } from '../../themes/lib/noise';
 import { kindOf, pieceInfo } from '../../themes/lib/pieceInfo';
 import { releaseTunnel, restTunnels, type TunnelData } from '../../themes/lib/tunnels';
-import { PIECE_KINDS, type Animated, type Detail, type PieceBelt, type PlayerColor, type SolidDesign } from '../../themes/lib/types';
+import { PIECE_KINDS, type Animated, type Detail, type Parts, type PieceBelt, type PieceInfo, type PlayerColor, type SolidDesign, type Stub } from '../../themes/lib/types';
+import { teleporterOn } from '../../engine/rules/teleporters';
 import type { Leaving } from '../animator';
 import { DIE_SIZE, HEX_RADIUS, TILE_TOP, piecePlacement, type Placement } from '../layout';
 import type { Look, LookFrame, LookPart, MadeParts, Owner, PieceLike } from '../look';
@@ -213,6 +215,8 @@ export class SolidLook implements Look {
     this.slabColors = [under, under.clone().multiplyScalar(0.86)];
     const prism = new THREE.CylinderGeometry(HEX_RADIUS - 0.4, HEX_RADIUS - 0.4, TILE_TOP - 0.08, 6).translate(0, (TILE_TOP - 0.08) / 2, 0);
     this.slabs = new InstancedPart(this.root, prism, new THREE.MeshStandardMaterial({ roughness: 0.8 }), { cast: true, receive: true, colors: true }, 64);
+    const barrier = design.parts?.barrier;
+    if (barrier) this.barriers = (at): void => { this.putBarriers(barrier, at); };
     const paint = design.parts?.cardBack;
     this.cardBack = paint ? cardBack((c, w, h) => { paint(c, w, h); }) : null;
   }
@@ -275,6 +279,8 @@ export class SolidLook implements Look {
       const { key, make } = this.pieceKey(like, [], 0, v);
       this.shape(key, null, 'piece', make);
     }
+    const way = this.design.parts?.way;
+    if (way) for (const kind of PIECE_KINDS) for (const s of pieceInfo(kind).stubs) for (const cut of [false, true]) this.way(way, pieceInfo(kind), s, cut);
   }
 
   get pending(): number { return this.wanted.size + this.later.size; }
@@ -360,7 +366,7 @@ export class SolidLook implements Look {
   private pieceKey(piece: PieceLike, belts: readonly BoardBelt[], filled: number, variant = this.variantOf(piece)): { key: string; make: Make } {
     const kind = kindOf(piece), face = `${kind}|${variant}`, info = pieceInfo(kind);
     const on = this.beltless.get(face) ? [] : belts;
-    const key = `piece|${face}|${filled}|${on.map(b => `${b.from}>${b.to}${b.owner}${b.prev.joins}${b.next.joins}`).join(',')}`;
+    const key = `piece|${face}|${filled}|${on.map(b => `${b.from}>${b.to}${b.owner}${this.endsOf(b)}`).join(',')}`;
     return {
       key,
       make: (d): THREE.Object3D => {
@@ -386,9 +392,21 @@ export class SolidLook implements Look {
       return;
     }
     this.draw(s, at);
+    this.ways(piece, on, at);
     // Turning over: the plain underside closes it (a design builds nothing there).
     if (!on && tilted(at)) this.slabs.push(_m.copy(at).multiply(_r.makeScale(1, 0.1, 1)), this.slabColors[0]);
     if (on) this.bodies.set(piece.id, { shape: s, at: piecePlacement(on) });
+  }
+
+  /** The conveyors of a building's inputs and outputs. One with a Teleporter on it goes no further than that. */
+  private ways(piece: PieceLike, on: BoardPiece | null, at: THREE.Matrix4): void {
+    const own = this.design.parts?.way;
+    if (!own) return;
+    const info = pieceInfo(kindOf(piece));
+    for (const s of info.stubs) this.draw(this.way(own, info, s, !!on && teleporterOn(on[s.kind], s.slot) !== null), at);
+  }
+  private way(own: NonNullable<Parts['way']>, info: PieceInfo, s: Stub, teleporter: boolean): Shape | null {
+    return this.part('way', `${info.kind}|${s.kind}|${s.slot}|${teleporter ? 'cut' : ''}`, d => own(info, s, teleporter, d));
   }
 
   private part(what: Exclude<Animated, 'piece'>, key: string, make: Make): Shape | null { return this.shape(`${what}|${key}`, null, what, make, true); }
@@ -436,10 +454,13 @@ export class SolidLook implements Look {
 
   // ── Belts ──────────────────────────────────────────────────────────────────────────────────────
 
+  /** What a belt's ends join, where its shape shows it: not with barriers of their own. */
+  private endsOf(b: BoardBelt): string { return this.barriers ? '' : `${b.prev.joins}|${b.next.joins}`; }
+
   private beltShape(b: BoardBelt, piece: BoardPiece): Shape | null {
     const own = this.design.parts!.belt!, kind = kindOf(piece), info = pieceInfo(kind);
     const lift = Math.max(...b.lift) > 1e-6 ? hashString(b.lift.map(v => v.toFixed(2)).join()) : 0;
-    const key = `belt|${kind}|${b.from}>${b.to}|${b.color}|${b.prev.joins}|${b.next.joins}|${b.chainStart.toFixed(1)}/${b.chainLength.toFixed(1)}|${lift}`;
+    const key = `belt|${kind}|${b.from}>${b.to}|${b.color}|${this.endsOf(b)}|${b.chainStart.toFixed(1)}/${b.chainLength.toFixed(1)}|${lift}`;
     return this.shape(key, b.id, 'belt', d => own(b, info, d));
   }
 
@@ -474,6 +495,24 @@ export class SolidLook implements Look {
     for (const g of gone) put(g.game, g.beltId, g.y, g.s);
   }
 
+  // ── Barriers ───────────────────────────────────────────────────────────────────────────────────
+
+  readonly barriers?: (at: readonly THREE.Matrix4[]) => void;
+  /** The barrier drawn now, in the detail shown. */
+  private barrier: Shape | null = null;
+
+  private putBarriers(make: Make, at: readonly THREE.Matrix4[]): void {
+    const s = this.part('barrier', '', make);
+    if (this.barrier && this.barrier !== s && !this.barrier.gone) { this.barrier.begin(); this.barrier.end(); }
+    this.barrier = s;
+    if (!s) return;
+    // It is not one of a rebuild's things: kept whether a rebuild has come by or not.
+    s.seen = Infinity;
+    s.begin();
+    for (const m of at) s.push(m, this.frame?.az ?? 0);
+    s.end();
+  }
+
   // ── Taps ───────────────────────────────────────────────────────────────────────────────────────
 
   /** The piece whose building a ray meets first, or null. */
@@ -502,7 +541,12 @@ export class SolidLook implements Look {
     return { parts, dispose: (): void => { for (const p of parts) p.geometry.dispose(); for (const t of tunnels) releaseTunnel(t); } };
   }
 
-  copyPiece(piece: PieceLike, detail: Detail = this.detail): MadeParts { return this.copy([{ root: this.pieceKey(piece, [], 0).make(detail) }]); }
+  copyPiece(piece: PieceLike, detail: Detail = this.detail): MadeParts {
+    const root = new THREE.Group(), info = pieceInfo(kindOf(piece)), way = this.design.parts?.way;
+    root.add(this.pieceKey(piece, [], 0).make(detail));
+    if (way) for (const s of info.stubs) root.add(way(info, s, false, detail));
+    return this.copy([{ root }]);
+  }
 
   copyMeeple(color: THREE.Color): MadeParts {
     const own = this.design.parts?.meeple;
@@ -516,8 +560,12 @@ export class SolidLook implements Look {
     return this.copy(this.belts_.planned(game, segs, Math.max(0, this.colorIds.indexOf(owner))).flatMap((b, i) => {
       const piece = b && which(i) ? game!.board.find(p => p.id === segs[i]!.pieceId) : undefined;
       if (!b || !piece) return [];
-      const pl = piecePlacement(piece);
-      return [{ root: own({ ...b, color: hex, owner, planned: true }, pieceInfo(kindOf(piece)), this.detail), at: placeAt(pl.x, 0, pl.z, pl.yaw, 1).clone() }];
+      const pl = piecePlacement(piece), kind = kindOf(piece), at = placeAt(pl.x, 0, pl.z, pl.yaw, 1).clone(), barrier = this.design.parts?.barrier;
+      const ends = barrier ? [b.prev, b.next].filter(e => e.joins === 'none').map(e => barrierAt(kind, e.pos)!) : [];
+      return [
+        { root: own({ ...b, color: hex, owner, planned: true }, pieceInfo(kind), this.detail), at },
+        ...ends.map(e => ({ root: barrier!(this.detail), at: at.clone().multiply(placeAt(e.x, TILE_TOP, e.z, e.yaw, 1)) })),
+      ];
     }));
   }
 

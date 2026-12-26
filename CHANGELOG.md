@@ -6,6 +6,12 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
+## 0.2.06 · 26 December 2026
+
+**Better**
+- Online games answer much faster when two players' devices cannot reach each other directly, which often happens on the same wifi. Their moves now travel through a helper server that is much closer. When it does not answer, the game uses the earlier ones as before.
+- The network check page shows how fast each helper server is and which one the game uses.
+
 ## 0.2.05 · 25 December 2026
 
 **New**
@@ -18,7 +24,9 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 **Better**
 - The introduction shows Regolith Colony, and the game guide shows the look of the game you are in.
 - In Regolith Colony and Frost Moon, a belt that crosses a building's piece runs under the ground, so it no longer looks as if it goes into the building. Its path shows faintly through the ground.
-- In the new looks, belts, buildings and Mines join in one smooth curve. In the 3D worlds a barrier stands at a belt's end only when it connects to nothing.
+- In the new looks, belts, buildings and Mines join in one smooth curve.
+- In Regolith Colony and Frost Moon, a barrier stands at every belt end, input and output that connects to nothing. You see it while you try a board piece, before you place it: turn the piece, and the barriers show at once what would connect and what would not.
+- In the same two looks, a building's conveyor ends in the Teleporter that stands on it, so you can see that nothing arrives there from the next piece any more.
 - Laying a belt on a crowded board is smoother.
 
 ## 0.2.04 · 23 December 2026
