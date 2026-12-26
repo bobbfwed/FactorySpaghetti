@@ -385,7 +385,7 @@ function tesseractHull(c: Ctx, plan: readonly P2[], detail: Detail | undefined):
   return spin;
 }
 
-/** Power Plant: a small dark drum under two broad solar wings on a mast. Its sign (the bolt and the plus) is a panel of one wing: nothing can ever stand in front of it. */
+/** Power Plant: a small dark drum under two solar wings on a mast. Its sign (the bolt and the plus) is a panel of one wing: nothing can ever stand in front of it. */
 function powerHull(c: Ctx, plan: readonly P2[]): void {
   const { k } = c, glow = c.on ? C.power : '#6d6426', y = ROOF + 7.6;
   shell(c, plan, { hull: '#6b737e', roof: C.steel, rim: C.dark });
@@ -395,9 +395,10 @@ function powerHull(c: Ctx, plan: readonly P2[]): void {
   k.lamp.add(cyl(1.62, 0.6, k.n(8, 6), { top: 1.52, caps: 'none' }), glow, { y: ROOF + 3 });
   const panel = (x: number, tilt: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, y + 0.5, 0).multiply(new THREE.Matrix4().makeRotationX(tilt));
   for (const side of [-1, 1]) {
-    const x = side * 19.4, tilt = side * 0.2;
-    // The inner panel of each wing is solar cells; the outer one too, but on the east wing it is the sign.
-    for (const at of [-3.9, 3.9]) {
+    const x = side * 19.4, tilt = side * 0.2, end = side === 1 ? 27.4 : -19.7;
+    // The inner panel of each wing is solar cells; the east wing has the sign outside it. The west one is
+    // short: at no turn does it stand in front of a Teleporter on the input.
+    for (const at of side === 1 ? [-3.9, 3.9] : [3.9]) {
       const sign = side === 1 && at > 0, m = panel(x + at, sign ? 0 : tilt);
       if (!sign) { k.hull.add(box(7.5, 0.45, 10.4, true).translate(0, -0.22, 0), C.cells, m, SOLAR); continue; }
       k.hull.add(box(7.5, 0.5, 10.4, true).translate(0, -0.25, 0), C.sign, m);
@@ -405,9 +406,9 @@ function powerHull(c: Ctx, plan: readonly P2[]): void {
       k.lamp.add(flat(boltShape(8)).translate(-0.1, 0.3, 1.1), C.power, m);
       k.lamp.add(flat(plusShape(3, 0.9)).translate(1.9, 0.3, -3), C.light, m);
     }
-    k.hull.add(rod([0, y, 0], [x + side * 7.6, y, 0], 0.7), C.grey);
-    k.hull.add(rod([side * 1.2, ROOF + 3.6, 0], [x - side * 2, y - 0.2, 0], 0.36), C.grey);
-    k.lamp.add(stone(0.5, false), C.cold, { x: x + side * 8, y: y + 0.6, z: 0 });
+    k.hull.add(rod([0, y, 0], [end - side * 0.4, y, 0], 0.7), C.grey);
+    k.hull.add(rod([side * 1.2, ROOF + 3.6, 0], [side === 1 ? 17.4 : -14, y - 0.2, 0], 0.36), C.grey);
+    k.lamp.add(stone(0.5, false), C.cold, { x: end, y: y + 0.6, z: 0 });
   }
   if (c.variant === 1 && !k.far) {
     // Radiator fins round the mast.
