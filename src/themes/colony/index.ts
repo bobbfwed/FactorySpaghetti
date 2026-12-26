@@ -5,7 +5,8 @@ import type { SolidDesign } from '../lib/types';
 import { TOP } from '../shared-colony/kit';
 import { BELT, SPEED, SURFACE, runBelts } from './materials';
 import { parts } from './parts';
-import { MEEPLE, buildPiece, seats } from './pieces';
+import { MEEPLE, buildPiece } from './pieces';
+import { seats } from './seats';
 
 /** The table: the dark plain the base stands on, under a black sky. */
 function paintTable(g: CanvasRenderingContext2D, px: number): void {
