@@ -64,6 +64,11 @@ export interface Look {
   teleporter(at: { x: number; y: number; z: number; yaw: number }, k: number, owner: Owner, buffer: 'input' | 'output'): void;
   /** Belts that lie, belts dropping in (height above their place), and belts leaving the table. */
   belts(laid: readonly Belt[], dropping: ReadonlyMap<string, number>, gone: Leaving['belts']): void;
+  /**
+   * Close off what connects to nothing (openEnds.ts): a barrier with its origin on each of these places,
+   * and nowhere else. May be asked at any time, also between rebuilds. Missing: the look has none.
+   */
+  barriers?(at: readonly THREE.Matrix4[]): void;
   /** Face-down pieces in a pile: tile `k` from the bottom, and the top one, turned over. */
   layer(m: THREE.Matrix4, k: number): void;
   back(m: THREE.Matrix4): void;

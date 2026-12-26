@@ -20,39 +20,28 @@ const flatDisc = (r: number, sides: number): THREE.BufferGeometry => new THREE.C
 // ── Belts: ribbons of light ─────────────────────────────────────────────────────────────────────
 
 function belt(b: PieceBelt, _p?: PieceInfo, detail: Detail = 'near'): THREE.Object3D {
-  const bag = new Bag(), far = detail === 'far', hw = BELT.width / 2 - 0.6;
-  // Loose ends run out to a point; joined ones go on.
-  const back = b.buried ? 1.2 : 5, a = b.prev.joins === 'none' ? b.s0 + back : b.s0, e = b.next.joins === 'none' ? b.s1 - back : b.s1;
-  // Ribbons that brush each other without crossing lie one over the other, never in one plane.
-  const over = 0.9 + b.index * 0.02;
+  const bag = new Bag(), far = detail === 'far';
   // Its light on the snow runs on across every join, into the light of what it is joined to; it dies
-  // away softly at a loose end, and at once where the ribbon goes down into the snow.
-  const spill = (s: number): number => {
-    let f = 1;
-    if (b.prev.joins === 'none') f = Math.min(f, (s - b.s0 - 1) / 6);
-    if (b.next.joins === 'none') f = Math.min(f, (b.s1 - 1 - s) / 6);
-    if (b.buried) f = Math.min(f, (SLOT.flat + 0.6 - fromEdge(b, s)) / 2);
-    return Math.max(0, Math.min(1, f));
-  };
+  // away at once where the ribbon goes down into the snow.
+  const spill = (s: number): number => (b.buried ? Math.max(0, Math.min(1, (SLOT.flat + 0.6 - fromEdge(b, s)) / 2)) : 1);
+  // Ribbons that brush each other without crossing lie one over the other, never in one plane.
   const lie = { far, up: b.index * 0.02, fit: fitted(b, PERIOD) };
   if (b.buried) {
     // Under the snow: only its two ends are to be seen, each going down into its slot.
-    strip(bag, b, b.color, { ...lie, s0: a, s1: b.s0 + SLOT_END, spill });
-    strip(bag, b, b.color, { ...lie, s0: b.s1 - SLOT_END, s1: e });
-  } else strip(bag, b, b.color, { ...lie, s0: a, s1: e, spill });
-  for (const [end, s, dir] of [[b.prev, b.s0, 1], [b.next, b.s1, -1]] as const) {
-    if (end.joins !== 'none') continue;
-    const f = b.at(s + dir * 5), tipAt = b.at(s + dir * 0.6), nx = -f.tz, nz = f.tx;
-    const tri = new THREE.BufferGeometry(), p0 = [f.x + nx * hw, f.y + over, f.z + nz * hw], p1 = [f.x - nx * hw, f.y + over, f.z - nz * hw], p2 = [tipAt.x, tipAt.y + over, tipAt.z];
-    tri.setAttribute('position', new THREE.Float32BufferAttribute(dir > 0 ? [...p0, ...p1, ...p2] : [...p0, ...p2, ...p1], 3));
-    if (!b.buried) bag.ribbon(tinted(tri, b.color, [0, RIBBON_PLAIN]));
-    // The crystal it springs from.
-    bag.ribbon(tinted(new THREE.OctahedronGeometry(1.5, 0).scale(1, 1.2, 1).rotateY(0.6).translate(tipAt.x, tipAt.y + 1.4, tipAt.z), blend(b.color, '#ffffff', 0.75), [0, RIBBON_PLAIN]));
-  }
+    strip(bag, b, b.color, { ...lie, s1: b.s0 + SLOT_END, spill });
+    strip(bag, b, b.color, { ...lie, s0: b.s1 - SLOT_END });
+  } else strip(bag, b, b.color, { ...lie, spill });
   const out = bag.build('ribbon');
   // Over the pools of light round a building, not mixed with them.
   if (b.buried) out.add(buriedMesh(buriedPath(b, TOP + 0.12 + b.index * 0.04, b.planned ? PLANNED : PATH, detail), HALO, 1));
   return out;
+}
+/** Closes off an end that connects to nothing: a bar of pale ice across the ribbon, between two crystals. */
+function barrier(detail: Detail = 'near'): THREE.Object3D {
+  const bag = new Bag(), far = detail === 'far', white = blend(C.snow, '#ffffff', 0.85), half = BELT.width / 2 + 0.4;
+  bag.ribbon(tinted(new THREE.BoxGeometry(half * 2, 2.2, 1.7).translate(0, 1.1, -0.95), white, [0, RIBBON_PLAIN]));
+  if (!far) for (const side of [-1, 1]) bag.ribbon(tinted(new THREE.OctahedronGeometry(1.5, 0).scale(0.9, 1.7, 0.6).translate(side * half, 1.9, -0.95), '#ffffff', [0, RIBBON_PLAIN]));
+  return bag.build('barrier');
 }
 /** How a ribbon's path shows through the snow above it. */
 const PATH: BuriedLook = { half: BELT.width / 2 - 0.6, fill: 0.45, edge: 0.8, arrow: 0.7, edgeLight: 0.35, premultiplied: true };
@@ -302,7 +291,7 @@ function buriedMaterial(m: Material): THREE.Object3D {
 }
 
 export const parts: Parts = {
-  belt, buried: buriedMaterial,
+  belt, barrier, buried: buriedMaterial,
   controlModule: (m, seat, detail) => controlModule(m, seat, detail),
   meeple: (color, detail) => meeple(color, detail),
   teleporter: (color, buffer, detail) => teleporter(color, buffer, detail),

@@ -21,9 +21,9 @@ const quad = (w: number, d: number): THREE.BufferGeometry => new THREE.PlaneGeom
 
 // ── Belt ────────────────────────────────────────────────────────────────────────────────────────
 
-/** One mesh of the one conveyor material: the trough in the owner's colour, its ties, and what finishes each end. */
+/** One mesh of the one conveyor material: the trough in the owner's colour and its ties. */
 function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
-  const k = new Kit(detail), w = BELT.width / 2, plain = [0, BELT_PLAIN] as const, lit = [0, BELT_LAMP] as const;
+  const k = new Kit(detail), w = BELT.width / 2, plain = [0, BELT_PLAIN] as const;
   if (b.buried) {
     // Under the ground: only its two ends are to be seen, each going down into its slot.
     trough(k.belt, b, b.color, k.far, { s1: b.s0 + SLOT_END });
@@ -41,19 +41,19 @@ function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
       else if (lift < 1.3) for (const side of [-1, 1]) k.belt.add(box(1.1, lift + 3.3, 1.4), C.steel, { x: f.x - f.tz * side * (w + 0.35), y: TOP - 2.5, z: f.z + f.tx * side * (w + 0.35), yaw: across(s) }, plain);
     }
   }
-  // An end that connects to nothing: a stop with two lamps. A joined end has nothing at all, so the band runs on across the edge.
-  for (const [end, s, dir] of [[b.prev, b.s0, 1], [b.next, b.s1, -1]] as const) {
-    if (end.joins !== 'none') continue;
-    const at = s + dir * 0.75, f = b.at(at), yaw = across(at);
-    k.belt.add(box(BELT.width + 1.2, BELT.height + 1, 1.5), C.white, { x: f.x, y: f.y, z: f.z, yaw }, plain);
-    if (!k.far) for (const side of [-1, 1]) k.belt.add(quad(1.4, 1.1), C.light, { x: f.x - f.tz * side * (w - 0.6), y: f.y + BELT.height + 1.03, z: f.z + f.tx * side * (w - 0.6), yaw }, lit);
-  }
   const out = k.build('belt');
   if (b.buried) {
     const y = TOP + 0.06 + b.index * 0.04;
     out.add(buriedMesh(buriedPath(b, y, b.planned ? PLANNED : PATH, detail), buried));
   }
   return out;
+}
+/** Closes off an end that connects to nothing: a stop across the conveyor, with two lamps. A joined end has nothing at all, so the band runs on across the edge. */
+function barrier(detail?: Detail): THREE.Object3D {
+  const k = new Kit(detail);
+  k.belt.add(box(BELT.width + 1.2, BELT.height + 1, 1.5), C.white, { z: -0.75 }, [0, BELT_PLAIN]);
+  if (!k.far) for (const side of [-1, 1]) k.belt.add(quad(1.4, 1.1), C.light, { x: side * (BELT.width / 2 - 0.6), y: BELT.height + 1.03, z: -0.75 }, [0, BELT_LAMP]);
+  return k.build('barrier');
 }
 /** How a belt's path shows on the ground above it. */
 const PATH: BuriedLook = { half: BELT.width / 2, fill: 0.4, edge: 0.85, arrow: 0.7 };
@@ -290,7 +290,7 @@ function cardBack(g: CanvasRenderingContext2D, w: number, h: number): void {
 }
 
 export const parts: Parts = {
-  belt,
+  belt, barrier,
   controlModule: (m, seat, detail) => controlModule(m.n, m.color, seat, detail),
   meeple: (color, detail) => meeple(color, detail),
   teleporter: (color, buffer, detail) => teleporter(color, buffer, detail),

@@ -15,6 +15,7 @@ import {
   type SideLayout,
 } from './layout';
 import type { SideHeights } from './pick';
+import type { Tried } from './openEnds';
 import { teleporterOn } from '../engine/rules/teleporters';
 import { liftAtFraction } from './beltLift';
 import type { MadeParts } from './look';
@@ -46,6 +47,9 @@ export class Overlay {
   private glow: GlowParts;
   private readonly markers: InstancedPart;
   private ghostGroup: THREE.Group | null = null;
+  /** What the ghost shows, and the id of the piece it looks like. */
+  private ghost: Ghost | null = null;
+  private ghostId = '';
   private ghostKey = '';
   private ghostMade: { parts: MadeParts; mats: THREE.Material[] } | null = null;
   /** Where things are and what a piece looks like in the look shown (Table.setTheme). */
@@ -179,11 +183,21 @@ export class Overlay {
         this.root.add(g);
       }
     }
+    this.ghost = ghost;
+    this.ghostId = id;
     if (ghost && this.ghostGroup) {
       const pl = ghostPlacement(ghost.pieceType, ghost.q, ghost.r, ghost.rotation, mineId);
       this.ghostGroup.position.set(pl.x, 7, pl.z);
       this.ghostGroup.rotation.set(0, pl.yaw, 0);
     }
+  }
+
+  /** The ghost as a piece being tried, or none (a space where it cannot go is not judged). */
+  tried(): Tried[] {
+    const g = this.ghost, group = this.ghostGroup;
+    if (!g?.valid || !group) return [];
+    group.updateMatrix();
+    return [{ type: g.pieceType, id: g.pieceType === 'mine' ? this.ghostId : 'tried', q: g.q, r: g.r, rotation: g.rotation, at: group.matrix }];
   }
 
   dispose(): void {

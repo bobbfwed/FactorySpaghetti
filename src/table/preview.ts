@@ -13,6 +13,7 @@ import { printedCopies, seeThrough, solidPart, type Copies } from './copies';
 import type { LookPart, MadeParts, PieceLike } from './look';
 import type { ModelLib } from './models';
 import type { TableScene } from './scene';
+import type { Tried } from './openEnds';
 import { softRing } from './glow';
 import { orientRoute } from './beltArrows';
 import { tipLineGeometry, tipLineMaterial, type TipSegment } from './tipLine';
@@ -640,6 +641,16 @@ export class PreviewLayer {
     }
     scene.hidePileTop = hidePile;
     scene.hideMineId = hideMine;
+  }
+
+  /** The pieces being tried at a space that is free, where they are drawn now (after `update`). */
+  tried(scene: TableScene): Tried[] {
+    return [...this.entries.values()].flatMap((e): Tried[] => {
+      const t = e.target;
+      if (t?.k !== 'piece' || !this.targetPose(e, scene)) return [];
+      e.group.updateMatrix();
+      return [{ type: t.pieceType, id: t.pieceType === 'mine' ? e.like.id : `tried-${e.playerId}`, q: t.q, r: t.r, rotation: t.rotation, at: e.group.matrix }];
+    });
   }
 
   /** True while something here moves (a preview animating, or a route segment fading in and out). */

@@ -17,6 +17,7 @@ import {
 } from './layout';
 import type { Look, Owner } from './look';
 import type { ModuleAt } from './places';
+import { Barriers, type Tried } from './openEnds';
 import { freshView, shownGame, sideAnchor } from './framing';
 import { pileLiftScale } from './pileFade';
 import { PrintedLook } from './printedLook';
@@ -84,6 +85,9 @@ export class TableScene {
   private colors: THREE.Color[] = [];
   private colorKey = '';
   private readonly textures: THREE.Texture[] = [];
+
+  /** Where a 3D theme closes off what connects to nothing. */
+  private readonly ends = new Barriers();
 
   /** A transition being played (N8): asked while drawing where things are in between two states. */
   fx: SceneFx | null = null;
@@ -241,6 +245,17 @@ export class TableScene {
     this.buildDice(game);
     this.addBelts(game, gone?.belts ?? []);
     look.end();
+    this.placeBarriers(now);
+  }
+
+  /** The pieces players are trying now (previews, the ghost). True: something changed, so `placeBarriers` or a rebuild is due. */
+  setTried(tried: readonly Tried[]): boolean { return this.ends.trying(tried); }
+  /** Pieces just placed exactly where they had been tried: they count as standing there from now on, whatever moves. */
+  settle(ids: ReadonlySet<string>): void { this.ends.settled = ids; }
+  /** Put the barriers where they belong now. Cheap: nothing else is laid out again. */
+  placeBarriers(now: number): void {
+    const look = this.current;
+    look.barriers?.(this.ends.at(this.game, this.fx, id => this.drop(id, now)));
   }
 
   private addPiece(piece: BoardPiece, now: number, az: number): void {

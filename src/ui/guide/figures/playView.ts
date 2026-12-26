@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { partsOf, type ModelLib } from '../../../table/models';
 import { PreviewLayer } from '../../../table/preview';
+import { settledAt } from '../../../table/openEnds';
 import { Animator } from '../../../table/animator';
 import { CameraRig } from '../../../table/camera';
 import { PORTAL_STILL_TIME } from '../../../table/portal';
@@ -146,10 +147,11 @@ export function createPlayView(board: Board, lib: ModelLib, ratio: number): Play
     },
     animate(next, steps: readonly AnimStep[], scale, now) {
       const prev = table.game;
+      const placed = steps.filter(s => s.kind === 'place').map(s => (s as { pieceId: string }).pieceId), settled = settledAt(next, placed, overlay.tried());
       overlay.setTargets(next, table.side, heights, [], '#e8b730');
       overlay.setGhost(null, next);
       previews.setRoute(null, '#2f6fd6');
-      const placed = steps.filter(s => s.kind === 'place').map(s => (s as { pieceId: string }).pieceId);
+      table.settle(settled);
       table.setGame(next, now);
       placeSide();
       table.clearAppear(placed);
@@ -163,6 +165,7 @@ export function createPlayView(board: Board, lib: ModelLib, ratio: number): Play
       animator.update(now);
       table.fx = animator.active ? animator : null;
       const moving = table.animating || wasAnimating;
+      if (table.setTried(overlay.tried())) dirty = true;
       // Laid out again when something moves, or a still was drawn with the look meanwhile.
       if (board.take(board.live) || moving || dirty) {
         table.rebuild(now, az);
