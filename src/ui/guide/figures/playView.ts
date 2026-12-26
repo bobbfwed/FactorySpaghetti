@@ -57,11 +57,11 @@ export function markAt(game: GameState, at: CalloutAt, { places, plate, az }: Sp
   const piece = game.board.find(p => p.id === at.piece);
   if (!piece) return { x: 0, y: 0, z: 0 };
   const y = TILE_TOP + 1;
-  // Moved in towards the middle of the piece, so the marker sits beside the material in the buffer, not over it.
+  // On the empty input or output; moved in towards the middle of the piece where material lies, so that the marker sits beside it.
   if ('buffer' in at) {
-    const all = (at.buffer === 'input' ? piece.input : piece.output)?.slots.map((_, i) => places.material(piece, at.buffer, i)) ?? [];
+    const slots = (at.buffer === 'input' ? piece.input : piece.output)?.slots ?? [], all = slots.map((_, i) => places.material(piece, at.buffer, i));
     const c = { x: all.reduce((s, p) => s + p.x, 0) / (all.length || 1), z: all.reduce((s, p) => s + p.z, 0) / (all.length || 1) }, m = piecePlacement(piece);
-    const d = Math.hypot(c.x - m.x, c.z - m.z) || 1, k = Math.min(13, d * 0.5) / d;
+    const d = Math.hypot(c.x - m.x, c.z - m.z) || 1, k = slots.some(s => s) ? Math.min(13, d * 0.5) / d : 0;
     return { x: c.x + (m.x - c.x) * k, y, z: c.z + (m.z - c.z) * k };
   }
   if ('teleporter' in at) {

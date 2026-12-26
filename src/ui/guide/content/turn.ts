@@ -26,7 +26,7 @@ export function resourcePointWords(): string {
 export function minePointRows(): string[][] {
   return [
     ['Resource point', resourcePointWords()],
-    ['Upgrade point', `**Mine credits**: the number printed on the Mine (${upgradePointWords()}), however many Mines are in play. Spend them on one claim and on upgrades during your round-end steps.`],
+    ['Upgrade point', `**Mine credits**: the number shown on the Mine (${upgradePointWords()}), however many Mines are in play. Spend them on one claim and on upgrades during your round-end steps.`],
   ];
 }
 
@@ -176,7 +176,7 @@ export const stepMeeple: Topic = {
     {
       k: 'details', blocks: [
         { k: 'p', t: 'A resource point\'s reward depends on which Mine it is — the order in which the Mines came into play — not on how many Mines there are.' },
-        { k: 'p', t: `An upgrade point gives the number printed on its Mine: ${upgradePointWords()}. The number of Mines in play does not change it.` },
+        { k: 'p', t: `An upgrade point gives the number shown on its Mine: ${upgradePointWords()}. The number of Mines in play does not change it.` },
         { k: 'p', t: `Rewards above your limit of ${INVENTORY_CAP} of a material are lost.` },
         { k: 'p', t: 'Only if there is nowhere for your meeple (every Mine point taken and no building of yours on the board) do you end your turn without placing it: the button then reads **No place for your meeple: end turn**.' },
         { k: 'p', t: 'Your meeple is placed once per turn. Tapping somewhere that is not a glowing spot puts your choice back; only a glowing spot can be confirmed.' },
@@ -236,7 +236,7 @@ export const roundEnd: Topic = {
         { k: 'p', t: 'Running your meeple\'s building works whether or not its number was rolled. You pay the Power Tokens as usual. A factory whose output is full cannot run: collect first, then run, then collect again if you like.' },
         { k: 'p', t: 'Loading only fills empty input slots; you can never swap or take out what is there. Only a material that keeps a valid recipe possible can go in. See [[factories|Factories and recipes]].' },
         { k: 'p', t: 'Just before the round-end steps, every input that touches a Mine\'s ore exit directly is filled with Ore. After each player\'s round-end steps, material moves along their belts; for a player who finishes early this happens when the players before them have finished.' },
-        { k: 'p', t: `The upgrade-point credits are the number printed on the Mine: ${upgradePointWords()}.` },
+        { k: 'p', t: `The upgrade-point credits are the number shown on the Mine: ${upgradePointWords()}.` },
         { k: 'p', t: 'In the last round (the pieces have run out) the round-end steps are still taken; the game ends when the last player has finished.' },
       ],
     },

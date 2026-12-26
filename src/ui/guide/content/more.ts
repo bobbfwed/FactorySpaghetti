@@ -9,6 +9,7 @@ import { BOT_TYPES } from '../../../bots/registry';
 import { LOBBY_HOLD_MS } from '../../../session/hostSession';
 import { HIDDEN_HOST_WAIT_MS } from '../../../online/onlineRoom';
 import { NEW_GAME_THEME, THEMES, themeInfo } from '../../../themes';
+import { INTRO_LOOK } from '../../intro/look';
 import type { Topic } from '../types';
 import { minePointRows } from './turn';
 import { MINE_FIGURE, MINE_REWARDS_FIGURE, TESSERACT_COUNT_FIGURE } from './figures';
@@ -55,12 +56,12 @@ export const mines: Topic = {
     MINE_FIGURE,
     { k: 'table', head: ['Point', 'Gives'], rows: minePointRows() },
     MINE_REWARDS_FIGURE,
-    { k: 'p', t: `Each Mine's upgrade point gives the number printed on it (${upgradePointWords()}), however many Mines are in play.` },
+    { k: 'p', t: `Each Mine's upgrade point gives the number shown on it (${upgradePointWords()}), however many Mines are in play.` },
     { k: 'h', t: 'Placing a Mine', id: 'placing' },
     { k: 'p', t: 'A Mine covers two spaces side by side: its larger half, with ore exits all round, and its smaller half. **Either half may touch the board**, as long as both spaces are free. Tap the glowing space for its larger half (spaces one step further out glow too, for placings where only the smaller half touches), then turn it with the turn button until it lies the way you want, and confirm.' },
     {
       k: 'details', blocks: [
-        { k: 'p', t: 'Where Ore comes out: see [[belts#points|Which holes take a belt]].' },
+        { k: 'p', t: 'Where Ore comes out: see [[belts#points|Which points take a belt]].' },
         { k: 'p', t: 'You cannot buy a Mine while a dropped Mine is still waiting to be placed.' },
         { k: 'p', t: 'Mines can never be removed.' },
         { k: 'p', t: `Buying the ${ORDINAL[1]} Mine for ${MINE_COSTS[0]} is often cheaper than waiting for stack 1 to run out — but it also opens a new stack for everyone, and changes which totals come up. See [[step-roll#odds|Which totals come up]].` },
@@ -180,7 +181,7 @@ export const online: Topic = {
     { k: 'p', t: 'A new bot seat gets a **Medium Bot**, and a Medium Bot also plays for a player who drops out or is removed by the host. The host can give that seat an easier or harder bot the same way, by tapping the player\'s seat; when the player comes back, the seat is theirs again. A saved game from an earlier version keeps the bots it was saved with.' },
     { k: 'p', t: 'A bot seat is named after its level ("Hard Bot", "Hard Bot 2"), numbered when there are several of a level. **Bot speed** (Instant, Fast or Normal) sets how quickly bots move; on Normal you see each of their moves on the table.' },
     { k: 'h', t: 'Look of the board', id: 'look' },
-    { k: 'p', t: `The host chooses the **Look of the board** for everyone in the lobby (in a solo game, on the **Game set-up** screen), and can change it at any time in the game menu. It changes only how the pieces are drawn, never the rules; the pictures in this guide and in the introduction show the 3D-printed pieces. New games start with **${themeInfo(NEW_GAME_THEME).name}**, or with the look you chose last as a host. A saved game keeps its look; one saved before there were looks keeps the 3D-printed pieces.` },
+    { k: 'p', t: `The host chooses the **Look of the board** for everyone in the lobby (in a solo game, on the **Game set-up** screen), and can change it at any time in the game menu. It changes only how the pieces are drawn, never the rules. The pictures in this guide have the look of your game; the introduction always shows **${themeInfo(INTRO_LOOK).name}**. New games start with **${themeInfo(NEW_GAME_THEME).name}**, or with the look you chose last as a host. A saved game keeps its look; one saved before there were looks keeps the 3D-printed pieces.` },
     { k: 'list', items: THEMES.map(t => `**${t.name}**: ${t.blurb}`) },
     { k: 'h', t: 'Replays and rules problems', id: 'replays' },
     { k: 'p', t: 'The game menu can **Save replay** and **Watch this game again**; **Watch a replay** on the start menu opens a saved replay. If you think the game applied a rule wrongly, **Report a rules problem** writes a file with the game and your note. It sends nothing anywhere; pass the file to the game\'s designer.' },
