@@ -2,6 +2,7 @@
 // Back button and the "seen" preference, with a fake document, no 3D (the side panels and the flat
 // pictures are still built) and a fake clock.
 
+/* eslint-disable @typescript-eslint/explicit-function-return-type -- small stand-ins */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FakeEl } from '../../guide/__tests__/fakeDom';
 import type { Clock } from '../../guide/figures/player';
@@ -51,6 +52,57 @@ async function open(opts: Parameters<typeof import('../viewer').showIntro>[1] = 
 }
 const q = (root: FakeEl, sel: string): FakeEl => root.querySelector(sel)!;
 const text = (root: FakeEl, sel: string): string => q(root, sel).textContent;
+
+describe('a player who reads a page for long', () => {
+  /** The guide's cache with a renderer whose views die when it is let go; quiet spells end when `quiet` is called. */
+  async function reading(): Promise<{ view: import('../viewer').IntroView; clock: FakeClock; quiet: () => void; draws: number[]; kill: () => void; views: () => number; cache: import('../../guide/figures/jobs').FigureCache }> {
+    const { showIntro } = await import('../viewer');
+    const { FigureCache } = await import('../../guide/figures/jobs');
+    let timer: (() => void) | null = null, views = 0;
+    const draws: number[] = [];
+    let current: { alive: boolean } | null = null;
+    const cache = new FigureCache(() => Promise.resolve({
+      render: () => Promise.resolve(null),
+      stage: () => {
+        if (current?.alive) return Promise.resolve(current as never);
+        views++;
+        const v = { alive: true, ratio: 1, use: (): void => undefined, show: (): void => undefined, animate: (): void => undefined, draw: (now: number): boolean => { draws.push(now); return false; }, where: () => null, module: () => null };
+        current = v;
+        return Promise.resolve(v);
+      },
+      dispose: () => { if (current) current.alive = false; },
+    }), { setTimer: (fn) => { timer = fn; return 1; }, clearTimer: () => { timer = null; } });
+    const clock = new FakeClock();
+    const view = showIntro(w.body as unknown as HTMLElement, { step: 2 }, { motion: 'normal', cache, clock });
+    await settle();
+    return { view, clock, draws, cache, quiet: () => { timer?.(); }, kill: () => { current!.alive = false; }, views: () => views };
+  }
+  const settle = (): Promise<void> => new Promise(res => { setTimeout(res, 0); });
+
+  it('keeps the boards: a quiet spell lets nothing go while the introduction is open', async () => {
+    const r = await reading();
+    r.clock.advance(60000);
+    r.quiet();
+    await settle();
+    expect(r.views()).toBe(1);
+    r.view.next();
+    expect(r.view.animating).toBe(true);
+  });
+
+  it('a board lost meanwhile is made again before the next step begins to play, so nothing of its move is missed', async () => {
+    const r = await reading();
+    r.clock.advance(60000);
+    r.kill();
+    r.draws.length = 0;
+    r.view.next();
+    r.clock.advance(500); // the board is still being made: the step's time stands still
+    expect(r.view.animating).toBe(false);
+    await settle();
+    expect(r.views()).toBe(2);
+    expect(r.view.animating).toBe(true);
+    expect(Math.min(...r.draws)).toBe(0);
+  });
+});
 
 describe('the introduction overlay', () => {
   it('opens as a dialog labelled Introduction, on the first step, with Next, a disabled Back and Close', async () => {

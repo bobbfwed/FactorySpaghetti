@@ -21,6 +21,8 @@ export const AUTO_RATIO = 0.6;
 export interface PlayStage {
   /** Load the renderer and the models. False: nothing can be drawn (the step list stays). */
   prepare(): Promise<boolean>;
+  /** False: what prepare() loaded has been let go since (a quiet spell); it must be asked again before a step plays. */
+  readonly live?: boolean;
   /** Show the rest after step `i` (-1: the starting position). */
   rest(i: number): void;
   /** Step `i` starts playing from rest i - 1; `k` is the speed factor. */
@@ -114,6 +116,8 @@ export class Player {
   private paused = false;
   private finished = false;
   private noPicture = false;
+  /** The picture could be drawn once. */
+  private drawn = false;
   /** The reader pressed a control or another example took over: no more starting by itself. */
   private taken = false;
   /** Paused because it left the view (resumes when it comes back, if it never finished). */
@@ -247,7 +251,10 @@ export class Player {
   // ── Inside ──
 
   private prepare(): Promise<boolean> {
+    // Let go meanwhile: made again first, or the start of the step's move would be missed.
+    if (this.drawn && this.o.stage.live === false) return this.o.stage.prepare().catch(() => false);
     this.ready ??= this.o.stage.prepare().catch(() => false).then(ok => {
+      this.drawn = ok;
       if (!ok) { this.noPicture = true; this.ready = Promise.resolve(false); this.ui(false); }
       return ok;
     });

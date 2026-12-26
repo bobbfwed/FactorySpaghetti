@@ -400,7 +400,13 @@ export class PrintedLook implements Look {
     this.portals.dispose();
     this.portalGeo.dispose();
     this.portalMat.dispose();
+    // (Their geometries and materials are the models', which the table and the studio share.)
     for (const parts of this.tileParts.values()) for (const p of parts) p.dispose();
+    for (const p of [this.modules, this.meeples, ...this.teleporters, ...this.materialParts.values(), ...this.stackTops]) p.dispose();
+    this.stackLayers.mesh.geometry.dispose();
+    this.stackLayers.material.dispose();
+    this.stackLayers.dispose();
+    this.beltMaterial.dispose();
     this.numerals.dispose();
     this.atlas.dispose();
     this.beltMesh?.geometry.dispose();

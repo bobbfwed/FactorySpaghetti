@@ -91,6 +91,73 @@ describe('the pictures of each look', () => {
     expect(await cache.get(ore, 'survey')).toMatchObject({ url: 'survey/ore' });
   });
 
+  /** A renderer that finishes a picture only when told to; `made`: how many renderers there were. */
+  const slow = (): { cache: FigureCache; drawn: string[]; gone: string[]; finish: (() => void)[]; made: { n: number; disposed: number } } => {
+    const drawn: string[] = [], gone: string[] = [], finish: (() => void)[] = [], made = { n: 0, disposed: 0 };
+    const make = (): Promise<FigureRenderer> => {
+      made.n++;
+      return Promise.resolve({
+        render: (job) => { const name = (job as { model: string }).model; drawn.push(name); return new Promise<Rendered>(res => { finish.push(() => { res({ url: name, marks: [] }); }); }); },
+        dispose: () => { made.disposed++; },
+      });
+    };
+    return { drawn, gone, finish, made, cache: new FigureCache(make, { setTimer: () => 0, clearTimer: () => undefined, revoke: (u) => { gone.push(u); } }) };
+  };
+  const settle = (): Promise<void> => new Promise(res => { setTimeout(res, 0); });
+
+  it('those still waiting when the guide closes are not drawn, make no renderer, and are asked for again by the next visit', async () => {
+    const { cache, drawn, gone, finish, made } = slow();
+    const first = cache.get(ore, 'colony'), second = cache.get(plate, 'colony');
+    await settle();
+    expect(drawn).toEqual(['ore']);
+    cache.closed();
+    // Opened again before the old picture is done: a new wish, not the one given up.
+    const again = cache.get(plate, 'colony');
+    finish[0]!();
+    expect(await first).toBeNull();
+    expect(await second).toBeNull();
+    await settle();
+    expect(gone).toEqual(['ore']);
+    expect(drawn).toEqual(['ore', 'plate']);
+    expect(made).toEqual({ n: 2, disposed: 1 });
+    finish[1]!();
+    expect(await again).toMatchObject({ url: 'plate' });
+  });
+
+  it('closing with pictures waiting makes no second renderer', async () => {
+    const { cache, finish, made } = slow();
+    void cache.get(ore, 'colony'); void cache.get(plate, 'colony');
+    await settle();
+    cache.closed();
+    finish[0]!();
+    await settle();
+    expect(made).toEqual({ n: 1, disposed: 1 });
+  });
+
+  it('the game screen\'s own picture ("To place") is drawn even if the guide closes meanwhile', async () => {
+    const { cache, drawn, finish } = slow();
+    void cache.get(ore, 'colony');
+    const own = cache.get(plate);
+    await settle();
+    cache.closed();
+    finish[0]!();
+    await settle();
+    expect(drawn).toEqual(['ore', 'plate']);
+    finish[1]!();
+    expect(await own).toMatchObject({ url: 'plate' });
+  });
+
+  it('a picture that could not be drawn (the graphics context was lost) is asked for again after the guide closed', async () => {
+    let lost = true;
+    const { cache, drawn } = setup((job, look) => (lost ? null : plain(job, look)));
+    expect(await cache.get(ore, 'colony')).toBeNull();
+    expect(await cache.get(ore, 'colony')).toBeNull();
+    expect(drawn).toHaveLength(1);
+    lost = false;
+    cache.closed();
+    expect(await cache.get(ore, 'colony')).toMatchObject({ url: 'colony/ore' });
+  });
+
   it('the next picture is drawn as soon as the one before is off the renderer, not when it is packed', async () => {
     const order: string[] = [];
     let pack: () => void = () => undefined;

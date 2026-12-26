@@ -30,6 +30,7 @@ import { FrameHold, frameAll, frameArea, framingTableOf, freshView, keepInView a
 import { seatAzimuth } from './seat';
 import { BELT_PICK_Y, TELEPORTER_PICK_Y, boardCandidates, choose, pieceAt, rayBox, resolvePick, sideBoxes, snapToPoint, targetAnchor, targetKey, type SideHeights } from './pick';
 import { PORTAL_STILL_TIME, portalAdvance, portalAwake, portalsRun } from './portal';
+import { CanvasSize } from './canvasSize';
 import { FrameCap } from './frameCap';
 import { pileFadeAt, startPileFade, type PileFade } from './pileFade';
 import { PLAYER_COLOR_IDS } from '../session/playerColors';
@@ -69,6 +70,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
 
   // A phone or tablet asks for its ordinary graphics mode, not its fastest: a board game drawn on
   // demand does not need it (battery, 2026-12-20); a computer keeps asking for its faster chip.
+  const size = new CanvasSize(canvas, (w, h) => { renderer.setSize(w, h, false); });
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: touchDevice() ? 'default' : 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -631,9 +633,7 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
 
   // ── Public interface ─────────────────────────────────────────────────────────────────────────
   function resize(): void {
-    const w = canvas.clientWidth || canvas.width || 1;
-    const h = canvas.clientHeight || canvas.height || 1;
-    renderer.setSize(w, h, false);
+    const { w, h } = size.fit();
     rig.setSize(w, h);
     const portrait = h > w * 1.15;
     if (portrait !== table.portrait) {
@@ -755,9 +755,11 @@ export async function createTable(canvas: HTMLCanvasElement, opts?: TableOptions
       if (!soiled) return;
       soiled = false;
       if (disposed || contextLost) return;
-      // The studio may have needed a larger canvas than the page shows.
+      // The studio may have needed a larger canvas than the page shows. Off the page (the text view)
+      // there is nothing to draw: the next screen that borrows the table sizes it again.
+      if (size.putAway()) return;
       resize();
-      if (canvas.isConnected) draw(performance.now());
+      draw(performance.now());
     },
   };
 

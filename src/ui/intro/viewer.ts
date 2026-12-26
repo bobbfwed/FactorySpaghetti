@@ -197,6 +197,8 @@ export class IntroView {
     if (typeof document !== 'undefined') document.documentElement?.classList?.add('intro-open');
     setIntroOpen(true);
     suspendPlays(true);
+    // However long the player reads a page: the boards stay ready.
+    this.cache?.hold();
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.onKeyBound, true);
       window.addEventListener('popstate', this.onPopBound);
@@ -323,6 +325,7 @@ export class IntroView {
     if (typeof document !== 'undefined') document.documentElement?.classList?.remove('intro-open');
     if (current === this) current = null;
     suspendPlays(false);
+    this.cache?.unhold();
     // The guide shares the renderer: give the WebGL context back only when nothing else uses it.
     if (!isGuideOpen()) releaseFigures();
     setIntroOpen(false);
@@ -514,7 +517,8 @@ export class IntroView {
       }
       this.syncAgain();
     };
-    if (b.ok === null) {
+    // Not there yet, or gone meanwhile (the graphics context was lost): the step waits for its board, or the start of its move would be missed.
+    if (b.ok === null || (b.ok && !b.stage.live)) {
       this.loading.hidden = false;
       this.nopic.hidden = true;
       this.syncAgain();

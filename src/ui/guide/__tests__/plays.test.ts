@@ -601,6 +601,25 @@ describe('the example player', () => {
     });
   });
 
+  it('asks for its picture again before a step plays when it was let go in a quiet spell', async () => {
+    const stage = fakeStage();
+    let live = true, asked = 0;
+    const own = stage.prepare.bind(stage);
+    Object.defineProperty(stage, 'live', { get: () => live });
+    stage.prepare = (): Promise<boolean> => { asked++; live = true; return own(); };
+    const { p } = makePlayer({ stage });
+    p.show();
+    await flush();
+    expect(asked).toBe(1);
+    p.next();
+    await flush();
+    expect(asked).toBe(1);
+    live = false;
+    p.next();
+    await flush();
+    expect(asked).toBe(2);
+  });
+
   it('announces a step only when the reader pressed a button', async () => {
     const { p, clock, uis } = makePlayer();
     p.setVisible(1);

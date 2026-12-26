@@ -112,6 +112,9 @@ export function modelPlan(job: Extract<FigureJob, { t: 'model' }>, available: Re
   return job.orElse ? 'orElse' : 'none';
 }
 
+/** A picture asked for. `dropped`: the guide closed before it was there. */
+interface Entry { readonly done: Map<string, Promise<Rendered | null>>; readonly key: string; dropped: boolean }
+
 /** The pictures of so many looks are kept (the guide's and the introduction's), besides the 3D-printed one's. */
 export const LOOKS_KEPT = 2;
 
@@ -126,9 +129,9 @@ export interface CacheOptions {
 
 /**
  * Renders each picture once per session and look, one at a time, with one renderer made on demand and
- * disposed after a quiet spell or when the guide closes. A failure is remembered as null (the
- * picture then shows its fallback) and is never thrown. A picture in which another look stands in is
- * shown until the guide closes, then asked for again.
+ * disposed after a quiet spell or when the guide closes. A failure is null (the picture then shows its
+ * fallback) and is never thrown. It is remembered until the guide closes and then asked for again, as is
+ * a picture in which another look stands in. Pictures still waiting when the guide closes are not drawn.
  */
 export class FigureCache {
   /** By look (the one asked for last comes last), then by picture. */
@@ -165,18 +168,25 @@ export class FigureCache {
     return mine;
   }
 
-  /** The picture for a job in a look: drawn the first time, from memory after that. */
-  get(job: FigureJob, look: ThemeId = UNSAID_THEME): Promise<Rendered | null> {
-    const key = jobKey(job), done = this.of(look);
+  /**
+   * The picture for a job in a look: drawn the first time, from memory after that. Without a look it is
+   * the game screen's own (placePreview.ts: a 3D-printed piece), which the guide's closing leaves alone.
+   */
+  get(job: FigureJob, asked?: ThemeId): Promise<Rendered | null> {
+    const look = asked ?? UNSAID_THEME, key = jobKey(job), done = this.of(look);
     const hit = done.get(key);
     if (hit) return hit;
+    const entry: Entry = { done, key, dropped: false };
+    if (asked !== undefined) this.under.add(entry);
     this.pending++;
     this.stopIdle();
     let next: () => void = () => undefined;
     const drawn = new Promise<void>(resolve => { next = resolve; });
-    const p = this.queue.then(() => this.draw(job, look, next)).catch(() => null).then((r) => {
-      // Not in the look asked for: only until the guide closes.
-      if (r?.look && r.look !== look) this.strays.push({ done, key, url: r.url });
+    const p = this.queue.then(() => this.draw(job, look, next, entry)).catch(() => null).then((r) => {
+      this.under.delete(entry);
+      if (entry.dropped) { if (r) this.revoke(r.url); return null; }
+      // Failed, or not in the look asked for: only until the guide closes.
+      if (!r || (r.look && r.look !== look)) this.passing.push({ ...entry, url: r?.url ?? null });
       return r;
     }).finally(() => {
       next();
@@ -187,7 +197,10 @@ export class FigureCache {
     done.set(key, p);
     return p;
   }
-  private strays: { done: Map<string, Promise<Rendered | null>>; key: string; url: string }[] = [];
+  /** The guide's and the introduction's pictures waiting or being drawn now. */
+  private readonly under = new Set<Entry>();
+  /** What is not kept when the guide closes. */
+  private passing: (Entry & { readonly url: string | null })[] = [];
 
   /** Already drawn (or failed), without drawing. */
   peek(job: FigureJob, look: ThemeId = UNSAID_THEME): Promise<Rendered | null> | undefined {
@@ -223,10 +236,12 @@ export class FigureCache {
     if (this.holds === 0 && this.pending === 0) this.startIdle();
   }
 
-  private async draw(job: FigureJob, look: ThemeId, drawn: () => void): Promise<Rendered | null> {
+  private async draw(job: FigureJob, look: ThemeId, drawn: () => void, entry: Entry): Promise<Rendered | null> {
+    // The guide closed while it waited: no renderer is made for it any more.
+    if (entry.dropped) return null;
     this.renderer ??= this.make().catch(() => null);
     const r = await this.renderer;
-    if (!r) return null;
+    if (!r || entry.dropped) return null;
     const out = await r.render(job, look, drawn);
     if (out) this.renders++;
     return out;
@@ -242,10 +257,12 @@ export class FigureCache {
     this.timer = this.setTimer(() => { this.timer = null; this.release(); }, this.idleMs);
   }
 
-  /** The guide has closed: pictures in which another look stood in are not kept. */
+  /** The guide has closed: what is still waiting is not drawn, and failures and stand-ins are not kept. */
   closed(): void {
-    for (const s of this.strays) { s.done.delete(s.key); this.revoke(s.url); }
-    this.strays = [];
+    for (const e of this.under) { e.dropped = true; e.done.delete(e.key); }
+    this.under.clear();
+    for (const s of this.passing) { s.done.delete(s.key); if (s.url !== null) this.revoke(s.url); }
+    this.passing = [];
     this.release();
   }
 

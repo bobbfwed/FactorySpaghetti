@@ -133,6 +133,9 @@ export class DomStage implements PlayStage {
     return !!(await this.acquire());
   }
 
+  /** The view is there: a step can play from its first moment (`prepare` makes it, or makes it again). */
+  get live(): boolean { return !!this.view?.alive; }
+
   private acquire(): Promise<PlayView | null> {
     if (this.view?.alive) return Promise.resolve(this.view);
     this.asking ??= this.cache.view(this.look, statesOf(this.tl), this.colors).then(v => { this.view = v; this.asking = null; return v; }, () => { this.asking = null; return null; });
