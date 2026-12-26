@@ -10,7 +10,7 @@ import type { Topic } from '../types';
 import { recipesInOrder } from '../../../play/recipes';
 import {
   BUILDING_NAME, FACTORY_TYPES, MATERIALS, MATERIAL_NAME, MINE_NUMBERS, amount, bonusNotUsedCounts, cardPriceWords, count, exchangeDown,
-  exchangeWords, listWords, mineExits, minePriceWords, playersWords, recipeWords, upgradePointWords,
+  exchangeWords, listWords, looks3D, mineExits, minePriceWords, playersWords, recipeWords, upgradePointWords,
 } from './facts';
 import {
   BANK_FIGURE, BELT_PAST_FIGURE, BELT_RULE_FIGURE, CLAIMED_FIGURE, PRODUCTION_FIGURE, TELEPORTER_FIGURE,
@@ -172,6 +172,7 @@ export const moving: Topic = {
     },
     MOVING_PLAY_FIGURE,
     PRODUCTION_FIGURE,
+    { k: 'p', t: `With the looks ${looks3D()}, a white barrier stands at every input, output and belt end that connects to nothing: no material can pass there. A building nobody has claimed yet counts as one you can connect to.` },
     { k: 'p', t: 'Mines never run out. An input connected to an ore exit is filled again whenever material moves.' },
     { k: 'h', t: 'When material moves', id: 'when' },
     {
@@ -281,6 +282,7 @@ export const teleporters: Topic = {
     },
     TELEPORTER_FIGURE,
     TELEPORTER_OUT_PLAY_FIGURE,
+    { k: 'p', t: `With the looks ${looks3D()}, the building's own conveyor ends at the teleporter and no longer reaches the edge of the piece; whatever faces it there gets a barrier.` },
     { k: 'h', t: 'Placing a teleporter' },
     { k: 'p', t: 'In your actions step, press the **Teleporters** tile in your area. It reads **Place a teleporter** and glows when you can place one; when you cannot, pressing it tells you why (none left, too little material value, or no free input or output on your buildings). Then tap an input or the output of one of your buildings, and confirm. On a Sphere or Tesseract Factory each input glows on its own, and the confirmation names it ("input 2"): input 1 is the one on the side opposite the output, and each input lights on its own, so you see which one you tap. A building\'s menu also offers **Teleporter on the input** (on a Sphere or Tesseract Factory, **Teleporter on input 1**, **input 2** …, with what each holds) and **Teleporter on the output**.' },
     { k: 'p', t: `**Price: the number of teleporters on the board (all players) + 1.** The first costs ${teleporterCost(0)}, the next ${teleporterCost(1)}, and so on. It is paid with change like any purchase: a lone Sphere can pay for a teleporter costing ${teleporterCost(2)}. See [[bank#paying|Paying with change]].` },
