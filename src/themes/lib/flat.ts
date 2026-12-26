@@ -223,7 +223,7 @@ export function alongWay(pts: readonly P2[], s: number): WayPoint | null {
 export function wayArrows(ways: readonly (readonly P2[])[], edge: number): WayPoint[][] {
   const all = ways.map(pts => { const out: WayPoint[] = []; for (let s = WAY_PITCH / 2, a; (a = alongWay(pts, edge + s)); s += WAY_PITCH) out.push(a); return out; });
   return all.map((list, i) => list.filter((a, k) => k === 0 || !all.some((o, j) => (o.length > list.length || (o.length === list.length && j < i))
-    && o.some(b => Math.hypot(a.x - b.x, a.z - b.z) < 5.6 && a.tx * b.tx + a.tz * b.tz > 0.8))));
+    && o.some(b => Math.hypot(a.x - b.x, a.z - b.z) < 5.6))));
 }
 /** Where a line first gets to a place `inside` says yes to, with its direction there: where a door, gate or clamp belongs. Its last point if it never does. */
 export function wayMeets(pts: readonly P2[], inside: (x: number, z: number) => boolean): WayPoint {

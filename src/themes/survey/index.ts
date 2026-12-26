@@ -483,10 +483,10 @@ function sphereWorks(ctx: Ctx, v: number, slanted: readonly { pts: P2[] }[]): vo
   disc(ctx, 0.5, -0.6, 13.3); ctx.strokeStyle = 'rgba(44,46,50,0.82)'; ctx.lineWidth = 1.5; ctx.stroke();
   for (const [x, z, r] of tanks) tank(ctx, x, z, r);
   portalAt(ctx, -20.4, 9.14, 0); portalAt(ctx, 21, 9.14, Math.PI);
-  for (const { pts } of slanted) portal(ctx, wayMeets(pts, (x, z) => Math.hypot(x + 12.4, z + 12.4) < 6.4));
+  for (const { pts } of slanted) { const g = wayMeets(pts, (x, z) => Math.hypot(x + 12.4, z + 12.4) < 6.4); portalAt(ctx, g.x, g.z, Math.atan2(g.tz, g.tx)); }
 }
 
-function tesseractWorks(ctx: Ctx, v: number, paths: readonly { pts: P2[] }[]): void {
+function tesseractWorks(ctx: Ctx, v: number, paths: readonly { pts: P2[] }[], ways: () => void): void {
   // The largest works on the rock: a dark hall inside an accelerator ring, and under glass in the middle a cube inside a cube.
   const ring = (): void => { ctx.beginPath(); ctx.roundRect(-22.6, -20.6, 45.2, 41.2, 5.5); };
   ctx.save();
@@ -502,6 +502,7 @@ function tesseractWorks(ctx: Ctx, v: number, paths: readonly { pts: P2[] }[]): v
   }
   const tx = v === 1 ? 4.6 : -2.4;
   pipe(ctx, [{ x: tx, z: 25.6 }, { x: tx, z: 16 }], 1, C.foil); tank(ctx, tx, 26.2, 2.1); disc(ctx, tx, 26.2, 0.8); ctx.fillStyle = C.graphite; ctx.fill();
+  ways(); // over the ring, so that nothing stands across them
   roof(ctx, () => rrect(ctx, 0, 0, 38, 33.4, 1.2), { plates: 3.3, light: '#7d848c', dark: '#565c64', rim: 'rgba(214,218,222,0.6)' });
   // On the roof: four pipe runs to the heart, and vents.
   for (const [x, z] of [[-16, -13.6], [16, -13.6], [16, 13.6], [-16, 13.6]] as const) pipe(ctx, [{ x, z }, { x: Math.sign(x) * 9.4, z: Math.sign(z) * 9.4 }], 1.5, C.foil);
@@ -526,10 +527,11 @@ function building(ctx: Ctx, p: PieceInfo, variant: number, rng: () => number): v
   apron(ctx, 29, 27);
   const paths = p.stubs.map(s => ({ s, pts: stubPath(p, s, 3.5, power ? 6 : 1.5) }));
   for (const { s } of paths) socket(ctx, p.ports.find(q => q.pos === s.pos)!, 'link');
-  conveyors(ctx, paths.map(({ s, pts }) => ({ pts, dir: s.kind === 'input' ? 1 : -1, optional: power })));
+  const ways = (): void => conveyors(ctx, paths.map(({ s, pts }) => ({ pts, dir: s.kind === 'input' ? 1 : -1, optional: power })));
+  if (k !== 'tesseractFact') ways();
   if (k === 'plateFact') plateWorks(ctx, v);
   else if (k === 'sphereFact') sphereWorks(ctx, v, paths.filter(q => q.pts.length > 4));
-  else if (k === 'tesseractFact') tesseractWorks(ctx, v, paths);
+  else if (k === 'tesseractFact') tesseractWorks(ctx, v, paths, ways);
   else powerWorks(ctx, v, L);
   if (k !== 'tesseractFact') landing(ctx);
 
@@ -566,8 +568,8 @@ function mine(ctx: Ctx, p: PieceInfo, rng: () => number): void {
     const line = trackPath(p, t.pos).reverse(), a = line[line.length - 1]!;
     return { pts: [...line, { x: c.x + (a.x - c.x) * 0.8, z: c.z + (a.z - c.z) * 0.8 }], dir: -1, width, ore: 10 };
   }));
-  // A boom over the pit with its cab on the rim.
-  ctx.save(); ctx.translate(c.x, c.z); ctx.rotate(2.2 + n * 0.9);
+  // A boom over the pit with its cab on the rim, between two conveyors.
+  ctx.save(); ctx.translate(c.x, c.z); ctx.rotate([Math.PI, (7 * Math.PI) / 6, (3 * Math.PI) / 2][n - 1]!);
   standing(ctx, 1.2, 0.6, () => { ctx.fillStyle = C.hazard; ctx.fillRect(2, -1, 24, 2); });
   ctx.strokeStyle = '#2a2b2d'; ctx.lineWidth = 0.24;
   ctx.beginPath(); for (let x = 2; x < 25; x += 2) { ctx.moveTo(x, -1); ctx.lineTo(x + 1, 1); ctx.lineTo(x + 2, -1); } ctx.stroke();
@@ -594,10 +596,10 @@ function mine(ctx: Ctx, p: PieceInfo, rng: () => number): void {
     }
   }
   // The crew's quarters, and one, two or three beacons that tell the mines apart.
-  const hx = 43, hz = 24.5;
+  const hx = 43, hz = n > 1 ? 24.5 : 25.2;
   pipe(ctx, [{ x: hx - 9, z: hz }, { x: hx + 6, z: hz }], 3.4, '#e4e2db');
   tank(ctx, hx + 6.5, hz, 3.1);
-  radiator(ctx, hx - 1.5, hz - 4.2, 6, 2.6, 0);
+  if (n > 1) radiator(ctx, hx - 1.5, hz - 4.2, 6, 2.6, 0); // on mine 1 a conveyor runs there
   for (let i = 0; i < n; i++) {
     const x = 29.5 - i * 4.5, z = 24.5;
     lightPool(ctx, x, z, 4.6, 0.5);
