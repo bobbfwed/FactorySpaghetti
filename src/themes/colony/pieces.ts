@@ -38,13 +38,10 @@ const quad = (w: number, d: number): THREE.BufferGeometry => new THREE.PlaneGeom
  */
 function socket(k: Kit, x: number, z: number, nx: number, nz: number): void {
   const yaw = Math.atan2(nx, nz), at = (e: number, u: number, y: number): Place => ({ x: x - nx * e + nz * u, y: TOP + y, z: z - nz * e - nx * u, yaw });
-  if (k.far) {
-    k.hull.add(quad(8.8, 5.6), C.black, at(3.3, 0, 0.08), FINISH.rock);
-    k.lamp.add(quad(5, 2.2), C.post, at(3.3, 0, 0.12));
-    return;
-  }
-  k.hull.add(box(8.8, 0.45, 5.6), C.black, at(3.3, 0, 0), FINISH.rock);
-  for (const u of [-1.9, 1.9]) k.lamp.add(quad(1.7, 3.4), C.post, at(3.3, u, 0.5));
+  // Far: the plate alone, a dark patch at the edge.
+  if (k.far) { k.hull.add(quad(7.8, 4.8), C.black, at(3, 0, 0.08), FINISH.rock); return; }
+  k.hull.add(box(7.8, 0.45, 4.8), C.black, at(3, 0, 0), FINISH.rock);
+  for (const u of [-1.7, 1.7]) k.lamp.add(quad(1.5, 2.8), C.post, at(3, u, 0.5));
 }
 
 /** The slot a belt goes down into: a dark trench cut into the ground, with a low kerb at its sides and the ground's edge over its inner end. */
@@ -667,6 +664,11 @@ function mine(p: PieceInfo, detail: Detail | undefined): THREE.Object3D {
     }
     // Beside the way that leaves it, no lip.
     trough(k.belt, t.path, C.conveyor, k.far, { start: -L, ...(t === main ? { open: (s: number, side: -1 | 1): boolean => side > 0 && s > fork && insideOf(t.path, s, side, branch!.path) } : {}) });
+    // A dark joint where the other way begins: its arrow heads come out from under that, not out of nothing.
+    if (t === main && branch) {
+      const joint = (s: number, u: number): [number, number, number] => { const f = t.path.at(s); return [f.x - f.tz * u, TOP + SURFACE + 0.04, f.z + f.tx * u]; }, w = BELT.width / 2;
+      for (let s = fork; s < L; s += 1) if (insideOf(t.path, s + 0.5, 1, branch.path)) k.hull.face([joint(s, w - 0.9), joint(s, w + 0.1), joint(s + 1, w + 0.1), joint(s + 1, w - 0.9)], C.dark, FINISH.rock);
+    }
     // From under the deck to the exit.
     if (!k.far) ties(k.belt, t.path, 7.5, L, -L);
     for (let s = 7 + oreRng() * 4; s < t.path.length - 6; s += 14 + oreRng() * 6) {

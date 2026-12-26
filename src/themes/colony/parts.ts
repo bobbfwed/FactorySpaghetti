@@ -51,16 +51,19 @@ function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
   const out = k.build('belt');
   if (b.buried) {
     const y = TOP + 0.06 + b.index * 0.04;
-    out.add(buriedMesh(buriedPath(b, y, PATH, detail), buried));
+    out.add(buriedMesh(buriedPath(b, y, b.planned ? PLANNED : PATH, detail), buried));
     if (TRACE) out.add(buriedMesh(buriedPath(b, y, FAINT, detail), trace, TRACE_ORDER));
   }
   return out;
 }
 /** How a belt's path shows on the ground above it. */
 const PATH: BuriedLook = { half: BELT.width / 2, fill: 0.4, edge: 0.85, arrow: 0.7 };
+/** The same on a planned route, which is see-through as a whole already. */
+const PLANNED: BuriedLook = { ...PATH, fill: 0.75, edge: 1, arrow: 1 };
 /** Whether a faint trace of it also shows through the building that stands on it, and how. */
-const TRACE = true;
-const FAINT: BuriedLook = { half: BELT.width / 2, fill: 0.13, edge: 0.4, arrow: 0.3, premultiplied: true };
+const TRACE = false;
+const above = <T extends THREE.Object3D>(o: T): T => (TRACE ? aboveTrace(o) : o);
+const FAINT: BuriedLook = { half: BELT.width / 2, fill: 0.07, edge: 0.32, arrow: 0.22, premultiplied: true };
 
 // ── Control Module ──────────────────────────────────────────────────────────────────────────────
 
@@ -293,8 +296,8 @@ function cardBack(g: CanvasRenderingContext2D, w: number, h: number): void {
 
 export const parts: Parts = {
   belt,
-  controlModule: (m, seat, detail) => aboveTrace(controlModule(m.n, m.color, seat, detail)),
-  meeple: (color, detail) => aboveTrace(meeple(color, detail)),
-  teleporter: (color, buffer, detail) => aboveTrace(teleporter(color, buffer, detail)),
-  material: (m, detail) => aboveTrace(material(m, detail)), buried: buriedMaterial, powerToken, startingPlayer, moduleTray, die, cardBack,
+  controlModule: (m, seat, detail) => above(controlModule(m.n, m.color, seat, detail)),
+  meeple: (color, detail) => above(meeple(color, detail)),
+  teleporter: (color, buffer, detail) => above(teleporter(color, buffer, detail)),
+  material: (m, detail) => above(material(m, detail)), buried: buriedMaterial, powerToken, startingPlayer, moduleTray, die, cardBack,
 };

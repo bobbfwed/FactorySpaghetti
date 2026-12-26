@@ -261,7 +261,7 @@ export const C = {
   foil: '#d9a63a', cells: '#ffffff',
   /** The trim line on hulls: a pale yellow no player has, and paler than the power yellow. */
   trim: '#e9dc9c',
-  warm: '#ffedc4', light: '#fff8ea', cold: '#d7f1ff', post: '#aebcc6', power: '#ffd21f', upgrade: '#2f97e8',
+  warm: '#ffedc4', light: '#fff8ea', cold: '#d7f1ff', post: '#9dabb6', power: '#ffd21f', upgrade: '#2f97e8',
   /** The base's own conveyors: inputs, outputs, ore tracks. */
   conveyor: '#6d7580',
 } as const;

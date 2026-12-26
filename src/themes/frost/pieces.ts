@@ -426,6 +426,12 @@ function mine(p: PieceInfo, rng: Rng, detail: Detail): THREE.Group {
     const b = t.path, L = b.length, spill = (s: number): number => Math.min(1, Math.max(0, (s - 7) / 5));
     if (t === branch) strip(bag, b, C.track, { far, s0: fork, start: -L, up: -0.02, open: (s, side) => side < 0 && inside(b, s, side, main!.path), spill: s => Math.min(1, Math.max(0, (s - fork - 7) / 5)) });
     else strip(bag, b, C.track, { far, start: -L, spill, ...(t === main ? { open: (s: number, side: -1 | 1): boolean => side > 0 && s > fork && inside(b, s, side, branch!.path) } : {}) });
+    // A dark joint where the other way begins: its arrow heads come out from under that, not out of nothing.
+    if (t === main && branch) {
+      const h = BELT.width / 2 - 0.6, joint = (s: number, u: number): V3 => { const f = b.at(s); return [f.x - f.tz * u, TOP + 0.93, f.z + f.tx * u]; }, quads: [V3, V3, V3, V3][] = [];
+      for (let s = fork; s < L; s += 1) if (inside(b, s + 0.5, 1, branch.path)) quads.push([joint(s, h - 0.75), joint(s, h + 0.05), joint(s + 1, h + 0.05), joint(s + 1, h - 0.75)]);
+      bag.glow(faces(quads, 'up'), undefined, '#1c3834');
+    }
     if (!far) {
       const lumps = Math.max(1, Math.round(L / 18));
       for (let i = 0; i < lumps; i++) { const f = b.at(((i + 0.3 + rng() * 0.4) / lumps) * (L - 9) + 1.5); spire(bag, 0.9 + rng() * 0.3, 2.2 + rng(), { x: f.x + (rng() - 0.5) * 1.6, y: TOP + 0.8, z: f.z + (rng() - 0.5) * 1.6, yaw: rng() * 3, roll: (rng() - 0.5) * 0.9 }, { ...green, far: true }); }

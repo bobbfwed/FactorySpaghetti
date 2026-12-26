@@ -19,9 +19,12 @@ export interface BuriedLook {
 const DASH = 3.4, GAP = 2.4, EDGE = 0.9, ARROWS = 13;
 const WHITE = new THREE.Color('#ffffff');
 
+/** How much sooner a planned path begins (mm): no slot is cut for it, so its belt goes out of sight sooner. */
+const SOONER = 3.4;
+
 /** The path between the slots, lying at height `y`, with four colour components. */
 export function buriedPath(b: PieceBelt, y: number, look: BuriedLook, detail?: Detail): THREE.BufferGeometry {
-  const pos: number[] = [], col: number[] = [], own = new THREE.Color(b.color), { from, to } = b.buried!, far = detail === 'far', h = look.half;
+  const pos: number[] = [], col: number[] = [], own = new THREE.Color(b.color), more = b.planned ? SOONER : 0, from = b.buried!.from - more, to = b.buried!.to + more, far = detail === 'far', h = look.half;
   /** A strip from s0 to s1 between two distances from the middle line. */
   const strip = (s0: number, s1: number, w0: number, w1: number, up: number, c: THREE.Color, a: number, step: number): void => {
     const n = Math.max(1, Math.ceil((s1 - s0) / step)), k = look.premultiplied ? a : 1;

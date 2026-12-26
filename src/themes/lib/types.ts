@@ -157,6 +157,8 @@ export interface PieceBelt {
   readonly size: BeltSize;
   /** On a piece with a building, in a theme with `underground`: the stretch where it runs out of sight under the ground (underground.ts), else null. `at` gives its own height there, below the ground. */
   readonly buried: { readonly from: number; readonly to: number } | null;
+  /** Not laid yet: part of a planned route (drawn see-through as a whole). */
+  readonly planned?: boolean;
   /** Material riding on it at the start (the viewer draws and moves it, see beltSpeed). */
   readonly cargo: readonly { readonly material: Material; readonly s: number }[];
 }

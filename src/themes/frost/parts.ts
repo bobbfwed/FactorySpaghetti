@@ -11,7 +11,7 @@ import { makeRng } from '../lib/noise';
 import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type PieceInfo, type Seat } from '../lib/types';
 import { symbolShape } from '../shared-colony/kit';
 import { TAU, bar, blend, pathMaterial, prism } from '../shared-frost/kit';
-import { BELT, Bag, C, PERIOD, RIBBON_PLAIN, TOP, shard, strip, tinted, type Detail, type Sign } from './world';
+import { BELT, Bag, C, HALO, PERIOD, RIBBON_PLAIN, TOP, shard, strip, tinted, type Detail, type Sign } from './world';
 
 const M4 = THREE.Matrix4;
 const move = (x: number, y: number, z: number): THREE.Matrix4 => new M4().makeTranslation(x, y, z);
@@ -39,7 +39,6 @@ function belt(b: PieceBelt, _p?: PieceInfo, detail: Detail = 'near'): THREE.Obje
     // Under the snow: only its two ends are to be seen, each going down into its slot.
     strip(bag, b, b.color, { ...lie, s0: a, s1: b.s0 + SLOT_END, spill });
     strip(bag, b, b.color, { ...lie, s0: b.s1 - SLOT_END, s1: e });
-    bag.halo(buriedPath(b, TOP + 0.12 + b.index * 0.04, PATH, detail));
   } else strip(bag, b, b.color, { ...lie, s0: a, s1: e, spill });
   for (const [end, s, dir] of [[b.prev, b.s0, 1], [b.next, b.s1, -1]] as const) {
     if (end.joins !== 'none') continue;
@@ -51,14 +50,19 @@ function belt(b: PieceBelt, _p?: PieceInfo, detail: Detail = 'near'): THREE.Obje
     bag.ribbon(tinted(new THREE.OctahedronGeometry(1.5, 0).scale(1, 1.2, 1).rotateY(0.6).translate(tipAt.x, tipAt.y + 1.4, tipAt.z), blend(b.color, '#ffffff', 0.75), [0, RIBBON_PLAIN]));
   }
   const out = bag.build('ribbon');
+  // Over the pools of light round a building, not mixed with them.
+  if (b.buried) out.add(buriedMesh(buriedPath(b, TOP + 0.12 + b.index * 0.04, b.planned ? PLANNED : PATH, detail), HALO, 1));
   if (b.buried && TRACE) out.add(buriedMesh(buriedPath(b, TOP + 0.12 + b.index * 0.04, FAINT, detail), trace, TRACE_ORDER));
   return out;
 }
 /** How a ribbon's path shows through the snow above it. */
 const PATH: BuriedLook = { half: BELT.width / 2 - 0.6, fill: 0.45, edge: 0.8, arrow: 0.7, edgeLight: 0.35, premultiplied: true };
+/** The same on a planned route, which is see-through as a whole already. */
+const PLANNED: BuriedLook = { ...PATH, fill: 0.8, edge: 1, arrow: 1 };
 /** Whether a faint trace of it also shows through the building that stands on it, and how. */
-const TRACE = true;
-const FAINT: BuriedLook = { ...PATH, fill: 0.14, edge: 0.4, arrow: 0.3 };
+const TRACE = false;
+const above = <T extends THREE.Object3D>(o: T): T => (TRACE ? aboveTrace(o) : o);
+const FAINT: BuriedLook = { ...PATH, fill: 0.07, edge: 0.32, arrow: 0.22 };
 const trace = traceMaterial();
 
 // ── Control Modules: crystals ───────────────────────────────────────────────────────────────────
@@ -298,14 +302,16 @@ function cardBack(g: CanvasRenderingContext2D, w: number, h: number): void {
 function buriedMaterial(m: Material): THREE.Object3D {
   const bag = new Bag(), shape = (size: number): THREE.BufferGeometry => new THREE.ShapeGeometry(symbolShape(m, size), 6).rotateX(-Math.PI / 2);
   bag.halo(buriedShape(shape(11.4), '#ffffff', 0.55, 0.3, true)).halo(buriedShape(shape(9), C[m], 0.85, 0.32, true));
-  return bag.build('buried');
+  const out = bag.build('buried');
+  for (const m of out.children) m.renderOrder = 1;
+  return out;
 }
 
 export const parts: Parts = {
   belt, buried: buriedMaterial,
-  controlModule: (m, seat, detail) => aboveTrace(controlModule(m, seat, detail)),
-  meeple: (color, detail) => aboveTrace(meeple(color, detail)),
-  teleporter: (color, buffer, detail) => aboveTrace(teleporter(color, buffer, detail)),
-  material: (m, detail) => aboveTrace(material(m, detail)),
+  controlModule: (m, seat, detail) => above(controlModule(m, seat, detail)),
+  meeple: (color, detail) => above(meeple(color, detail)),
+  teleporter: (color, buffer, detail) => above(teleporter(color, buffer, detail)),
+  material: (m, detail) => above(material(m, detail)),
   powerToken, startingPlayer, moduleTray, die, cardBack,
 };
