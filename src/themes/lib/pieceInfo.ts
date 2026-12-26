@@ -5,7 +5,7 @@ import { FACTORY_POWER_COST, FACTORY_RECIPES } from '../../engine/config';
 import type { BoardPiece } from '../../engine/state';
 import { MINE_UPGRADE_REWARDS } from '../../engine';
 import {
-  MINE_SLOT_MODEL, MODULE_SQUARE, POINT_INSET, TELEPORTER_EDGE_GAP, TELEPORTER_HALF_LENGTH, TELEPORTER_SCALE, bufferSlotWorld, buildingMeepleWorld, edgeNormal, hexCentreOf, hexCorner, piecePlacement,
+  MINE_SLOT_MODEL, MODULE_SQUARE, POINT_INSET, TELEPORTER_HALF_LENGTH, TELEPORTER_SCALE, bufferSlotWorld, buildingMeepleWorld, edgeNormal, hexCentreOf, hexCorner, piecePlacement,
   pointCount, pointFrame, pointRole, pointWorld, positionsWithRole, stubLine, worldToModel, type XZ,
 } from '../../table/layout';
 import { PIECE_KINDS, type Track, type Edge, type P2, type PieceInfo, type PieceKind, type Port, type Stub } from './types';
@@ -114,7 +114,7 @@ function make(kind: PieceKind): PieceInfo {
         while (length < 30 && (Math.abs(l.start.x + l.dir.x * length) > MODULE_SQUARE.halfX || Math.abs(l.start.z + l.dir.z * length) > MODULE_SQUARE.halfZ)) length += 0.1;
         const q = ports.find(o => o.pos === pos)!, s0 = model(l.start), way = Math.round(length * 10) / 10;
         const own = kindOfStub === 'input' ? STUB_ENDS[kind]?.[slot] : undefined;
-        const foot = TELEPORTER_EDGE_GAP + TELEPORTER_HALF_LENGTH * TELEPORTER_SCALE;
+        const foot = TELEPORTER_HALF_LENGTH * TELEPORTER_SCALE + 0.4; // as near the edge as it goes: the Tesseract Factory's inputs come together further in
         stubs.push({
           path: own ? wayIn(q, q, { x: own[0], z: own[1] }, own[2]) : [{ x: q.x, z: q.z }, { x: s0.x + l.dir.x * way, z: s0.z + l.dir.z * way }],
           kind: kindOfStub, slot, pos, start: s0, dir: l.dir, length: way,

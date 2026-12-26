@@ -19,13 +19,12 @@ import { within } from '../lib/solid';
 import type { P2, PieceBelt, PieceInfo, PieceKind, Seat } from '../lib/types';
 import { TAU, bar, pathBelt, prism, stroke, tube } from '../shared-frost/kit';
 import {
-  Bag, C, GROUND, LANE, TOP, band, block, channel, iced, meshOf, ngon, outside, pool, portals, ribbonV, rim, scout, shard, sign, snowOf, socket, spire,
-  stubDistance, stud, tinted, trench, type Detail, type IceOptions, type Scout, type Sign,
+  BELT, Bag, C, GROUND, LANE, TOP, band, block, channel, iced, meshOf, ngon, outside, pool, portals, ribbonV, rim, scout, shard, sign, snowOf, socket, spire,
+  strip, stubDistance, stud, tinted, type Detail, type IceOptions, type Scout, type Sign,
 } from './world';
+import { PLATE, POWER, RAD, SLAB, SPHERE, TESS_FOOT, oct, polar, ways } from './plan';
 
 type Rng = () => number;
-const RAD = Math.PI / 180;
-const polar = (a: number, r: number): P2 => ({ x: Math.sin(a) * r, z: Math.cos(a) * r });
 type V3 = readonly [number, number, number];
 /** Flat faces through corners in space, each given as A, B, C, D: wound to face `facing` (a direction, or 'up'). */
 function faces(quads: readonly (readonly [V3, V3, V3, V3])[], facing: V3 | 'up'): THREE.BufferGeometry {
@@ -54,21 +53,15 @@ const TINT = {
 
 // ── Plans, heights and where the Control Modules stand (the same for every variant) ─────────────
 
-const oct = (l: number, d: number, c: number, z: number): P2[] => [[-l / 2 + c, -d / 2], [l / 2 - c, -d / 2], [l / 2, -d / 2 + c], [l / 2, d / 2 - c], [l / 2 - c, d / 2], [-l / 2 + c, d / 2], [-l / 2, d / 2 - c], [-l / 2, -d / 2 + c]].map(([x, zz]) => ({ x: x!, z: zz! + z }));
-const SLAB = { z: 2.6, l: 32, d: 21, h: 9.8, tier: 1.4 };
-const PLATE = oct(SLAB.l, SLAB.d, 3.2, SLAB.z), PLATE_TOP = oct(SLAB.l - 5.4, SLAB.d - 5.0, 2.6, SLAB.z);
+const PLATE_TOP = oct(SLAB.l - 5.4, SLAB.d - 5.0, 2.6, SLAB.z);
 /** Three corners cut short: front left, front right, back. */
 const SPHERE_AT = [300, 60, 180].map(d => d * RAD);
-const SPHERE = [60, 180, 300].flatMap(d => [polar((d - 16) * RAD, 21.5), polar((d + 16) * RAD, 21.5)]), SPHERE_TIER = ngon(13.2, 16);
+const SPHERE_TIER = ngon(13.2, 16);
 /** The Tesseract Factory's three steps (heights of their roofs above the snow) and its lantern. */
 const TESS = { foot: 7.5, hall: 15, plinth: 16.4, lantern: 12 };
-const TESS_FOOT = ngon(17, 12, 0.5), TESS_HALL = ngon(13.4, 6, 0.5), TESS_PLINTH = ngon(7.4, 6, 0);
-const POWER = ngon(14.5, 12, 0.5), POWER_BOWL = ngon(5.2, 12, 0.5);
+const TESS_HALL = ngon(13.4, 6, 0.5), TESS_PLINTH = ngon(7.4, 6, 0);
+const POWER_BOWL = ngon(5.2, 12, 0.5);
 const HIGH = { sphereFact: 10, powerPlant: 10 };
-/** The outline of a building on the snow (null: a blank or a mine). */
-export function footprintOf(kind: PieceKind): readonly P2[] | null {
-  return kind === 'plateFact' ? PLATE : kind === 'sphereFact' ? SPHERE : kind === 'tesseractFact' ? TESS_FOOT : kind === 'powerPlant' ? POWER : null;
-}
 
 const seat = (x: number, y: number, z: number, scale = 0.86): Seat => ({ x, y, z, scale, faces: 'fixed' });
 export function seats(p: PieceInfo): Seat[] {
@@ -265,7 +258,7 @@ function begin(p: PieceInfo, variant: number, belts: readonly PieceBelt[], fille
   root.add(meshOf(snowOf(p, variant), GROUND));
   pool(bag, 0, cz, reach + 8, t.on, lit ? 0.3 : 0.1, far);
   for (const port of p.ports) if (port.role === 'belt') stud(bag, port, far);
-  for (const s of p.stubs) channel(bag, s, foot, far);
+  ways(p).forEach((w, i) => { channel(bag, p.stubs[i]!.kind === 'input', w, foot, far); });
   portals(bag, belts, foot, far, TOP + wall - 0.75);
   return { root, bag, p, belts, foot, far, lit, ice: { lit, cap: t.roof }, on: lit ? t.on : t.off, edge: lit ? C.light : '#a6c0de' };
 }
@@ -502,17 +495,24 @@ function mine(p: PieceInfo, rng: Rng, detail: Detail): THREE.Group {
   for (let i = 0; i < n; i++) { const a = (i / n) * TAU + 0.6, d = n === 1 ? 0 : 3.2; spire(bag, 3.4 - n * 0.25, 15 - i * 1.8, { x: c0.x + Math.cos(a) * d, y: TOP - 0.2, z: c0.z + Math.sin(a) * d, yaw: a, roll: n === 1 ? 0.08 : 0.2, pitch: 0.06 }, { ...green, far: false }); }
   for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + 0.2, d = 4.8 + (i % 3) * 0.9; spire(bag, 1.5 + (i % 2) * 0.5, 4.6 + (i % 3) * 2.0, { x: c0.x + Math.cos(a) * d, y: TOP - 0.1, z: c0.z + Math.sin(a) * d, yaw: a, roll: 0.45, pitch: (i % 2 ? 0.3 : -0.3) }, green); }
   if (!far) for (let i = 0; i < 4; i++) { const a = rng() * TAU, rr = 8.5 + rng() * 5.2; spire(bag, 0.8 + rng() * 0.5, 2.2 + rng() * 1.8, { x: c0.x + Math.cos(a) * rr, y: TOP - 0.1, z: c0.z + Math.sin(a) * rr, yaw: a, roll: (rng() - 0.5) * 0.9, pitch: (rng() - 0.5) * 0.9 }, green); }
-  // Ore goes out to the exits along channels of green-lit glass.
-  p.tracks.forEach((t) => {
-    const b = pathBelt(t.points, TOP), long = t.points.length > 2;
-    trench(bag, b, { step: long ? (far ? 7 : 3) : b.length, floor: C.track, glow: 0.1, far, seed: 4 });
-    if (!far) {
-      const lumps = Math.max(1, Math.round(b.length / 18));
-      for (let i = 0; i < lumps; i++) { const f = b.at(((i + 0.3 + rng() * 0.4) / lumps) * (b.length - 9) + 1.5); spire(bag, 0.9 + rng() * 0.3, 2.2 + rng(), { x: f.x + (rng() - 0.5) * 1.6, y: TOP - 0.1, z: f.z + (rng() - 0.5) * 1.6, yaw: rng() * 3, roll: (rng() - 0.5) * 0.9 }, { ...green, far: true }); }
-    }
-    const e = b.at(b.length - 4.0);
-    bag.sign('chevronGreen', 5.4, { x: e.x, y: TOP + 0.13, z: e.z, yaw: Math.atan2(-e.tz, e.tx) });
+  // Ore goes out to the exits along ribbons of green glass, begun under the ring of frost. The way to exit 15 of Mine 1 is that to 17 as far as the fork.
+  const lanes = p.tracks.map((t) => {
+    const a = t.points[0]!, d = Math.hypot(a.x - c0.x, a.z - c0.z), k = 13.5 / d;
+    return { pos: t.pos, path: pathBelt([{ x: c0.x + (a.x - c0.x) * k, z: c0.z + (a.z - c0.z) * k }, ...t.points], TOP) };
   });
+  const main = lanes.find(t => t.pos === 17), branch = lanes.find(t => t.pos === 15), near = (w: PieceBelt, x: number, z: number): number => { let d2 = Infinity; for (let s = 0; s <= w.length; s += 0.5) { const f = w.at(s); d2 = Math.min(d2, (f.x - x) ** 2 + (f.z - z) ** 2); } return Math.sqrt(d2); };
+  let fork = 0;
+  if (main && branch) while (fork < branch.path.length && Math.hypot(branch.path.at(fork).x - main.path.at(fork).x, branch.path.at(fork).z - main.path.at(fork).z) < 0.05) fork += 0.25;
+  const inside = (w: PieceBelt, s: number, side: -1 | 1, other: PieceBelt): boolean => { const f = w.at(s), h = (side * BELT.width) / 2 - side * 0.6; return near(other, f.x - f.tz * h, f.z + f.tx * h) < BELT.width / 2 - 0.7; };
+  for (const t of lanes) {
+    const b = t.path, L = b.length, spill = (s: number): number => Math.min(1, Math.max(0, (s - 7) / 5));
+    if (t === branch) strip(bag, b, C.track, { far, s0: fork, start: -L, up: -0.02, open: (s, side) => side < 0 && inside(b, s, side, main!.path), spill: s => Math.min(1, Math.max(0, (s - fork - 7) / 5)) });
+    else strip(bag, b, C.track, { far, start: -L, spill, ...(t === main ? { open: (s: number, side: -1 | 1): boolean => side > 0 && s > fork && inside(b, s, side, branch!.path) } : {}) });
+    if (!far) {
+      const lumps = Math.max(1, Math.round(L / 18));
+      for (let i = 0; i < lumps; i++) { const f = b.at(((i + 0.3 + rng() * 0.4) / lumps) * (L - 9) + 1.5); spire(bag, 0.9 + rng() * 0.3, 2.2 + rng(), { x: f.x + (rng() - 0.5) * 1.6, y: TOP + 0.8, z: f.z + (rng() - 0.5) * 1.6, yaw: rng() * 3, roll: (rng() - 0.5) * 0.9 }, { ...green, far: true }); }
+    }
+  }
   // The two places a worker can be sent to: round tablets of frosted ice with what they give let into them in light.
   for (const sl of p.mineSlots) {
     bag.solid(new THREE.CylinderGeometry(9.2, 9.6, 0.9, far ? 12 : 24).translate(0, 0.45, 0), { x: sl.x, y: TOP - 0.1, z: sl.z }, C.plaque, { rough: 0.3, glow: 0.12 });
@@ -547,7 +547,7 @@ export function buildPiece(p: PieceInfo, variant: number, rng: Rng, belts: reado
   }
 }
 
-/** A ribbon rises in a low arc where it crosses an input or output channel. */
+/** A ribbon rises in a low arc where it crosses an input or output. */
 export function liftOverChannels(p: PieceInfo, belt: PieceBelt, s: number): number {
   if (p.stubs.length === 0) return 0;
   const f = belt.at(s), d = stubDistance(p, f.x, f.z);

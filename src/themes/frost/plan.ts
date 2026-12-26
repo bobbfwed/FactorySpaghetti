@@ -1,0 +1,44 @@
+// Frost Moon: the ground plans of its buildings, and the ways in and out of them. Pure numbers: no
+// drawing here.
+
+import { stubWay } from '../lib/pieceInfo';
+import type { P2, PieceBelt, PieceInfo, PieceKind } from '../lib/types';
+import { TAU, pathBelt } from '../shared-frost/kit';
+
+export const TOP = 3;
+export const RAD = Math.PI / 180;
+export const polar = (a: number, r: number): P2 => ({ x: Math.sin(a) * r, z: Math.cos(a) * r });
+/** A regular polygon about a centre, a corner (or with `turn` 0.5 a side) towards +x. */
+export const ngon = (r: number, n: number, turn = 0, cx = 0, cz = 0): P2[] => Array.from({ length: n }, (_, i) => ({ x: cx + Math.cos(((i + turn) / n) * TAU) * r, z: cz + Math.sin(((i + turn) / n) * TAU) * r }));
+
+export const oct = (l: number, d: number, c: number, z: number): P2[] => [[-l / 2 + c, -d / 2], [l / 2 - c, -d / 2], [l / 2, -d / 2 + c], [l / 2, d / 2 - c], [l / 2 - c, d / 2], [-l / 2 + c, d / 2], [-l / 2, d / 2 - c], [-l / 2, -d / 2 + c]].map(([x, zz]) => ({ x: x!, z: zz! + z }));
+export const SLAB = { z: 2.6, l: 32, d: 21, h: 9.8, tier: 1.4 };
+export const PLATE = oct(SLAB.l, SLAB.d, 2.4, SLAB.z);
+/** Three corners cut short: front left, front right, back. */
+export const SPHERE = [60, 180, 300].flatMap(d => [polar((d - 16) * RAD, 21.5), polar((d + 16) * RAD, 21.5)]);
+/** Twelve walls each, one of them at 15 degrees and one at 45: square to the ways that come in there. */
+export const TESS_FOOT = ngon(17, 12), POWER = ngon(14.5, 12);
+/** The outline of a building on the snow (null: a blank or a mine). */
+export function footprintOf(kind: PieceKind): readonly P2[] | null {
+  return kind === 'plateFact' ? PLATE : kind === 'sphereFact' ? SPHERE : kind === 'tesseractFact' ? TESS_FOOT : kind === 'powerPlant' ? POWER : null;
+}
+
+/** Where the ways in and out meet the walls: [x, z, the direction they arrive in, degrees from +x towards +z], square to the wall. By input slot, then the output. Not on the Plate Factory: straight in. */
+const DOORS: Partial<Record<PieceKind, { readonly input: readonly (readonly [number, number, number])[]; readonly output?: readonly [number, number, number] }>> = {
+  sphereFact: { input: [[-18.75, 8.86, -24], [-11.9, -10.3, 30]], output: [18.75, 8.86, 204] },
+  tesseractFact: { input: [[-15.86, 4.25, -15], [-11.61, -11.61, 45], [-11.61, 11.61, -45]], output: [15.86, 4.25, 195] },
+  powerPlant: { input: [[-13.53, 3.62, -15]] },
+};
+const wayLists = new Map<PieceKind, readonly PieceBelt[]>();
+/** The ways in and out as paths from the tile's edge to a little inside the wall, in the order of `p.stubs`. */
+export function ways(p: PieceInfo): readonly PieceBelt[] {
+  let made = wayLists.get(p.kind);
+  if (!made) {
+    wayLists.set(p.kind, made = p.stubs.map((s) => {
+      const d = s.kind === 'input' ? DOORS[p.kind]?.input[s.slot] : DOORS[p.kind]?.output, way = d ? stubWay(p, s, { x: d[0], z: d[1] }, d[2]) : s.path;
+      const a = way[way.length - 2]!, b = way[way.length - 1]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, on = 2.5 / l;
+      return pathBelt([...way, { x: b.x + (b.x - a.x) * on, z: b.z + (b.z - a.z) * on }], TOP);
+    }));
+  }
+  return made;
+}

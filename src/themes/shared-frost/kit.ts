@@ -172,6 +172,11 @@ export function pathBelt(pts: readonly P2[], y: number | ((s: number, total: num
   return { id: 'path', index: 0, from: 0, to: 0, owner: 'blue', color: '#000000', curve: null as unknown as PieceBelt['curve'], length: total, s0: 0, s1: total, at, prev: { pos: 0, joins: 'none' }, next: { pos: 0, joins: 'none' }, chainStart: 0, chainLength: 0, size: { width: 6.6, height: 1.5 }, cargo: [] };
 }
 
+/** The same path walked the other way. */
+export function reversed(b: PieceBelt): PieceBelt {
+  return { ...b, at: (s) => { const f = b.at(b.s0 + b.s1 - s); return { ...f, tx: -f.tx, tz: -f.tz, slope: -f.slope }; } };
+}
+
 // ── Symbols ─────────────────────────────────────────────────────────────────────────────────────
 
 type Ctx = CanvasRenderingContext2D;
