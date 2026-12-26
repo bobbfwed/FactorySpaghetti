@@ -5,8 +5,8 @@ import { FACTORY_POWER_COST, FACTORY_RECIPES } from '../../engine/config';
 import type { BoardPiece } from '../../engine/state';
 import { MINE_UPGRADE_REWARDS } from '../../engine';
 import {
-  MINE_SLOT_MODEL, MODULE_SQUARE, bufferSlotWorld, buildingMeepleWorld, edgeNormal, hexCentreOf, hexCorner, piecePlacement,
-  pointCount, pointFrame, pointRole, pointWorld, positionsWithRole, stubLine, teleporterPlacement, worldToModel, type XZ,
+  MINE_SLOT_MODEL, MODULE_SQUARE, POINT_INSET, TELEPORTER_EDGE_GAP, TELEPORTER_HALF_LENGTH, TELEPORTER_SCALE, bufferSlotWorld, buildingMeepleWorld, edgeNormal, hexCentreOf, hexCorner, piecePlacement,
+  pointCount, pointFrame, pointRole, pointWorld, positionsWithRole, stubLine, worldToModel, type XZ,
 } from '../../table/layout';
 import { PIECE_KINDS, type Track, type Edge, type P2, type PieceInfo, type PieceKind, type Port, type Stub } from './types';
 
@@ -19,46 +19,63 @@ export function localPiece(kind: PieceKind): BoardPiece {
 export const kindOf = (p: Pick<BoardPiece, 'type' | 'id'>): PieceKind =>
   (p.type === 'mine' ? (p.id === 'mine-2' || p.id === 'mine-3' ? p.id : 'mine-1') : p.type);
 
-/** Mine 1's three winding tracks, read off the printed piece (docs/reference/current-mine-1-starting.png). */
-const WINDING: Readonly<Record<number, readonly (readonly [number, number])[]>> = {
-  15: [[-20, 3.9], [-3, 9.6], [7, 13.3], [11.4, 18.5], [9.3, 25.2]],
-  17: [[-20, 3.9], [-3, 9.6], [12, 16], [35, 19.8], [52.5, 16], [61, 10], [68.8, 9.1]],
-  23: [[-20, -4.7], [-3, -10.2], [13.2, -18], [24.5, -20.3], [29.2, -25], [25.1, -34.4]],
-};
-function smooth(p: readonly (readonly [number, number])[]): P2[] {
-  const out: P2[] = [], at = (i: number): readonly [number, number] => p[Math.min(p.length - 1, Math.max(0, i))]!;
-  for (let i = 0; i < p.length - 1; i++) for (let j = 0; j < 8; j++) {
-    const t = j / 8, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2);
-    const f = (k: 0 | 1): number => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t);
-    out.push({ x: f(0), z: f(1) });
-  }
-  const e = p[p.length - 1]!;
-  return [...out, { x: e[0], z: e[1] }];
-}
+/**
+ * The ways in and out of buildings and Mines are curves of the same family as the belts (beltCurve in
+ * src/table/layout.ts): square to the tile's edge and straight as far as a belt's hole lies in from it,
+ * then a cubic curve whose handles are BELT_HANDLE of the distance. So a way goes on across an edge as if
+ * one belt ran through.
+ */
+export const JOIN_STRAIGHT = POINT_INSET;
+const BELT_HANDLE = 0.42;
 
-/** How far a way in or out runs straight and square to the tile's edge before it may bend (mm). */
-export const JOIN_STRAIGHT = 5;
+/** A cubic curve from `a` (leaving in direction `da`) to `b` (arriving in direction `db`), without its first point. `ka`, `kb`: the handles, as parts of the distance. */
+function bend(a: P2, da: P2, b: P2, db: P2, ka = BELT_HANDLE, kb = BELT_HANDLE, n = 16): P2[] {
+  const l = Math.hypot(b.x - a.x, b.z - a.z), p = { x: a.x + da.x * l * ka, z: a.z + da.z * l * ka }, q = { x: b.x - db.x * l * kb, z: b.z - db.z * l * kb };
+  return Array.from({ length: n }, (_, i) => {
+    const t = (i + 1) / n, u = 1 - t, f = (k: 'x' | 'z'): number => u * u * u * a[k] + 3 * u * u * t * p[k] + 3 * u * t * t * q[k] + t * t * t * b[k];
+    return i === n - 1 ? b : { x: f('x'), z: f('z') };
+  });
+}
+/** A unit vector `deg` degrees from +x towards +z. */
+const heading = (deg: number): P2 => ({ x: Math.cos((deg * Math.PI) / 180), z: Math.sin((deg * Math.PI) / 180) });
 
 /**
- * A smooth way from point `q` on a tile's edge (outward normal n) inwards to `to`, arriving in the
- * direction `into` (a unit vector; null: whatever is smoothest): square to the edge and straight for
- * JOIN_STRAIGHT, then one curve.
+ * The way from point `q` on a tile's edge (outward normal n) inwards to `to`, arriving in the direction
+ * `into` (degrees from +x towards +z; missing: the direction a round arc arrives in).
  */
-export function wayIn(q: P2, n: { nx: number; nz: number }, to: P2, into: P2 | null = null): P2[] {
-  const a = { x: q.x - n.nx * JOIN_STRAIGHT, z: q.z - n.nz * JOIN_STRAIGHT };
-  const dx = to.x - a.x, dz = to.z - a.z, l = Math.hypot(dx, dz);
+export function wayIn(q: P2, n: { nx: number; nz: number }, to: P2, into?: number): P2[] {
+  const a = { x: q.x - n.nx * JOIN_STRAIGHT, z: q.z - n.nz * JOIN_STRAIGHT }, l = Math.hypot(to.x - a.x, to.z - a.z);
   if (l < 0.5) return [{ x: q.x, z: q.z }, a, to];
-  // Without a wish: the direction a round arc arrives in (the start's, mirrored about the chord).
-  const cx = dx / l, cz = dz / l, k = 2 * (-n.nx * cx - n.nz * cz);
-  const d = into ?? { x: k * cx + n.nx, z: k * cz + n.nz };
-  const h = l * 0.36, b = { x: a.x - n.nx * h, z: a.z - n.nz * h }, c = { x: to.x - d.x * h, z: to.z - d.z * h };
-  const out: P2[] = [{ x: q.x, z: q.z }];
-  for (let i = 0; i <= 14; i++) {
-    const t = i / 14, u = 1 - t, f = (p0: number, p1: number, p2: number, p3: number): number => u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
-    out.push({ x: f(a.x, b.x, c.x, to.x), z: f(a.z, b.z, c.z, to.z) });
-  }
-  return out;
+  // The start's direction, mirrored about the chord.
+  const cx = (to.x - a.x) / l, cz = (to.z - a.z) / l, k = 2 * (-n.nx * cx - n.nz * cz);
+  return [{ x: q.x, z: q.z }, a, ...bend(a, { x: -n.nx, z: -n.nz }, to, into === undefined ? { x: k * cx + n.nx, z: k * cz + n.nz } : heading(into))];
 }
+/** The way of a building's input or output to a place of the design's own on its wall, arriving there in the direction `into` (degrees from +x towards +z): square to the wall, as a rule. */
+export function stubWay(p: Pick<PieceInfo, 'ports'>, stub: Pick<Stub, 'pos'>, to: P2, into?: number): P2[] {
+  const q = p.ports.find(o => o.pos === stub.pos)!;
+  return wayIn(q, q, to, into);
+}
+
+/** Where the ways that do not run straight in meet the module square: at its corners, and on the Tesseract Factory, whose three inputs come together there, spread along its side. By input slot. */
+const STUB_ENDS: Partial<Record<PieceKind, readonly (readonly [x: number, z: number, into: number] | undefined)[]>> = {
+  sphereFact: [undefined, [-13.2, -12.2, 42]],
+  tesseractFact: [[-15, 5, 0], [-13.2, -12.2, 42], [-13.2, 12.4, -46]],
+};
+
+/**
+ * Mine 1's three ways through its second hex, as printed: past the two mine slots, 15 and 17 as one way
+ * that forks at that place. Each goes from the disc by a place between (x, z, its direction there) to its exit, with
+ * the handles of the four ends: found by trying for the widest bends that keep 14.6 mm and more between
+ * the way's middle and that of a slot.
+ */
+const WINDING: Readonly<Record<number, { readonly by: P2; readonly dir: number; readonly k: readonly [number, number, number, number] }>> = {
+  15: { by: { x: 7.51, z: 12.19 }, dir: 12.9, k: [0.33, 0.35, 0.45, 0.4] },
+  17: { by: { x: 7.51, z: 12.19 }, dir: 12.9, k: [0.33, 0.35, 0.7, 0.32] },
+  23: { by: { x: 15.91, z: -16.56 }, dir: 15.9, k: [0.43, 0.35, 0.54, 0.47] },
+};
+
+/** The radius of a Mine's disc, and how far (degrees) from the middle of an edge the two ways to it leave the disc. */
+const MINE_DISC = 15, MINE_FAN = 14.9;
 
 const clean = (v: number): number => (Math.abs(v) < 1e-9 ? 0 : v);
 
@@ -95,28 +112,29 @@ function make(kind: PieceKind): PieceInfo {
         const l = stubLine(piece, kindOfStub, slot);
         let length = 0;
         while (length < 30 && (Math.abs(l.start.x + l.dir.x * length) > MODULE_SQUARE.halfX || Math.abs(l.start.z + l.dir.z * length) > MODULE_SQUARE.halfZ)) length += 0.1;
-        const t = teleporterPlacement(piece, kindOfStub, slot);
         const q = ports.find(o => o.pos === pos)!, s0 = model(l.start), way = Math.round(length * 10) / 10;
-        const end = { x: s0.x + l.dir.x * way, z: s0.z + l.dir.z * way };
+        const own = kindOfStub === 'input' ? STUB_ENDS[kind]?.[slot] : undefined;
+        const foot = TELEPORTER_EDGE_GAP + TELEPORTER_HALF_LENGTH * TELEPORTER_SCALE;
         stubs.push({
-          path: wayIn(q, q, end, l.angle === 0 ? { x: l.dir.x, z: l.dir.z } : null),
-          kind: kindOfStub, slot, pos, start: model(l.start), dir: l.dir, length: Math.round(length * 10) / 10,
-          material: model(bufferSlotWorld(piece, kindOfStub, slot)), teleporter: { ...model(t), yaw: t.yaw },
+          path: own ? wayIn(q, q, { x: own[0], z: own[1] }, own[2]) : [{ x: q.x, z: q.z }, { x: s0.x + l.dir.x * way, z: s0.z + l.dir.z * way }],
+          kind: kindOfStub, slot, pos, start: s0, dir: l.dir, length: way,
+          material: model(bufferSlotWorld(piece, kindOfStub, slot)),
+          // On the straight part of the way, square to the edge, its portal inwards.
+          teleporter: { x: clean(q.x - q.nx * foot), z: clean(q.z - q.nz * foot), yaw: Math.atan2(clean(q.nz), clean(-q.nx)) },
         });
       });
     }
   }
   const tracks = ports.filter(p => p.role === 'ore_output').map((p): Track => {
-    // Every way ends square to the edge, exactly at the exit (wayIn, walked from the edge inwards).
-    const wind = WINDING[p.pos];
+    const c = hexCentres[0]!, wind = WINDING[p.pos];
     if (wind) {
-      // The winding middle as printed; the last bend is made anew so that it arrives square to the edge.
-      const keep = wind.filter(([x, z]) => Math.hypot(x - p.x, z - p.z) > 11), way = smooth(keep);
-      const e = way[way.length - 1]!, f = way[way.length - 2]!, l = Math.hypot(e.x - f.x, e.z - f.z) || 1;
-      return { pos: p.pos, points: [...way.slice(0, -1), ...wayIn(p, p, e, { x: (f.x - e.x) / l, z: (f.z - e.z) / l }).reverse()] };
+      const out = heading(p.pos === 23 ? -MINE_FAN : MINE_FAN), hole = { x: p.x - p.nx * JOIN_STRAIGHT, z: p.z - p.nz * JOIN_STRAIGHT }, [a, b, d, e] = wind.k;
+      const from = { x: c.x + out.x * MINE_DISC, z: c.z + out.z * MINE_DISC }, by = heading(wind.dir);
+      return { pos: p.pos, points: [from, ...bend(from, out, wind.by, by, a, b), ...bend(wind.by, by, hole, { x: p.nx, z: p.nz }, d, e), { x: p.x, z: p.z }] };
     }
-    const c = hexCentres[0]!, d = Math.hypot(p.x - c.x, p.z - c.z), u = { x: (p.x - c.x) / d, z: (p.z - c.z) / d };
-    return { pos: p.pos, points: wayIn(p, p, { x: c.x + u.x * 15, z: c.z + u.z * 15 }, { x: -u.x, z: -u.z }).reverse() };
+    // Straight out from the disc's middle, then round to its exit.
+    const d = Math.hypot(p.x - c.x, p.z - c.z), u = { x: (p.x - c.x) / d, z: (p.z - c.z) / d }, a = (Math.atan2(-u.z, -u.x) * 180) / Math.PI;
+    return { pos: p.pos, points: wayIn(p, p, { x: c.x + u.x * MINE_DISC, z: c.z + u.z * MINE_DISC }, a).reverse() };
   });
   const building = !mine && kind !== 'blank';
   const recipe = mine ? undefined : FACTORY_RECIPES[kind as keyof typeof FACTORY_RECIPES];
