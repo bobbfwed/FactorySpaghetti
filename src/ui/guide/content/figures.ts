@@ -363,9 +363,11 @@ export const BELT_PAST_FIGURE: FigureBlock = {
       ],
       belts: [{ piece: 'rpf', a: 5, b: 11 }],
       aspect: 2,
+      // Close on the two buildings (the Mine runs off the edge).
+      frame: { pieces: ['rpf', 'bpf'], pad: 9 },
     },
     callouts: [
-      { mark: '1', at: { piece: 'rpf', point: 5 }, text: 'Ore from the Mine goes onto Blue\'s belt, past Red\'s building: Red\'s input stays empty.' },
+      { mark: '1', at: { piece: 'rpf', centre: true, dx: 27, dz: 20 }, text: 'Ore from the Mine goes onto Blue\'s belt, past Red\'s building: Red\'s input stays empty.' },
       { mark: '2', at: { piece: 'bpf', buffer: 'input' }, text: 'It arrives in the input that the belt\'s other end faces.' },
     ],
   },

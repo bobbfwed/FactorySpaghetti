@@ -68,7 +68,8 @@ export interface PlayView {
 
 /** Draws pictures. Returns null when it cannot (no WebGL, a model missing or failing to load). */
 export interface FigureRenderer {
-  render(job: FigureJob, look: ThemeId): Promise<Rendered | null>;
+  /** `drawn`: called when the next picture may be drawn already, while this one is still being read back and packed. */
+  render(job: FigureJob, look: ThemeId, drawn?: () => void): Promise<Rendered | null>;
   /** The live view for animated examples in a look, with everything ready that these states show (null when 3D cannot be drawn). */
   stage?(look: ThemeId, states: readonly GameState[], colors: readonly string[]): Promise<PlayView | null>;
   dispose(): void;
@@ -171,15 +172,18 @@ export class FigureCache {
     if (hit) return hit;
     this.pending++;
     this.stopIdle();
-    const p = this.queue.then(() => this.draw(job, look)).catch(() => null).then((r) => {
+    let next: () => void = () => undefined;
+    const drawn = new Promise<void>(resolve => { next = resolve; });
+    const p = this.queue.then(() => this.draw(job, look, next)).catch(() => null).then((r) => {
       // Not in the look asked for: only until the guide closes.
       if (r?.look && r.look !== look) this.strays.push({ done, key, url: r.url });
       return r;
     }).finally(() => {
+      next();
       this.pending--;
       if (this.pending === 0) this.startIdle();
     });
-    this.queue = p;
+    this.queue = this.queue.then(() => drawn);
     done.set(key, p);
     return p;
   }
@@ -219,11 +223,11 @@ export class FigureCache {
     if (this.holds === 0 && this.pending === 0) this.startIdle();
   }
 
-  private async draw(job: FigureJob, look: ThemeId): Promise<Rendered | null> {
+  private async draw(job: FigureJob, look: ThemeId, drawn: () => void): Promise<Rendered | null> {
     this.renderer ??= this.make().catch(() => null);
     const r = await this.renderer;
     if (!r) return null;
-    const out = await r.render(job, look);
+    const out = await r.render(job, look, drawn);
     if (out) this.renders++;
     return out;
   }

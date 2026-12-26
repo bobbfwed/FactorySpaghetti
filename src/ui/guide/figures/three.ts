@@ -141,13 +141,13 @@ export function createFigureRenderer(t: TableRenderer): FigureRenderer {
     return { object: group, done: (): void => { for (const m of made) m.dispose(); } };
   }
 
-  async function drawModel(job: ModelJob, theme: ThemeId): Promise<Rendered | null> {
+  async function drawModel(job: ModelJob, theme: ThemeId, drawn: () => void): Promise<Rendered | null> {
     const like = PIECE[job.model];
     const board = await studio.board(theme, async b => (like && b.design?.type === 'flat' ? b.pictures([like]) : !b.lost));
     if (!board) return null;
     available ??= readManifest();
     const plan = modelPlan(job, await available);
-    if (plan === 'orElse') return job.orElse ? drawScene(job.orElse, [], job.w, job.h, theme) : null;
+    if (plan === 'orElse') return job.orElse ? drawScene(job.orElse, [], job.w, job.h, theme, drawn) : null;
     const it = plan === 'model' ? await thing(board, job) : null;
     if (!it) return null;
     const { stage } = board, { scene } = stage;
@@ -181,6 +181,7 @@ export function createFigureRenderer(t: TableRenderer): FigureRenderer {
       shadow.geometry.dispose();
       shadow.material.dispose();
     }
+    drawn();
     const url = await picture;
     return url ? { url, marks: [], look: board.theme } : null;
   }
@@ -193,7 +194,7 @@ export function createFigureRenderer(t: TableRenderer): FigureRenderer {
     return { kind: 'mineSlot', pieceId: g.piece, slot: g.slot };
   }
 
-  async function drawScene(spec: SceneSpec, marks: readonly CalloutAt[], w: number, h: number, theme: ThemeId): Promise<Rendered | null> {
+  async function drawScene(spec: SceneSpec, marks: readonly CalloutAt[], w: number, h: number, theme: ThemeId, drawn: () => void): Promise<Rendered | null> {
     const game = sceneState(spec);
     // The table draws one die per Mine beside the board: none in a picture.
     const shown: GameState = { ...game, mineCount: 0 };
@@ -224,6 +225,7 @@ export function createFigureRenderer(t: TableRenderer): FigureRenderer {
     let picture: Promise<string | null> = Promise.resolve(null);
     const draw = (): void => { picture = board.snapshot(rig.camera, w, h); };
     if (board.stage.alone) board.stage.alone(b, draw); else { board.stage.near(b, 20); draw(); }
+    drawn();
     const url = await picture;
     return url ? { url, marks: points.map((m) => { const p = rig.project(m.x, m.y, m.z); return { x: p.x / w, y: p.y / h }; }), look: board.theme } : null;
   }
@@ -240,9 +242,9 @@ export function createFigureRenderer(t: TableRenderer): FigureRenderer {
       if (!v) views.set(board, v = createPlayView(board, t.lib, ratio));
       return v;
     },
-    async render(job, theme): Promise<Rendered | null> {
+    async render(job, theme, drawn = (): void => undefined): Promise<Rendered | null> {
       try {
-        return job.t === 'model' ? await drawModel(job, theme) : await drawScene(job.scene, job.marks ?? [], job.w, job.h, theme);
+        return job.t === 'model' ? await drawModel(job, theme, drawn) : await drawScene(job.scene, job.marks ?? [], job.w, job.h, theme, drawn);
       } catch {
         return null;
       }

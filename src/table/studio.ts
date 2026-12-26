@@ -262,7 +262,8 @@ export class Board {
     };
     // A 3D look lets go of its design's materials with itself. The table draws with the same ones when
     // it shows this look: they stay on the graphics chip then, or its next picture would wait for them.
-    if (this.design && this.t.theme() === this.theme) keeping(this.look.root, go); else go();
+    // (A chit board's pictures are each look's own.)
+    if (this.design?.type === 'solid' && this.t.theme() === this.theme) keeping(this.look.root, go); else go();
     this.still.overlay.dispose();
     this.live.overlay.dispose();
     this.stage.dispose();

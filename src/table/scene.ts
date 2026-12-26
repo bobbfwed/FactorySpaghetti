@@ -550,7 +550,16 @@ export class TableScene {
       if (this.current !== this.printed) this.current.dispose();
       this.printed.dispose();
     }
+    this.shadowCasters.mesh.geometry.dispose();
+    this.shadowCasters.material.dispose();
     this.shadowCasters.dispose();
+    for (const pile of [this.deck, this.discard]) for (const m of [pile.box, pile.top]) {
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (pile === this.discard) mat.map?.dispose();
+      m.geometry.dispose();
+      mat.dispose();
+    }
+    this.diceMaterial.dispose();
     for (const t of this.textures) t.dispose();
     for (const g of this.diceGeos.values()) g.dispose();
     this.root.clear();

@@ -189,6 +189,9 @@ export class Overlay {
   dispose(): void {
     this.setGhost(null, null);
     this.glow.dispose();
+    this.markers.mesh.geometry.dispose();
+    this.markers.material.dispose();
+    this.markers.dispose();
     this.root.clear();
   }
 }

@@ -70,6 +70,12 @@ class NumeralLayer {
     this.cells.needsUpdate = true;
     this.part.end();
   }
+
+  dispose(): void {
+    this.part.dispose();
+    this.part.material.dispose();
+    this.geometry.dispose();
+  }
 }
 
 /** Bent belts as one geometry. */
@@ -395,6 +401,7 @@ export class PrintedLook implements Look {
     this.portalGeo.dispose();
     this.portalMat.dispose();
     for (const parts of this.tileParts.values()) for (const p of parts) p.dispose();
+    this.numerals.dispose();
     this.atlas.dispose();
     this.beltMesh?.geometry.dispose();
     this.bent.clear();
