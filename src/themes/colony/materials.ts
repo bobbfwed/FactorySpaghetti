@@ -251,7 +251,7 @@ export function runBelts(t: number): void {
 
 export const C = {
   white: '#e4e7ea', shell: '#cfd4da', grey: '#a2a9b3', mid: '#7d858f', steel: '#555c66', dark: '#2b2f37', black: '#17191e',
-  roof: '#b3b9c2', sign: '#1c2028', glassOff: '#263242', pad: '#bfbdb8',
+  roof: '#b3b9c2', sign: '#1c2028', glassOff: '#263242', pad: '#a9a7a2',
   foil: '#d9a63a', cells: '#ffffff',
   /** The trim line on hulls: a pale yellow no player has, and paler than the power yellow. */
   trim: '#e9dc9c',
