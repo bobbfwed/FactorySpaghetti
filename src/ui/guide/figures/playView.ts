@@ -20,7 +20,7 @@ import type { AnimStep } from '../../../table/transition';
 import type { Target } from '../../../table/types';
 import type { GameState } from '../../../engine/state';
 import { FACE_VIEWER, type Design } from '../../../themes/lib/types';
-import type { ModuleOnPicture, PlayLook, PlayOverlay, PlayView } from './jobs';
+import type { PlayLook, PlayOverlay, PlayView } from './jobs';
 import type { CalloutAt } from './types';
 
 /** The plate with a Control Module's number as it faces the viewer: its middle, width, height and depth (mm). */
