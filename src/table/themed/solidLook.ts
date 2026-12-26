@@ -407,6 +407,11 @@ export class SolidLook implements Look {
     if (own) this.draw(this.part('material', m, d => own(m, d)), at); else this.printed?.material(m, at);
   }
 
+  buried(m: Material, at: THREE.Matrix4): void {
+    const own = this.design.parts?.buried;
+    if (own) this.draw(this.part('buried', m, d => own(m, d)), at);
+  }
+
   meeple(at: THREE.Matrix4, owner: Owner): void {
     const own = this.design.parts?.meeple, color = `#${owner.color.getHexString()}`;
     if (own) this.draw(this.part('meeple', color, d => own(color, d)), at); else this.printed?.meeple(at, owner);
@@ -512,7 +517,7 @@ export class SolidLook implements Look {
       const piece = b && which(i) ? game!.board.find(p => p.id === segs[i]!.pieceId) : undefined;
       if (!b || !piece) return [];
       const pl = piecePlacement(piece);
-      return [{ root: own({ ...b, color: hex, owner }, pieceInfo(kindOf(piece)), this.detail), at: placeAt(pl.x, 0, pl.z, pl.yaw, 1).clone() }];
+      return [{ root: own({ ...b, color: hex, owner, planned: true }, pieceInfo(kindOf(piece)), this.detail), at: placeAt(pl.x, 0, pl.z, pl.yaw, 1).clone() }];
     }));
   }
 

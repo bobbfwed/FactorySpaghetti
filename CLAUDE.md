@@ -194,7 +194,10 @@ Rules that follow from this:
   with only a test helper and the README) the owner had more changes made "part of the previous (already
   released version)": Regolith Colony as the default look and the first behind the start menu, smooth joins
   between belts, buildings and Mines in the new looks, and barriers only at belt ends that connect to
-  nothing. The push that carries them has product code without a bump. The tag `v0.2.05` stays on the
+  nothing; and then, in a second round, belts that run under buildings in the 3D looks, clearer belt
+  connection points in Regolith Colony, the look of the game in the guide and Regolith Colony in the
+  introduction, and the look Mainboard taken out. The pushes that carry them have product code without a
+  bump. The tag `v0.2.05` stays on the
   first commit. From then on the steps above apply with no exception: the next release is 0.2.6.
 
 ## Release tags

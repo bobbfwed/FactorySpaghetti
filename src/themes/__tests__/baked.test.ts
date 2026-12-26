@@ -1,4 +1,4 @@
-// The baked faces of the chit-board themes (public/themes/<theme>, written by
+// The baked faces of the chit-board theme (public/themes/<theme>, written by
 // `node tools/designs/bake.mjs`) fit the drawing code they were baked from, and the manifest lists
 // every face the theme has. A theme that has not been baked is painted in the browser instead, and
 // is not checked here.
@@ -11,10 +11,9 @@ import { BAKED_DIR, BLEED, extent, faceFile, variantsOf, type BakeManifest } fro
 import { pieceInfo } from '../lib/pieceInfo';
 import { PIECE_KINDS, type FlatDesign } from '../lib/types';
 import survey from '../survey';
-import mainboard from '../mainboard';
 
 const ROOT = join(__dirname, '..', '..', '..');
-const DESIGNS: Readonly<Record<string, FlatDesign>> = { survey, mainboard };
+const DESIGNS: Readonly<Record<string, FlatDesign>> = { survey };
 
 /** As tools/designs/bake.mjs: the files a theme's pictures are drawn from, and one hash over them. */
 function sourceFiles(dir: string): string[] {

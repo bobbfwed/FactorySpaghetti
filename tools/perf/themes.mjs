@@ -17,7 +17,7 @@ import { join, resolve } from 'node:path';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
 const root = resolve(arg('root', '.')), out = resolve(arg('out', '.')), numbers = process.argv.includes('--numbers');
-const themes = arg('themes', 'printed,survey,mainboard,colony,frost').split(','), shots = arg('shots', numbers ? '' : 'late,near,mid,ghost,route,targets,reveal,transition').split(',').filter(Boolean);
+const themes = arg('themes', 'printed,survey,colony,frost').split(','), shots = arg('shots', numbers ? '' : 'late,near,mid,ghost,route,targets,reveal,transition').split(',').filter(Boolean);
 const [w, h] = arg('size', '1600x1000').split('x').map(Number);
 mkdirSync(out, { recursive: true });
 const freePort = () => new Promise((ok) => { const s = netServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });

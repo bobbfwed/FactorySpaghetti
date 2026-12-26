@@ -42,7 +42,7 @@ describe('the host\'s choice', () => {
   it('a tap chooses; a tap on the chosen one does nothing', () => {
     const picked: ThemeId[] = [];
     const all = cards(fake(themePicker('colony', id => picked.push(id))));
-    fire(all[4]!, 'click');
+    fire(all[3]!, 'click');
     fire(all[0]!, 'click');
     expect(picked).toEqual(['frost']);
   });
@@ -63,7 +63,7 @@ describe('the host\'s choice', () => {
     expect(key('ArrowRight', 0).preventDefault).toHaveBeenCalled();
     key('End', 1);
     expect(key('Enter', 1).preventDefault).not.toHaveBeenCalled(); // the button's own press
-    expect(focused).toEqual([1, 4]);
+    expect(focused).toEqual([1, 3]);
     expect(picked).toEqual(['survey', 'frost']);
   });
 
@@ -86,8 +86,8 @@ describe('who sees what', () => {
     const el = fake(settingsBlock(ctrl, room({ theme: 'survey' }), true));
     expect(cards(el)).toHaveLength(THEMES.length);
     expect(el.querySelector('[data-theme-shown]')).toBeNull();
-    fire(cards(el)[3]!, 'click');
-    expect(setTheme.mock.calls).toEqual([['mainboard']]);
+    fire(cards(el)[2]!, 'click');
+    expect(setTheme.mock.calls).toEqual([['printed']]);
   });
 
   it('everyone else sees the chosen look with its picture, and nothing to press', () => {

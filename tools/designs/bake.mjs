@@ -1,7 +1,7 @@
-// Bakes the faces of the chit-board themes (Orbital Survey, Mainboard) to pictures the game loads,
+// Bakes the faces of the chit-board themes (Orbital Survey) to pictures the game loads,
 // and writes print files. Development only.
 //
-//   node tools/designs/bake.mjs [survey|mainboard|all]      (default: all)
+//   node tools/designs/bake.mjs [survey|all]      (default: all)
 //     writes public/themes/<theme>/<kind>-<variant>.webp (the face as the table shows it, with its
 //     3 mm of bleed, 10 px/mm) and manifest.json (every face with its size, and a hash of the
 //     drawing code: src/themes/__tests__/baked.test.ts says "bake again" when it no longer fits).

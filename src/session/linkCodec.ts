@@ -26,7 +26,7 @@ import type { Belt, BoardPiece, Buffer, FreeCard, FreeCardDeal, GameState, Piece
 import type { CardType, Material, PieceType } from '../engine/config';
 import { MAX_PLAYERS, MINE_COUNT, STACK_COMPOSITION, isPlayerCount } from '../engine/config';
 import { PLAYER_COLOR_IDS } from './playerColors';
-import type { ThemeId } from '../themes';
+import { themeOf, type RetiredThemeId, type ThemeId } from '../themes';
 
 const STACK_TYPES = ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant', 'blank'] as const satisfies readonly PieceType[];
 const MATERIALS = ['ore', 'plate', 'sphere', 'tesseract'] as const satisfies readonly Material[];
@@ -48,8 +48,9 @@ const BOT_SPEEDS = [undefined, 'instant', 'fast', 'normal'] as const;
  * The look of the board (settings.theme) by its number; 0: the room has no such setting. This order
  * is part of the format (the lobby's order in src/themes is not): add new themes at the end. That
  * needs no new layout revision: a number this build does not know reads as "none" (the printed look).
+ * A look that leaves the game keeps its number here ('mainboard', 3), and reads as its successor.
  */
-const THEME_CODES = [undefined, 'printed', 'survey', 'mainboard', 'colony', 'frost'] as const satisfies readonly (ThemeId | undefined)[];
+const THEME_CODES = [undefined, 'printed', 'survey', 'mainboard', 'colony', 'frost'] as const satisfies readonly (ThemeId | RetiredThemeId | undefined)[];
 /** Bits of that number: a whole byte, so the bits after it keep their place within the byte. */
 const THEME_BITS = 8;
 const END_REASONS = [null, 'tesseracts', 'boardExhausted'] as const satisfies readonly GameState['gameOverReason'][];
@@ -668,7 +669,7 @@ function readRoom(r: BitReader, roomFormat: number, revision: number): Room {
   // Revision 8: the look of the board.
   if (revision >= 8) {
     const theme = THEME_CODES[r.bits(THEME_BITS)];
-    if (theme !== undefined) settings.theme = theme;
+    if (theme !== undefined) settings.theme = themeOf(theme);
   }
   const seq = r.num();
   const diceRng = r.num();

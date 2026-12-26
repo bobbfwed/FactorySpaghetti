@@ -14,6 +14,7 @@ import { beltDirections } from '../../engine/rules/beltDirection';
 import { PLAYER_COLOR_HEX, PLAYER_COLOR_IDS, type PlayerColor } from '../../session/playerColors';
 import { POINT_INSET, TILE_TOP, beltCurve, curveFrameAt, pointRole, sampleCurve, type BeltCurve, type XZ } from '../../table/layout';
 import { hashString, smoothstep } from './noise';
+import { SLOT, buries, dip } from './underground';
 import { kindOf, localPiece, pieceInfo } from './pieceInfo';
 import type { BeltEnd, BeltFrame, BeltSize, PieceBelt, PieceInfo, SolidDesign } from './types';
 
@@ -113,7 +114,7 @@ function heights(lines: readonly Line[], size: BeltSize, base: readonly Height[]
 export interface BoardBelt extends PieceBelt {
   readonly pieceId: string;
   readonly chain: number;
-  /** Lift above the normal place, evenly sampled from hole to hole, from `from` to `to`. */
+  /** Lift above the normal place, evenly sampled from hole to hole, from `from` to `to`; negative where the belt goes under the ground, but never lower than its path on the ground. */
   readonly lift: readonly number[];
 }
 export interface BeltChain { readonly id: number; readonly belts: readonly BoardBelt[]; readonly length: number; readonly loop: boolean; readonly cargo: readonly { readonly material: Material; readonly at: number }[] }
@@ -172,6 +173,7 @@ export function boardBelts(board: readonly BoardPiece[], belts: readonly Belt[],
   const all = new Array<BoardBelt>(belts.length);
   for (const [pieceId, ids] of onPiece) {
     const piece = pieces.get(pieceId)!, info: PieceInfo = pieceInfo(kindOf(piece));
+    const down = !!design?.underground && buries(info), surface = design?.beltSurface ?? size.height;
     const make = (i: number, index: number, up: Height): BoardBelt => {
       const b = belts[i]!, { curve, line } = lines[i]!, L = line.total, owner = colors[b.ownerId]!;
       const p0 = line.pts[0]!, p1 = line.pts[line.pts.length - 1]!;
@@ -190,10 +192,15 @@ export function boardBelts(board: readonly BoardPiece[], belts: readonly Belt[],
       const run = runs[chainOf[i]!]!, first = start[i]!, long = L + 2 * POINT_INSET;
       return {
         id: b.id, pieceId, index, from: dirs[i]!.tail, to: dirs[i]!.head, owner, color: PLAYER_COLOR_HEX[owner], curve, length: L,
-        s0: -POINT_INSET, s1: L + POINT_INSET, at: frame, prev: ends[i]!.prev.end, next: ends[i]!.next.end, chain: chainOf[i]!, chainStart: first, chainLength: ends[run.ids[run.ids.length - 1]!]!.next.end.joins === 'input' ? run.length : 0, size, lift: Array.from({ length: Math.ceil(L / STEP) + 1 }, (_, q) => up((q / Math.ceil(L / STEP)) * L)),
+        s0: -POINT_INSET, s1: L + POINT_INSET, at: frame, prev: ends[i]!.prev.end, next: ends[i]!.next.end, chain: chainOf[i]!, chainStart: first, chainLength: ends[run.ids[run.ids.length - 1]!]!.next.end.joins === 'input' ? run.length : 0, size, lift: Array.from({ length: Math.ceil(L / STEP) + 1 }, (_, q) => Math.max(-surface, up((q / Math.ceil(L / STEP)) * L))),
+        buried: down ? { from: SLOT.lip - POINT_INSET, to: L + POINT_INSET - SLOT.lip } : null,
         cargo: cargo[runs.indexOf(run)]!.filter(m => m.at >= first && m.at < first + long).map(m => ({ material: m.material, s: m.at - first - POINT_INSET })),
       };
     };
+    if (down) {
+      ids.forEach((i, k) => { const L = lines[i]!.line.total; all[i] = make(i, k, s => -SLOT.depth * dip(Math.min(s, L - s) + POINT_INSET)); });
+      continue;
+    }
     const base = ids.map((i, k) => {
       if (!design?.beltLift) return () => 0;
       const flat = make(i, k, () => 0), L = flat.length;

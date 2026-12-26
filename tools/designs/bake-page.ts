@@ -1,13 +1,12 @@
-// The page tools/designs/bake.mjs opens: paints the faces of the two chit-board themes with their
+// The page tools/designs/bake.mjs opens: paints the faces of the chit-board themes with their
 // own drawing code and hands them over as PNG. Development only; nothing here is in the game's build.
 
 import survey from '../../src/themes/survey';
-import mainboard from '../../src/themes/mainboard';
 import { dieLineSvg, extent, finishedFace, paintFace, variantsOf } from '../../src/themes/lib/face';
 import { pieceInfo } from '../../src/themes/lib/pieceInfo';
 import { PIECE_KINDS, type FlatDesign, type PieceKind } from '../../src/themes/lib/types';
 
-const designs: Record<string, FlatDesign> = { survey, mainboard };
+const designs: Record<string, FlatDesign> = { survey };
 const of = (dir: string): FlatDesign => { const d = designs[dir]; if (!d) throw new Error(`No theme "${dir}": ${Object.keys(designs).join(', ')}`); return d; };
 
 const api = {

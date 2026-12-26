@@ -19,7 +19,7 @@ import { versionDisplay } from './versionText';
 import { BadLinkData, NewerLinkLayout, OldLinkLayout, decodeSave, encodeSave } from './linkCodec';
 import { chatLength, normalizeChat } from './chat';
 import { normalizeCardPlays } from './cardPlays';
-import { isThemeId } from '../themes';
+import { isThemeId, successorOf } from '../themes';
 
 export const SAVE_FORMAT = 'factory-spaghetti-save';
 
@@ -811,11 +811,12 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
     (current as Obj).settings = plain;
   }
   // The look of the board (app 0.2.5) is a theme this version knows or absent (an older save, a theme
-  // of a newer version): the game then shows the 3D-printed look (pacing.ts normalizeSettings).
+  // of a newer version): the game then shows the 3D-printed look (pacing.ts normalizeSettings). A look
+  // that has left the game (themes RETIRED_THEMES) becomes its successor.
   if (settings.theme !== undefined && !isThemeId(settings.theme)) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped
-    const { theme: _t, ...plain } = (current as Obj).settings as Obj;
-    (current as Obj).settings = plain;
+    const { theme: old, ...plain } = (current as Obj).settings as Obj;
+    const next = successorOf(old);
+    (current as Obj).settings = next ? { ...plain, theme: next } : plain;
   }
   if (room.phase === 'lobby') {
     check(room.game === null, 'lobby has no game');

@@ -55,7 +55,7 @@ const ids = (r: Rig): ThemeId[] => r.asked.map(a => a[0]);
 
 describe('the looks behind the menu in turn', () => {
   it('every look once, first the look of new games', () => {
-    expect(LOOK_ORDER).toEqual(['colony', 'survey', 'frost', 'mainboard', 'printed']);
+    expect(LOOK_ORDER).toEqual(['colony', 'survey', 'frost', 'printed']);
     expect(LOOK_ORDER[0]).toBe(NEW_GAME_THEME);
     expect([...LOOK_ORDER].sort()).toEqual(THEMES.map(t => t.id).sort());
     expect(lookAfter('printed')).toBe(NEW_GAME_THEME);
@@ -79,7 +79,7 @@ describe('the looks behind the menu in turn', () => {
     await r.clock.advance(STAY - 1);
     expect(ids(r)).toEqual(['colony', 'survey']);
     await r.clock.advance(1 + 3 * STAY);
-    expect(ids(r)).toEqual(['colony', 'survey', 'frost', 'mainboard', 'printed', 'colony']);
+    expect(ids(r)).toEqual(['colony', 'survey', 'frost', 'printed', 'colony', 'survey']);
     expect(r.opened.n).toBe(1);
   });
 
@@ -101,19 +101,19 @@ describe('the looks behind the menu in turn', () => {
     r.bad.add('survey').add('frost');
     r.turn.open();
     await r.clock.advance(STAY);
-    expect(ids(r)).toEqual(['colony', 'survey', 'frost', 'mainboard']);
-    expect(r.turn.shown).toBe('mainboard');
+    expect(ids(r)).toEqual(['colony', 'survey', 'frost', 'printed']);
+    expect(r.turn.shown).toBe('printed');
     // Only the printed pieces can be had (offline): they stay, and the others are tried again later.
     const o = rig();
     for (const id of LOOK_ORDER) if (id !== 'printed') o.bad.add(id);
     o.turn.open();
     await tick();
-    expect(ids(o)).toEqual(['colony', 'survey', 'frost', 'mainboard', 'printed']);
+    expect(ids(o)).toEqual(['colony', 'survey', 'frost', 'printed']);
     expect([o.turn.shown, o.opened.n]).toEqual(['printed', 1]);
     await o.clock.advance(STAY - 1);
-    expect(o.asked).toHaveLength(5);
+    expect(o.asked).toHaveLength(4);
     await o.clock.advance(1);
-    expect(ids(o).slice(5)).toEqual(['colony', 'survey', 'frost', 'mainboard']);
+    expect(ids(o).slice(4)).toEqual(['colony', 'survey', 'frost']);
     expect(o.turn.shown).toBe('printed');
   });
 
@@ -122,7 +122,7 @@ describe('the looks behind the menu in turn', () => {
     for (const id of LOOK_ORDER) r.bad.add(id);
     r.turn.open();
     await tick();
-    expect([r.asked.length, r.turn.shown, r.opened.n]).toEqual([5, null, 1]);
+    expect([r.asked.length, r.turn.shown, r.opened.n]).toEqual([4, null, 1]);
   });
 
   it('the time stands still while the page is hidden or covered', async () => {
@@ -162,10 +162,10 @@ describe('the looks behind the menu in turn', () => {
     r.turn.hold('colony'); // the look of a new room: shown already
     await r.clock.advance(STAY * 3);
     expect(ids(r)).toEqual(['colony']);
-    r.turn.hold('mainboard');
-    expect(r.asked.at(-1)).toEqual(['mainboard', false, r.clock.t]);
+    r.turn.hold('frost');
+    expect(r.asked.at(-1)).toEqual(['frost', false, r.clock.t]);
     await r.clock.advance(STAY * 3);
-    expect(ids(r)).toEqual(['colony', 'mainboard']);
+    expect(ids(r)).toEqual(['colony', 'frost']);
     r.turn.hold(null);
     await r.clock.advance(STAY - 1);
     expect(r.asked).toHaveLength(2);
@@ -184,10 +184,10 @@ describe('the looks behind the menu in turn', () => {
     r.slow.get('frost')!();
     await tick();
     expect(r.turn.shown).toBe('frost');
-    r.bad.add('mainboard');
-    r.turn.hold('mainboard');
+    r.bad.add('printed');
+    r.turn.hold('printed');
     await tick();
-    expect([ids(r).at(-1), r.turn.shown]).toEqual(['mainboard', 'frost']);
+    expect([ids(r).at(-1), r.turn.shown]).toEqual(['printed', 'frost']);
   });
 
   it('a lobby opened first (a resumed game): its look, not the first of the turn', async () => {

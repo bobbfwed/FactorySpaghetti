@@ -229,6 +229,7 @@ export class TableScene {
     // Material that exists only in between two states (travelling, being used up).
     for (const e of this.fx?.extras() ?? []) {
       if (e.s > 0.01) look.material(e.material, mat4(e.x, e.y, e.z, e.yaw, e.s));
+      if (e.under && e.under > 0.5) look.buried?.(e.material, mat4(e.x, TILE_TOP, e.z, az, Math.min(1, e.under * 2 - 1)));
     }
     // Pieces, Teleporters and Control Modules no longer in the state, still leaving the table.
     const gone = this.fx?.leaving?.();

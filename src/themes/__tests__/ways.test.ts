@@ -2,15 +2,14 @@
 // they must go on across a tile's edge as one belt goes on into the next.
 
 import { describe, it, expect } from 'vitest';
-import type { Belt, BoardPiece } from '../../engine/state';
+import type { BoardPiece } from '../../engine/state';
 import { POINT_INSET, modelToWorld, piecePlacement } from '../../table/layout';
 import { CHIT_PLACES } from '../../table/themed/stubPlaces';
-import { groundPlan, overWays, ways as colonyWays } from '../colony/plan';
+import { groundPlan, ways as colonyWays } from '../colony/plan';
 import { footprintOf, ways as frostWays } from '../frost/plan';
-import { boardBelts, type BoardBelt } from '../lib/belts';
 import { pieceInfo } from '../lib/pieceInfo';
 import { within } from '../lib/solid';
-import { PIECE_KINDS, type P2, type PieceInfo, type SolidDesign } from '../lib/types';
+import { PIECE_KINDS, type P2, type PieceInfo } from '../lib/types';
 
 /** Points `step` mm apart along a way. */
 function along(path: readonly P2[], step = 0.25): P2[] {
@@ -123,25 +122,6 @@ describe('the ways to the walls of the 3D themes', () => {
       }
     });
   }
-});
-
-describe('belts that cross an input or output of the building they lie by', () => {
-  const lone = (from: number, to: number): BoardBelt => {
-    const p = { id: 'f', type: 'plateFact', coord: { q: 0, r: 0 }, rotation: 0, claims: [], input: null, output: null } as unknown as BoardPiece;
-    const design = { beltSize: { width: 9, height: 2 }, beltLift: overWays, parts: { belt: () => null } } as unknown as SolidDesign;
-    return boardBelts([p], [{ id: 'b', ownerId: 0, pieceId: 'f', fromPoint: from, toPoint: to }] as unknown as Belt[], undefined, design).all[0]!;
-  };
-  it('Regolith Colony: go over it, and still lie flat at the edge', () => {
-    const f = pieceInfo('plateFact'), plan = groundPlan(f), b = lone(3, 8);
-    let met = 0;
-    for (let s = 8; s <= b.length - 8; s += 0.5) {
-      const at = b.at(s), near = Math.min(...colonyWays(f).flatMap(w => Array.from({ length: Math.floor(w.length) }, (_, i) => w.at(i))).filter(q => !within(plan, q)).map(q => Math.hypot(q.x - at.x, q.z - at.z)));
-      if (near < 8) { met++; expect(at.y).toBeGreaterThan(5.1); }
-    }
-    expect(met).toBeGreaterThan(5);
-    for (const s of [b.s0, 0, b.length, b.s1]) expect(b.at(s).y).toBeCloseTo(3, 6);
-  });
-  it('and stay down where nothing is in the way', () => { expect(Math.max(...lone(2, 5).lift)).toBe(0); });
 });
 
 describe('Teleporters on the ways of a theme', () => {
