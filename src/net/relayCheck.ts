@@ -22,7 +22,7 @@ export const DOUBT_MS = 10 * 60_000;
 const LOOK_MS = 10 * 60_000;
 
 export interface RelayCheckDeps {
-  /** Whether the relay gives this browser an address. Null: no relay is set up, and nothing is ever asked. */
+  /** Whether the relay gives this browser an address. Null: no relay is set up or it is switched off, and nothing is ever asked. */
   ask: (() => Promise<boolean>) | null;
   now(): number;
   offline(): boolean;
@@ -113,12 +113,15 @@ export async function relayAnswers(server: RTCIceServer, waitMs: number = ANSWER
   }
 }
 
-/** Our relay as this page sees it. */
-export const relayCheck = new RelayCheck({
-  ask: OWN_RELAY ? (): Promise<boolean> => relayAnswers(OWN_RELAY!) : null,
+/** How a page asks this relay; null: nothing is ever asked. */
+export const relayDeps = (relay: RTCIceServer | null): RelayCheckDeps => ({
+  ask: relay ? (): Promise<boolean> => relayAnswers(relay) : null,
   now: (): number => Date.now(),
   offline: (): boolean => globalThis.navigator?.onLine === false,
 });
+
+/** Our relay as this page sees it. */
+export const relayCheck = new RelayCheck(relayDeps(OWN_RELAY));
 
 /** Called once by the page: from the menu on it is known whether our relay answers, for as long as the page is open. */
 export function keepRelayChecked(): void {

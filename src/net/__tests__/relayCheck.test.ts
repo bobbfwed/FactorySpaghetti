@@ -105,6 +105,12 @@ describe('whether our own relay answers', () => {
   });
 });
 
+// The lists below are those of a game whose own relay is switched on, whichever way USE_METERED_RELAY stands.
+vi.mock('../relay', async (original) => {
+  const real = await original<typeof import('../relay')>();
+  return { ...real, OWN_RELAY: real.relayIceServer(real.RELAY) };
+});
+
 const peers = vi.hoisted(() => [] as Array<{ config: RTCConfiguration }>);
 const host = vi.hoisted(() => ({ answered: true }));
 vi.mock('peerjs', () => ({

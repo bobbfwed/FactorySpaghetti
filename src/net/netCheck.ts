@@ -150,7 +150,8 @@ async function run(): Promise<void> {
   }
 
   heading('Our own relay');
-  if (OWN_RELAY_PROBLEM === 'empty') say('Not set up. The instructions are at the top of src/net/relay.ts.', 'warn');
+  if (OWN_RELAY_PROBLEM === 'off') say('Switched off in the code of the game, so it is not tried here. The game uses the relays below.');
+  else if (OWN_RELAY_PROBLEM === 'empty') say('Not set up. The instructions are at the top of src/net/relay.ts.', 'warn');
   else if (OWN_RELAY_PROBLEM) say(`Filled in, but NOT USED because something is wrong: ${OWN_RELAY_PROBLEM}`, 'bad');
   const own = await relayLines('our relay', OWN_RELAY ? [OWN_RELAY] : []);
 

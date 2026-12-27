@@ -1,11 +1,12 @@
 // The PeerJS transport's configuration and error mapping. (The transport itself needs a browser
 // and the public broker; it is exercised by the real-network smoke test, not here.)
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   PEER_CHUNK_BYTES, PUBLIC_ICE_SERVERS, STUN_SERVERS, hostErrorKind, hostPeerId, iceServers, joinErrorKind,
   joinTimeoutKind, joinerPeerId,
 } from '../peer';
-import { RELAY, SPARE_RELAY, relayIceServer, relayProblem } from '../relay';
+import { RelayCheck, relayDeps } from '../relayCheck';
+import { OWN_RELAY, OWN_RELAY_PROBLEM, RELAY, SPARE_RELAY, USE_METERED_RELAY, relayIceServer, relayProblem } from '../relay';
 
 describe('PeerJS transport settings', () => {
   it('names the host after the code and gives joiners random ids', () => {
@@ -31,17 +32,33 @@ describe('PeerJS transport settings', () => {
   });
 
   it('uses our own relay alone while it answers, and the spare and public ones while it does not', () => {
-    // Both logins are shipped, and complete.
+    // Both logins are complete, also while ours is switched off.
     for (const relay of [RELAY, SPARE_RELAY]) {
       expect(relayProblem(relay)).toBeNull();
       expect(relay.urls.every(u => /^turns?:/.test(u))).toBe(true);
     }
+    const own = relayIceServer(RELAY);
     const hosts = (list: RTCIceServer[]): string[] => list.flatMap(s => s.urls).filter(u => u.startsWith('turn')).map(u => u.split(':')[1]!);
-    expect(iceServers(true)).toEqual([relayIceServer(RELAY), ...STUN_SERVERS]);
-    expect(new Set(hosts(iceServers(true))).size).toBe(1);
-    expect(iceServers(true).flatMap(s => s.urls).length).toBeLessThan(5); // browsers take longer from five on
-    expect(iceServers(false)).toEqual([relayIceServer(SPARE_RELAY), ...PUBLIC_ICE_SERVERS]);
-    expect(hosts(iceServers(false))).not.toContain(hosts(iceServers(true))[0]);
+    expect(iceServers(true, own)).toEqual([own, ...STUN_SERVERS]);
+    expect(new Set(hosts(iceServers(true, own))).size).toBe(1);
+    expect(iceServers(true, own).flatMap(s => s.urls).length).toBeLessThan(5); // browsers take longer from five on
+    expect(iceServers(false, own)).toEqual([relayIceServer(SPARE_RELAY), ...PUBLIC_ICE_SERVERS]);
+    expect(hosts(iceServers(false, own))).not.toContain(hosts(iceServers(true, own))[0]);
+  });
+
+  // (Holds whichever way the switch stands.)
+  it('never contacts our relay while USE_METERED_RELAY is off', async () => {
+    const opened = vi.fn();
+    vi.stubGlobal('RTCPeerConnection', class { constructor() { opened(); throw new Error('not in this test'); } });
+    try {
+      const check = new RelayCheck(relayDeps(OWN_RELAY));
+      check.look();
+      await check.ready();
+      expect(opened).toHaveBeenCalledTimes(USE_METERED_RELAY ? 1 : 0);
+    } finally { vi.unstubAllGlobals(); }
+    expect(OWN_RELAY).toEqual(USE_METERED_RELAY ? relayIceServer(RELAY) : null);
+    expect(OWN_RELAY_PROBLEM).toBe(USE_METERED_RELAY ? null : 'off');
+    for (const answers of [true, false]) expect(JSON.stringify(iceServers(answers)).includes('metered')).toBe(USE_METERED_RELAY && answers);
   });
 
   it('never hands a browser a relay that is not completely filled in', () => {

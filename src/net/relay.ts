@@ -5,9 +5,10 @@
 // office or mobile networks, need a relay to pass their traffic along. A direct link is always
 // preferred: a relay carries traffic only where there is none.
 //
-//   RELAY        our relay, near the players. While it answers it is the only one in use.
+//   RELAY        our relay, near the players. In use only when USE_METERED_RELAY below is true; then,
+//                while it answers, it is the only one.
 //   SPARE_RELAY  free, but its servers are far away (five times slower). It is used, with the public
-//                relays in peer.ts, only while ours gives no answer (relayCheck.ts finds that out).
+//                relays in peer.ts, while ours is switched off or gives no answer (relayCheck.ts finds that out).
 //
 // Our relay is a free account with Metered (metered.ca), made by the owner on 2026-12-26 and shared by
 // all his games. Its free amount is small, probably 500 MB a month, and both directions count. There
@@ -25,6 +26,14 @@
 // BE AWARE: anything put in this file ships to every player's browser, so anyone who plays can
 // read these details. Take a plan that stops at its limit, so nobody can run up a bill. These are the
 // relays' own logins; the login of the provider's account must never be put in this file.
+
+/**
+ * The switch for our Metered relay. Off (the owner's decision, 2026-12-26): this game is played in turns
+ * and has no need of a quick relay, and the small free amount is shared with games that do.
+ * false: the game never contacts it, not even to ask whether it answers, and its login is not shipped.
+ * true: it is used as described above. Nothing else has to change, either way.
+ */
+export const USE_METERED_RELAY = false as boolean;
 
 export interface RelaySettings {
   urls: string[];
@@ -76,6 +85,7 @@ export function relayIceServer(r: Partial<RelaySettings> | null | undefined): RT
   return { urls: relayUrls(r), username: String(r!.username).trim(), credential: String(r!.credential).trim() };
 }
 
-export const OWN_RELAY_PROBLEM: string | null = relayProblem(RELAY);
-export const OWN_RELAY: RTCIceServer | null = relayIceServer(RELAY);
+/** Why our relay is not used: null if it is, 'off' if it is switched off, otherwise what relayProblem says. */
+export const OWN_RELAY_PROBLEM: string | null = USE_METERED_RELAY ? relayProblem(RELAY) : 'off';
+export const OWN_RELAY: RTCIceServer | null = USE_METERED_RELAY ? relayIceServer(RELAY) : null;
 export const SPARE: RTCIceServer | null = relayIceServer(SPARE_RELAY);
