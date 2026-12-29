@@ -14,6 +14,11 @@ import { stepLineId } from '../intro/build';
 
 export type { VoiceLine };
 
+/** The pauses a line asks for, if any. */
+const pausesOf = (x: Pick<VoiceLine, 'pauseMs' | 'commaPauseMs'>): Pick<VoiceLine, 'pauseMs' | 'commaPauseMs'> => ({
+  ...(x.pauseMs ? { pauseMs: x.pauseMs } : {}), ...(x.commaPauseMs ? { commaPauseMs: x.commaPauseMs } : {}),
+});
+
 /** One line per introduction step (and per other version of a step's caption), in the order the introduction shows them. */
 export function introLines(scenes: readonly IntroScene[] = INTRO): VoiceLine[] {
   const out: VoiceLine[] = [];
@@ -24,7 +29,7 @@ export function introLines(scenes: readonly IntroScene[] = INTRO): VoiceLine[] {
       if (seen.has(id)) continue;
       seen.add(id);
       const text = g === 'any' || !st.variants ? st.caption : st.variants[g].caption;
-      out.push({ id, text, kind: 'intro', ...(st.pauseMs ? { pauseMs: st.pauseMs } : {}) });
+      out.push({ id, text, kind: 'intro', ...pausesOf(st) });
     }
   });
   return out;
@@ -37,5 +42,5 @@ export function voiceLines(): VoiceLine[] {
 
 /** The catalogue as tools/voice/lines.json holds it: id, text and a pause where one is asked for, 2-space JSON with a final newline. */
 export function linesJson(lines: readonly VoiceLine[] = voiceLines()): string {
-  return `${JSON.stringify(lines.map(l => ({ id: l.id, text: l.text, ...(l.pauseMs ? { pauseMs: l.pauseMs } : {}) })), null, 2)}\n`;
+  return `${JSON.stringify(lines.map(l => ({ id: l.id, text: l.text, ...pausesOf(l) })), null, 2)}\n`;
 }

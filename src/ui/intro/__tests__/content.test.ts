@@ -189,6 +189,7 @@ describe('what the captions say is what the engine does', () => {
     expect(MATERIAL_VALUES).toEqual({ ore: 1, plate: 3, sphere: 7, tesseract: 23 });
     const caps = intro.steps.filter(s => s.sceneId === 'values').map(s => s.caption);
     expect(caps[0]).toContain(`worth ${MATERIAL_VALUES.ore}`);
+    expect(caps[0]).toContain('their value buys belts, Teleporters, Leverage cards and Mines');
     expect(caps[1]).toContain(`worth ${MATERIAL_VALUES.plate}`);
     expect(caps[2]).toContain(`worth ${MATERIAL_VALUES.sphere}`);
     expect(caps[3]).toContain(`worth ${MATERIAL_VALUES.tesseract}`);

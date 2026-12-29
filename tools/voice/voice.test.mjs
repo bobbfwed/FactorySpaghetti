@@ -57,12 +57,15 @@ test('long phoneme strings are split after sentences, short ones are not', () =>
 });
 
 test('a line with a pause is read sentence by sentence, and a changed pause is reported', () => {
-  assert.deepEqual(splitSentences('ab, cd; ef. gh.'), ['ab, cd;', 'ef.', 'gh.']);
+  assert.deepEqual(splitSentences('ab, cd; ef. gh.'), ['ab, cd.', 'ef.', 'gh.']);
+  assert.deepEqual(splitSentences('ab, cd; ef.', true), ['ab,', 'cd.', 'ef.']);
   const index = buildIndex('af_bella', 1, { one: { file: 'one-1.mp3', text: 'One.', ms: 1, pauseMs: 700 } });
   const check = line => differences([line], index, { voice: 'af_bella', speed: 1 }, () => true);
   assert.deepEqual(check({ id: 'one', text: 'One.', pauseMs: 700 }), []);
   assert.equal(check({ id: 'one', text: 'One.' }).length, 1);
   assert.throws(() => validateLines([{ id: 'one', text: 'One.', pauseMs: 20 }]), /pauseMs/);
+  assert.throws(() => validateLines([{ id: 'one', text: 'One.', commaPauseMs: 500 }]), /needs pauseMs/);
+  assert.equal(check({ id: 'one', text: 'One.', pauseMs: 700, commaPauseMs: 500 }).length, 1);
 });
 
 test('trimming keeps 60 ms around the speech and drops a lone click in the silence', () => {

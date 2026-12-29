@@ -208,7 +208,8 @@ Rules that follow from this:
   third push followed "as an update to 0.2.06": the closer relay (Metered) switched off with the constant
   `USE_METERED_RELAY` in `src/net/relay.ts`, and its line taken out of the release notes. On
   2026-12-28 a fourth push followed ("Release this as 0.2.06"): changes to the introduction only (material
-  stays on a building's output, pauses in the voice, the order on the material value pages). These pushes have
+  stays on a building's output, pauses in the voice, the order on the material value pages), and a fifth on the same day (slower amounts on its Power Plant page, what
+  the material values are for). These pushes have
   product code without a bump. The tag `v0.2.06` stays on the first commit. From then on the steps above apply with no exception:
   the next release is 0.2.7.
 

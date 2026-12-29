@@ -41,11 +41,11 @@ describe('the Power Plant in the introduction', () => {
 
   it('captions: the config\'s numbers, plain sentences, short enough to read aloud', () => {
     for (const c of [POWER_PLANT_CAPTION, POWER_YIELD_CAPTION]) {
-      expect(c.length).toBeLessThanOrEqual(170);
+      expect(c.length).toBeLessThanOrEqual(185);
       expect(c).not.toMatch(/[()→+=]/);
     }
     expect(POWER_PLANT_CAPTION).toContain('runs for free');
-    expect(POWER_YIELD_CAPTION).toContain(`with Ore ${POWER_PLANT_MATERIAL_YIELD.ore}, a Plate ${POWER_PLANT_MATERIAL_YIELD.plate} and a Sphere ${POWER_PLANT_MATERIAL_YIELD.sphere}`);
-    expect(POWER_YIELD_CAPTION).toContain(`${STARTING_POWER_TOKENS} Power Tokens, and may hold up to ${POWER_TOKEN_CAP}`);
+    expect(POWER_YIELD_CAPTION).toContain(`with Ore, ${POWER_PLANT_MATERIAL_YIELD.ore}; with a Plate, ${POWER_PLANT_MATERIAL_YIELD.plate}; with a Sphere, ${POWER_PLANT_MATERIAL_YIELD.sphere}.`);
+    expect(POWER_YIELD_CAPTION).toContain(`${STARTING_POWER_TOKENS} Power Tokens and may hold up to ${POWER_TOKEN_CAP}`);
   });
 });

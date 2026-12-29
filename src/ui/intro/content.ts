@@ -152,6 +152,8 @@ export const OWN_BUILDING_CAPTION = 'Your meeple can also go on a building you h
 export const STAYS_CAPTION = 'Material moves one way: in at the input arrows, out at the output arrow. What a building makes stays on its output, unless the output is connected to another of your buildings or a Teleporter sends the material to your inventory.';
 /** The silence after each sentence of the captions that list one fact after another (the owner, 2026-12-28). */
 const LIST_PAUSE_MS = 700;
+/** The silence between a material and its amount on the Power Plant page: "with Ore, … 2; … with a Plate, … 5". */
+const AMOUNT_PAUSE_MS = 500;
 const amountWords = (r: { readonly material: Material; readonly amount: number }): string => amount(r.amount, r.material);
 const RESOURCE_WORDS = listWords(MINE_RESOURCE_REWARDS.map((r, i) => `${amountWords(r)} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
 const UPGRADE_WORDS = listWords(MINE_UPGRADE_REWARDS.map((n, i) => `${n} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
@@ -170,7 +172,7 @@ const PP_AT = { q: 0, r: 1, rot: 1 } as const;
 /** Where Power Tokens come from (RULES.md "Production": Power Plants cost nothing to run). */
 export const POWER_PLANT_CAPTION = 'A Power Plant makes the Power Tokens that pay for running factories. When its number is rolled it runs for free and uses up the material in its input.';
 /** What a Power Plant gives (config POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD), the start and the limit. */
-export const POWER_YIELD_CAPTION = `With nothing in its input it gives ${POWER_PLANT_BASE_YIELD === 1 ? '1 Power Token' : `${POWER_PLANT_BASE_YIELD} Power Tokens`}; with Ore ${POWER_PLANT_MATERIAL_YIELD.ore}, a Plate ${POWER_PLANT_MATERIAL_YIELD.plate} and a Sphere ${POWER_PLANT_MATERIAL_YIELD.sphere}. Every player starts with a Power Plant and ${STARTING_POWER_TOKENS} Power Tokens, and may hold up to ${POWER_TOKEN_CAP}.`;
+export const POWER_YIELD_CAPTION = `With nothing in its input, you get ${POWER_PLANT_BASE_YIELD === 1 ? '1 Power Token' : `${POWER_PLANT_BASE_YIELD} Power Tokens`}; with Ore, ${POWER_PLANT_MATERIAL_YIELD.ore}; with a Plate, ${POWER_PLANT_MATERIAL_YIELD.plate}; with a Sphere, ${POWER_PLANT_MATERIAL_YIELD.sphere}. Every player starts with a Power Plant and ${STARTING_POWER_TOKENS} Power Tokens and may hold up to ${POWER_TOKEN_CAP}.`;
 
 /** What a screen reader says for the Bonus Tesseract cards of a version. */
 const bonusAlt = (g: IntroGroup): string => `The Bonus Tesseract cards ${listWords(bonusKindsOf(g).map(k => BONUS_TITLE[k]))}, each equal to one Tesseract mark.`;
@@ -190,6 +192,9 @@ export const INTRO_DIE = { scale: 2.3, ms: 1250, pauseMs: 250 } as const;
 const PLATE_COST = FACTORY_POWER_COST.plate;
 const SPHERE_COST = FACTORY_POWER_COST.sphere;
 const tokens = (n: number): string => `${n} Power Token${n === 1 ? '' : 's'}`;
+
+/** What the values are for (the owner, 2026-12-28): everything bought from the bank is paid in materials. */
+export const VALUES_ARE_MONEY = 'Materials are also what you pay with: their value buys belts, Teleporters, Leverage cards and Mines.';
 
 export const INTRO: readonly IntroScene[] = [
   {
@@ -394,6 +399,7 @@ export const INTRO: readonly IntroScene[] = [
       {
         caption: POWER_YIELD_CAPTION,
         pauseMs: LIST_PAUSE_MS,
+        commaPauseMs: AMOUNT_PAUSE_MS,
         alt: `A Power Plant with nothing in its input gives ${tokens(POWER_PLANT_BASE_YIELD)}, with Ore ${tokens(POWER_PLANT_MATERIAL_YIELD.ore)}, with a Plate ${tokens(POWER_PLANT_MATERIAL_YIELD.plate)}, with a Sphere ${tokens(POWER_PLANT_MATERIAL_YIELD.sphere)}.`,
         flat: { k: 'powerYield' },
       },
@@ -457,7 +463,8 @@ export const INTRO: readonly IntroScene[] = [
     title: 'Material values',
     steps: [
       {
-        caption: `Ore is worth ${MATERIAL_VALUES.ore}.`,
+        pauseMs: LIST_PAUSE_MS,
+        caption: `${VALUES_ARE_MONEY} Ore is worth ${MATERIAL_VALUES.ore}.`,
         alt: `One Ore and its value, ${MATERIAL_VALUES.ore}.`,
         flat: { k: 'values', stage: 1 },
       },

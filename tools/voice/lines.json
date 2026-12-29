@@ -65,8 +65,9 @@
   },
   {
     "id": "intro.15",
-    "text": "With nothing in its input it gives 1 Power Token; with Ore 2, a Plate 5 and a Sphere 10. Every player starts with a Power Plant and 3 Power Tokens, and may hold up to 10.",
-    "pauseMs": 700
+    "text": "With nothing in its input, you get 1 Power Token; with Ore, 2; with a Plate, 5; with a Sphere, 10. Every player starts with a Power Plant and 3 Power Tokens and may hold up to 10.",
+    "pauseMs": 700,
+    "commaPauseMs": 500
   },
   {
     "id": "intro.16",
@@ -86,7 +87,8 @@
   },
   {
     "id": "intro.20",
-    "text": "Ore is worth 1."
+    "text": "Materials are also what you pay with: their value buys belts, Teleporters, Leverage cards and Mines. Ore is worth 1.",
+    "pauseMs": 700
   },
   {
     "id": "intro.21",

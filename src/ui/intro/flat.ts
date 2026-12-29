@@ -210,10 +210,13 @@ function standIn(mp: MaterialPictures): HTMLElement {
 
 // ── The Power Plant ──
 
+/** When each row of the Power Plant page appears (ms before the introduction's slowdown of 2): as the voice names what lies in the input. */
+const POWER_ROW_AT: readonly number[] = [0, 1700, 2750, 3850];
+
 /** What a Power Plant gives for nothing, Ore, a Plate and a Sphere in its input. */
 function powerYield(mp: MaterialPictures): HTMLElement {
   const rows = powerRows().map((r, i) => {
-    const d = i * 650;
+    const d = POWER_ROW_AT[i] ?? i * 1000;
     const input = r.input ? mp.pic(r.input) : h('span', { class: 'in-mat in-empty', attrs: { 'aria-hidden': 'true' } });
     const plant = h('div', { class: 'in-fac', attrs: { 'data-factory': 'powerPlant' } },
       mp.piece('tile-power-plant', 'in-tile3d', h('span', { class: 'in-hex', attrs: { 'aria-hidden': 'true' } })));

@@ -75,6 +75,8 @@ export interface IntroStep {
   readonly caption: string;
   /** The voice is silent this long (ms) after each sentence, and after each semicolon; without it, the voice's own short pause. */
   readonly pauseMs?: number;
+  /** With `pauseMs`: the voice is also silent this long (ms) after each comma. */
+  readonly commaPauseMs?: number;
   /** What a screen reader says for the picture at the end of the step. */
   readonly alt: string;
   /**

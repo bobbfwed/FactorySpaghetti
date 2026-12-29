@@ -10,7 +10,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 
 **Better**
 - In Regolith Colony and Frost Moon, a barrier now also stands between two buildings that line up but cannot use each other's material, such as a Sphere Factory's output against a Plate Factory's input. A barrier always means: these ends don't connect.
-- The introduction explains that what a building makes stays on its output until a connection, a Teleporter or your meeple takes it away. The pages about material values start with the material they are about, and the voice pauses between the facts about the Power Plant and the Bonus Tesseracts.
+- The introduction explains that what a building makes stays on its output until a connection, a Teleporter or your meeple takes it away. It also says that materials are what you pay with, shows each material first when it explains its value, and the voice takes its time with the amounts of the Power Plant and the Bonus Tesseracts.
 - The network check page shows how fast each helper server is and which one the game uses.
 
 ## 0.2.05 · 25 December 2026

@@ -166,23 +166,26 @@ export function splitPhonemes(phonemes, max = MAX_SYMBOLS) {
   return parts;
 }
 
-/** The parts of a line read with a longer pause after each sentence and semicolon. */
-export const splitSentences = phonemes => phonemes.split(/(?<=[.!?…;])\s+/).filter(Boolean);
+/** The parts of a line read with longer pauses: after each sentence and semicolon, and with `commas` after each comma. A piece
+ * that ends in a semicolon is spoken as a sentence: on its own, "2;" does not sound like "two". */
+export const splitSentences = (phonemes, commas = false) => phonemes.split(commas ? /(?<=[.!?…;,])\s+/ : /(?<=[.!?…;])\s+/).filter(Boolean)
+  .map(part => part.replace(/;$/, '.'));
 
 let model;
 /**
  * A line's sound in a voice, trimmed and joined, before it is packed as an MP3. `pauseMs`: read
- * sentence by sentence, with this much silence between them (null: the model's own short pauses).
+ * sentence by sentence, with this much silence between them (null: the model's own short pauses); `commaPauseMs`: also in
+ * pieces at each comma, with that much silence (the model runs "with Ore, 2" together).
  */
-export async function samplesOf(text, voice, overrides = loadOverrides(), speed = 1, pauseMs = null) {
+export async function samplesOf(text, voice, overrides = loadOverrides(), speed = 1, pauseMs = null, commaPauseMs = null) {
   checkVoice(voice);
   checkSpeed(speed);
   const phonemes = await phonemesFor(text, voice, overrides);
   model ??= await KokoroTTS.from_pretrained(MODEL, { dtype: 'fp32', device: 'cpu' });
   const pieces = [];
   let rate = SAMPLE_RATE;
-  const parts = pauseMs === null ? splitPhonemes(phonemes) : splitSentences(phonemes).flatMap(s => splitPhonemes(s));
-  const gap = pauseMs ?? SENTENCE_GAP_MS / speed;
+  const parts = pauseMs === null ? splitPhonemes(phonemes) : splitSentences(phonemes, commaPauseMs !== null).flatMap(s => splitPhonemes(s));
+  let gap = 0;
   for (const part of parts) {
     const { input_ids } = model.tokenizer(part, { truncation: true });
     const audio = await model.generate_from_ids(input_ids, { voice, speed });
@@ -190,6 +193,7 @@ export async function samplesOf(text, voice, overrides = loadOverrides(), speed 
     // The pause between parts shortens with the speed, as Kokoro's own pauses do; the 60 ms pads do not.
     if (pieces.length) pieces.push(new Float32Array(Math.round(rate * (gap - 2 * PAD_MS) / 1000)));
     pieces.push(trimSilence(audio.audio, rate));
+    gap = commaPauseMs !== null && part.endsWith(',') ? commaPauseMs : pauseMs ?? SENTENCE_GAP_MS / speed;
   }
   const joined = new Float32Array(pieces.reduce((n, piece) => n + piece.length, 0));
   let at = 0; for (const piece of pieces) { joined.set(piece, at); at += piece.length; }
@@ -201,8 +205,8 @@ export async function samplesOf(text, voice, overrides = loadOverrides(), speed 
  * clip. `speed` goes to Kokoro's own speed input (the model speaks faster; the
  * audio is not stretched afterwards).
  */
-export async function render(text, voice, overrides = loadOverrides(), speed = 1, pauseMs = null) {
-  const { samples, rate, phonemes, parts } = await samplesOf(text, voice, overrides, speed, pauseMs);
+export async function render(text, voice, overrides = loadOverrides(), speed = 1, pauseMs = null, commaPauseMs = null) {
+  const { samples, rate, phonemes, parts } = await samplesOf(text, voice, overrides, speed, pauseMs, commaPauseMs);
   const mp3 = encodeMp3(samples, rate);
   return { mp3, phonemes, parts, sha256: sha256(mp3), ms: Math.round(samples.length / rate * 1000), ...levels(samples) };
 }
