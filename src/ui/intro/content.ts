@@ -147,7 +147,11 @@ const OWN_BUILDING_START: PlayStart = {
   turn: { seat: 0, phase: 'placeMeeple', order: [1, 0] },
 };
 /** The meeple on your own building (RULES.md: production stays in the output; round-end collect and run). */
-export const OWN_BUILDING_CAPTION = 'Your meeple can also go on a building you have claimed. At the end of the round you may then collect what is in its output and run it once yourself, without a roll, paying its Power Tokens as usual.';
+export const OWN_BUILDING_CAPTION = 'Your meeple can also go on a building you have claimed. What that building made stays on its output, unless a connection or a Teleporter has taken it away. At the end of the round you may collect it and run the building once yourself, without a roll, paying its Power Tokens as usual.';
+/** What a building makes waits on its output (the owner, 2026-12-28; RULES.md: uncollected output remains in the buffer). */
+export const STAYS_CAPTION = 'Material moves one way: in at the input arrows, out at the output arrow. What a building makes stays on its output, unless the output is connected to another of your buildings or a Teleporter sends the material to your inventory.';
+/** The silence after each sentence of the captions that list one fact after another (the owner, 2026-12-28). */
+const LIST_PAUSE_MS = 700;
 const amountWords = (r: { readonly material: Material; readonly amount: number }): string => amount(r.amount, r.material);
 const RESOURCE_WORDS = listWords(MINE_RESOURCE_REWARDS.map((r, i) => `${amountWords(r)} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
 const UPGRADE_WORDS = listWords(MINE_UPGRADE_REWARDS.map((n, i) => `${n} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
@@ -314,9 +318,12 @@ export const INTRO: readonly IntroScene[] = [
     title: 'One way only',
     board: 'continues',
     steps: [{
-      caption: 'Material moves one way: in at the input arrows, out at the output arrow.',
-      alt: 'The Sphere Factory\'s two inputs and its output light up.',
-      parts: [{ glow: [{ piece: 'st-sphereFact-a', buffer: 'input' }, { piece: 'st-sphereFact-a', buffer: 'output' }] }],
+      caption: STAYS_CAPTION,
+      alt: 'The Sphere Factory\'s two inputs and its output light up, then only the output, where the Sphere it made is waiting.',
+      parts: [
+        { glow: [{ piece: 'st-sphereFact-a', buffer: 'input' }, { piece: 'st-sphereFact-a', buffer: 'output' }] },
+        { glow: [{ piece: 'st-sphereFact-a', buffer: 'output' }], cue: 'What a building makes' },
+      ],
     }],
   },
   {
@@ -386,6 +393,7 @@ export const INTRO: readonly IntroScene[] = [
     steps: [
       {
         caption: POWER_YIELD_CAPTION,
+        pauseMs: LIST_PAUSE_MS,
         alt: `A Power Plant with nothing in its input gives ${tokens(POWER_PLANT_BASE_YIELD)}, with Ore ${tokens(POWER_PLANT_MATERIAL_YIELD.ore)}, with a Plate ${tokens(POWER_PLANT_MATERIAL_YIELD.plate)}, with a Sphere ${tokens(POWER_PLANT_MATERIAL_YIELD.sphere)}.`,
         flat: { k: 'powerYield' },
       },
@@ -455,17 +463,17 @@ export const INTRO: readonly IntroScene[] = [
       },
       {
         caption: `A Plate is worth ${MATERIAL_VALUES.plate}.`,
-        alt: `${MATERIAL_VALUES.plate} Ore equal one Plate.`,
+        alt: `One Plate equals ${MATERIAL_VALUES.plate} Ore.`,
         flat: { k: 'values', stage: 2 },
       },
       {
         caption: `A Sphere is worth ${MATERIAL_VALUES.sphere}.`,
-        alt: `${MATERIAL_VALUES.sphere} Ore equal 2 Plates and an Ore, which equal one Sphere.`,
+        alt: `One Sphere equals 2 Plates and an Ore, which equal ${MATERIAL_VALUES.sphere} Ore.`,
         flat: { k: 'values', stage: 3 },
       },
       {
         caption: `A Tesseract is worth ${MATERIAL_VALUES.tesseract}. Prices are paid in these values, and the bank breaks a Plate, Sphere or Tesseract down into smaller materials of the same value.`,
-        alt: `${MATERIAL_VALUES.tesseract} Ore equal 3 Spheres and 2 Ore, which equal one Tesseract.`,
+        alt: `One Tesseract equals 3 Spheres and 2 Ore, which equal ${MATERIAL_VALUES.tesseract} Ore.`,
         flat: { k: 'values', stage: 4 },
       },
     ],
@@ -527,8 +535,8 @@ export const INTRO: readonly IntroScene[] = [
         alt: 'Blue\'s meeple goes on Blue\'s Plate Factory, which holds a Plate in its output. At the end of the round Blue collects the Plate and runs the factory once: a new Plate comes out.',
         parts: [
           { jump: OWN_BUILDING_START, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'pf' } }, { act: { type: 'END_TURN' } }] },
-          { moves: [{ act: { type: 'COLLECT_OUTPUT', pieceId: 'pf' } }] },
-          { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pf' } }] },
+          { moves: [{ act: { type: 'COLLECT_OUTPUT', pieceId: 'pf' } }], cue: 'you may collect it' },
+          { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pf' } }], cue: 'run the building once' },
         ],
       },
     ],
@@ -557,16 +565,16 @@ export const INTRO: readonly IntroScene[] = [
     },
     steps: [
       {
-        caption: 'A Teleporter on a building\'s output sends what the building makes straight into your materials.',
-        alt: 'A 3 is rolled and Blue runs the Plate Factory with a Teleporter on its output: the Plate goes into the portal and arrives in Blue\'s materials.',
+        caption: 'A Teleporter on a building\'s output sends what the building makes straight into your inventory.',
+        alt: 'A 3 is rolled and Blue runs the Plate Factory with a Teleporter on its output: the Plate goes into the portal and arrives in Blue\'s inventory.',
         parts: [
           { moves: [{ act: { type: 'ROLL_DICE', rolls: [3] } }] },
           { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'tout', ownerId: 0 }, seat: 0 }] },
         ],
       },
       {
-        caption: 'A Teleporter on an input lets you fill that input from your materials when the building runs.',
-        alt: 'A 4 is rolled and Blue runs the other Plate Factory: an Ore leaves Blue\'s materials, comes out of the portal on its input, and a Plate is made.',
+        caption: 'A Teleporter on an input lets you fill that input from your inventory when the building runs.',
+        alt: 'A 4 is rolled and Blue runs the other Plate Factory: an Ore leaves Blue\'s inventory, comes out of the portal on its input, and a Plate is made.',
         parts: [
           { turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [4] } }] },
           { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'tin', ownerId: 0, supply: ['ore'] }, seat: 0 }] },
@@ -618,6 +626,7 @@ export const INTRO: readonly IntroScene[] = [
       },
       {
         caption: bonusRulesCaption('any'),
+        pauseMs: LIST_PAUSE_MS,
         alt: bonusRulesCaption('any'),
         flat: { k: 'bonusRules' },
         variants: { few: { caption: bonusRulesCaption('few'), alt: bonusRulesCaption('few') }, many: { caption: bonusRulesCaption('many'), alt: bonusRulesCaption('many') } },

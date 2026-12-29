@@ -41,21 +41,22 @@ describe('the introduction builds', () => {
     }
   });
 
-  it('has about 25 to 43 steps, each with a picture, a caption of at most two sentences and a description', () => {
+  it('has about 25 to 43 steps, each with a picture, a caption of at most two sentences (three on the pages that need them) and a description', () => {
     expect(intro.steps.length).toBeGreaterThanOrEqual(25);
     expect(intro.steps.length).toBeLessThanOrEqual(43);
     for (const s of intro.steps) {
       expect(s.caption.length).toBeGreaterThan(10);
       expect(s.alt.length).toBeGreaterThan(10);
       const sentences = s.caption.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean);
-      expect(sentences.length, s.caption).toBeLessThanOrEqual(2);
+      expect(sentences.length, s.caption).toBeLessThanOrEqual(s.caption === OWN_BUILDING_CAPTION || s.caption.startsWith('The Investor needs') ? 3 : 2);
     }
     const ids = INTRO.map(s => s.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  // ("inventory" is the owner's word for what a player holds, 2026-12-28.)
   it('uses the rulebook\'s words, never internal names', () => {
-    const bad = /placePiece|plateFact|sphereFact|PLACE_|OPERATE|meeple point slot|inventory|controlModule|number tile/i;
+    const bad = /placePiece|plateFact|sphereFact|PLACE_|OPERATE|meeple point slot|controlModule|number tile/i;
     for (const s of intro.steps) {
       expect(s.caption).not.toMatch(bad);
       expect(s.sceneTitle).not.toMatch(bad);
@@ -116,6 +117,13 @@ describe('what the captions say is what the engine does', () => {
     expect(piece(c, 'st-sphereFact-a').output!.slots).toEqual(['sphere']);
     expect(c0.players[0]!.powerTokens - c.players[0]!.powerTokens).toBe(FACTORY_POWER_COST.sphere);
     expect(intro.steps.filter(s => s.sceneId === 'sphere')[2]!.caption).toContain(`${FACTORY_POWER_COST.sphere} Power Tokens`);
+  });
+
+  it('page 10: the Sphere stays on the output of a building connected to nothing, however often material moves', () => {
+    const s = after('one-way');
+    expect(piece(s, 'st-sphereFact-a').output!.slots).toEqual(['sphere']);
+    const moved = applyAction(startState({ scene: { pieces: [{ id: 'mine-1', type: 'mine', q: 0, r: 0 }, { id: 'sf', type: 'sphereFact', q: 3, r: 0, claims: [[0, 4]], output: ['sphere'] }] }, turn: { seat: 0, phase: 'actions' } }), { type: 'END_ACTIONS' });
+    expect(moved.ok && piece(moved.state, 'sf').output!.slots).toEqual(['sphere']);
   });
 
   it('scene 5: a Mine exit against a side without an input puts nothing into the building', () => {
@@ -268,7 +276,7 @@ describe('what the captions say is what the engine does', () => {
     expect(applyAction(away, { type: 'OPERATE_BUILDING', pieceId: 'pf' }).ok).toBe(false);
   });
 
-  it('scenes 10 and 11: the output Teleporter sends the Plate to the materials; the input Teleporter takes Ore from them', () => {
+  it('scenes 10 and 11: the output Teleporter sends the Plate to the inventory; the input Teleporter takes Ore from them', () => {
     const s0 = before('teleporters', 0);
     const a = after('teleporters', 0);
     expect(a.players[0]!.inventory.plate - s0.players[0]!.inventory.plate).toBe(1);
@@ -276,6 +284,7 @@ describe('what the captions say is what the engine does', () => {
     const b = after('teleporters', 1);
     expect(b.players[0]!.inventory.ore).toBe(a.players[0]!.inventory.ore - 1);
     expect(piece(b, 'tin').output!.slots).toEqual(['plate']);
+    for (const st of intro.steps.filter(x => x.sceneId === 'teleporters')) { expect(st.caption).toContain('your inventory'); expect(`${st.caption} ${st.alt}`).not.toContain('materials'); }
   });
 
   it('scene 12: the dice odds are computed, and the captions name the likeliest totals', () => {

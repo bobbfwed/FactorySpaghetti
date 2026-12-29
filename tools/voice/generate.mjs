@@ -37,6 +37,7 @@ export function validateLines(lines) {
     else if (seen.has(line.id)) problems.push(`line ${i + 1}: id "${line.id}" is used twice`);
     else seen.add(line.id);
     if (!line || typeof line.text !== 'string' || !line.text.trim()) problems.push(`line ${i + 1}: text is missing`);
+    if (line?.pauseMs !== undefined && !(Number.isInteger(line.pauseMs) && line.pauseMs >= 150 && line.pauseMs <= 3000)) problems.push(`line ${i + 1}: pauseMs must be a whole number from 150 to 3000`);
   });
   if (problems.length) throw new Error(`lines.json has problems:\n  ${problems.join('\n  ')}`);
   return lines;
@@ -45,7 +46,7 @@ export function validateLines(lines) {
 /** The index the game imports: keys sorted, version from the sorted "id:file" list. */
 export function buildIndex(voice, speed, clips) {
   const ids = Object.keys(clips).sort();
-  const sorted = Object.fromEntries(ids.map(id => [id, { file: clips[id].file, text: clips[id].text, ms: clips[id].ms }]));
+  const sorted = Object.fromEntries(ids.map(id => [id, { file: clips[id].file, text: clips[id].text, ms: clips[id].ms, ...(clips[id].pauseMs ? { pauseMs: clips[id].pauseMs } : {}) }]));
   const version = sha256(ids.map(id => `${id}:${clips[id].file}`).sort().join('\n')).slice(0, 12);
   return { version, voice, speed, clips: sorted };
 }
@@ -62,12 +63,13 @@ export function differences(lines, index, { voice, speed }, clipExists) {
   if (!index) return ['the index does not exist yet'];
   if (index.voice !== voice) out.push(`the index is in voice ${index.voice}, voice.json says ${voice}`);
   if (speedOf(index) !== speed) out.push(`the index is at speed ${speedOf(index)}, voice.json says ${speed}`);
-  const wanted = new Map(lines.map(line => [line.id, line.text]));
-  for (const [id, text] of wanted) {
+  const wanted = new Map(lines.map(line => [line.id, line]));
+  for (const [id, { text, pauseMs }] of wanted) {
     const clip = clips[id];
     if (!clip) out.push(`${id}: no clip`);
     else {
       if (clip.text !== text) out.push(`${id}: text changed (clip says ${JSON.stringify(clip.text)})`);
+      if (clip.pauseMs !== pauseMs) out.push(`${id}: pause changed (clip has ${clip.pauseMs ?? 'none'})`);
       if (!clipExists(clip.file)) out.push(`${id}: file ${clip.file} is missing`);
     }
   }
@@ -135,17 +137,17 @@ async function main(args) {
   mkdirSync(out.clips, { recursive: true });
   for (const line of lines) {
     const prev = previous[line.id];
-    const current = prev && prev.text === line.text && clipExists(prev.file);
+    const current = prev && prev.text === line.text && prev.pauseMs === line.pauseMs && clipExists(prev.file);
     if (only && !only.has(line.id)) {
       if (prev && clipExists(prev.file)) { clips[line.id] = prev; kept++; }
       else console.warn(`${line.id}: has no clip yet (not rendered because of --only)`);
       continue;
     }
     if (current && !force && !only) { clips[line.id] = prev; kept++; continue; }
-    const clip = await render(line.text, voice, overrides, speed);
+    const clip = await render(line.text, voice, overrides, speed, line.pauseMs ?? null);
     const file = `${line.id}-${clip.sha256.slice(0, 8)}.mp3`;
     writeFileSync(join(out.clips, file), clip.mp3);
-    clips[line.id] = { file, text: line.text, ms: clip.ms };
+    clips[line.id] = { file, text: line.text, ms: clip.ms, ...(line.pauseMs ? { pauseMs: line.pauseMs } : {}) };
     rendered++;
     console.log(`${line.id}: ${(clip.ms / 1000).toFixed(1)} s, ${(clip.mp3.length / 1024).toFixed(1)} KB${clip.parts > 1 ? ` (rendered in ${clip.parts} parts)` : ''}`);
     if (clip.rms < 0.01) console.warn(`${line.id}: WARNING, the clip is nearly silent`);

@@ -24,7 +24,7 @@ export function introLines(scenes: readonly IntroScene[] = INTRO): VoiceLine[] {
       if (seen.has(id)) continue;
       seen.add(id);
       const text = g === 'any' || !st.variants ? st.caption : st.variants[g].caption;
-      out.push({ id, text, kind: 'intro' });
+      out.push({ id, text, kind: 'intro', ...(st.pauseMs ? { pauseMs: st.pauseMs } : {}) });
     }
   });
   return out;
@@ -35,7 +35,7 @@ export function voiceLines(): VoiceLine[] {
   return [...introLines(), ...FIXED_LINES];
 }
 
-/** The catalogue as tools/voice/lines.json holds it: id and text only, 2-space JSON with a final newline. */
+/** The catalogue as tools/voice/lines.json holds it: id, text and a pause where one is asked for, 2-space JSON with a final newline. */
 export function linesJson(lines: readonly VoiceLine[] = voiceLines()): string {
-  return `${JSON.stringify(lines.map(l => ({ id: l.id, text: l.text })), null, 2)}\n`;
+  return `${JSON.stringify(lines.map(l => ({ id: l.id, text: l.text, ...(l.pauseMs ? { pauseMs: l.pauseMs } : {}) })), null, 2)}\n`;
 }

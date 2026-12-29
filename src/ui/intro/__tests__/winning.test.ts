@@ -74,7 +74,7 @@ describe('the introduction for the number of players', () => {
 
   it('with no game known it says both: 4 Tesseracts, or 3 with 5 or more players, and Belt Weaver not available with 5 or more', () => {
     expect(winCaption('any')).toBe('The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or more players. Bonus Tesseracts count together with the Tesseracts you make.');
-    expect(bonusRulesCaption('any')).toContain('Belt Weaver the longest belt chain, at least 8, not available with 5 or more players;');
+    expect(bonusRulesCaption('any')).toBe('The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8, and is not available with 5 or more players. Factory Empire needs the most buildings claimed, at least 6.');
     expect(winRows('any').map(r => [r.players, r.toWin])).toEqual([['2 to 4', 4], ['5 or more', 3]]);
   });
 
@@ -89,7 +89,7 @@ describe('the introduction for the number of players', () => {
   it('captions are plain sentences, short enough to read aloud', () => {
     for (const g of ['any', 'few', 'many'] as const) {
       for (const c of [bonusCaption(g), bonusRulesCaption(g), winCaption(g)]) {
-        expect(c.length, c).toBeLessThanOrEqual(g === 'any' ? 205 : 185);
+        expect(c.length, c).toBeLessThanOrEqual(g === 'any' ? 220 : 185);
         expect(c).not.toMatch(/[()→+=]/);
       }
     }

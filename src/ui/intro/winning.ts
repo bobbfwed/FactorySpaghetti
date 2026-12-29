@@ -133,12 +133,12 @@ export function bonusCaption(group: IntroGroup): string {
 }
 
 export function bonusRulesCaption(group: IntroGroup): string {
-  // One sentence: "The Investor needs …, at least 10; Belt Weaver …; Factory Empire …."
-  const part = (r: BonusRow, i: number): string => {
+  // One sentence each: "The Investor needs …, at least 10. Belt Weaver needs …. Factory Empire needs …."
+  const part = (r: BonusRow): string => {
     const what = r.kind === 'investor' ? 'the highest Control Module' : r.kind === 'beltWeaver' ? 'the longest belt chain' : 'the most buildings claimed';
-    return `${r.name}${i === 0 ? ' needs' : ''} ${what}, at least ${r.threshold}${r.notWith ? `, ${notAvailable(r.notWith)}` : ''}`;
+    return `${r.name} needs ${what}, at least ${r.threshold}${r.notWith ? `, and is ${notAvailable(r.notWith)}` : ''}.`;
   };
-  return `${bonusRows(group).map(part).join('; ')}.`;
+  return bonusRows(group).map(part).join(' ');
 }
 
 export function winCaption(group: IntroGroup): string {

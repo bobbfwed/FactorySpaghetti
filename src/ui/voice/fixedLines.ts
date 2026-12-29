@@ -10,6 +10,8 @@ export interface VoiceLine {
   readonly id: string;
   readonly text: string;
   readonly kind: VoiceKind;
+  /** Silence (ms) after each sentence and semicolon, when more than the voice's own is wanted. */
+  readonly pauseMs?: number;
 }
 
 /**

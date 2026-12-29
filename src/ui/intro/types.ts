@@ -13,8 +13,8 @@ export type FlatPicture =
   | { readonly k: 'goal' }
   /**
    * What the materials are worth, built up over four steps (the owner's script): 1 = one Ore and
-   * its value; 2 = three Ore make a Plate; 3 = seven Ore, two Plates and an Ore, a Sphere;
-   * 4 = the Tesseract.
+   * its value; 2 = a Plate, then the three Ore it equals; 3 = a Sphere, then two Plates and an
+   * Ore, then seven Ore; 4 = the Tesseract. The material the step is about is there first (the owner, 2026-12-28).
    */
   | { readonly k: 'values'; readonly stage: 1 | 2 | 3 | 4 }
   /**
@@ -71,8 +71,10 @@ export interface StepWords {
 export type BoardPart = Omit<PlayStep, 'caption'> & { readonly holdMs?: number; readonly cue?: string; readonly pace?: number };
 
 export interface IntroStep {
-  /** At most two short sentences, in the rulebook's words. */
+  /** Two short sentences (three where the facts need it), in the rulebook's words. */
   readonly caption: string;
+  /** The voice is silent this long (ms) after each sentence, and after each semicolon; without it, the voice's own short pause. */
+  readonly pauseMs?: number;
   /** What a screen reader says for the picture at the end of the step. */
   readonly alt: string;
   /**

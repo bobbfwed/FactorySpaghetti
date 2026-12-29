@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lineToPhonemes, splitOverrides, toKokoro } from './phonemes.mjs';
 import { buildIndex, differences, validateLines } from './generate.mjs';
-import { checkSpeed, limitPeak, splitPhonemes, trimSilence } from './voice.mjs';
+import { checkSpeed, limitPeak, splitPhonemes, splitSentences, trimSilence } from './voice.mjs';
 import { take } from './samples.mjs';
 import { pauses, snap } from './cues.mjs';
 
@@ -54,6 +54,15 @@ test('long phoneme strings are split after sentences, short ones are not', () =>
   assert.deepEqual(splitPhonemes('aaaa. bbbb. cccc.', 12), ['aaaa. bbbb.', 'cccc.']);
   assert.deepEqual(splitPhonemes('aaaa, bbbb, cccc.', 12), ['aaaa, bbbb,', 'cccc.']);
   assert.throws(() => splitPhonemes('aaaaaaaaaaaaaaaaaaa.', 12), /too long/);
+});
+
+test('a line with a pause is read sentence by sentence, and a changed pause is reported', () => {
+  assert.deepEqual(splitSentences('ab, cd; ef. gh.'), ['ab, cd;', 'ef.', 'gh.']);
+  const index = buildIndex('af_bella', 1, { one: { file: 'one-1.mp3', text: 'One.', ms: 1, pauseMs: 700 } });
+  const check = line => differences([line], index, { voice: 'af_bella', speed: 1 }, () => true);
+  assert.deepEqual(check({ id: 'one', text: 'One.', pauseMs: 700 }), []);
+  assert.equal(check({ id: 'one', text: 'One.' }).length, 1);
+  assert.throws(() => validateLines([{ id: 'one', text: 'One.', pauseMs: 20 }]), /pauseMs/);
 });
 
 test('trimming keeps 60 ms around the speech and drops a lone click in the silence', () => {

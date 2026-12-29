@@ -1,5 +1,5 @@
 {
-  "version": "04bee72c465c",
+  "version": "56a168d40781",
   "voice": "am_fenrir",
   "speed": 1.15,
   "clips": {
@@ -74,9 +74,9 @@
       "ms": 4110
     },
     "intro.10": {
-      "file": "intro.10-8f09d5ae.mp3",
-      "text": "Material moves one way: in at the input arrows, out at the output arrow.",
-      "ms": 3660
+      "file": "intro.10-ac6fe310.mp3",
+      "text": "Material moves one way: in at the input arrows, out at the output arrow. What a building makes stays on its output, unless the output is connected to another of your buildings or a Teleporter sends the material to your inventory.",
+      "ms": 12340
     },
     "intro.11": {
       "file": "intro.11-85032a13.mp3",
@@ -99,9 +99,10 @@
       "ms": 8620
     },
     "intro.15": {
-      "file": "intro.15-e988ae6b.mp3",
+      "file": "intro.15-ab289187.mp3",
       "text": "With nothing in its input it gives 1 Power Token; with Ore 2, a Plate 5 and a Sphere 10. Every player starts with a Power Plant and 3 Power Tokens, and may hold up to 10.",
-      "ms": 10100
+      "ms": 10260,
+      "pauseMs": 700
     },
     "intro.16": {
       "file": "intro.16-bba82fae.mp3",
@@ -169,19 +170,19 @@
       "ms": 10840
     },
     "intro.29": {
-      "file": "intro.29-d313586a.mp3",
-      "text": "Your meeple can also go on a building you have claimed. At the end of the round you may then collect what is in its output and run it once yourself, without a roll, paying its Power Tokens as usual.",
-      "ms": 10070
+      "file": "intro.29-f2f74691.mp3",
+      "text": "Your meeple can also go on a building you have claimed. What that building made stays on its output, unless a connection or a Teleporter has taken it away. At the end of the round you may collect it and run the building once yourself, without a roll, paying its Power Tokens as usual.",
+      "ms": 14260
     },
     "intro.30": {
-      "file": "intro.30-156b0775.mp3",
-      "text": "A Teleporter on a building's output sends what the building makes straight into your materials.",
-      "ms": 4610
+      "file": "intro.30-79ec3872.mp3",
+      "text": "A Teleporter on a building's output sends what the building makes straight into your inventory.",
+      "ms": 4680
     },
     "intro.31": {
-      "file": "intro.31-d3566af6.mp3",
-      "text": "A Teleporter on an input lets you fill that input from your materials when the building runs.",
-      "ms": 4930
+      "file": "intro.31-a0781937.mp3",
+      "text": "A Teleporter on an input lets you fill that input from your inventory when the building runs.",
+      "ms": 5080
     },
     "intro.32": {
       "file": "intro.32-784a3892.mp3",
@@ -219,19 +220,22 @@
       "ms": 9270
     },
     "intro.37": {
-      "file": "intro.37-83f6d464.mp3",
-      "text": "The Investor needs the highest Control Module, at least 10; Belt Weaver the longest belt chain, at least 8, not available with 5 or more players; Factory Empire the most buildings claimed, at least 6.",
-      "ms": 11510
+      "file": "intro.37-b9e9cf1d.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8, and is not available with 5 or more players. Factory Empire needs the most buildings claimed, at least 6.",
+      "ms": 12730,
+      "pauseMs": 700
     },
     "intro.37.few": {
-      "file": "intro.37.few-08871724.mp3",
-      "text": "The Investor needs the highest Control Module, at least 10; Belt Weaver the longest belt chain, at least 8; Factory Empire the most buildings claimed, at least 6.",
-      "ms": 9160
+      "file": "intro.37.few-e554a8eb.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8. Factory Empire needs the most buildings claimed, at least 6.",
+      "ms": 9750,
+      "pauseMs": 700
     },
     "intro.37.many": {
-      "file": "intro.37.many-e439d9fd.mp3",
-      "text": "The Investor needs the highest Control Module, at least 10; Factory Empire the most buildings claimed, at least 6.",
-      "ms": 6440
+      "file": "intro.37.many-fa515271.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10. Factory Empire needs the most buildings claimed, at least 6.",
+      "ms": 6590,
+      "pauseMs": 700
     },
     "intro.38": {
       "file": "intro.38-61238da0.mp3",

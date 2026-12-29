@@ -206,7 +206,9 @@ Rules that follow from this:
   owner had one more change released "as the same version": in the 3D looks a barrier also stands between
   two buildings that line up but cannot use each other's material (commit 334acac). Later that day a
   third push followed "as an update to 0.2.06": the closer relay (Metered) switched off with the constant
-  `USE_METERED_RELAY` in `src/net/relay.ts`, and its line taken out of the release notes. Both pushes have
+  `USE_METERED_RELAY` in `src/net/relay.ts`, and its line taken out of the release notes. On
+  2026-12-28 a fourth push followed ("Release this as 0.2.06"): changes to the introduction only (material
+  stays on a building's output, pauses in the voice, the order on the material value pages). These pushes have
   product code without a bump. The tag `v0.2.06` stays on the first commit. From then on the steps above apply with no exception:
   the next release is 0.2.7.
 

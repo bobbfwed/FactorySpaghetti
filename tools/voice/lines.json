@@ -45,7 +45,7 @@
   },
   {
     "id": "intro.10",
-    "text": "Material moves one way: in at the input arrows, out at the output arrow."
+    "text": "Material moves one way: in at the input arrows, out at the output arrow. What a building makes stays on its output, unless the output is connected to another of your buildings or a Teleporter sends the material to your inventory."
   },
   {
     "id": "intro.11",
@@ -65,7 +65,8 @@
   },
   {
     "id": "intro.15",
-    "text": "With nothing in its input it gives 1 Power Token; with Ore 2, a Plate 5 and a Sphere 10. Every player starts with a Power Plant and 3 Power Tokens, and may hold up to 10."
+    "text": "With nothing in its input it gives 1 Power Token; with Ore 2, a Plate 5 and a Sphere 10. Every player starts with a Power Plant and 3 Power Tokens, and may hold up to 10.",
+    "pauseMs": 700
   },
   {
     "id": "intro.16",
@@ -121,15 +122,15 @@
   },
   {
     "id": "intro.29",
-    "text": "Your meeple can also go on a building you have claimed. At the end of the round you may then collect what is in its output and run it once yourself, without a roll, paying its Power Tokens as usual."
+    "text": "Your meeple can also go on a building you have claimed. What that building made stays on its output, unless a connection or a Teleporter has taken it away. At the end of the round you may collect it and run the building once yourself, without a roll, paying its Power Tokens as usual."
   },
   {
     "id": "intro.30",
-    "text": "A Teleporter on a building's output sends what the building makes straight into your materials."
+    "text": "A Teleporter on a building's output sends what the building makes straight into your inventory."
   },
   {
     "id": "intro.31",
-    "text": "A Teleporter on an input lets you fill that input from your materials when the building runs."
+    "text": "A Teleporter on an input lets you fill that input from your inventory when the building runs."
   },
   {
     "id": "intro.32",
@@ -161,15 +162,18 @@
   },
   {
     "id": "intro.37",
-    "text": "The Investor needs the highest Control Module, at least 10; Belt Weaver the longest belt chain, at least 8, not available with 5 or more players; Factory Empire the most buildings claimed, at least 6."
+    "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8, and is not available with 5 or more players. Factory Empire needs the most buildings claimed, at least 6.",
+    "pauseMs": 700
   },
   {
     "id": "intro.37.few",
-    "text": "The Investor needs the highest Control Module, at least 10; Belt Weaver the longest belt chain, at least 8; Factory Empire the most buildings claimed, at least 6."
+    "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8. Factory Empire needs the most buildings claimed, at least 6.",
+    "pauseMs": 700
   },
   {
     "id": "intro.37.many",
-    "text": "The Investor needs the highest Control Module, at least 10; Factory Empire the most buildings claimed, at least 6."
+    "text": "The Investor needs the highest Control Module, at least 10. Factory Empire needs the most buildings claimed, at least 6.",
+    "pauseMs": 700
   },
   {
     "id": "intro.38",

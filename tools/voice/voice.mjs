@@ -166,21 +166,29 @@ export function splitPhonemes(phonemes, max = MAX_SYMBOLS) {
   return parts;
 }
 
+/** The parts of a line read with a longer pause after each sentence and semicolon. */
+export const splitSentences = phonemes => phonemes.split(/(?<=[.!?…;])\s+/).filter(Boolean);
+
 let model;
-/** A line's sound in a voice, trimmed and joined, before it is packed as an MP3. */
-export async function samplesOf(text, voice, overrides = loadOverrides(), speed = 1) {
+/**
+ * A line's sound in a voice, trimmed and joined, before it is packed as an MP3. `pauseMs`: read
+ * sentence by sentence, with this much silence between them (null: the model's own short pauses).
+ */
+export async function samplesOf(text, voice, overrides = loadOverrides(), speed = 1, pauseMs = null) {
   checkVoice(voice);
   checkSpeed(speed);
   const phonemes = await phonemesFor(text, voice, overrides);
   model ??= await KokoroTTS.from_pretrained(MODEL, { dtype: 'fp32', device: 'cpu' });
   const pieces = [];
   let rate = SAMPLE_RATE;
-  for (const part of splitPhonemes(phonemes)) {
+  const parts = pauseMs === null ? splitPhonemes(phonemes) : splitSentences(phonemes).flatMap(s => splitPhonemes(s));
+  const gap = pauseMs ?? SENTENCE_GAP_MS / speed;
+  for (const part of parts) {
     const { input_ids } = model.tokenizer(part, { truncation: true });
     const audio = await model.generate_from_ids(input_ids, { voice, speed });
     rate = audio.sampling_rate;
     // The pause between parts shortens with the speed, as Kokoro's own pauses do; the 60 ms pads do not.
-    if (pieces.length) pieces.push(new Float32Array(Math.round(rate * (SENTENCE_GAP_MS / speed - 2 * PAD_MS) / 1000)));
+    if (pieces.length) pieces.push(new Float32Array(Math.round(rate * (gap - 2 * PAD_MS) / 1000)));
     pieces.push(trimSilence(audio.audio, rate));
   }
   const joined = new Float32Array(pieces.reduce((n, piece) => n + piece.length, 0));
@@ -193,8 +201,8 @@ export async function samplesOf(text, voice, overrides = loadOverrides(), speed 
  * clip. `speed` goes to Kokoro's own speed input (the model speaks faster; the
  * audio is not stretched afterwards).
  */
-export async function render(text, voice, overrides = loadOverrides(), speed = 1) {
-  const { samples, rate, phonemes, parts } = await samplesOf(text, voice, overrides, speed);
+export async function render(text, voice, overrides = loadOverrides(), speed = 1, pauseMs = null) {
+  const { samples, rate, phonemes, parts } = await samplesOf(text, voice, overrides, speed, pauseMs);
   const mp3 = encodeMp3(samples, rate);
   return { mp3, phonemes, parts, sha256: sha256(mp3), ms: Math.round(samples.length / rate * 1000), ...levels(samples) };
 }

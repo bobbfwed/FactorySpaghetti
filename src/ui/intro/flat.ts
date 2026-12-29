@@ -122,12 +122,9 @@ function goal(mp: MaterialPictures, group: IntroGroup): HTMLElement {
 
 // ── What the materials are worth ──
 
-/** n Ore pictures, the ones from `oldN` on new (dropping in one after another from `from` ms). */
-function ores(mp: MaterialPictures, n: number, oldN: number, from: number, step = 90): HTMLElement[] {
-  return Array.from({ length: n }, (_, i) => {
-    const p = mp.pic('ore', 'small');
-    return i >= oldN ? fresh(p, from + (i - oldN) * step) : p;
-  });
+/** n Ore pictures, dropping in one after another from `from` ms. */
+function ores(mp: MaterialPictures, n: number, from: number, step: number): HTMLElement[] {
+  return Array.from({ length: n }, (_, i) => fresh(mp.pic('ore', 'small'), from + i * step));
 }
 
 /** The materials a material is exchanged for at the bank (largest first), e.g. Sphere: Plate, Plate, Ore. */
@@ -136,6 +133,7 @@ function breakDown(m: Material): Material[] {
   return [...MATS].reverse().flatMap(x => Array.from({ length: parts[x] ?? 0 }, () => x));
 }
 
+/** The material the step is about comes first, with its value; then what it equals, down to Ore. */
 function values(mp: MaterialPictures, stage: 1 | 2 | 3 | 4): HTMLElement {
   const V = MATERIAL_VALUES;
   const eq = h('div', { class: 'in-eq' });
@@ -144,21 +142,20 @@ function values(mp: MaterialPictures, stage: 1 | 2 | 3 | 4): HTMLElement {
   } else if (stage === 2) {
     const n = V.plate / V.ore;
     eq.append(
-      group(ores(mp, n, 1, 400, 260), `${n} × ${V.ore}`, 'in-ores'),
-      sign('=', 0),
-      group([fresh(mp.pic('plate', 'mid'), 1200)], String(V.plate), '', 1100));
+      group([mp.pic('plate', 'mid')], String(V.plate), 'in-one', 0),
+      sign('=', 900),
+      group(ores(mp, n, 1200, 260), `${n} × ${V.ore}`, 'in-ores', 1100));
   } else {
     const product: Material = stage === 3 ? 'sphere' : 'tesseract';
     const n = V[product] / V.ore;
-    const before = stage === 3 ? V.plate / V.ore : V.sphere / V.ore;
     const mid = breakDown(product);
-    const midOld = stage === 3 ? 1 : 0;
+    const then = 1200 + mid.length * 260; // when the materials it breaks down into are all there
     eq.append(
-      group(ores(mp, n, before, 200, stage === 3 ? 150 : 45), `${n} × ${V.ore}`, 'in-ores'),
-      sign('=', stage === 3 ? null : 0),
-      group(mid.map((m, i) => (i >= midOld ? fresh(mp.pic(m, 'mid'), 900 + i * 260) : mp.pic(m, 'mid'))), mid.map(m => V[m]).join(' + '), 'in-mid'),
-      sign('=', 1500 + mid.length * 200),
-      group([fresh(mp.pic(product, 'mid'), 1800 + mid.length * 200)], String(V[product]), '', 1700 + mid.length * 200));
+      group([mp.pic(product, 'mid')], String(V[product]), 'in-one', 0),
+      sign('=', 900),
+      group(mid.map((m, i) => fresh(mp.pic(m, 'mid'), 1200 + i * 260)), mid.map(m => V[m]).join(' + '), 'in-mid', 1100),
+      sign('=', then + 200),
+      group(ores(mp, n, then + 500, stage === 3 ? 150 : 45), `${n} × ${V.ore}`, 'in-ores', then + 400));
   }
   return h('div', { class: `in-flat in-values stage-${stage}` }, eq);
 }

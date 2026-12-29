@@ -31,7 +31,8 @@ Either one saves `voice.json` and renders every clip again.
 
 ## After the lines changed
 
-The lines the game says are in `lines.json` (`id` and `text`). Run `node generate.mjs`: it renders
+The lines the game says are in `lines.json` (`id` and `text`; an optional `pauseMs` reads the line
+sentence by sentence with that much silence between, set by `pauseMs` of the step in `src/ui/intro/content.ts`). Run `node generate.mjs`: it renders
 only new or changed lines, deletes clips no longer used and rewrites the index. Commit
 `public/voice/` and `src/ui/voice/voice-index.json` together. `node generate.mjs --check` renders
 nothing and fails when the clips do not match `lines.json`.
