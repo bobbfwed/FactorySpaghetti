@@ -2,7 +2,8 @@
 // own light: a long slab pressing a sheet of lamp-light (Plate Factory), a three-cornered hall
 // under a dome with a pearl in it (Sphere Factory), a stepped hall with buttresses and spires
 // round a tall lantern in which the green heart turns (Tesseract Factory, the tallest piece), a
-// round drum under horns that hold a ball of gold lightning (Power Plant).
+// field of panels of dark glass with lines of gold light, and no building (Power Plant). Whose a
+// building is shows on it: the band of light round its walls is the owner's.
 //
 // An arch in a wall is an input or the output of that building, nothing else: belts that cross its
 // piece run under the snow, from a slot at one edge to a slot at the other (lib/underground.ts).
@@ -20,7 +21,7 @@ import {
   BELT, Bag, C, GROUND, LANE, TOP, band, block, doorway, iced, meshOf, ngon, outside, pool, rim, sign, slot, snowOf, socket, spire,
   strip, stubDistance, stud, type Detail, type IceOptions, type Sign,
 } from './world';
-import { PLATE, POWER, RAD, SLAB, SPHERE, TESS_FOOT, oct, polar, ways } from './plan';
+import { FIELD, INVERTER, PLATE, PODS, POWER, POWER_SIGN, RAD, SLAB, SPHERE, TESS_FOOT, oct, polar, solarRuns, ways } from './plan';
 
 type Rng = () => number;
 type V3 = readonly [number, number, number];
@@ -58,8 +59,7 @@ const SPHERE_TIER = ngon(13.2, 16);
 /** The Tesseract Factory's three steps (heights of their roofs above the snow) and its lantern. */
 const TESS = { foot: 7.5, hall: 15, plinth: 16.4, lantern: 12 };
 const TESS_HALL = ngon(13.4, 6, 0.5), TESS_PLINTH = ngon(7.4, 6, 0);
-const POWER_BOWL = ngon(5.2, 12, 0.5);
-const HIGH = { sphereFact: 10, powerPlant: 10 };
+const HIGH = { sphereFact: 10 };
 
 const seat = (x: number, y: number, z: number, scale = 0.86): Seat => ({ x, y, z, scale, faces: 'fixed' });
 export function seats(p: PieceInfo): Seat[] {
@@ -67,7 +67,7 @@ export function seats(p: PieceInfo): Seat[] {
     case 'plateFact': return [-10.2, 0, 10.2].map(x => seat(x, TOP + SLAB.h + SLAB.tier + 0.7, SLAB.z - 0.2));
     case 'sphereFact': return SPHERE_AT.map((a) => { const q = polar(a, 15.4); return seat(q.x, TOP + HIGH.sphereFact + 0.7, q.z); });
     case 'tesseractFact': return [0, 1, 2].map((i) => { const q = polar((i * TAU) / 3, 9.9); return seat(q.x, TOP + TESS.hall + 0.7, q.z, 0.72); });
-    default: return [0, 1, 2].map((i) => { const q = polar((i * TAU) / 3, 9.6); return seat(q.x, TOP + HIGH.powerPlant + 0.7, q.z); });
+    default: return PODS.at.map(q => seat(q.x, TOP + PODS.h + 0.5, q.z));
   }
 }
 
@@ -84,6 +84,8 @@ function signsOf(p: PieceInfo, foot: readonly P2[]): readonly SignAt[] {
   if (hit) return hit;
   const slots = p.ports.filter(o => o.role === 'belt'), studs = slots.map(o => ({ x: o.hole.x + o.nx * 1.2, z: o.hole.z + o.nz * 1.2 }));
   const taken: { x: number; z: number; r: number }[] = p.meeple ? [{ x: p.meeple.x, z: p.meeple.z, r: 4.8 }] : [], out: SignAt[] = [];
+  // The Power Plant's sign has its place in the yard of the solar field, which the rows keep clear.
+  if (p.kind === 'powerPlant') { signPlaces.set(p.kind, [{ what: 'boltPlus', x: POWER_SIGN.x, z: POWER_SIGN.z, r: 6.6, discs: [{ x: 0, z: 0 }] }]); return signPlaces.get(p.kind)!; }
   const room = (x: number, z: number): number => {
     let c = Math.min(edgeFrame(p, x, z).d - 1.0, stubDistance(p, x, z) - LANE - 0.2, outside(foot, { x, z }) - 0.5);
     for (const q of slots) c = Math.min(c, outsideSlot(q, x, z) - 1.6);
@@ -107,10 +109,9 @@ function signsOf(p: PieceInfo, foot: readonly P2[]): readonly SignAt[] {
     out.push({ what, x: best.x, z: best.z, r, bolts, discs });
   };
   const here = [{ x: 0, z: 0 }];
-  const want: Sign[] = p.kind === 'powerPlant' ? [] : p.kind === 'plateFact' ? ['ore'] : p.kind === 'sphereFact' ? ['ore', 'plate'] : ['ore', 'plate', 'sphere'];
+  const want: Sign[] = p.kind === 'plateFact' ? ['ore'] : p.kind === 'sphereFact' ? ['ore', 'plate'] : ['ore', 'plate', 'sphere'];
   p.stubs.filter(s => s.kind === 'input').forEach((st, i) => { if (want[i]) fit(want[i]!, SIGN_NEAR.input[Math.min(2, st.slot)]!, 6.5, here); });
   if (p.recipe && p.stubs.some(s => s.kind === 'output')) fit(p.recipe.product, SIGN_NEAR.output, 6.5, here);
-  if (p.kind === 'powerPlant') fit('boltPlus', SIGN_NEAR.power, 7, here);
   if (p.power > 0) {
     const n = p.power, reach = (n * BOLT_STEP + 2.4) / 2 - 4.2;
     fit('bolt', SIGN_NEAR.power, 4.2, n === 1 ? here : Array.from({ length: n + 1 }, (_, i) => ({ x: (i / n - 0.5) * 2 * reach, z: 0 })), n);
@@ -129,25 +130,6 @@ function signs(bag: Bag, p: PieceInfo, foot: readonly P2[]): void {
     bag.solid(prism(bar8, 0.9), { x: s.x, y: y - 0.1, z: s.z }, C.plaque, { rough: 0.3, glow: 0.12 });
     for (let i = 0; i < n; i++) bag.sign('bolt', 7.2 * (d / 4.2), { x: s.x + (i - (n - 1) / 2) * BOLT_STEP, y: y + 0.86, z: s.z });
   }
-}
-
-/** A tapered horn through points in space. */
-function horn(pts: readonly V3[], r0: number, r1: number, far: boolean): THREE.BufferGeometry {
-  const sides = far ? 4 : 6, n = far ? 4 : 9;
-  const curve = new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), fr = curve.computeFrenetFrames(n, false), pos: number[] = [];
-  const ring = (i: number): THREE.Vector3[] => {
-    const c = curve.getPointAt(i / n), r = r0 + (r1 - r0) * (i / n);
-    return Array.from({ length: sides }, (_, j) => { const a = (j / sides) * TAU; return c.clone().addScaledVector(fr.normals[i]!, Math.cos(a) * r).addScaledVector(fr.binormals[i]!, Math.sin(a) * r); });
-  };
-  let a = ring(0);
-  for (let i = 1; i <= n; i++) {
-    const b = ring(i);
-    for (let j = 0; j < sides; j++) { const p = a[j]!, q = a[(j + 1) % sides]!, r = b[(j + 1) % sides]!, s = b[j]!; for (const v of [p, r, q, p, s, r]) pos.push(v.x, v.y, v.z); }
-    a = b;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  return g;
 }
 
 /** A cube inside a cube, corner tied to corner, in light. */
@@ -169,9 +151,9 @@ function shell(g0: THREE.BufferGeometry, color: string, y0: number, y1: number, 
   return g;
 }
 
-interface Site { readonly root: THREE.Group; readonly bag: Bag; readonly p: PieceInfo; readonly foot: readonly P2[]; readonly far: boolean; readonly lit: boolean; readonly ice: IceOptions; /** The kind's light now. */ readonly on: string; /** A pale light for edges. */ readonly edge: string }
+interface Site { readonly root: THREE.Group; readonly bag: Bag; readonly p: PieceInfo; readonly foot: readonly P2[]; readonly far: boolean; readonly lit: boolean; readonly ice: IceOptions; /** The kind's light now. */ readonly on: string; /** A pale light for edges. */ readonly edge: string; /** The colour of the player who has claimed it, or null. */ readonly owner: string | null }
 /** What every building begins with: snow, its pool of light, studs or, where a belt goes down, slots, channels up to the wall. */
-function begin(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail, foot: readonly P2[], reach: number, cz = 0): Site {
+function begin(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail, foot: readonly P2[], reach: number, cz: number, owner: string | null): Site {
   const root = new THREE.Group(), bag = new Bag(), far = detail === 'far', lit = filled > 0, t = TINT[p.kind as keyof typeof TINT];
   root.name = p.kind;
   const open = openSlots(p, belts);
@@ -179,7 +161,20 @@ function begin(p: PieceInfo, variant: number, belts: readonly PieceBelt[], fille
   pool(bag, 0, cz, reach + 8, t.on, lit ? 0.3 : 0.1, far);
   for (const port of p.ports) if (port.role === 'belt') { if (open.includes(port)) slot(bag, port); else stud(bag, port, far); }
   ways(p).forEach((w, i) => { doorway(bag, p.stubs[i]!.kind === 'input', w, foot, far); });
-  return { root, bag, p, foot, far, lit, ice: { lit, cap: t.roof }, on: lit ? t.on : t.off, edge: lit ? C.light : '#a6c0de' };
+  return { root, bag, p, foot, far, lit, ice: { lit, cap: t.roof }, on: lit ? t.on : t.off, edge: lit ? C.light : '#a6c0de', owner };
+}
+/**
+ * The band of light round a building's walls. While nobody has claimed the building it is narrow and
+ * of the kind's own light (`kind`: from which height to which; null: this kind has none); once claimed
+ * it is broad and of the owner's colour (`claimed`), plain as that player's belts are.
+ */
+function wallBand(s: Site, foot: readonly P2[], kind: readonly [number, number] | null, claimed: readonly [number, number]): void {
+  if (s.owner) band(s.bag, foot, claimed[0], claimed[1], s.owner);
+  else if (kind) band(s.bag, foot, kind[0], kind[1], s.on);
+}
+/** And a line of the owner's light on a claimed building's roof, along its edge: on the snow every player's colour shows, from every side. */
+function roofLine(s: Site, roof: readonly P2[], y: number, inset = 1.3): void {
+  if (s.owner) rim(s.bag, roof, y, s.owner, 1.3, inset);
 }
 /** And ends with its signs. */
 function end(s: Site): THREE.Group {
@@ -246,11 +241,12 @@ function blank(p: PieceInfo, variant: number, rng: Rng, detail: Detail): THREE.G
 
 // ── Plate Factory: a slab pressing a sheet of lamp-light ────────────────────────────────────────
 
-function plateFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail): THREE.Group {
-  const { l, d, h, z, tier } = SLAB, s = begin(p, variant, belts, filled, detail, PLATE, 17, z), { bag, far } = s;
+function plateFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail, owner: string | null): THREE.Group {
+  const { l, d, h, z, tier } = SLAB, s = begin(p, variant, belts, filled, detail, PLATE, 17, z, owner), { bag, far } = s;
   // One block; the sheet of light it presses shows as a band right round it; a smaller slab on top carries the sockets.
   bag.ice(iced(block(PLATE, h + 0.3, 0.7, 2), { ...s.ice, y0: 0, y1: h + 2 }), { y: TOP - 0.3 });
-  band(bag, PLATE, TOP + 4.1, TOP + 5.5, s.on);
+  wallBand(s, PLATE, [TOP + 4.1, TOP + 5.5], [TOP + 3.5, TOP + 6]);
+  roofLine(s, PLATE, TOP + h + 0.06);
   bag.ice(iced(block(PLATE_TOP, tier, 0.4, 5), { ...s.ice, y0: -8, y1: tier }), { y: TOP + h });
   rim(bag, PLATE_TOP, TOP + h + tier + 0.05, s.on, 0.5, 0.9);
   // Panes of light let into the long sides, cut on the slant like the Plate itself.
@@ -278,10 +274,11 @@ function plateFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[]
 
 // ── Sphere Factory: the observatory ─────────────────────────────────────────────────────────────
 
-function sphereFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail): THREE.Group {
-  const h = HIGH.sphereFact, s = begin(p, variant, belts, filled, detail, SPHERE, 19), { bag, far, lit } = s;
+function sphereFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail, owner: string | null): THREE.Group {
+  const h = HIGH.sphereFact, s = begin(p, variant, belts, filled, detail, SPHERE, 19, 0, owner), { bag, far, lit } = s;
   bag.ice(iced(block(SPHERE, h + 0.3, 0.7, 4), { ...s.ice, y0: 0, y1: h + 2 }), { y: TOP - 0.3 });
-  band(bag, SPHERE, TOP + 8.3, TOP + 9.1, s.on);
+  wallBand(s, SPHERE, [TOP + 8.3, TOP + 9.1], [TOP + 6.7, TOP + 9.2]);
+  roofLine(s, SPHERE, TOP + h + 0.06);
   bag.ice(iced(block(SPHERE_TIER, 1.6, 0.4, 7), { ...s.ice, y0: -8, y1: 1.6 }), { y: TOP + h });
   seats(p).forEach((q, i) => socket(bag, q.x, q.y, q.z, i < filled, q.scale));
   // The dome: a shell of glass over a floor of dark clear ice, ribs of silver, the pearl on its stem, a ring about it.
@@ -311,12 +308,14 @@ function sphereFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[
 
 // ── Tesseract Factory: the cathedral, the tallest piece on the board ────────────────────────────
 
-function tesseractFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail): THREE.Group {
-  const s = begin(p, variant, belts, filled, detail, TESS_FOOT, 18), { bag, far, lit } = s, v = variant % 2;
+function tesseractFactory(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail, owner: string | null): THREE.Group {
+  const s = begin(p, variant, belts, filled, detail, TESS_FOOT, 18, 0, owner), { bag, far, lit } = s, v = variant % 2;
   const y1 = TOP + TESS.foot, y2 = TOP + TESS.hall, y3 = TOP + TESS.plinth;
   // Three steps: the round foot, the six-sided hall with a tall window of green light in each wall, the lantern's plinth.
   bag.ice(iced(block(TESS_FOOT, TESS.foot + 0.3, 0.6, 3), { ...s.ice, y0: 0, y1: TESS.hall }), { y: TOP - 0.3 });
-  rim(bag, TESS_FOOT, y1 + 0.05, s.on, 0.45, 0.9);
+  if (!s.owner) rim(bag, TESS_FOOT, y1 + 0.05, s.on, 0.45, 0.9);
+  wallBand(s, TESS_FOOT, null, [TOP + 4.5, TOP + 6.8]);
+  roofLine(s, TESS_FOOT, y1 + 0.06, 1);
   bag.ice(iced(block(TESS_HALL, TESS.hall - TESS.foot, 0.6, 6), { ...s.ice, y0: -TESS.foot, y1: TESS.hall - TESS.foot, foot: 0.18 }), { y: y1 });
   rim(bag, TESS_HALL, y2 + 0.05, s.on, 0.45, 0.9);
   bag.ice(iced(block(TESS_PLINTH, TESS.plinth - TESS.hall, 0.3, 8), { ...s.ice, y0: -10, y1: 1.4 }), { y: y2 });
@@ -357,35 +356,64 @@ function tesseractFactory(p: PieceInfo, variant: number, belts: readonly PieceBe
   return end(s);
 }
 
-// ── Power Plant: the horns ──────────────────────────────────────────────────────────────────────
+// ── Power Plant: a field of panels ──────────────────────────────────────────────────────────────
 
-function powerPlant(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail): THREE.Group {
-  const h = HIGH.powerPlant, s = begin(p, variant, belts, filled, detail, POWER, 16), { bag, far, lit } = s, v = variant % 2, gold = s.on;
-  bag.ice(iced(block(POWER, h + 0.3, 0.7, 1), { ...s.ice, y0: 0, y1: h + 2 }), { y: TOP - 0.3 });
-  band(bag, POWER, TOP + 8.2, TOP + 9.2, gold);
-  bag.ice(iced(block(POWER_BOWL, 2.0, 0.4, 3), { ...s.ice, y0: -8, y1: 2 }), { y: TOP + h });
-  seats(p).forEach((q, i) => socket(bag, q.x, q.y, q.z, i < filled, q.scale));
-  // Horns of ice round the ball of lightning: three that curl in over it; in the other kind taller, with a halo.
-  const oy = TOP + h + (v ? 8.4 : 7.6), tips: V3[] = [];
-  for (let i = 0; i < 3; i++) {
-    const a = (i * TAU) / 3 + TAU / 6, at = (r: number, y: number): V3 => [Math.sin(a) * r, TOP + h + y, Math.cos(a) * r];
-    const path = v ? [at(12.0, -0.4), at(13.6, 5.5), at(13.0, 11), at(10.4, 15.4), at(8.4, 17)] : [at(12.0, -0.4), at(13.8, 4.6), at(12.6, 9.4), at(8.8, 13), at(6.2, 14)];
-    bag.ice(iced(horn(path, 2.7, 0.45, far), { ...s.ice, cap: false, top: lit ? '#fff0b0' : '#c9dcf4', seed: 2 + i, foot: 0.2 }));
-    tips.push(path[4]!);
-    bag.glow(new THREE.OctahedronGeometry(0.8, 0).scale(0.8, 1.5, 0.8), { x: path[4]![0], y: path[4]![1] + 0.6, z: path[4]![2] }, gold);
+/**
+ * No building: rows of low panels of dark glass, lines of gold light in them, all leaning the same way
+ * (plan.ts). Where a belt runs under the piece its panels are left out, so its path shows on the snow
+ * from slot to slot. In the yard stand a small block of ice the way in ends in, a ball of gold light on
+ * it; three low plinths for the Control Modules; the sign. Whose it is shows in the frames of all the
+ * panels, which are of the owner's light, and in the bands of the block and the plinths.
+ */
+function powerPlant(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail, owner: string | null): THREE.Group {
+  const s = begin(p, variant, belts, filled, detail, POWER, 16, -8, owner), { bag, far, lit } = s, v = variant % 2, gold = s.on, { x: ix, z: iz, h } = INVERTER;
+  // The block: gold snow on its roof, and what is left of the lightning: a small ball of it, low enough to hide nothing.
+  bag.ice(iced(block(POWER, h + 0.3, 0.6, 1), { ...s.ice, y0: 0, y1: h + 3 }), { y: TOP - 0.3 });
+  wallBand(s, POWER, [TOP + 3.3, TOP + 4.3], [TOP + 2.7, TOP + 4.7]);
+  const oy = TOP + h + 2;
+  bag.glow(new THREE.SphereGeometry(2.1, far ? 8 : 12, far ? 5 : 8), { x: ix, y: oy, z: iz }, lit ? '#ffe25e' : '#a59a66');
+  if (!far) bag.glow(new THREE.SphereGeometry(1.1, 8, 6), { x: ix - 0.3, y: oy + 0.4, z: iz + 0.6 }, lit ? '#fff7c8' : '#bcb288');
+  if (v) bag.glow(new THREE.TorusGeometry(3.3, 0.22, 4, far ? 10 : 20).rotateX(Math.PI / 2), { x: ix, y: oy - 0.9, z: iz }, gold);
+  else for (const sz of [-1, 1]) spire(bag, 0.8, 2.6, { x: ix + 0.4, y: TOP + h - 0.3, z: iz + sz * 3.6, roll: sz * 0.3 }, { ...s.ice, far });
+
+  // The rows: each a low wedge of frosted ice, a pane of dark glass let into its face for every panel, gold lines in the glass; round a claimed row a frame of the owner's light.
+  const { depth, unit, foot, rise } = FIELD, y0 = TOP + foot, y1 = y0 + rise, low = TOP - 0.2, slope = Math.hypot(depth, rise), up = depth / slope, out = rise / slope;
+  const body: [V3, V3, V3, V3][][] = [[], [], [], [], []], glass: [V3, V3, V3, V3][] = [], lines: [V3, V3, V3, V3][] = [], frame: [V3, V3, V3, V3][] = [];
+  for (const r of solarRuns(p, belts)) {
+    const { x0, x1 } = r, zf = r.z + depth / 2, zb = r.z - depth / 2;
+    /** A place on the face: x, and how far up it from the front edge (0 to 1), `lift` over it. */
+    const at = (x: number, t: number, lift: number): V3 => [x, y0 + rise * t + lift * up, zf - depth * t + lift * out];
+    body[0]!.push([[x0, y0, zf], [x1, y0, zf], [x1, y1, zb], [x0, y1, zb]]);
+    body[1]!.push([[x1, low, zb], [x0, low, zb], [x0, y1, zb], [x1, y1, zb]]);
+    body[2]!.push([[x0, low, zf], [x1, low, zf], [x1, y0, zf], [x0, y0, zf]]);
+    body[3]!.push([[x0, low, zb], [x0, low, zf], [x0, y0, zf], [x0, y1, zb]]);
+    body[4]!.push([[x1, low, zf], [x1, low, zb], [x1, y1, zb], [x1, y0, zf]]);
+    for (const q of r.cells) {
+      const a = q.x0 + (q.u0 === 0 ? 0.5 : 0.25), b = q.x1 - (q.u1 === 1 ? 0.5 : 0.25);
+      glass.push([at(a, 0.17, 0.05), at(b, 0.17, 0.05), at(b, 0.83, 0.05), at(a, 0.83, 0.05)]);
+      if (far) continue;
+      // Two lines down every whole panel, at the same places of a half one.
+      for (const part of [1 / 3, 2 / 3]) { const x = q.x0 - q.u0 * unit + part * unit; if (x > a + 0.5 && x < b - 0.5) lines.push([at(x - 0.14, 0.17, 0.09), at(x + 0.14, 0.17, 0.09), at(x + 0.14, 0.83, 0.09), at(x - 0.14, 0.83, 0.09)]); }
+    }
+    // One line along the row, through all its panels.
+    lines.push([at(x0 + 0.5, 0.46, 0.09), at(x1 - 0.5, 0.46, 0.09), at(x1 - 0.5, 0.54, 0.09), at(x0 + 0.5, 0.54, 0.09)]);
+    // The frame: along both long edges and across both ends.
+    const w = 0.8, t = w / slope;
+    if (owner) frame.push([at(x0, 0, 0.04), at(x1, 0, 0.04), at(x1, t, 0.04), at(x0, t, 0.04)], [at(x0, 1 - t, 0.04), at(x1, 1 - t, 0.04), at(x1, 1, 0.04), at(x0, 1, 0.04)], [at(x0, t, 0.04), at(x0 + w, t, 0.04), at(x0 + w, 1 - t, 0.04), at(x0, 1 - t, 0.04)], [at(x1 - w, t, 0.04), at(x1, t, 0.04), at(x1, 1 - t, 0.04), at(x1 - w, 1 - t, 0.04)]);
   }
-  if (v) bag.glow(new THREE.TorusGeometry(7.4, 0.3, 4, far ? 12 : 28).rotateX(Math.PI / 2), { y: oy + 0.4 }, gold);
-  bag.glow(new THREE.SphereGeometry(4.5, far ? 8 : 14, far ? 5 : 10), { y: oy }, lit ? '#ffe25e' : '#a59a66');
-  if (!far) {
-    bag.glow(new THREE.SphereGeometry(2.4, 10, 7), { y: oy + 0.7, x: -0.6, z: 1.1 }, lit ? '#fff7c8' : '#bcb288');
-    // Lightning from the ball to the horns.
-    tips.forEach((tip, i) => {
-      const from: V3 = [tip[0] * 0.5, oy + 2.2, tip[2] * 0.5], pts: V3[] = [from];
-      for (let j = 1; j < 3; j++) { const t = j / 3, w = ((j + i) % 2 ? 1 : -1) * 0.8; pts.push([from[0] + (tip[0] - from[0]) * t + w * Math.cos(i * 2.1), from[1] + (tip[1] - from[1]) * t + w * 0.6, from[2] + (tip[2] - from[2]) * t - w * Math.sin(i * 2.1)]); }
-      pts.push(tip);
-      for (let j = 1; j < pts.length; j++) bag.glow(bar(pts[j - 1]!, pts[j]!, 0.28), undefined, lit ? '#fff6b0' : '#8f8a6a');
-    });
-  }
+  const facing: (V3 | 'up')[] = ['up', [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
+  body.forEach((quads, i) => { if (quads.length) bag.solid(faces(quads, facing[i]!), undefined, C.plaque, { rough: 0.3, glow: 0.12 }); });
+  // The glass: deep blue with a little light of its own, and not a mirror: it looks the same from every side.
+  if (glass.length) bag.solid(faces(glass, 'up'), undefined, '#1c2c6c', { rough: 0.3, glow: 0.3 });
+  if (frame.length && owner) bag.glow(faces(frame, 'up'), undefined, owner);
+  if (lines.length) bag.glow(faces(lines, 'up'), undefined, gold);
+
+  // A plinth for each Control Module, with its band.
+  seats(p).forEach((q, i) => {
+    bag.ice(iced(prism(ngon(PODS.r, 6), PODS.h), { ...s.ice, y0: -3, y1: PODS.h + 2 }), { x: q.x, y: TOP - 0.2, z: q.z });
+    if (owner) band(bag, ngon(PODS.r, 6, 0, q.x, q.z), TOP + 0.7, TOP + 1.9, owner);
+    socket(bag, q.x, q.y, q.z, i < filled, q.scale);
+  });
   return end(s);
 }
 
@@ -460,13 +488,13 @@ function mine(p: PieceInfo, rng: Rng, detail: Detail): THREE.Group {
 
 // ── All of them ─────────────────────────────────────────────────────────────────────────────────
 
-export function buildPiece(p: PieceInfo, variant: number, rng: Rng, belts: readonly PieceBelt[], filled: number, detail: Detail = 'near'): THREE.Object3D {
+export function buildPiece(p: PieceInfo, variant: number, rng: Rng, belts: readonly PieceBelt[], filled: number, detail: Detail = 'near', owner: string | null = null): THREE.Object3D {
   switch (p.kind) {
     case 'blank': return blank(p, variant, rng, detail);
-    case 'plateFact': return plateFactory(p, variant, belts, filled, detail);
-    case 'sphereFact': return sphereFactory(p, variant, belts, filled, detail);
-    case 'tesseractFact': return tesseractFactory(p, variant, belts, filled, detail);
-    case 'powerPlant': return powerPlant(p, variant, belts, filled, detail);
+    case 'plateFact': return plateFactory(p, variant, belts, filled, detail, owner);
+    case 'sphereFact': return sphereFactory(p, variant, belts, filled, detail, owner);
+    case 'tesseractFact': return tesseractFactory(p, variant, belts, filled, detail, owner);
+    case 'powerPlant': return powerPlant(p, variant, belts, filled, detail, owner);
     default: return mine(p, rng, detail);
   }
 }

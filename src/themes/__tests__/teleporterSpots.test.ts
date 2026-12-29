@@ -11,7 +11,7 @@ import { stubPlaces } from '../../table/themed/stubPlaces';
 import { VIEW_ELEVATION } from '../../table/layout';
 import { FIELD, GATE as COLONY, groundPlan, insetOf as colonyInset, solarRuns, teleporterSpot as colonySpot, ways as colonyWays } from '../colony/plan';
 import { BAYS } from '../colony/seats';
-import { GATE as FROST, footprintOf, insetOf as frostInset, teleporterSpot as frostSpot, ways as frostWays } from '../frost/plan';
+import { GATE as FROST, PODS, footprintOf, insetOf as frostInset, teleporterSpot as frostSpot, ways as frostWays } from '../frost/plan';
 import { edgeFrame } from '../lib/noise';
 import { pieceInfo } from '../lib/pieceInfo';
 import { within } from '../lib/solid';
@@ -21,7 +21,7 @@ import { slotCorners } from '../lib/underground';
 /** `pods`: where Control Modules stand that are not on the building itself (a Power Plant's, in its solar field), each as a disc. */
 const THEMES = {
   colony: { gate: COLONY, inset: colonyInset, spot: colonySpot, ways: colonyWays, plan: (p: PieceInfo): readonly P2[] => groundPlan(p), pods: (p: PieceInfo): P2[][] => (p.kind === 'powerPlant' ? BAYS[p.kind]!.map(([x, z]) => round({ x, z }, 4.3)) : []) },
-  frost: { gate: FROST, inset: frostInset, spot: frostSpot, ways: frostWays, plan: (p: PieceInfo): readonly P2[] => footprintOf(p.kind)!, pods: (): P2[][] => [] },
+  frost: { gate: FROST, inset: frostInset, spot: frostSpot, ways: frostWays, plan: (p: PieceInfo): readonly P2[] => footprintOf(p.kind)!, pods: (p: PieceInfo): P2[][] => (p.kind === 'powerPlant' ? PODS.at.map(q => round(q, PODS.r)) : []) },
 };
 const KINDS = ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant'] as const;
 const INPUTS = { plateFact: 1, sphereFact: 2, tesseractFact: 3, powerPlant: 1 };

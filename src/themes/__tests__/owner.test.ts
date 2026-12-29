@@ -55,7 +55,7 @@ function triangles(root: THREE.Object3D): number {
   return n;
 }
 
-describe.each(['Regolith Colony'])('whose a building is, in %s', (name) => {
+describe.each(['Regolith Colony', 'Frost Moon'])('whose a building is, in %s', (name) => {
   const build = (kind: PieceKind, filled: number, detail: Detail, owner?: string | null, variant = 0): THREE.Object3D => designs[name]!.build(pieceInfo(kind), variant, pieceRng(kind, variant), [], filled, detail, owner);
 
   it('an unclaimed building has no player\'s colour on it', () => {

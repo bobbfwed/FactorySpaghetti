@@ -11,8 +11,8 @@ import { makeRng } from '../lib/noise';
 import { FACE_VIEWER, type Material, type ModuleFace, type Parts, type PieceBelt, type PieceInfo, type Seat, type Stub } from '../lib/types';
 import { symbolShape } from '../shared-colony/kit';
 import { TAU, bar, blend, pathMaterial, prism } from '../shared-frost/kit';
-import { footprintOf, insetOf, ways } from './plan';
-import { BELT, Bag, C, HALO, PERIOD, RIBBON_PLAIN, TOP, channel, shard, strip, tinted, type Detail, type Sign } from './world';
+import { FIELD, footprintOf, insetOf, ways } from './plan';
+import { BELT, Bag, C, HALO, PERIOD, RIBBON_PLAIN, TOP, channel, shard, smoothstep, strip, tinted, type Detail, type Sign } from './world';
 
 const M4 = THREE.Matrix4;
 const move = (x: number, y: number, z: number): THREE.Matrix4 => new M4().makeTranslation(x, y, z);
@@ -20,7 +20,7 @@ const flatDisc = (r: number, sides: number): THREE.BufferGeometry => new THREE.C
 
 // ── Belts: ribbons of light ─────────────────────────────────────────────────────────────────────
 
-function belt(b: PieceBelt, _p?: PieceInfo, detail: Detail = 'near'): THREE.Object3D {
+function belt(b: PieceBelt, p?: PieceInfo, detail: Detail = 'near'): THREE.Object3D {
   const bag = new Bag(), far = detail === 'far';
   // Its light on the snow runs on across every join, into the light of what it is joined to; it dies
   // away at once where the ribbon goes down into the snow.
@@ -34,7 +34,9 @@ function belt(b: PieceBelt, _p?: PieceInfo, detail: Detail = 'near'): THREE.Obje
   } else strip(bag, b, b.color, { ...lie, spill });
   const out = bag.build('ribbon');
   // Over the pools of light round a building, not mixed with them.
-  if (b.buried) out.add(buriedMesh(buriedPath(b, TOP + 0.12 + b.index * 0.04, b.planned ? PLANNED : PATH, detail), HALO, 1));
+  // (A route that is only planned across a Power Plant is shown over its panels, which stand there until the belt is laid.)
+  const over = b.planned && p?.kind === 'powerPlant' ? (s: number): number => (FIELD.foot + FIELD.rise + 0.5) * smoothstep(SLOT.lip - 1, SLOT.lip + 3, fromEdge(b, s)) : undefined;
+  if (b.buried) out.add(buriedMesh(buriedPath(b, TOP + 0.12 + b.index * 0.04, b.planned ? PLANNED : PATH, detail, over), HALO, 1));
   return out;
 }
 /** The ribbon of an input or output. With a Teleporter on it, it comes out of the ring (or goes into it), and there is only snow from there to the edge. */
