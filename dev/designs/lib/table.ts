@@ -159,8 +159,10 @@ export class DesignTable {
       if (!design) this.put(`tile|${kind}`, 'fixed', () => this.printed.tile(kind), world);
       else if (design.type === 'flat') this.put(`tile|${kind}|${variant}`, 'fixed', () => flatTile(design, kind, variant, this.renderer.capabilities.getMaxAnisotropy()), world);
       else {
-        const key = `tile|${kind}|${variant}|${on.map(b => `${b.from}>${b.to}${b.owner}${b.prev.joins}${b.next.joins}`).join(',')}|${p.claims.length}`;
-        this.put(key, 'piece', () => design.build(info, variant, pieceRng(kind, variant), on, p.claims.length, this.detail), world);
+        // Whose it is: a building has one owner (some of the viewer's boards mix players on one, to show the colours: the first counts).
+        const owner = p.claims[0] ? color(p.claims[0].ownerId) : null;
+        const key = `tile|${kind}|${variant}|${on.map(b => `${b.from}>${b.to}${b.owner}${b.prev.joins}${b.next.joins}`).join(',')}|${p.claims.length}${owner ?? ''}`;
+        this.put(key, 'piece', () => design.build(info, variant, pieceRng(kind, variant), on, p.claims.length, this.detail, owner), world);
         const way = design.parts?.way, barrier = design.parts?.barrier;
         if (way) for (const s of info.stubs) {
           const cut = teleporterOn(s.kind === 'input' ? p.input : p.output, s.slot) !== null;

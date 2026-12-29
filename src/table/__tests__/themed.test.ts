@@ -29,15 +29,15 @@ const belt = (id: string, pieceId: string, fromPoint: number, toPoint: number, o
 const gameOf = (board: BoardPiece[], belts: Belt[] = []): GameState => ({ board, belts, players: [], mineCount: 1 }) as unknown as GameState;
 
 const skin = new THREE.MeshStandardMaterial({ color: '#888888' }), glow = new THREE.MeshBasicMaterial({ color: '#ff0000' });
-interface Log { builds: { kind: string; detail: Detail | undefined; belts: number }[]; belts: number; ticks: number[] }
+interface Log { builds: { kind: string; detail: Detail | undefined; belts: number; owner: string | null | undefined }[]; belts: number; ticks: number[] }
 /** A small design: a block with three seats on buildings, a flat slab on the rest, box belts 10 mm wide and 2 mm high. */
 function design(log: Log, extra: Partial<SolidDesign> = {}): SolidDesign {
   return {
     type: 'solid', id: 'test', name: 'Test', group: 'other', blurb: '', variants: { blank: 3 },
     beltSize: { width: 10, height: 2 }, beltSurface: 1.2, teleporterY: 4,
-    build(p, _v, _r, belts, filled, detail): THREE.Object3D {
+    build(p, _v, _r, belts, filled, detail, owner): THREE.Object3D {
       const looks = p.moduleSquare ? belts.length : 0;
-      log.builds.push({ kind: p.kind, detail, belts: looks });
+      log.builds.push({ kind: p.kind, detail, belts: looks, owner });
       const g = new THREE.Group(), n = detail === 'far' ? 1 : 3;
       g.add(new THREE.Mesh(new THREE.BoxGeometry(60, 3, 60, n, 1, n).translate(0, 1.5, 0), skin));
       if (p.moduleSquare) g.add(new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20).translate(0, 13, 0), skin));
@@ -341,6 +341,38 @@ describe('a 3D theme on the table', () => {
     lay(look, on); finish(look); lay(look, on); finish(look);
     // Near, then far for when the view is zoomed out.
     expect(log.builds.slice(n).map(x => [x.kind, x.belts, x.detail])).toEqual([['plateFact', 1, 'near'], ['plateFact', 1, 'far']]);
+    look.dispose();
+  });
+
+  it('a building is built for its owner: for nobody while it is unclaimed or only tried, again when it is claimed and when the claim changes hands', () => {
+    const log = newLog(), look = new SolidLook(design(log), base()), at = (c: BoardPiece['claims']): GameState => gameOf([piece('f', 'plateFact', 0, 0, 0, c)]);
+    const owners = (from: number): (string | null | undefined)[] => log.builds.slice(from).filter(x => x.kind === 'plateFact').map(x => x.owner);
+    const show = (g: GameState): void => { for (let i = 0; i < 2; i++) { lay(look, g); finish(look); } };
+    show(at([]));
+    expect(owners(0)).toEqual([null, null]);
+    // Claimed by the first player: built again, near and far, in that player's colour, the colour of its Control Modules.
+    let n = log.builds.length;
+    show(at(claims.slice(0, 1)));
+    expect(owners(n)).toEqual([COLORS[0], COLORS[0]]);
+    // A second Control Module of the same player: again (one more stands on it), the owner the same.
+    n = log.builds.length;
+    show(at([claims[0]!, claims[2]!]));
+    expect(owners(n)).toEqual([COLORS[0], COLORS[0]]);
+    // The claim changes hands with the number of Control Modules unchanged: a changed building.
+    n = log.builds.length;
+    show(at([{ ...claims[0]!, ownerId: 1 }, { ...claims[2]!, ownerId: 1 }] as unknown as BoardPiece['claims']));
+    expect(owners(n)).toEqual([COLORS[1], COLORS[1]]);
+    // Lost again: the unclaimed building is still there, nothing is built.
+    n = log.builds.length;
+    show(at([]));
+    expect(owners(n)).toEqual([]);
+    // A piece that is only tried somewhere (a ghost, the picture of the piece to place) is nobody's.
+    n = log.builds.length;
+    look.begin(frame(at(claims.slice(0, 1))));
+    look.tile({ type: 'plateFact', id: 'f' }, new THREE.Matrix4(), null);
+    look.end();
+    look.copyPiece({ type: 'plateFact', id: 'f' }, 'near').dispose();
+    expect(owners(n)).toEqual([null]);
     look.dispose();
   });
 

@@ -5,6 +5,8 @@ import type { P2, PieceInfo, Seat } from '../lib/types';
 
 /** Height of the ground floors' roofs, and how far the rolling hall's vault rises over it (mm). */
 export const ROOF = 12.4, VAULT = 2.6;
+/** Height of the rim of a Control Module's pod in the Power Plant's solar field: just high enough to hold a cartridge. */
+export const POD = 8.6;
 /** `n` points evenly round the middle, `r` from it, the first at angle `start`. */
 export const around = (n: number, r: number, start: number): P2[] => Array.from({ length: n }, (_, i) => { const a = start + (i / n) * Math.PI * 2; return { x: r * Math.cos(a), z: r * Math.sin(a) }; });
 
@@ -13,7 +15,8 @@ export const BAYS: Readonly<Record<string, readonly (readonly [number, number, n
   plateFact: [[0, 3.5, ROOF + VAULT + 1.1], [-9.8, 3.5, ROOF + VAULT + 1.1], [9.8, 3.5, ROOF + VAULT + 1.1]],
   sphereFact: around(3, 11.5, Math.PI / 2).map(q => [q.x, q.z, 15.6] as const),
   tesseractFact: [[0, 12.6, ROOF + 3.9], [-11.9, 9.2, ROOF + 3.9], [11.9, 9.2, ROOF + 3.9]],
-  powerPlant: around(3, 6.6, Math.PI / 6).map(q => [q.x, q.z, ROOF + 1.1] as const),
+  // Three low pods close together in the yard of the solar field, clear of its rows, and so far from the way in that no screen stands in front of the material on it.
+  powerPlant: around(3, 6.6, (-5 * Math.PI) / 6).map(q => [q.x + 9, q.z + 8.6, POD] as const),
 };
 
 /** The number screen of a module in a bay: its width, and how far from the bay's middle its arm holds it [x, up, z]. */
@@ -29,7 +32,7 @@ const SCREENS: Readonly<Record<string, readonly (readonly [number, readonly Scre
   plateFact: [[15, [[0, -2, 4]]], [13, [[2.5, 0, 3], [-4, 0, 3]]], [11.4, [[0, 0, -1.5], [-3, 0, 2], [3, 0, 2]]]],
   sphereFact: [[15, [[0, -2, 2.5]]], [13.4, [[0, -2, 1.5], [2.5, 0, 2]]], [12, [[0, -2, 0.5], [2.5, -0.5, 1.5], [-2.5, -0.5, 1.5]]]],
   tesseractFact: [[15, [[0, 1.5, 4.5]]], [13.2, [[1.5, 1, 4], [-2.9, 0, 4.6]]], [12.4, [[0, 1, 4.5], [-2.8, 0, 4.6], [2.8, 0, 4.6]]]],
-  powerPlant: [[15, [[0, 1.5, 0]]], [13, [[2.3, 2, 2], [-1.3, 2, -1.5]]], [12, [[2, 2, 1.5], [-2, 2, 2], [0, 2, -2]]]],
+  powerPlant: [[15, [[0, 1.5, 0]]], [13, [[-2.3, 2, -2], [1.3, 2, 1.5]]], [12, [[-2, 2, -1.5], [2, 2, -2], [0, 2, 2]]]],
 };
 /** The three places on a building with `filled` modules. */
 export const seats = (p: PieceInfo, filled: number): BaySeat[] => {
