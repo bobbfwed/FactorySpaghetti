@@ -9,17 +9,19 @@ import type { BoardPiece } from '../../engine/state';
 import { bufferSlotWorld, piecePlacement, worldToModel } from '../../table/layout';
 import { stubPlaces } from '../../table/themed/stubPlaces';
 import { VIEW_ELEVATION } from '../../table/layout';
-import { GATE as COLONY, WINGS, groundPlan, insetOf as colonyInset, teleporterSpot as colonySpot, ways as colonyWays } from '../colony/plan';
-import { GATE as FROST, footprintOf, insetOf as frostInset, teleporterSpot as frostSpot, ways as frostWays } from '../frost/plan';
+import { FIELD, GATE as COLONY, groundPlan, insetOf as colonyInset, solarRuns, teleporterSpot as colonySpot, ways as colonyWays } from '../colony/plan';
+import { BAYS } from '../colony/seats';
+import { GATE as FROST, PODS, footprintOf, insetOf as frostInset, teleporterSpot as frostSpot, ways as frostWays } from '../frost/plan';
 import { edgeFrame } from '../lib/noise';
 import { pieceInfo } from '../lib/pieceInfo';
 import { within } from '../lib/solid';
 import type { P2, PieceInfo, Stub } from '../lib/types';
 import { slotCorners } from '../lib/underground';
 
+/** `pods`: where Control Modules stand that are not on the building itself (a Power Plant's, in its solar field), each as a disc. */
 const THEMES = {
-  colony: { gate: COLONY, inset: colonyInset, spot: colonySpot, ways: colonyWays, plan: (p: PieceInfo): readonly P2[] => groundPlan(p) },
-  frost: { gate: FROST, inset: frostInset, spot: frostSpot, ways: frostWays, plan: (p: PieceInfo): readonly P2[] => footprintOf(p.kind)! },
+  colony: { gate: COLONY, inset: colonyInset, spot: colonySpot, ways: colonyWays, plan: (p: PieceInfo): readonly P2[] => groundPlan(p), pods: (p: PieceInfo): P2[][] => (p.kind === 'powerPlant' ? BAYS[p.kind]!.map(([x, z]) => round({ x, z }, 4.3)) : []) },
+  frost: { gate: FROST, inset: frostInset, spot: frostSpot, ways: frostWays, plan: (p: PieceInfo): readonly P2[] => footprintOf(p.kind)!, pods: (p: PieceInfo): P2[][] => (p.kind === 'powerPlant' ? PODS.at.map(q => round(q, PODS.r)) : []) },
 };
 const KINDS = ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant'] as const;
 const INPUTS = { plateFact: 1, sphereFact: 2, tesseractFact: 3, powerPlant: 1 };
@@ -62,8 +64,9 @@ describe.each(Object.entries(THEMES))('a Teleporter in %s', (_, t) => {
       let meet = 0;
       while (!within(wall, { x: way.at(meet).x, z: way.at(meet).z })) meet += 0.1;
       expect(meet - t.inset(p) - gate.portal, `${what}: conveyor left`).toBeGreaterThan(5);
-      // Every Control Module stands on the building, so within its walls.
+      // Every Control Module stands on the building, so within its walls, or on a pod of its own.
       expect(gap(feet[i]!, wall), `${what} and the building`).toBeGreaterThan(0);
+      for (const pod of t.pods(p)) expect(gap(feet[i]!, pod), `${what} and a Control Module's pod`).toBeGreaterThan(0);
       for (const m of [p.meeple!, { x: 0, z: 19.6 }]) expect(gap(feet[i]!, round(m, 5)), `${what} and the meeple`).toBeGreaterThan(0);
       feet.forEach((o, j) => { if (j > i) expect(gap(feet[i]!, o), `${what} and stub ${j}`).toBeGreaterThan(0); });
       for (const q of p.ports) if (q.role === 'belt') expect(gap(feet[i]!, slotCorners(q)), `${what} and the slot at ${q.pos}`).toBeGreaterThan(0);
@@ -85,20 +88,23 @@ describe.each(Object.entries(THEMES))('a Teleporter in %s', (_, t) => {
   });
 });
 
-it("no solar panel of Regolith Colony's Power Plant is in front of the Teleporter on its input, or of the conveyor behind it, at any turn", () => {
+it("no solar panel of Regolith Colony's Power Plant is in front of the Teleporter on its input, of the conveyor behind it or of the material on it, at any turn", () => {
   const p = pieceInfo('powerPlant'), s = p.stubs[0]!, way = colonyWays(p)[0]!, spot = colonySpot(p, s), c = Math.cos(spot.yaw), n = Math.sin(spot.yaw);
   let wall = 0;
   while (!within(groundPlan(p), { x: way.at(wall).x, z: way.at(wall).z })) wall += 0.1;
   const box = (x0: number, x1: number, half: number): P2[] => [[x0, -half], [x1, -half], [x1, half], [x0, half]].map(([x, z]) => ({ x: spot.x + x! * c + z! * n, z: spot.z - x! * n + z! * c }));
   const strip = (a: number, b: number): P2[] => [a, b].flatMap((e, i) => { const f = way.at(e); return [-4.5, 4.5].map(u => ({ x: f.x - f.tz * u * (i ? -1 : 1), z: f.z + f.tx * u * (i ? -1 : 1) })); });
-  // What is seen, at the heights it reaches: the Teleporter, and the conveyor in two halves (it bends).
-  const mid = (colonyInset(p) + wall) / 2, seen: [P2[], number][] = [[box(-COLONY.back, COLONY.front, COLONY.half), 3], [box(-COLONY.back, COLONY.front, COLONY.half), 7.5], [box(-COLONY.back, COLONY.front, COLONY.half), 12.5], [strip(colonyInset(p), mid), 5], [strip(mid, wall), 5]];
+  // What is seen, at the heights where it is lowest: the Teleporter's foot, the conveyor from the tile's edge to the wall, the material lying on it.
+  const seen: [P2[], number][] = [[box(-COLONY.back, COLONY.front, COLONY.half), 3], [strip(0, wall), 3 + 1.3], [round(s.material, 6.5), 3 + 1.3]];
+  // The whole field, as it stands with no belt under the piece: every row at the height of its back edge.
+  const rows = solarRuns(p, [], { x: 0, z: 19.6 }), top = 3 + FIELD.foot + FIELD.rise;
+  expect(rows.length).toBeGreaterThan(3);
   for (let turn = 0; turn < 6; turn++) {
     // Away from the viewer, as seen from the piece: what is `up` higher hides what lies this much further back.
     const a = -Math.PI / 2 + (turn * Math.PI) / 3, back = 1 / Math.tan(VIEW_ELEVATION);
-    for (const yaw of WINGS.yaws) for (const x of WINGS.at) for (const [what, h] of seen) {
-      const panel = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const u = x + (i! * WINGS.l) / 2, v = (j! * WINGS.w) / 2, d = (WINGS.y - h) * back; return { x: u * Math.cos(yaw) + v * Math.sin(yaw) + Math.cos(a) * d, z: -u * Math.sin(yaw) + v * Math.cos(yaw) + Math.sin(a) * d }; });
-      expect(gap(panel, what), `turn ${turn}, wing ${yaw}, panel ${x}`).toBeGreaterThan(0);
+    for (const r of rows) for (const [what, h] of seen) {
+      const d = (top - h) * back, row = [[r.x0, r.z - FIELD.depth / 2], [r.x1, r.z - FIELD.depth / 2], [r.x1, r.z + FIELD.depth / 2], [r.x0, r.z + FIELD.depth / 2]].map(([x, z]) => ({ x: x! + Math.cos(a) * d, z: z! + Math.sin(a) * d }));
+      expect(gap(row, what), `turn ${turn}, row at ${r.z} from ${r.x0}`).toBeGreaterThan(0);
     }
   }
 });

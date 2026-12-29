@@ -6,6 +6,7 @@ import type { Belt, BoardPiece, Buffer, PlayerId } from '../../../src/engine/sta
 import type { Material } from '../../../src/engine/config';
 import { adjAt } from '../../../src/engine/rules/flow';
 import { hexNeighbours } from '../../../src/engine/rules/pieces';
+import { PLAYER_COLOR_IDS, PLAYER_COLOR_NAME } from '../../../src/session/playerColors';
 import { APOTHEM, HEX_RADIUS, axialToWorld, pieceCells, piecePlacement, pointRole, positionsWithRole, type Bounds, type Placement } from '../../../src/table/layout';
 import boardJson from '../boards/board.json';
 import lateJson from '../boards/late.json';
@@ -45,7 +46,7 @@ export interface Stage extends BoardFile {
   readonly el: number;
 }
 
-export const VIEWS = ['lineup', 'board', 'late', 'belts', 'parts', 'seams', 'joins'] as const;
+export const VIEWS = ['lineup', 'board', 'late', 'belts', 'parts', 'owners', 'seams', 'joins'] as const;
 export type View = typeof VIEWS[number];
 
 export const KIND_NAME: Readonly<Record<PieceKind, string>> = {
@@ -255,6 +256,45 @@ function partsView(): Stage {
   return { ...none, note: 'Every part', mineCount: 1, board, belts, players: [{ id: 2, meepleOnPieceId: meepled, meepleSlotIndex: null }], shift, loose, labels, sections, cargoEvery: 40 };
 }
 
+// ── owners ──────────────────────────────────────────────────────────────────────────────────────
+
+/** Whose a building is: every kind unclaimed and claimed by each of the six players; and Power Plants at work, with what stands on them and belts under them. */
+function ownersView(): Stage {
+  const board: BoardPiece[] = [], belts: Belt[] = [], labels: { x: number; z: number; text: string }[] = [];
+  const shift = new Map<string, { x: number; z: number }>(), sections = new Map<string, Bounds>();
+  let far = 0;
+  const set = (x: number, z: number, p0: BoardPiece, text?: string): BoardPiece => {
+    far += 12;
+    const p = { ...p0, coord: { q: far * 2, r: -far } }, o = axialToWorld(p.coord);
+    board.push(p); shift.set(p.id, { x: x - o.x, z: z - o.z });
+    if (text) labels.push({ x, z: z + HEX_RADIUS + 3, text });
+    return p;
+  };
+  const kinds = ['plateFact', 'sphereFact', 'tesseractFact', 'powerPlant'] as const;
+  kinds.forEach((k, i) => {
+    for (let c = 0; c < 7; c++) set(c * 80, i * 98, piece(k, 0, 0, 0, c === 0 ? {} : { claims: [[c - 1, [3, 8, 5, 11, 6, 9][c - 1]!]] }), i === 3 ? (c === 0 ? 'Nobody\'s' : PLAYER_COLOR_NAME[PLAYER_COLOR_IDS[c - 1]!]) : undefined);
+  });
+  sections.set('colours', { minX: -38, maxX: 518, minZ: -42, maxZ: 346 });
+
+  // Power Plants at work.
+  const z = 4 * 98 + 30, on = (p: BoardPiece, list: readonly (readonly [number, number, number])[]): void => { for (const [a, b, o] of list) belts.push(belt(p, a, b, o)); };
+  const a = set(0, z, piece('powerPlant', 0, 0, 0, { claims: [[1, 8]], input: ['ore'] }), 'Material and a meeple');
+  const b = set(80, z, piece('powerPlant', 0, 0, 0, { claims: [[0, 5], [0, 9], [0, 12]], input: ['plate'], teleIn: [0] }), 'Three Control Modules, a Teleporter');
+  const c = set(160, z, piece('powerPlant', 0, 0, 0, { claims: [[3, 7]], input: ['sphere'] }), 'A belt under it');
+  on(c, [[3, 8, 3]]);
+  const d = set(240, z, piece('powerPlant', 0, 0, 0, { claims: [[2, 6], [2, 10]], input: ['ore'] }), 'Two belts that cross');
+  on(d, [[4, 11, 2], [3, 9, 1]]);
+  const e = set(320, z, piece('powerPlant', 0, 0, 0, { claims: [[4, 4]] }), 'Four belts');
+  on(e, [[2, 10, 4], [5, 9, 0], [3, 8, 1], [4, 11, 3]]);
+  const f = set(400, z, piece('powerPlant', 0, 0, 0), 'Along the whole field');
+  on(f, [[2, 5, 5]]);
+  const g = set(480, z, piece('powerPlant', 0, 0, 0, { claims: [[5, 12]] }), 'Along the yard: the field is whole');
+  on(g, [[8, 11, 5]]);
+  sections.set('plants', { minX: -38, maxX: 518, minZ: z - 42, maxZ: z + 52 });
+  const players = [{ id: 1, meepleOnPieceId: a.id }, { id: 0, meepleOnPieceId: b.id }, { id: 2, meepleOnPieceId: d.id }].map(m => ({ id: m.id as PlayerId, meepleOnPieceId: m.meepleOnPieceId, meepleSlotIndex: null }));
+  return { ...none, note: 'Whose a building is', mineCount: 1, board, belts, players, shift, labels, sections, cargoEvery: 0, el: 48 };
+}
+
 // ── seams ───────────────────────────────────────────────────────────────────────────────────────
 
 function seams(): Stage {
@@ -379,6 +419,7 @@ export function makeStage(view: View, design: Design | null): Stage {
     case 'late': return { ...none, ...(lateJson as unknown as BoardFile), cargoEvery: 160 };
     case 'belts': return beltsView();
     case 'parts': return partsView();
+    case 'owners': return ownersView();
     case 'seams': return seams();
     case 'joins': return joins();
   }

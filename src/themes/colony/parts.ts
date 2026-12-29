@@ -9,11 +9,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fitted } from '../lib/belts';
 import { buriedMesh, buriedPath, buriedShape, type BuriedLook } from '../lib/buriedPath';
-import { SLOT_END } from '../lib/underground';
+import { smoothstep } from '../lib/noise';
+import { SLOT, SLOT_END, fromEdge } from '../lib/underground';
 import { FACE_VIEWER, type Detail, type Material, type Parts, type PieceBelt, type PieceInfo, type Seat } from '../lib/types';
 import { GREEN, TAU, TOP, boltShape, dieFaces, lay, pips, roundedPoly, shade, symbolShape } from '../shared-colony/kit';
 import { ALONG, BELT, BELT_LAMP, BELT_PLAIN, C, FINISH, buried, numeralRect } from './materials';
 import { bay, tesseract, way } from './pieces';
+import { FIELD } from './plan';
 import { TILT, standing, type BaySeat, type Screen } from './seats';
 import { Bag, Kit, box, cyl, disc, flat, ring, rod, stone, tie, trough } from './shapes';
 
@@ -22,7 +24,7 @@ const quad = (w: number, d: number): THREE.BufferGeometry => new THREE.PlaneGeom
 // ── Belt ────────────────────────────────────────────────────────────────────────────────────────
 
 /** One mesh of the one conveyor material: the trough in the owner's colour and its ties. */
-function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
+function belt(b: PieceBelt, p: PieceInfo, detail?: Detail): THREE.Object3D {
   const k = new Kit(detail), w = BELT.width / 2, plain = [0, BELT_PLAIN] as const;
   if (b.buried) {
     // Under the ground: only its two ends are to be seen, each going down into its slot.
@@ -44,7 +46,9 @@ function belt(b: PieceBelt, _p: PieceInfo, detail?: Detail): THREE.Object3D {
   const out = k.build('belt');
   if (b.buried) {
     const y = TOP + 0.06 + b.index * 0.04;
-    out.add(buriedMesh(buriedPath(b, y, b.planned ? PLANNED : PATH, detail), buried));
+    // A route that is only planned across a Power Plant is shown over its solar panels, which stand there until the belt is laid.
+    const over = b.planned && p.kind === 'powerPlant' ? (s: number): number => (FIELD.foot + FIELD.rise + 0.5) * smoothstep(SLOT.lip - 1, SLOT.lip + 3, fromEdge(b, s)) : undefined;
+    out.add(buriedMesh(buriedPath(b, y, b.planned ? PLANNED : PATH, detail, over), buried));
   }
   return out;
 }

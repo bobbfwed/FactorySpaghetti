@@ -2,9 +2,9 @@
 // page, not part of the build. Guide: README.md here.
 //
 //   design=<id>   a folder of ./designs, or `current` (today's printed models)
-//   view=         lineup | board | late | belts | parts | seams | joins
+//   view=         lineup | board | late | belts | parts | owners | seams | joins
 //   az, el        camera turn and height angle in degrees; zoom (1 = everything fits); cx, cz (mm)
-//   focus=        a section of the view (parts: belts, buildings, small), a kind (tesseractFact, or
+//   focus=        a section of the view (parts: belts, buildings, small; owners: colours, plants), a kind (tesseractFact, or
 //                 tesseractFact:2 for the second), or a piece's number
 //   t=            the moment of the animation, in seconds, held still; nohud=1 hides the controls;
 //                 cargo=0 no material on the belts; labels=0; detail=far: what the game draws zoomed out
@@ -191,7 +191,7 @@ select.onchange = (): void => { void go({ design: select.value }, true).then(rem
 for (const v of VIEWS) {
   const b = document.createElement('button');
   b.dataset['view'] = v;
-  b.textContent = { lineup: 'Pieces', board: 'Board', late: 'Late game', belts: 'Belts', parts: 'Parts', seams: 'Seams', joins: 'Joins' }[v];
+  b.textContent = { lineup: 'Pieces', board: 'Board', late: 'Late game', belts: 'Belts', parts: 'Parts', owners: 'Owners', seams: 'Seams', joins: 'Joins' }[v];
   b.onclick = (): void => { void go({ view: v }, false).then(remember); };
   $('views').append(b);
 }

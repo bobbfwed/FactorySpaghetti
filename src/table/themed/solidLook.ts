@@ -362,18 +362,22 @@ export class SolidLook implements Look {
 
   variantOf(piece: PieceLike): number { return hashString(piece.id) % variantsOf(this.design, kindOf(piece)); }
 
-  /** A piece's shape: its kind and variant, and (if the design looks at them) the belts lying on it. */
-  private pieceKey(piece: PieceLike, belts: readonly BoardBelt[], filled: number, variant = this.variantOf(piece)): { key: string; make: Make } {
+  /**
+   * A piece's shape: its kind and variant, how many Control Modules stand on it and whose they are
+   * (`owner`: that player's colour, null on a building nobody has claimed), and (if the design looks
+   * at them) the belts lying on it.
+   */
+  private pieceKey(piece: PieceLike, belts: readonly BoardBelt[], filled: number, variant = this.variantOf(piece), owner: string | null = null): { key: string; make: Make } {
     const kind = kindOf(piece), face = `${kind}|${variant}`, info = pieceInfo(kind);
     const on = this.beltless.get(face) ? [] : belts;
-    const key = `piece|${face}|${filled}|${on.map(b => `${b.from}>${b.to}${b.owner}${this.endsOf(b)}`).join(',')}`;
+    const key = `piece|${face}|${filled}${owner ?? ''}|${on.map(b => `${b.from}>${b.to}${b.owner}${this.endsOf(b)}`).join(',')}`;
     return {
       key,
       make: (d): THREE.Object3D => {
         // Told by whether it is looked at at all: a blank without belts in its art is shared.
         let looked = false;
         const seen = new Proxy<readonly PieceBelt[]>(on, { get: (t, k, r): unknown => { looked = true; return Reflect.get(t, k, r) as unknown; } });
-        const root = this.design.build(info, variant, pieceRng(kind, variant), seen, filled, d);
+        const root = this.design.build(info, variant, pieceRng(kind, variant), seen, filled, d, owner);
         if (!looked && kind === 'blank') this.beltless.set(face, true);
         return root;
       },
@@ -383,7 +387,7 @@ export class SolidLook implements Look {
   tile(piece: PieceLike, m: THREE.Matrix4, on: BoardPiece | null): void {
     const at = _tile.copy(m), game = this.frame?.game ?? null;
     const belts = on && game ? this.belts_.of(game).byPiece.get(piece.id) ?? [] : [];
-    const { key, make } = this.pieceKey(piece, belts, on?.claims.length ?? 0);
+    const { key, make } = this.pieceKey(piece, belts, on?.claims.length ?? 0, undefined, this.ownerOf(on));
     const s = this.shape(key, on ? piece.id : null, 'piece', make);
     if (!s) {
       // Not built yet: a plain slab in its place.
@@ -396,6 +400,12 @@ export class SolidLook implements Look {
     // Turning over: the plain underside closes it (a design builds nothing there).
     if (!on && tilted(at)) this.slabs.push(_m.copy(at).multiply(_r.makeScale(1, 0.1, 1)), this.slabColors[0]);
     if (on) this.bodies.set(piece.id, { shape: s, at: piecePlacement(on) });
+  }
+
+  /** The colour of the player who has claimed a building (all its Control Modules are one player's), as that player's Control Modules and meeple have it; null: nobody has, or it does not lie on the board. */
+  private ownerOf(on: BoardPiece | null): string | null {
+    const claim = on?.claims[0];
+    return claim && this.frame ? `#${this.frame.colorOf(claim.ownerId).getHexString()}` : null;
   }
 
   /** The conveyors of a building's inputs and outputs. One with a Teleporter on it goes no further than that. */

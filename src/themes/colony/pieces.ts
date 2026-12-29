@@ -1,5 +1,5 @@
 // Regolith Colony: the board pieces. A lunar base: cratered regolith, white and foil-wrapped pressure
-// hulls, domes, solar wings. A door in a wall is an input or the output of that building, nothing else:
+// hulls, domes, a field of solar panels. A door in a wall is an input or the output of that building, nothing else:
 // belts that cross its piece run under the ground, from a slot at one edge to a slot at the other
 // (lib/underground.ts).
 //
@@ -15,10 +15,10 @@ import { clamp, edgeFrame, hashString, makeRng, smoothstep } from '../lib/noise'
 import type { Detail, Material, P2, PieceBelt, PieceInfo, Port, Stub } from '../lib/types';
 import { GREEN, TAU, TOP, boltShape, keepClear, lid, ngon, outside, pathBelt, pathDistance, plusShape, recipeSymbols, rectShape, reversed, stackedSquares, symbolShape, walls, type Clear } from '../shared-colony/kit';
 import { beltRoom, groundOf, type Ground, type GroundSpec } from './ground';
-import { BELT, C, FINISH, PANEL, SOLAR, SURFACE, ground as groundMaterial } from './materials';
-import { DOME, GATE, WINGS, groundPlan, insetOf, ways } from './plan';
+import { BELT, C, FINISH, PANEL, SOLAR, SURFACE, ground as groundMaterial, type UV } from './materials';
+import { DOME, FIELD, GATE, INVERTER, POWER_SIGN, groundPlan, insetOf, solarRuns, ways } from './plan';
 import { Kit, box, cap, crossFace, cyl, disc, flat, ring, rod, stone, sweep, ties, trough } from './shapes';
-import { BAYS, ROOF, VAULT, around } from './seats';
+import { BAYS, ROOF, VAULT } from './seats';
 
 /** The roof of every building's ground floor. */
 const WALL_TOP = 11.6;
@@ -164,6 +164,12 @@ function signs(k: Kit, p: PieceInfo): void {
 
 interface Ctx {
   readonly k: Kit; readonly on: boolean; readonly variant: number;
+  /**
+   * Whose building it is, shown on the building itself: the band round its walls, dark while nobody
+   * has claimed it, is in the owner's colour, with the finish that player's belts and Control Modules
+   * have. `owner`: that colour, or null.
+   */
+  readonly band: string; readonly finish: UV; readonly owner: string | null;
   /** Clear of the building's own conveyors: a window may be there. */
   readonly free: (x: number, z: number) => boolean;
 }
@@ -232,7 +238,10 @@ export function tesseract(size: number, detail: Detail | undefined, corner = tru
 //   Plate Factory      a low vaulted rolling hall, the bays in a row on its ridge, a mill stand at one end;
 //   Sphere Factory     one great dome straight from the ground, the bays as three turrets round its skirt;
 //   Tesseract Factory  three stepped levels under a caged, turning nested cube, the bays on three foil drums along its front;
-//   Power Plant        a small dark drum under two solar wings, the bays in a triangle round the mast.
+//   Power Plant        no building: a field of low solar panels in rows, with a small inverter house where
+//                      the way in ends and the bays on three low pods among the panels.
+// Whose a building is shows on the building: the dark band round its walls (and round the dome, the
+// tower, the pods) takes the owner's colour, and so do the frames of the solar panels.
 
 const L2 = ROOF + 5.4, L3 = L2 + 6;
 
@@ -241,7 +250,7 @@ function shell(c: Ctx, plan: readonly P2[], o: { hull?: string; roof?: string; r
   const { k } = c;
   k.hull.add(lid(plan, TOP + 0.06, 1, 1.07), C.steel, null, FINISH.rock);
   k.hull.add(walls(plan, TOP, WALL_TOP), o.hull ?? C.white);
-  k.hull.add(walls(grown(plan, 1.006), TOP + 5.2, TOP + 8.1), C.dark);
+  k.hull.add(walls(grown(plan, 1.006), TOP + 5.2, TOP + 8.1), c.band, null, c.finish);
   k.hull.add(walls(grown(plan, 1.012), TOP, TOP + 2.2), C.foil, null, FINISH.foil);
   k.hull.add(lid(plan, ROOF, 1, 1.03), o.roof ?? C.roof);
   k.hull.add(walls(grown(plan, 1.03), WALL_TOP, ROOF), o.rim ?? C.grey);
@@ -253,7 +262,7 @@ function shell(c: Ctx, plan: readonly P2[], o: { hull?: string; roof?: string; r
 function storey(c: Ctx, plan: readonly P2[], y0: number, y1: number, o: { hull?: string; roof?: string; gap?: number } = {}): void {
   const { k } = c;
   k.hull.add(walls(plan, y0, y1 - 0.7), o.hull ?? C.white);
-  k.hull.add(walls(grown(plan, 1.008), y0 + 1.5, y0 + 3.7), C.dark);
+  k.hull.add(walls(grown(plan, 1.008), y0 + 1.5, y0 + 3.7), c.band, null, c.finish);
   k.hull.add(lid(plan, y1, 1, 1.04), o.roof ?? C.roof);
   k.hull.add(walls(grown(plan, 1.04), y1 - 0.7, y1), C.grey);
   if (!k.far) k.hull.add(walls(grown(plan, 1.048), y1 - 0.55, y1 - 0.15), C.trim);
@@ -310,8 +319,20 @@ function sphereHull(c: Ctx, plan: readonly P2[]): void {
   // Foil round its foot, a trim line above it, a band of glass high up.
   k.hull.add(walls(ngon(sides, r + 0.12), TOP, TOP + 2.6), C.foil, null, FINISH.foil);
   k.hull.add(walls(ngon(sides, r + 0.05), TOP + 2.6, TOP + 3.15), C.trim);
-  const band = cyl(9.62, 1.7, sides, { top: 7.8, caps: 'none' });
-  if (c.on) k.lamp.add(band, C.warm, { y: cy + 12.15 }); else k.hull.add(band, C.dark, { y: cy + 12.15 }, FINISH.gloss);
+  if (c.owner) {
+    // Claimed: the band is the owner's, broader, and the light shows through a row of windows in it.
+    const y0 = cy + 10.9, y1 = cy + 13.85, r0 = 11.05, r1 = 7.8, slant = Math.hypot(r0 - r1, y1 - y0), out = 0.07, panes = k.n(12, 8);
+    k.hull.add(cyl(r0, y1 - y0, sides, { top: r1, caps: 'none' }), c.band, { y: y0 }, c.finish);
+    for (let i = 0; i < panes; i++) {
+      const a = ((i + 0.5) / panes) * TAU, cs = Math.cos(a), sn = Math.sin(a), half = k.far ? 1.5 : 1.15;
+      const at = (t: number, u: number): [number, number, number] => { const r = r0 + (r1 - r0) * t + (out * (y1 - y0)) / slant; return [cs * r - sn * u, y0 + (y1 - y0) * t + (out * (r0 - r1)) / slant, sn * r + cs * u]; };
+      const pane = [at(0.24, half), at(0.24, -half), at(0.76, -half * 0.8), at(0.76, half * 0.8)];
+      if (c.on && i % 5 !== 2) k.lamp.face(pane, i % 4 === 0 ? C.light : C.warm); else k.hull.face(pane, C.glassOff, FINISH.gloss);
+    }
+  } else {
+    const band = cyl(9.62, 1.7, sides, { top: 7.8, caps: 'none' });
+    if (c.on) k.lamp.add(band, C.warm, { y: cy + 12.15 }); else k.hull.add(band, C.dark, { y: cy + 12.15 }, FINISH.gloss);
+  }
   // The cap, with its beacon.
   k.hull.add(cyl(c.variant === 1 ? 2.8 : 3.6, 0.9, k.n(12, 8)), C.grey, { y: cy + r - 0.35 });
   const beacon = disc(c.variant === 1 ? 1.8 : 2.4, k.n(12, 8));
@@ -355,7 +376,7 @@ function tesseractHull(c: Ctx, plan: readonly P2[], detail: Detail | undefined):
   k.hull.add(cap(4, round, k.n(4, 2)), C.white, { x: tx, y: ROOF + 6.4, z: sz });
   k.hull.add(cyl(4.06, 0.5, round, { caps: 'none' }), C.trim, { x: tx, y: ROOF + 4.4, z: sz });
   k.hull.add(box(7, 8.6, 7.6), C.white, { x: sx, y: ROOF, z: sz }, k.far ? FINISH.paint : PANEL);
-  k.hull.add(box(7.1, 1.9, 7.7), C.dark, { x: sx, y: ROOF + 4.6, z: sz });
+  k.hull.add(box(7.1, 1.9, 7.7), c.band, { x: sx, y: ROOF + 4.6, z: sz }, c.finish);
   for (const dz of [-2, 0, 2]) for (const side of [-1, 1]) {
     const at = { x: sx + side * 3.58, y: ROOF + 5.55, z: sz + dz, yaw: (side * Math.PI) / 2 }, pane = new THREE.PlaneGeometry(1.2, 1.2);
     if (c.on) k.lamp.add(pane, C.warm, at); else k.hull.add(pane, C.glassOff, at, FINISH.gloss);
@@ -385,38 +406,50 @@ function tesseractHull(c: Ctx, plan: readonly P2[], detail: Detail | undefined):
   return spin;
 }
 
-/** Power Plant: a small dark drum under two solar wings on a mast. Its sign (the bolt and the plus) is a panel of one wing: nothing can ever stand in front of it. */
-function powerHull(c: Ctx, plan: readonly P2[]): void {
-  const { k } = c, glow = c.on ? C.power : '#6d6426', y = WINGS.y - 0.5;
-  shell(c, plan, { hull: '#6b737e', roof: C.steel, rim: C.dark });
-  k.lamp.add(ring(10.5, 11.15, k.n(16, 10)), glow, { y: ROOF + 0.05 });
-  // The mast, and from its head two booms with a wing on each, braced from below.
-  k.hull.add(cyl(1.7, y - ROOF + 0.4, k.n(8, 6), { top: 1.1 }), C.grey, { y: ROOF });
-  k.lamp.add(cyl(1.62, 0.6, k.n(8, 6), { top: 1.52, caps: 'none' }), glow, { y: ROOF + 3 });
-  for (const yaw of WINGS.yaws) {
-    const turn = new THREE.Matrix4().makeRotationY(yaw), on = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.applyMatrix4(turn);
-    // Solar cells; the outer panel of the east wing is the sign.
-    WINGS.at.forEach((x, i) => {
-      const sign = yaw === 0 && i === 1, m = turn.clone().multiply(new THREE.Matrix4().makeTranslation(x, WINGS.y, 0)).multiply(new THREE.Matrix4().makeRotationX(sign ? 0 : 0.2)), { l, w } = WINGS;
-      if (!sign) { k.hull.add(box(l, 0.45, w, true).translate(0, -0.22, 0), C.cells, m, SOLAR); return; }
-      k.hull.add(box(l, 0.5, w, true).translate(0, -0.25, 0), C.sign, m);
-      k.hull.add(box(l + 0.4, 0.3, w + 0.4, true).translate(0, -0.45, 0), C.shell, m);
-      k.lamp.add(flat(boltShape(8)).translate(-0.1, 0.3, 1.1), C.power, m);
-      k.lamp.add(flat(plusShape(3, 0.9)).translate(1.9, 0.3, -3), C.light, m);
-    });
-    k.hull.add(on(rod([0, y, 0], [WINGS.end - 0.4, y, 0], 0.7)), C.grey);
-    k.hull.add(on(rod([1.2, ROOF + 3.6, 0], [16, y - 0.2, 0], 0.36)), C.grey);
-    k.lamp.add(on(stone(0.5, false).translate(WINGS.end, y + 0.6, 0)), C.cold);
+/**
+ * Power Plant: a solar field, and no building. Rows of low panels fill the piece, all leaning the same
+ * way; where a belt runs under the piece its panels are left out, so the belt's path shows on the ground
+ * from slot to slot. Among the rows stand only what the game needs: the small inverter house the way in
+ * ends in, three pods for the Control Modules, the sign (the bolt and the plus) lying in the east.
+ * Whose it is shows on the frames of all the panels, and on the bands of the inverter and the pods.
+ */
+function powerField(c: Ctx, p: PieceInfo, plan: readonly P2[], belts: readonly PieceBelt[]): void {
+  const { k } = c, glow = c.on ? C.power : '#6d6426', { x: ix, z: iz } = INVERTER;
+  // The inverter: a lamp in the colour of power on its roof, lit when the plant runs.
+  shell(c, plan);
+  k.lamp.add(ring(2.3, 3.1, k.n(12, 8)), glow, { x: ix, y: ROOF + 0.05, z: iz });
+  if (c.variant === 1) k.hull.add(cap(1.9, k.n(10, 6), k.n(4, 2)), C.foil, { x: ix, y: ROOF + 0.2, z: iz }, FINISH.foil);
+  else mast(c, ix, iz, 3, ROOF, glow);
+
+  // The rows: each a low wedge in the frame's colour, a panel of cells let into its face for every unit.
+  const { depth, foot, rise } = FIELD, frame = c.owner ?? C.shell, y0 = TOP + foot, y1 = y0 + rise, low = TOP - 0.2;
+  const slope = Math.hypot(depth, rise), up = (0.05 * depth) / slope, out = (0.05 * rise) / slope;
+  for (const r of solarRuns(p, belts, MEEPLE)) {
+    const { x0, x1 } = r, zf = r.z + depth / 2, zb = r.z - depth / 2;
+    k.hull.face([[x0, y0, zf], [x1, y0, zf], [x1, y1, zb], [x0, y1, zb]], frame, c.finish);
+    k.hull.face([[x1, low, zb], [x0, low, zb], [x0, y1, zb], [x1, y1, zb]], frame, c.finish);
+    k.hull.face([[x0, low, zf], [x1, low, zf], [x1, y0, zf], [x0, y0, zf]], frame, c.finish);
+    k.hull.face([[x0, low, zb], [x0, low, zf], [x0, y0, zf], [x0, y1, zb]], frame, c.finish);
+    k.hull.face([[x1, low, zf], [x1, low, zb], [x1, y1, zb], [x1, y0, zf]], frame, c.finish);
+    for (const q of r.cells) {
+      // The frame shows round every panel: at its long edges, and between it and the next.
+      const a = q.x0 + (q.u0 === 0 ? 0.4 : 0.25), b = q.x1 - (q.u1 === 1 ? 0.4 : 0.25), at = (x: number, t: number): [number, number, number] => [x, y0 + rise * t + up, zf - depth * t + out];
+      const u0 = SOLAR[0] + (SOLAR[2] - SOLAR[0]) * q.u0, u1 = SOLAR[0] + (SOLAR[2] - SOLAR[0]) * q.u1;
+      k.hull.face([at(a, 0.13), at(b, 0.13), at(b, 0.87), at(a, 0.87)], C.cells, undefined, [[u0, SOLAR[1]], [u1, SOLAR[1]], [u1, SOLAR[3]], [u0, SOLAR[3]]]);
+    }
   }
-  if (c.variant === 1 && !k.far) {
-    // Radiator fins round the mast.
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; k.hull.add(box(2.6, 2.8, 0.26), C.white, { x: Math.cos(a) * 2.6, y: ROOF + 4.2, z: -Math.sin(a) * 2.6, yaw: a }); }
+
+  // A pod for each Control Module: low, with its band.
+  for (const [x, z, y] of BAYS['powerPlant']!) {
+    const n = k.n(12, 8);
+    k.hull.add(cyl(4.2, y - 0.8 - TOP, n, { top: 3.75, caps: 'none' }), C.shell, { x, y: TOP - 0.3, z });
+    k.hull.add(cyl(4.14, 1.6, n, { top: 3.99, caps: 'none' }), c.band, { x, y: TOP + 1.3, z }, c.finish);
   }
-  // Cells between the bays, a lit ring on each.
-  for (const q of around(3, 7.9, Math.PI / 2)) {
-    k.hull.add(cyl(1.5, 2.6, k.n(8, 6)), C.white, { x: q.x, y: ROOF, z: q.z });
-    k.lamp.add(cyl(1.55, 0.45, k.n(8, 6), { caps: 'none' }), glow, { x: q.x, y: ROOF + 1.6, z: q.z });
-  }
+
+  // The sign: on the ground, where nothing can ever stand on it.
+  const yb = board(k, POWER_SIGN.x, POWER_SIGN.z, POWER_SIGN.hx * 2, POWER_SIGN.hz * 2, C.sign);
+  k.lamp.add(flat(boltShape(8.6)), C.power, { x: POWER_SIGN.x - 0.4, y: yb, z: POWER_SIGN.z + 1 });
+  k.lamp.add(flat(plusShape(3.4, 1)), C.light, { x: POWER_SIGN.x + 2.4, y: yb, z: POWER_SIGN.z - 3.1 });
 }
 
 /** Stones in the places no belt can ever reach (so they need not know the belts), each clear of what `ok` guards. Kept per kind and variant. */
@@ -473,7 +506,7 @@ export function way(p: PieceInfo, stub: Stub, teleporter: boolean, detail?: Deta
   return k.build('way');
 }
 
-function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail | undefined): THREE.Object3D {
+function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], filled: number, detail: Detail | undefined, owner: string | null): THREE.Object3D {
   const k = new Kit(detail), plan = groundPlan(p, k.far), wide = groundPlan(p), power = p.kind === 'powerPlant', dome = p.kind === 'sphereFact', on = filled > 0;
   const lanes = ways(p);
 
@@ -481,25 +514,30 @@ function building(p: PieceInfo, variant: number, belts: readonly PieceBelt[], fi
   const clear: Clear = keepClear(p, MEEPLE, lanes), at = signsAt(p), ins = recipeSymbols(p).length;
   if (ins) clear.rect(at.inX, at.inZ, 6.4, ins === 3 ? 6.6 : 4.5);
   if (p.recipe) clear.rect(at.outX, at.outZ, 5, 5).rect(boltBoard(p.power).x, at.boltZ, boltBoard(p.power).w / 2 + 0.7, 4.4);
+  if (power) clear.rect(POWER_SIGN.x, POWER_SIGN.z, POWER_SIGN.hx + 0.7, POWER_SIGN.hz + 0.7);
   const open = openSlots(p, belts), room = beltRoom(p);
   const gp = groundOf(p, variant, k.far, (): GroundSpec => ({
-    seed: hashString(`ground ${p.kind} ${variant}`), craters: 4, slots: open,
+    // No craters under a solar field: its panels stand on level ground.
+    seed: hashString(`ground ${p.kind} ${variant}`), craters: power ? 0 : 4, slots: open,
     // No crater where the path of a belt under the ground may be drawn.
     keep: (x, z, r) => outside(wide, x, z) > r * 1.75 + 5 && clear.free(x, z, r * 1.75 + 1.5) && room(x, z) > r * 1.3 + 4.6,
     shade: (x, z) => -0.1 * smoothstep(9, 1, outside(wide, x, z)),
     bare: (x, z) => outside(wide, x, z) < -3,
   }), open.map(q => q.pos).join());
-  stones(k, p, variant, gp, 3, (x, z, r) => outside(wide, x, z) > 5 + r && clear.free(x, z, r + 2.5));
+  // (And no stones among the panels.)
+  if (!power) stones(k, p, variant, gp, 3, (x, z, r) => outside(wide, x, z) > 5 + r && clear.free(x, z, r + 2.5));
 
-  const c: Ctx = { k, on, variant, free: (x, z) => lanes.every(w => pathDistance(w, x, z, 1) > 7.4) };
+  // On the inverter of a Power Plant, whose way in comes straight to the middle of one wall: no windows in that wall.
+  const free = power ? (x: number): boolean => x > INVERTER.x - INVERTER.hx + 1 : (x: number, z: number): boolean => lanes.every(w => pathDistance(w, x, z, 1) > 7.4);
+  const c: Ctx = { k, on, variant, free, owner, band: owner ?? C.dark, finish: owner ? FINISH.player : FINISH.paint };
   let spin: THREE.Object3D | null = null;
   if (p.kind === 'plateFact') plateHull(c, plan);
   else if (dome) sphereHull(c, plan);
   else if (p.kind === 'tesseractFact') spin = tesseractHull(c, plan, detail);
-  else powerHull(c, plan);
+  else powerField(c, p, plan, belts);
 
   // Inputs and the output: a hooded door for each. The conveyor through it is a thing of its own (`way`).
-  const cover = { ...DOORWAY, ...roofOf(p), shell: dome ? C.shell : power ? C.mid : C.grey }, mass = massOf(p);
+  const cover = { ...DOORWAY, ...roofOf(p), shell: dome ? C.shell : C.grey }, mass = massOf(p);
   for (const d of doorways(p)) hood(k, d.run, d.at, d.input, C.light, mass, cover);
   for (const q of p.ports) if (q.role === 'belt') { if (open.includes(q)) slot(k, q); else socket(k, q.x, q.z, q.nx, q.nz); }
 
@@ -734,9 +772,9 @@ function mine(p: PieceInfo, detail: Detail | undefined): THREE.Object3D {
   return out;
 }
 
-export function buildPiece(p: PieceInfo, variant: number, _rng: () => number, belts: readonly PieceBelt[], filled: number, detail?: Detail): THREE.Object3D {
+export function buildPiece(p: PieceInfo, variant: number, _rng: () => number, belts: readonly PieceBelt[], filled: number, detail?: Detail, owner: string | null = null): THREE.Object3D {
   // A blank must not look at its belts: the table then shares one blank among all of its kind.
   if (p.kind === 'blank') return blank(p, variant, detail);
   if (p.mineSlots.length > 0) return mine(p, detail);
-  return building(p, variant, belts, filled, detail);
+  return building(p, variant, belts, filled, detail, owner);
 }

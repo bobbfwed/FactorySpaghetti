@@ -59,6 +59,7 @@ export const claiming: Topic = {
     CLAIM_PLAY_FIGURE,
     { k: 'note', tone: 'example', t: 'With 2 Mines and 4 upgrades you can claim a building with module 5 (5 − 2 + 1 = 4) — the 1 is skipped because it is below the floor.' },
     { k: 'p', t: `You can put up to **${MAX_CLAIMS_PER_BUILDING}** of your Control Modules on the same building, so it activates on more totals. Each extra claim costs the same as a new claim.` },
+    { k: 'p', t: `With the looks ${looks3D()}, a claimed building shows its owner's color: on the band round its walls, and on a Power Plant on the frames of its solar panels.` },
     {
       k: 'details', blocks: [
         { k: 'p', t: 'Each upgrade is paid from one source. Free upgrades, Mine credits and Production Increase cannot be added together into one bigger upgrade, but you can upgrade the same building twice in a row, once from each source — for example 4 → 6 with free upgrades, then 6 → 9 with Mine credits.' },

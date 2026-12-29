@@ -287,11 +287,15 @@ export interface SolidDesign extends DesignBase {
   /**
    * Build the piece in the model frame. `belts` are the belts lying on it now, in laying order.
    * `filled`: how many Control Modules stand on it (0-3), so slots can be drawn empty or lit.
+   * `owner`: the colour ('#rrggbb') of the player whose Control Modules stand on it, the same as on
+   * that player's belts and Control Modules; null or missing while nobody has claimed it (also a piece
+   * that is only tried somewhere). A building has one owner. Show it on the building itself, in one
+   * plain colour, on a part that cannot be taken for a belt or for the rim round what may be touched.
    * The result is kept and reused for every piece with the same of all these, so it must depend on
    * nothing else (of the belts: not on `cargo`, `chainStart` or `id`). A piece whose build never
    * looks at `belts` (a blank should not) is shared by all pieces of its kind and variant.
    */
-  build(p: PieceInfo, variant: number, rng: () => number, belts: readonly PieceBelt[], filled: number, detail?: Detail): THREE.Object3D;
+  build(p: PieceInfo, variant: number, rng: () => number, belts: readonly PieceBelt[], filled: number, detail?: Detail, owner?: string | null): THREE.Object3D;
   readonly parts?: Parts;
   /** Size of the design's belts (default 6.6 x 1.5): sets how high a belt arches over one it crosses, and the corridor of tunnelMaterial. */
   readonly beltSize?: BeltSize;

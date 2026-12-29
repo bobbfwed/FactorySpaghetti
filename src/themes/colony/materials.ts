@@ -140,7 +140,7 @@ const hullSurface = values(AW, AH, (g) => {
   const put = (x: number, y: number, w: number, h: number, s: { rough: number; metal: number }): void => { g.fillStyle = `rgb(0,${level(s.rough)},${level(s.metal)})`; g.fillRect(x, y, w, h); };
   put(0, 0, AW, AH, FINISHES.paint);
   NAMES.forEach((k, i) => put(i * CELL, 0, CELL, CELL, FINISHES[k]));
-  // Solar cells: not so mirror-like that a wing turns white where it catches the sky.
+  // Solar cells: not so mirror-like that a panel turns white where it catches the sky.
   put(...SOLAR_PX, { rough: 0.5, metal: 0.12 });
 });
 /** Red: how much of its own colour a finish gives off. */

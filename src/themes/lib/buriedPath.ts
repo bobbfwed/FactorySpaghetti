@@ -22,13 +22,16 @@ const WHITE = new THREE.Color('#ffffff');
 /** How much sooner a planned path begins (mm): no slot is cut for it, so its belt goes out of sight sooner. */
 const SOONER = 3.4;
 
-/** The path between the slots, lying at height `y`, with four colour components. */
-export function buriedPath(b: PieceBelt, y: number, look: BuriedLook, detail?: Detail): THREE.BufferGeometry {
+/**
+ * The path between the slots, lying at height `y`, with four colour components. `lift`: how much higher
+ * it lies at distance s along the belt (a planned route shown over what stands on the ground there).
+ */
+export function buriedPath(b: PieceBelt, y: number, look: BuriedLook, detail?: Detail, lift?: (s: number) => number): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [], own = new THREE.Color(b.color), more = b.planned ? SOONER : 0, from = b.buried!.from - more, to = b.buried!.to + more, far = detail === 'far', h = look.half;
   /** A strip from s0 to s1 between two distances from the middle line. */
   const strip = (s0: number, s1: number, w0: number, w1: number, up: number, c: THREE.Color, a: number, step: number): void => {
     const n = Math.max(1, Math.ceil((s1 - s0) / step)), k = look.premultiplied ? a : 1;
-    const at = (s: number, w: number): readonly [number, number, number] => { const f = b.at(s); return [f.x - f.tz * w, y + up, f.z + f.tx * w]; };
+    const at = (s: number, w: number): readonly [number, number, number] => { const f = b.at(s); return [f.x - f.tz * w, y + up + (lift?.(s) ?? 0), f.z + f.tx * w]; };
     for (let i = 0; i < n; i++) {
       const p = s0 + ((s1 - s0) * i) / n, q = s0 + ((s1 - s0) * (i + 1)) / n, A = at(p, w0), B = at(p, w1), C = at(q, w1), D = at(q, w0);
       pos.push(...A, ...B, ...C, ...A, ...C, ...D);
@@ -45,7 +48,7 @@ export function buriedPath(b: PieceBelt, y: number, look: BuriedLook, detail?: D
   const m = Math.max(1, Math.round((to - from) / ARROWS)), light = own.clone().lerp(WHITE, 0.7), k = look.premultiplied ? look.arrow : 1;
   for (let i = 0; i < m; i++) {
     const s = from + ((to - from) * (i + 0.5)) / m, f = b.at(s), a = h * 0.52, t = 1.5;
-    const p = (u: number, w: number): readonly [number, number, number] => [f.x + f.tx * u - f.tz * w, y + 0.02, f.z + f.tz * u + f.tx * w];
+    const p = (u: number, w: number): readonly [number, number, number] => [f.x + f.tx * u - f.tz * w, y + 0.02 + (lift?.(s) ?? 0), f.z + f.tz * u + f.tx * w];
     for (const side of [-1, 1]) {
       // One arm: its tip on the middle line, its end back and out.
       const tip = p(1.5, 0), tipIn = p(1.5 - t, 0), end = p(1.5 - a, side * a), endIn = p(1.5 - a - t, side * a);
