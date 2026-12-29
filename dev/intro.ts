@@ -3,6 +3,7 @@
 //   /dev/intro.html?step=N        (0-based; default 0)
 //   &players=3                    the version for a game of this many players (default: no game known)
 //   &start=1                      as at the start of a game ("Skip introduction", "Start playing")
+//   &turn=T                       every board seen turned by T 60-degree steps (to try a view)
 //   &motion=stills|fast|normal    override the device's animation setting
 // Sets window.__intro to the open overlay (intro/viewer.ts IntroView) and window.__ready once the
 // step's picture has settled (or at once without motion). A list of every step is shown under the
@@ -24,7 +25,9 @@ declare global {
 const params = new URLSearchParams(location.search);
 const root = document.getElementById('app')!;
 const players = params.get('players');
-const built = buildIntro(INTRO, introGroup(players ? Number(players) : null));
+const built0 = buildIntro(INTRO, introGroup(players ? Number(players) : null));
+const turn = params.get('turn');
+const built = turn === null ? built0 : { ...built0, boards: built0.boards.map(b => ({ ...b, example: { ...b.example, turn: Number(turn) }, portraitTurn: Number(turn) })) };
 document.body.style.cssText = 'background:#141416;color:#f3f1ec;font:15px/1.5 system-ui,sans-serif;padding:16px';
 root.innerHTML = `<h1 style="font-size:20px">Introduction: ${built.steps.length} steps</h1><ol start="0">${built.steps.map(s =>
   `<li><a style="color:#e8b730" href="?step=${s.index}">${s.sceneTitle}</a>: ${s.caption}</li>`).join('')}</ol>`;

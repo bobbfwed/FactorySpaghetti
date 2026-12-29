@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BONUS_KINDS, BONUS_THRESHOLDS, PLAYER_COUNTS, bonusInPlay, tesseractsToWin,
 } from '../../../engine/config';
+import { shown } from '../pauses';
 import { buildIntro } from '../build';
 import { INTRO } from '../content';
 import {
@@ -46,11 +47,11 @@ describe('the introduction for the number of players', () => {
         expect(s.lineId).toMatch(new RegExp(`\\.${g}$`));
       });
       const cap = (scene: string, k = 0): string => b.steps.filter(s => s.sceneId === scene)[k]!.caption;
-      expect(cap('goal')).toBe(goalCaption(g as 'few' | 'many'));
+      expect(cap('goal')).toBe(shown(goalCaption(g)));
       expect(cap('goal')).toContain(`show ${tesseractsToWin(n)} Tesseracts on their own turn wins`);
       expect(cap('win')).toContain(`show ${tesseractsToWin(n)} Tesseracts on their own turn wins.`);
-      expect(cap('bonuses', 0)).toBe(bonusCaption(g));
-      expect(cap('bonuses', 1)).toBe(bonusRulesCaption(g));
+      expect(cap('bonuses', 0)).toBe(shown(bonusCaption(g)));
+      expect(cap('bonuses', 1)).toBe(shown(bonusRulesCaption(g)));
       for (const k of BONUS_KINDS) {
         const name = { investor: 'The Investor', beltWeaver: 'Belt Weaver', factoryEmpire: 'Factory Empire' }[k];
         if (bonusInPlay(n, k)) expect(cap('bonuses', 1)).toContain(`${name}`);
@@ -73,8 +74,8 @@ describe('the introduction for the number of players', () => {
   });
 
   it('with no game known it says both: 4 Tesseracts, or 3 with 5 or more players, and Belt Weaver not available with 5 or more', () => {
-    expect(winCaption('any')).toBe('The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or more players. Bonus Tesseracts count together with the Tesseracts you make.');
-    expect(bonusRulesCaption('any')).toBe('The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8, and is not available with 5 or more players. Factory Empire needs the most buildings claimed, at least 6.');
+    expect(shown(winCaption('any'))).toBe('The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or more players. Bonus Tesseracts count together with the Tesseracts you make.');
+    expect(shown(bonusRulesCaption('any'))).toBe('The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8, and is not available with 5 or more players. Factory Empire needs the most buildings claimed, at least 6.');
     expect(winRows('any').map(r => [r.players, r.toWin])).toEqual([['2 to 4', 4], ['5 or more', 3]]);
   });
 
@@ -88,7 +89,7 @@ describe('the introduction for the number of players', () => {
 
   it('captions are plain sentences, short enough to read aloud', () => {
     for (const g of ['any', 'few', 'many'] as const) {
-      for (const c of [bonusCaption(g), bonusRulesCaption(g), winCaption(g)]) {
+      for (const c of [goalCaption(g), bonusCaption(g), bonusRulesCaption(g), winCaption(g)].map(shown)) {
         expect(c.length, c).toBeLessThanOrEqual(g === 'any' ? 220 : 185);
         expect(c).not.toMatch(/[()→+=]/);
       }

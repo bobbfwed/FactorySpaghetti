@@ -481,7 +481,7 @@ export class IntroView {
     const still = !play || this.motion === 'stills';
     // The flat pictures' CSS delays and durations are scaled by --k: the introduction's time scale.
     const k = this.motion === 'stills' ? INTRO_SLOWDOWN : introTimeScale(this.motion);
-    const el = flatPicture(step.picture.flat, this.mats, still, k, this.intro.group);
+    const el = flatPicture(step.picture.flat, this.mats, still, k, this.intro.group, step.picture.rowsAt);
     this.picHost.replaceChildren(el);
     if (!still) {
       this.moving = true;
@@ -533,7 +533,9 @@ export class IntroView {
     const ex = { ...example, aspect: 16 / 9 };
     const pic = h('div', { class: 'g-pic g-scene g-playpic in-pic' });
     const side = h('div', { class: 'g-pside in-side', attrs: { 'aria-hidden': 'true' } });
-    const wrap = h('div', { class: `in-board${ex.side ? ' has-side' : ''}` }, pic, side);
+    const { closeUp } = this.intro.boards[n]!;
+    const wrap = h('div', { class: `in-board${ex.side ? ' has-side' : ''}` }, pic, side,
+      closeUp ? h('div', { class: 'in-closeup', attrs: { 'aria-hidden': 'true' } }, this.mats.piece(closeUp.model, 'in-near', h('span')), h('span', { text: closeUp.name })) : null);
     this.picHost.replaceChildren(wrap);
     // A board wider than high is turned on a picture taller than wide (a phone held upright).
     const portrait = pic.clientWidth > 0 && pic.clientWidth < pic.clientHeight * 0.9;

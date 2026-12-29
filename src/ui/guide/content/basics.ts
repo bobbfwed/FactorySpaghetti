@@ -125,7 +125,7 @@ export const screen: Topic = {
       k: 'list', items: [
         '**The turn bar** shows whose turn it is, the four steps of a turn with the current one marked, the round number, and any countdown.',
         '**Other players**: a chip for each opponent with their materials, Power Tokens, cards and belts. Tap one for everything about that player.',
-        '**The round buttons** at the top right: the bulb, which turns [[screen#tutorial|Tutorial mode]] on and off, **Turn the table anticlockwise** and **Turn the table clockwise** (the two curved arrows), **Re-centre**, **Top-down view** (a view from straight above), and the book, which opens this **Game guide**. Turning the table keeps the board in the part of the screen your panels leave free.',
+        '**The round buttons** at the top right: the bulb, which turns [[screen#tutorial|Tutorial mode]] on and off, **Turn the table counterclockwise** and **Turn the table clockwise** (the two curved arrows), **Re-center**, **Top-down view** (a view from straight above), and the book, which opens this **Game guide**. Turning the table keeps the board in the part of the screen your panels leave free.',
         '**The game menu** (the ☰ button): **Copy save link**, **Download save file**, **Share save…**, **Save replay**, **Watch this game again**, **Report a rules problem**, **Autoplay my seat** (a bot plays for you), **Switch to the text view**, **Game guide**, the animation, sound, [[screen#voice|voice]] and vibration settings, and **Leave game**. The version of the game is shown at its foot.',
       ],
     },
@@ -141,7 +141,7 @@ export const screen: Topic = {
       ],
     },
     { k: 'h', t: 'The bank' },
-    { k: 'p', t: 'The bank sells a **Belt**, a **Leverage card**, a **Mine** and a **Teleporter**, each with its price in material value, and has **Exchange** for breaking materials down. On a desktop the bank sits at the top right; on a phone it is in the **Tray** tab. A greyed item tells you why when you tap it. See [[bank|The bank]].' },
+    { k: 'p', t: 'The bank sells a **Belt**, a **Leverage card**, a **Mine** and a **Teleporter**, each with its price in material value, and has **Exchange** for breaking materials down. On a desktop the bank sits at the top right; on a phone it is in the **Tray** tab. A grayed item tells you why when you tap it. See [[bank|The bank]].' },
     { k: 'h', t: 'The reference tabs' },
     { k: 'p', t: 'On a desktop, the tabs on the right edge open the **Log** (everything that has happened), the **Rules** reference (one page with the current prices), and **Bonuses** (who holds each bonus card). On a phone they are in the sheet.' },
     { k: 'h', t: 'Using the table' },
@@ -184,13 +184,13 @@ export const starting: Topic = {
       k: 'list', items: [
         `The host chooses the number of players (${listWords(PLAYER_COUNTS.map(String), 'or')}) and fills empty seats with bots (**Add bot**). Each bot seat has buttons for its level (**Easy**, **Medium** or **Hard**); everyone sees the level on the seat. See [[online#bots|Bots]].`,
         'A bot seat is named after its level ("Medium Bot", "Medium Bot 2"), and is renamed when the host changes its level. A player\'s seat handed to a bot keeps the player\'s name.',
-        'Everyone picks a colour.',
+        'Everyone picks a color.',
         'Players press **Ready**; the host presses **Start** once everyone is ready.',
         'The host also sets the bot speed and the timers. See [[online#timers|Timers]].',
         '**Start with the introduction** (the host\'s switch): every player watches the introduction for new players before the first move, and the game waits until all have finished or skipped it; the host can press **Start without waiting**. In a solo game it is on to begin with until you have seen the introduction once.',
       ],
     },
-    { k: 'p', t: 'A solo game opens on its **Game set-up** screen instead: the number of players, the bot speed, the three timers (all off to begin with), your colour, and the level of each opponent (Easy, Medium or Hard; Medium to begin with), then **Start**. During a solo game, **Pause game** in the game menu stops everything until you press **Resume**.' },
+    { k: 'p', t: 'A solo game opens on its **Game set-up** screen instead: the number of players, the bot speed, the three timers (all off to begin with), your color, and the level of each opponent (Easy, Medium or Hard; Medium to begin with), then **Start**. During a solo game, **Pause game** in the game menu stops everything until you press **Resume**.' },
     { k: 'h', t: 'What the game sets up for you', id: 'setup' },
     {
       k: 'steps', items: [

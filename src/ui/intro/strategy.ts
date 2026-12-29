@@ -12,6 +12,7 @@
 import { FACTORY_POWER_COST } from '../../engine/config';
 import type { PlayStart, ScenePiece, SceneBelt } from '../guide/figures/types';
 import type { BoardPart } from './types';
+import { BRIEF, ITEM, spokenList } from './pauses';
 
 /** Control Modules: one number per factory, so each run below is one roll of the one die. */
 export const STRATEGY_MODULES = { pfa: 3, pfb: 4, sf: 5, tf: 6 } as const;
@@ -66,6 +67,6 @@ export const STRATEGY_BUILD: readonly BoardPart[] = [
 
 // ── Captions (read aloud: plain sentences, no symbols or parentheses) ──
 
-export const STRATEGY_LINE_CAPTION = 'The simplest way to manufacture Tesseracts: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.';
-export const STRATEGY_RUN_CAPTION = 'Each factory runs when its number is rolled and pays its Power Tokens. The Plates move on to the Sphere and Tesseract Factories, the Sphere to the Tesseract Factory.';
-export const STRATEGY_TESSERACT_CAPTION = `With Ore, a Plate and a Sphere in its inputs, the Tesseract Factory runs for ${FACTORY_POWER_COST.tesseract} Power Tokens and makes a Tesseract.`;
+export const STRATEGY_LINE_CAPTION = `The simplest way to manufacture Tesseracts: ${ITEM}${spokenList(['two Plate Factories', 'a Sphere Factory', 'a Tesseract Factory'], ITEM)}, ${BRIEF}each feeding the next. Belts bring Ore from the Mine where no exit touches.`;
+export const STRATEGY_RUN_CAPTION = `Each factory runs when its number is rolled ${BRIEF}and pays its Power Tokens. The Plates move on to the Sphere and Tesseract Factories, ${ITEM}the Sphere to the Tesseract Factory.`;
+export const STRATEGY_TESSERACT_CAPTION = `With ${spokenList(['Ore', 'a Plate', 'a Sphere'])} in its inputs, ${BRIEF}the Tesseract Factory runs for ${FACTORY_POWER_COST.tesseract} Power Tokens ${BRIEF}and makes a Tesseract.`;

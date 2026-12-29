@@ -232,7 +232,7 @@ describe('Claiming and upgrading', () => {
     const s = tl.steps[3]!;
     expect(s.after.mineCount).toBe(2);
     expect(pl(s.after).controlModules).toContain(1);
-    expect(s.caption).toMatch(/Control Module 1 is greyed/);
+    expect(s.caption).toMatch(/Control Module 1 is grayed/);
   });
 });
 

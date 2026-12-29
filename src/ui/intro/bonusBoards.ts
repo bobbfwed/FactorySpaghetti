@@ -7,6 +7,7 @@
 import { BONUS_THRESHOLDS, type BonusKind } from '../../engine/config';
 import type { Callout, PlayStart, SceneBelt, ScenePiece } from '../guide/figures/types';
 import type { BoardPart, IntroGroup } from './types';
+import { BRIEF, LONG } from './pauses';
 import { bonusKindsOf, bonusRows, groupCounts, notAvailable } from './winning';
 
 const MINE: ScenePiece = { id: 'mine-1', type: 'mine', q: 0, r: 0 };
@@ -122,12 +123,12 @@ export const BONUS_FRAME: readonly string[] = [
 
 export function bonusHowCaption(group: IntroGroup): string {
   const parts = bonusRows(group).map(r => {
-    const who = r.notWith ? `, ${notAvailable(r.notWith)}` : '';
+    const who = r.notWith ? `, ${BRIEF}${notAvailable(r.notWith)}` : '';
     return r.kind === 'investor' ? `raise a Control Module to ${r.threshold} for ${r.name}`
       : r.kind === 'beltWeaver' ? `${WEAVER_CUE} in one chain for ${r.name}${who}`
         : `${EMPIRE_CUE} for ${r.name}`;
   });
-  const all = parts.length > 2 ? `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}` : parts.join(', and ');
+  const all = parts.length > 2 ? `${parts.slice(0, -1).join(`, ${LONG}`)}, ${LONG}and ${parts[parts.length - 1]}` : parts.join(`, ${LONG}and `);
   return `${all.charAt(0).toUpperCase()}${all.slice(1)}.`;
 }
 

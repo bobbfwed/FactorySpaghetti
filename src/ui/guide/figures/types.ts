@@ -109,8 +109,8 @@ export type CalloutAt =
   | { readonly piece: string; readonly point: number }
   | { readonly piece: string; readonly slot: 0 | 1 }
   | { readonly piece: string; readonly belt: number }
-  /** Just above the teleporter on an input (`slot`, default the first) or the output (where the table draws it). */
-  | { readonly piece: string; readonly teleporter: 'input' | 'output'; readonly slot?: number }
+  /** Just above the teleporter on an input (`slot`, default the first) or the output (where the table draws it); `up`: this many millimetres higher. */
+  | { readonly piece: string; readonly teleporter: 'input' | 'output'; readonly slot?: number; readonly up?: number }
   /** Control Module `module` of a building (0: its first), at the corner of its number. */
   | { readonly piece: string; readonly module: number }
   /** The middle of a piece, moved dx / dz millimetres on the table (-dz is up the picture) and dy up. */

@@ -6,6 +6,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FakeEl } from '../../guide/__tests__/fakeDom';
 import type { Clock } from '../../guide/figures/player';
+import { INTRO } from '../content';
 import { click, installIntroDom, type FakeWorld } from './introDom';
 
 let w: FakeWorld;
@@ -103,6 +104,9 @@ describe('a player who reads a page for long', () => {
     expect(Math.min(...r.draws)).toBe(0);
   });
 });
+
+/** The page whose caption begins with these words. */
+const pageOf = (words: string): number => INTRO.flatMap(s => s.steps).findIndex(s => s.caption.startsWith(words));
 
 describe('the introduction overlay', () => {
   it('opens as a dialog labelled Introduction, on the first step, with Next, a disabled Back and Close', async () => {
@@ -219,18 +223,18 @@ describe('the introduction overlay', () => {
   });
 
   it('with motion, a step plays once; Next during the animation goes straight on; Play again repeats it', async () => {
-    const { root, view, clock } = await open({ step: 19 }, 'normal');
+    const { root, view, clock } = await open({ step: pageOf('Materials are also') }, 'normal');
     expect(text(root, '.in-title')).toBe('Material values');
     expect(view.animating).toBe(true);
     expect(q(root, '[data-intro="again"]').hidden).toBe(true);
     click(q(root, '[data-intro="next"]'));
-    expect(view.step).toBe(20);
+    expect(view.step).toBe(pageOf('A Plate is worth'));
     expect(view.animating).toBe(true);
     clock.advance(5000);
     expect(view.animating).toBe(false);
     expect(q(root, '[data-intro="again"]').hidden).toBe(false);
     click(q(root, '[data-intro="again"]'));
-    expect(view.step).toBe(20);
+    expect(view.step).toBe(pageOf('A Plate is worth'));
     expect(view.animating).toBe(true);
   });
 
@@ -238,13 +242,15 @@ describe('the introduction overlay', () => {
     const { flatDuration } = await import('../flat');
     const { INTRO_SLOWDOWN } = await import('../speed');
     for (const [motion, k] of [['normal', 2], ['fast', 1]] as const) {
-      const { root, view, clock } = await open({ step: 21 }, motion);
+      const { root, view, clock } = await open({ step: pageOf('A Sphere is worth') }, motion);
       expect(text(root, '.in-caption')).toMatch(/^A Sphere is worth/);
       const el = q(root, '.in-flat');
       expect((el as unknown as HTMLElement).style.getPropertyValue('--k')).toBe(String(k));
       // The guide's time for this setting, before the slowdown.
       const guideMs = flatDuration(el as unknown as HTMLElement, k / INTRO_SLOWDOWN);
-      expect(guideMs).toBeGreaterThan(1000);
+      expect(guideMs).toBeGreaterThan(500);
+      // Quick: the whole equation is there within three seconds at Normal speed (the owner, 2026-12-29).
+      expect(INTRO_SLOWDOWN * guideMs).toBeLessThanOrEqual(k * 1500);
       while (view.animating && clock.t < 60_000) clock.advance(1);
       expect(clock.t).toBe(INTRO_SLOWDOWN * guideMs);
       expect(el.className).toContain('is-still');
@@ -259,14 +265,14 @@ describe('the introduction overlay', () => {
   });
 
   it('without motion every step shows its finished picture and offers no Play again', async () => {
-    const { root, view } = await open({ step: 20 });
+    const { root, view } = await open({ step: pageOf('A Plate is worth') });
     expect(view.animating).toBe(false);
     expect(q(root, '[data-intro="again"]').hidden).toBe(true);
     expect(q(root, '.in-flat').className).toContain('is-still');
   });
 
   it('the dice bars are computed: one bar per total, the likeliest marked', async () => {
-    const { root } = await open({ step: 32 });
+    const { root } = await open({ step: pageOf('With two Mines') });
     const bars = root.querySelectorAll('.in-bar');
     expect(bars).toHaveLength(12);
     expect(root.querySelectorAll('.in-bar.top').map(b => b.dataset.total)).toEqual(['7']);

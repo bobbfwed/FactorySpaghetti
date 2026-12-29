@@ -1218,7 +1218,7 @@ export class HostSession {
         if (!mySeat || mySeat.kind !== 'human') return err('NO_SEAT', 'You do not have a seat.');
         // A colour held by another player is taken; one held by an open or bot seat is swapped.
         const holder = r.seats.find(s => s.index !== mySeat.index && s.color === msg.color);
-        if (holder?.kind === 'human') return err('COLOR_TAKEN', 'Another player already uses that colour.');
+        if (holder?.kind === 'human') return err('COLOR_TAKEN', 'Another player already uses that color.');
         if (holder) this.patchSeat(holder.index, { color: mySeat.color });
         this.patchSeat(mySeat.index, { color: msg.color });
         return done();

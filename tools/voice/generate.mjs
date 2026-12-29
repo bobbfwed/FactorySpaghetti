@@ -20,6 +20,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkSpeed, checkVoice, here, loadOverrides, phonemesFor, readJson, render, sha256 } from './voice.mjs';
+import { partsOf, plainOf } from './pauses.mjs';
 
 export const ID = /^[a-z0-9.-]+$/;
 const VOICE_FILE = here('./voice.json');
@@ -37,22 +38,24 @@ export function validateLines(lines) {
     else if (seen.has(line.id)) problems.push(`line ${i + 1}: id "${line.id}" is used twice`);
     else seen.add(line.id);
     if (!line || typeof line.text !== 'string' || !line.text.trim()) problems.push(`line ${i + 1}: text is missing`);
-    for (const key of ['pauseMs', 'commaPauseMs'])
-      if (line?.[key] !== undefined && !(Number.isInteger(line[key]) && line[key] >= 150 && line[key] <= 3000)) problems.push(`line ${i + 1}: ${key} must be a whole number from 150 to 3000`);
-    if (line?.commaPauseMs !== undefined && line.pauseMs === undefined) problems.push(`line ${i + 1}: commaPauseMs needs pauseMs`);
+    if (line?.say !== undefined && (typeof line.say !== 'string' || plainOf(line.say) !== line.text)) problems.push(`line ${i + 1}: say must be the text with marks such as {0.4}`);
+    if (typeof line?.say === 'string' && partsOf(line.say).some(p => !p.text || (p.ms !== null && (p.ms < 150 || p.ms > 3000)))) problems.push(`line ${i + 1}: a pause must have words on both sides and last from 0.15 to 3 seconds`);
+    if (line?.cues !== undefined && !(Array.isArray(line.cues) && line.cues.every(c => typeof c === 'string' && line.text?.includes(c)))) problems.push(`line ${i + 1}: cues must be words of the text`);
   });
   if (problems.length) throw new Error(`lines.json has problems:\n  ${problems.join('\n  ')}`);
   return lines;
 }
 
-/** The pauses a line or clip has, if any. */
-const pausesOf = x => ({ ...(x.pauseMs ? { pauseMs: x.pauseMs } : {}), ...(x.commaPauseMs ? { commaPauseMs: x.commaPauseMs } : {}) });
-const samePauses = (a, b) => a.pauseMs === b.pauseMs && a.commaPauseMs === b.commaPauseMs;
+/** What stands in the index for a line's pauses: a short hash of the text with them (nothing when it has none). */
+const saidOf = line => (line.say ? sha256(line.say).slice(0, 8) : undefined);
+/** Whether a clip has the pauses and the timed words its line asks for. */
+const sameVoice = (clip, line) => clip.said === saidOf(line) && Object.keys(clip.cues ?? {}).sort().join('|') === [...(line.cues ?? [])].sort().join('|');
+const extras = clip => ({ ...(clip.said ? { said: clip.said } : {}), ...(clip.cues ? { cues: clip.cues } : {}) });
 
 /** The index the game imports: keys sorted, version from the sorted "id:file" list. */
 export function buildIndex(voice, speed, clips) {
   const ids = Object.keys(clips).sort();
-  const sorted = Object.fromEntries(ids.map(id => [id, { file: clips[id].file, text: clips[id].text, ms: clips[id].ms, ...pausesOf(clips[id]) }]));
+  const sorted = Object.fromEntries(ids.map(id => [id, { file: clips[id].file, text: clips[id].text, ms: clips[id].ms, ...extras(clips[id]) }]));
   const version = sha256(ids.map(id => `${id}:${clips[id].file}`).sort().join('\n')).slice(0, 12);
   return { version, voice, speed, clips: sorted };
 }
@@ -76,7 +79,7 @@ export function differences(lines, index, { voice, speed }, clipExists) {
     if (!clip) out.push(`${id}: no clip`);
     else {
       if (clip.text !== text) out.push(`${id}: text changed (clip says ${JSON.stringify(clip.text)})`);
-      if (!samePauses(clip, line)) out.push(`${id}: pause changed (clip has ${JSON.stringify(pausesOf(clip))})`);
+      if (!sameVoice(clip, line)) out.push(`${id}: its pauses or timed words changed`);
       if (!clipExists(clip.file)) out.push(`${id}: file ${clip.file} is missing`);
     }
   }
@@ -140,21 +143,28 @@ async function main(args) {
   // A changed voice or speed renders every line again.
   const previous = old && old.voice === voice && speedOf(old) === speed ? old.clips : {};
   const clips = {};
+  const failed = [];
   let rendered = 0, kept = 0;
   mkdirSync(out.clips, { recursive: true });
   for (const line of lines) {
     const prev = previous[line.id];
-    const current = prev && prev.text === line.text && samePauses(prev, line) && clipExists(prev.file);
+    const current = prev && prev.text === line.text && sameVoice(prev, line) && clipExists(prev.file);
     if (only && !only.has(line.id)) {
       if (prev && clipExists(prev.file)) { clips[line.id] = prev; kept++; }
       else console.warn(`${line.id}: has no clip yet (not rendered because of --only)`);
       continue;
     }
     if (current && !force && !only) { clips[line.id] = prev; kept++; continue; }
-    const clip = await render(line.text, voice, overrides, speed, line.pauseMs ?? null, line.commaPauseMs ?? null);
+    let clip;
+    try { clip = await render(line.text, voice, overrides, speed, line.say ?? null, line.cues ?? []); } catch (error) {
+      console.error(`${line.id}: ${error.message}`);
+      failed.push(line.id);
+      if (prev && clipExists(prev.file)) clips[line.id] = prev;
+      continue;
+    }
     const file = `${line.id}-${clip.sha256.slice(0, 8)}.mp3`;
     writeFileSync(join(out.clips, file), clip.mp3);
-    clips[line.id] = { file, text: line.text, ms: clip.ms, ...pausesOf(line) };
+    clips[line.id] = { file, text: line.text, ms: clip.ms, ...extras({ said: saidOf(line), cues: line.cues ? clip.times : undefined }) };
     rendered++;
     console.log(`${line.id}: ${(clip.ms / 1000).toFixed(1)} s, ${(clip.mp3.length / 1024).toFixed(1)} KB${clip.parts > 1 ? ` (rendered in ${clip.parts} parts)` : ''}`);
     if (clip.rms < 0.01) console.warn(`${line.id}: WARNING, the clip is nearly silent`);
@@ -173,7 +183,8 @@ async function main(args) {
   for (const clip of Object.values(clips)) { bytes += readFileSync(join(out.clips, clip.file)).length; ms += clip.ms; }
   console.log(`done: ${lines.length} lines in voice ${voice} at speed ${speed}, ${rendered} rendered, ${kept} kept, ${removed} old clips removed; `
     + `${Object.keys(clips).length} clips, ${(bytes / 1024 / 1024).toFixed(2)} MB, ${(ms / 1000).toFixed(1)} s of speech; index version ${index.version}`);
-  return 0;
+  if (failed.length) console.error(`Not rendered: ${failed.join(', ')}`);
+  return failed.length ? 1 : 0;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

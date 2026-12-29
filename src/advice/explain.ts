@@ -403,7 +403,7 @@ function operate(x: X, pieceId: string, supply: readonly Material[], pending: bo
       else reasons.push(`It moves on into your next building.`);
       if (pv.product === 'tesseract') {
         reasons.push(gotInv ? `That makes ${after.players[me]!.inventory.tesseract} real Tesseract${after.players[me]!.inventory.tesseract === 1 ? '' : 's'} of the ${tesseractsToWin(after.playerCount)} you need (Bonus Tesseracts count too).`
-          : 'A Tesseract counts towards the win once it is in your materials.');
+          : 'A Tesseract counts toward the win once it is in your materials.');
         tags.push('tesseract');
       }
     }
@@ -663,7 +663,7 @@ function upgrade(x: X, pieceId: string, oldM: number, newM: number, src: 'mine' 
     const inv = investorTarget(s, me);
     const holder = s.players.find(o => o.bonusTesseracts.investor)?.id ?? null;
     const raisesTop = newM > topModule(s, me);
-    if (inv !== null && newM < inv && raisesTop) { reasons.push(`It climbs towards ${BONUS_NAME.investor}: a ${inv} or higher on a building takes it${holder !== null && holder !== me ? ` from ${names(holder)}` : ''}.`); tags.push('bonus:investor:reach'); }
+    if (inv !== null && newM < inv && raisesTop) { reasons.push(`It climbs toward ${BONUS_NAME.investor}: a ${inv} or higher on a building takes it${holder !== null && holder !== me ? ` from ${names(holder)}` : ''}.`); tags.push('bonus:investor:reach'); }
     else if (holder === me && raisesTop) { reasons.push(`It keeps your highest Control Module ahead for ${BONUS_NAME.investor}.`); tags.push('bonus:investor:keep'); }
     else {
       const lost = src === 'mine' ? 'Mine credits not spent now are lost' : src === 'pi' ? 'Production Increase upgrades not spent this turn are lost'
@@ -708,7 +708,7 @@ function collect(x: X, pieceId: string): Explained {
   const value = got.reduce((n, m) => n + worth(m), 0);
   const reasons = [
     `Material left in an output counts for nothing at the end, and a full output stops the building from making more.`,
-    `In your materials ${got.length === 1 ? 'it counts' : 'they count'} ${value} point${value === 1 ? '' : 's'}${got.includes('tesseract') ? ' and the Tesseract counts towards the win' : ''}.`,
+    `In your materials ${got.length === 1 ? 'it counts' : 'they count'} ${value} point${value === 1 ? '' : 's'}${got.includes('tesseract') ? ' and the Tesseract counts toward the win' : ''}.`,
   ];
   return out(`Collect the ${andList(got.map(m => MATERIAL_NAME[m]))} from your ${nameOf(piece.type)}`, reasons, ['collect']);
 }

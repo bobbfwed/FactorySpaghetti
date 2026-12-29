@@ -12,6 +12,7 @@ import { startState, type StepRun } from '../../guide/figures/play';
 import {
   DIE_FACES, INVESTOR_MINES, LATER_MINES, WEAVE_BEFORE, WEAVE_BELTS, bonusHowCaption, empireBoard, investorBoard, weaverBoard,
 } from '../bonusBoards';
+import { shown } from '../pauses';
 import { buildIntro } from '../build';
 import { INTRO } from '../content';
 import { introGroup } from '../winning';
@@ -110,12 +111,12 @@ describe('taking each Bonus Tesseract', () => {
   });
 
   it('the captions name the ones in play, and are plain and short', () => {
-    expect(bonusHowCaption('few')).toBe('Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, and claim 6 buildings for Factory Empire.');
-    expect(bonusHowCaption('many')).not.toContain('Belt Weaver');
-    expect(bonusHowCaption('any')).toContain('for Belt Weaver, not available with 5 or more players, and claim');
+    expect(shown(bonusHowCaption('few'))).toBe('Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, and claim 6 buildings for Factory Empire.');
+    expect(shown(bonusHowCaption('many'))).not.toContain('Belt Weaver');
+    expect(shown(bonusHowCaption('any'))).toContain('for Belt Weaver, not available with 5 or more players, and claim');
     for (const g of ['any', 'few', 'many'] as const) {
-      expect(bonusHowCaption(g).length).toBeLessThanOrEqual(185);
-      expect(bonusHowCaption(g)).not.toMatch(/[()→+=]/);
+      expect(shown(bonusHowCaption(g)).length).toBeLessThanOrEqual(185);
+      expect(shown(bonusHowCaption(g))).not.toMatch(/[()→+=]/);
     }
   });
 });

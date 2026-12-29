@@ -14,15 +14,17 @@ import { h, type Child } from '../dom';
 import { icon } from '../icons';
 import { cardFace, die, pips, MATERIAL_ICON } from '../game/pieces';
 import { tutorBulb } from '../game/tutor';
-import { USUAL_TESSERACTS_TO_WIN, diceOdds, exchangeDown, likeliest, toWinWords } from '../guide/content/facts';
+import { diceOdds, exchangeDown, likeliest } from '../guide/content/facts';
 import { MATERIAL_NAME } from '../guide/content/facts';
 import type { FigureCache } from '../guide/figures/jobs';
 import { picJob } from '../guide/figures/render';
 import type { FigModel } from '../guide/figures/types';
+import { TELEPORTER_YAW } from '../guide/content/figures';
 import { BUILDING_NAME } from '../guide/content/facts';
 import { chainRows, powerRows, standInRows, type ChainFactory } from './chain';
-import { BONUS_TITLE, bonusKindsOf, bonusRows, notAvailable, toWinOf, winRows } from './winning';
+import { BONUS_TITLE, bonusKindsOf, bonusRows, notAvailable, winRows } from './winning';
 import { INTRO_LOOK } from './look';
+import { INTRO_SLOWDOWN } from './speed';
 import type { BonusKind } from '../../engine/config';
 import type { FlatPicture, IntroGroup } from './types';
 
@@ -64,7 +66,8 @@ export class MaterialPictures {
   }
 
   private load(model: FigModel, big: boolean): void {
-    const job = picJob({ model }, false, big);
+    // The Teleporter with its portal towards the reader, in the learner's colour.
+    const job = picJob(model === 'teleporter' ? { model, color: 'blue', yaw: TELEPORTER_YAW } : { model }, false, big);
     if (!job || !this.cache) return;
     void this.cache.get(job, INTRO_LOOK).then(res => {
       this.urls.set(model, res?.url ?? null);
@@ -113,10 +116,11 @@ function goal(mp: MaterialPictures, group: IntroGroup): HTMLElement {
     if (i > 0) row.append(sign('→', i * 420 - 200));
     row.append(fresh(h('div', { class: 'in-goalitem' }, mp.pic(m, 'big'), h('span', { class: 'in-name', text: MATERIAL_NAME[m] })), i * 420));
   });
-  // In a known game only its own number (winning.ts); with no game, both.
-  const n = group === 'any' ? USUAL_TESSERACTS_TO_WIN : toWinOf(group);
-  const words = group === 'any' ? toWinWords() : `${n} Tesseracts`;
-  const win = fresh(h('div', { class: 'in-win' }, pips(n, n), h('span', { text: `${words} win` })), MATS.length * 420 + 200);
+  // In a known game only its own number (winning.ts); with no game, the others on a line below.
+  const [first, ...others] = winRows(group);
+  const n = first!.toWin;
+  const win = fresh(h('div', { class: 'in-win' }, pips(n, n), h('span', { text: `${n} Tesseracts win` }),
+    others.map(r => h('span', { class: 'in-winother', text: `${r.toWin} with ${r.players} players` }))), MATS.length * 420 + 200);
   return h('div', { class: 'in-flat in-goal' }, row, win);
 }
 
@@ -133,7 +137,7 @@ function breakDown(m: Material): Material[] {
   return [...MATS].reverse().flatMap(x => Array.from({ length: parts[x] ?? 0 }, () => x));
 }
 
-/** The material the step is about comes first, with its value; then what it equals, down to Ore. */
+/** The material the step is about comes first, with its value; then, quickly (the owner, 2026-12-29), what it equals, down to Ore. */
 function values(mp: MaterialPictures, stage: 1 | 2 | 3 | 4): HTMLElement {
   const V = MATERIAL_VALUES;
   const eq = h('div', { class: 'in-eq' });
@@ -143,22 +147,25 @@ function values(mp: MaterialPictures, stage: 1 | 2 | 3 | 4): HTMLElement {
     const n = V.plate / V.ore;
     eq.append(
       group([mp.pic('plate', 'mid')], String(V.plate), 'in-one', 0),
-      sign('=', 900),
-      group(ores(mp, n, 1200, 260), `${n} × ${V.ore}`, 'in-ores', 1100));
+      sign('=', 150),
+      group(ores(mp, n, 200, 60), `${n} × ${V.ore}`, 'in-ores', 180));
   } else {
     const product: Material = stage === 3 ? 'sphere' : 'tesseract';
     const n = V[product] / V.ore;
     const mid = breakDown(product);
-    const then = 1200 + mid.length * 260; // when the materials it breaks down into are all there
+    const then = 200 + mid.length * 60; // when the materials it breaks down into are all there
     eq.append(
       group([mp.pic(product, 'mid')], String(V[product]), 'in-one', 0),
-      sign('=', 900),
-      group(mid.map((m, i) => fresh(mp.pic(m, 'mid'), 1200 + i * 260)), mid.map(m => V[m]).join(' + '), 'in-mid', 1100),
-      sign('=', then + 200),
-      group(ores(mp, n, then + 500, stage === 3 ? 150 : 45), `${n} × ${V.ore}`, 'in-ores', then + 400));
+      sign('=', 150),
+      group(mid.map((m, i) => fresh(mp.pic(m, 'mid'), 200 + i * 60)), mid.map(m => V[m]).join(' + '), 'in-mid', 180),
+      sign('=', then + 30),
+      group(ores(mp, n, then + 100, stage === 3 ? 25 : 8), `${n} × ${V.ore}`, 'in-ores', then + 80));
   }
   return h('div', { class: `in-flat in-values stage-${stage}` }, eq);
 }
+
+/** When row `i` appears (the delay of its parts): as the voice reaches it (`rowsAt`, build.ts), else `step` ms after the last one. */
+const rowDelay = (rowsAt: readonly number[] | undefined, i: number, step: number): number => (rowsAt?.[i] !== undefined ? rowsAt[i]! / INTRO_SLOWDOWN : i * step);
 
 // ── From Ore to Tesseract (chain.ts) ──
 
@@ -184,9 +191,9 @@ function inputs(mp: MaterialPictures, mats: readonly Material[], at: number | nu
 }
 
 /** Each factory makes the next material from one of every material below it; the Mine gives the Ore. */
-function chain(mp: MaterialPictures): HTMLElement {
+function chain(mp: MaterialPictures, rowsAt?: readonly number[]): HTMLElement {
   const rows = chainRows().map((r, i) => {
-    const d = i * 900;
+    const d = rowDelay(rowsAt, i, 900);
     const ins = inputs(mp, r.inputs);
     // The first row starts at the Mine: Ore comes out of it.
     if (i === 0) ins.prepend(h('span', { class: 'in-mineic', attrs: { 'aria-hidden': 'true' } }, icon('mine')), sign('→'));
@@ -210,13 +217,10 @@ function standIn(mp: MaterialPictures): HTMLElement {
 
 // ── The Power Plant ──
 
-/** When each row of the Power Plant page appears (ms before the introduction's slowdown of 2): as the voice names what lies in the input. */
-const POWER_ROW_AT: readonly number[] = [0, 1880, 2900, 3900];
-
 /** What a Power Plant gives for nothing, Ore, a Plate and a Sphere in its input. */
-function powerYield(mp: MaterialPictures): HTMLElement {
+function powerYield(mp: MaterialPictures, rowsAt?: readonly number[]): HTMLElement {
   const rows = powerRows().map((r, i) => {
-    const d = POWER_ROW_AT[i] ?? i * 1000;
+    const d = rowDelay(rowsAt, i, 1000);
     const input = r.input ? mp.pic(r.input) : h('span', { class: 'in-mat in-empty', attrs: { 'aria-hidden': 'true' } });
     const plant = h('div', { class: 'in-fac', attrs: { 'data-factory': 'powerPlant' } },
       mp.piece('tile-power-plant', 'in-tile3d', h('span', { class: 'in-hex', attrs: { 'aria-hidden': 'true' } })));
@@ -231,7 +235,10 @@ function powerYield(mp: MaterialPictures): HTMLElement {
 
 // ── More Mines, more dice ──
 
-function dice(mines: 1 | 2 | 3): HTMLElement {
+/** The three Mines, each drawn as it is on the table. */
+const MINE_MODELS = ['mine-1', 'mine-2', 'mine-3'] as const satisfies readonly FigModel[];
+
+function dice(mp: MaterialPictures, mines: 1 | 2 | 3): HTMLElement {
   const odds = diceOdds(mines);
   const max = Math.max(...odds);
   const top = new Set(likeliest(mines));
@@ -246,7 +253,7 @@ function dice(mines: 1 | 2 | 3): HTMLElement {
   }
   return h('div', { class: 'in-flat in-dice' },
     h('div', { class: 'in-dicerow' },
-      h('div', { class: 'in-mines' }, Array.from({ length: mines }, (_, i) => fresh(h('span', { class: 'in-mineic' }, icon('mine')), i * 150))),
+      h('div', { class: 'in-mines' }, MINE_MODELS.slice(0, mines).map((m, i) => fresh(mp.piece(m, 'in-mine3d', h('span', { class: 'in-mineic' }, icon('mine'))), i * 150))),
       sign('→'),
       h('div', { class: 'in-faces' }, faces.map((n, i) => fresh(die(n), 150 + i * 150)))),
     bars);
@@ -304,17 +311,17 @@ function win(group: IntroGroup): HTMLElement {
     h('span', { class: 'in-winn' }, h('b', { text: String(r.toWin) }), ' Tesseracts win')), i * 600)));
 }
 
-/** The flat picture of a step. `still`: no motion (the finished picture). `k`: time scale (the introduction's, speed.ts). */
-export function flatPicture(f: FlatPicture, mp: MaterialPictures, still: boolean, k: number, group: IntroGroup = 'any'): HTMLElement {
+/** The flat picture of a step. `still`: no motion (the finished picture). `k`: time scale (the introduction's, speed.ts). `rowsAt`: when its rows appear (build.ts). */
+export function flatPicture(f: FlatPicture, mp: MaterialPictures, still: boolean, k: number, group: IntroGroup = 'any', rowsAt?: readonly number[]): HTMLElement {
   const el = f.k === 'goal' ? goal(mp, group)
     : f.k === 'bonuses' ? bonuses(group)
     : f.k === 'bonusRules' ? bonusRules(group)
     : f.k === 'win' ? win(group)
     : f.k === 'values' ? values(mp, f.stage)
-      : f.k === 'chain' ? chain(mp)
+      : f.k === 'chain' ? chain(mp, rowsAt)
       : f.k === 'standIn' ? standIn(mp)
-      : f.k === 'powerYield' ? powerYield(mp)
-      : f.k === 'dice' ? dice(f.mines)
+      : f.k === 'powerYield' ? powerYield(mp, rowsAt)
+      : f.k === 'dice' ? dice(mp, f.mines)
         : f.k === 'cards' ? cards(f.cards)
           : close();
   el.classList.toggle('is-still', still);

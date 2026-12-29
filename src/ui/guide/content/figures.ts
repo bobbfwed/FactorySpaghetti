@@ -19,7 +19,7 @@ const MATERIALS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
  * viewer at an angle that also shows the arched top and a side in the owner's colour (as
  * tools/gallery does).
  */
-const TELEPORTER_YAW = -Math.PI / 3;
+export const TELEPORTER_YAW = -Math.PI / 3;
 
 // ── Line-ups ───────────────────────────────────────────────────────────────────────────────────
 
@@ -82,8 +82,8 @@ const BELT_ON_TILE: SceneSpec = { pieces: [{ id: 't', type: 'blank', q: 0, r: 0 
 
 export const PLAYER_PIECES_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: `Each player's pieces: a meeple in each player colour (${PLAYER_COLORS.map(c => c.name.toLowerCase()).join(', ')}), a Control Module, a belt, a teleporter, a Power Token, and the starting player marker.`,
-  caption: 'Each player\'s pieces, in their colour, and the starting player marker.',
+  alt: `Each player's pieces: a meeple in each player color (${PLAYER_COLORS.map(c => c.name.toLowerCase()).join(', ')}), a Control Module, a belt, a teleporter, a Power Token, and the starting player marker.`,
+  caption: 'Each player\'s pieces, in their color, and the starting player marker.',
   show: {
     kind: 'lineup', items: [
       ...PLAYER_COLORS.map(c => ({ pic: { model: 'meeple' as const, color: c.id }, label: 'Meeple', value: c.name })),
@@ -288,7 +288,7 @@ export const FACTORY_TILE_FIGURE: FigureBlock = {
 export const CLAIMED_FIGURE: FigureBlock = {
   k: 'figure',
   alt: 'Three claimed buildings: Blue\'s Plate Factory with Control Module 5, Blue\'s Sphere Factory with modules 4 and 9, and Red\'s Tesseract Factory with module 7.',
-  caption: 'Control Modules on buildings, in their owners\' colours.',
+  caption: 'Control Modules on buildings, in their owners\' colors.',
   show: {
     kind: 'scene',
     scene: {

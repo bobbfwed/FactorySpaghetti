@@ -66,7 +66,7 @@ export function gameMenu(ctx: Ctx): HTMLElement | null {
 
 /** The two turn buttons: each press turns the table 30 degrees on the screen, the way its arrow shows. */
 export const TURN_BUTTONS = [
-  { label: 'Turn the table anticlockwise', icon: 'rotateBack', steps: 1 },
+  { label: 'Turn the table counterclockwise', icon: 'rotateBack', steps: 1 },
   { label: 'Turn the table clockwise', icon: 'rotate', steps: -1 },
 ] as const;
 
@@ -76,7 +76,7 @@ export function cameraButtons(ctx: Ctx): HTMLElement {
     TURN_BUTTONS.map(b => h('button', {
       class: 'round', title: b.label, attrs: { 'aria-label': b.label, 'data-turn': String(b.steps) }, onclick: () => ctx.camera.rotate(b.steps),
     }, icon(b.icon))),
-    h('button', { class: 'round', title: 'Re-centre', attrs: { 'aria-label': 'Re-centre the table' }, onclick: () => ctx.camera.recenter() }, icon('recenter')),
+    h('button', { class: 'round', title: 'Re-center', attrs: { 'aria-label': 'Re-center the table' }, onclick: () => ctx.camera.recenter() }, icon('recenter')),
     h('button', {
       class: `round${ctx.ui.topDown ? ' on' : ''}`, title: 'Top-down view',
       attrs: { 'aria-label': 'Top-down view', 'aria-pressed': String(ctx.ui.topDown) },

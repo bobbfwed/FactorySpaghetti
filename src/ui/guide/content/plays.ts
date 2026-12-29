@@ -194,7 +194,7 @@ export const CLAIM_PLAY: PlayExample = {
       moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'pp', oldModule: 4, newModule: 5, freeCredits: 1 } }],
     },
     {
-      caption: 'Later in the game the second Mine is in play. Blue\'s meeple goes on its upgrade point: 3 Mine credits, and 2 free upgrades for everyone. Control Module 1 is greyed: a 1 can no longer be rolled.',
+      caption: 'Later in the game the second Mine is in play. Blue\'s meeple goes on its upgrade point: 3 Mine credits, and 2 free upgrades for everyone. Control Module 1 is grayed: a 1 can no longer be rolled.',
       jump: {
         scene: {
           pieces: [
@@ -225,7 +225,7 @@ export const CLAIM_PLAY: PlayExample = {
 
 export const CLAIM_PLAY_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: 'Blue\'s meeple goes on the first Mine\'s upgrade point and the round ends. Blue claims a Sphere Factory with Control Module 2 for 2 Mine credits and upgrades a Power Plant from 4 to 5 with the free upgrade. Later, with two Mines, Blue claims a Tesseract Factory with module 2 for 1 Mine credit and upgrades the Sphere Factory from 4 to 6 with 2 free upgrades; module 1 is greyed in the tray.',
+  alt: 'Blue\'s meeple goes on the first Mine\'s upgrade point and the round ends. Blue claims a Sphere Factory with Control Module 2 for 2 Mine credits and upgrades a Power Plant from 4 to 5 with the free upgrade. Later, with two Mines, Blue claims a Tesseract Factory with module 2 for 1 Mine credit and upgrades the Sphere Factory from 4 to 6 with 2 free upgrades; module 1 is grayed in the tray.',
   caption: 'Where upgrades come from and what they buy: Control Modules travel from the tray to the buildings, and an upgraded module comes back.',
   show: { kind: 'play', play: CLAIM_PLAY },
 };

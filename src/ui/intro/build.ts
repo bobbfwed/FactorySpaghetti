@@ -7,7 +7,7 @@ import { buildTimeline, type Timeline } from '../guide/figures/play';
 import type { PlayExample, PlayStep } from '../guide/figures/types';
 import type { BoardPart, FlatPicture, IntroBoard, IntroGroup, IntroScene, IntroStep } from './types';
 import { introLineId } from '../voice/kinds';
-import { cueMs } from './cues';
+import { VOICE_INDEX } from '../voice/clips';
 
 /** One board: the example the guide's stage plays, and its replay. */
 export interface BuiltBoard {
@@ -21,12 +21,13 @@ export interface BuiltBoard {
   readonly paces: readonly number[];
   /** The view's turn on a picture taller than wide (IntroBoard.portraitTurn). */
   readonly portraitTurn?: number;
+  readonly closeUp?: IntroBoard['closeUp'];
 }
 
 export type StepPicture =
   /** Example steps first..last of board `board` (inclusive), played one after another. */
   | { readonly kind: 'board'; readonly board: number; readonly first: number; readonly last: number }
-  | { readonly kind: 'flat'; readonly flat: FlatPicture };
+  | { readonly kind: 'flat'; readonly flat: FlatPicture; /** When each row appears, with IntroStep.rowCues (ms from the start of the caption's reading). */ readonly rowsAt?: readonly number[] };
 
 export interface BuiltStep {
   /** 0-based position in the whole introduction. */
@@ -66,21 +67,27 @@ export function stepLineId(step: IntroStep, index: number, group: IntroGroup): s
   return `${base}.${group}`;
 }
 
+/** When the clip of line `line` reaches `words` (null: the line has no clip, or the words were not timed; the part then starts at once). */
+export function cueMs(line: string, words: string): number | null {
+  return VOICE_INDEX.clips[line]?.cues?.[words] ?? null;
+}
+
 const MODULE_MOVES: ReadonlySet<string> = new Set(['SETUP_CLAIM', 'CLAIM_BUILDING', 'UPGRADE_BUILDING']);
 
 /** The examples of the scenes (without replaying them), with which intro step each example step belongs to. */
-export function introExamples(scenes: readonly IntroScene[], group: IntroGroup = 'any'): { examples: PlayExample[]; holds: (number | null)[][]; cues: (number | null)[][]; paces: number[][]; pictures: StepPicture[]; turns: (number | undefined)[] } {
+export function introExamples(scenes: readonly IntroScene[], group: IntroGroup = 'any'): { examples: PlayExample[]; holds: (number | null)[][]; cues: (number | null)[][]; paces: number[][]; pictures: StepPicture[]; turns: (number | undefined)[]; closeUps: IntroBoard['closeUp'][] } {
   const examples: PlayExample[] = [];
   const holds: (number | null)[][] = [];
   const cues: (number | null)[][] = [];
   const paces: number[][] = [];
   const pictures: StepPicture[] = [];
   const turns: (number | undefined)[] = [];
+  const closeUps: IntroBoard['closeUp'][] = [];
   let board: { look: IntroBoard; steps: PlayStep[]; holds: (number | null)[]; cues: (number | null)[]; paces: number[]; index: number; id: string } | null = null;
   let at = 0;
   const finish = (): void => {
     if (!board) return;
-    const { portraitTurn, startFor, ...look0 } = board.look;
+    const { portraitTurn, startFor, closeUp, ...look0 } = board.look;
     // A board that depends on the number of players starts as its version says.
     const look = startFor ? { ...look0, start: startFor(group) } : look0;
     // The introduction's way with the side panel: holdings as piles, Control Modules travelling as
@@ -88,6 +95,7 @@ export function introExamples(scenes: readonly IntroScene[], group: IntroGroup =
     const side = look.side ? { ...look.side, piles: !!look.side.holdings?.length, travel: look.side.travel ?? true, trayUsedOnly: true } : undefined;
     examples[board.index] = { ...look, ...(side ? { side } : {}), id: `intro-${board.id}`, steps: board.steps };
     turns[board.index] = portraitTurn;
+    closeUps[board.index] = closeUp;
     holds[board.index] = board.holds;
     cues[board.index] = board.cues;
     paces[board.index] = board.paces;
@@ -124,19 +132,19 @@ export function introExamples(scenes: readonly IntroScene[], group: IntroGroup =
         pictures.push({ kind: 'board', board: board.index, first, last: board.steps.length - 1 });
       } else {
         if (!step.flat) throw new Error(`intro scene ${scene.id}: a step without a picture`);
-        pictures.push({ kind: 'flat', flat: step.flat });
+        pictures.push({ kind: 'flat', flat: step.flat, ...(step.rowCues ? { rowsAt: step.rowCues.map(words => cueMs(line, words) ?? 0) } : {}) });
       }
     }
   }
   finish();
-  return { examples, holds, cues, paces, pictures, turns };
+  return { examples, holds, cues, paces, pictures, turns, closeUps };
 }
 
 /** The whole introduction, every board replayed through the engine. Throws PlayError on a refused move. */
 export function buildIntro(scenes: readonly IntroScene[], group: IntroGroup = 'any'): BuiltIntro {
-  const { examples, holds, cues, paces, pictures, turns } = introExamples(scenes, group);
+  const { examples, holds, cues, paces, pictures, turns, closeUps } = introExamples(scenes, group);
   const boards: BuiltBoard[] = examples.map((example, i) => ({
-    example, timeline: buildTimeline(example), holds: holds[i]!, cues: cues[i]!, paces: paces[i]!, ...(turns[i] !== undefined ? { portraitTurn: turns[i] } : {}),
+    example, timeline: buildTimeline(example), holds: holds[i]!, cues: cues[i]!, paces: paces[i]!, ...(turns[i] !== undefined ? { portraitTurn: turns[i] } : {}), ...(closeUps[i] ? { closeUp: closeUps[i] } : {}),
   }));
   const steps: BuiltStep[] = [];
   let k = 0;

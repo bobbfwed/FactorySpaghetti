@@ -10,10 +10,10 @@ export interface VoiceLine {
   readonly id: string;
   readonly text: string;
   readonly kind: VoiceKind;
-  /** Silence (ms) after each sentence and semicolon, when more than the voice's own is wanted. */
-  readonly pauseMs?: number;
-  /** With pauseMs: silence (ms) after each comma as well. */
-  readonly commaPauseMs?: number;
+  /** The text with the voice's pauses in it, in seconds: "With Ore, {0.4}2." (intro/pauses.ts), when it has any. */
+  readonly say?: string;
+  /** Words whose time in the clip is wanted (the pictures that follow the voice). */
+  readonly cues?: readonly string[];
 }
 
 /**

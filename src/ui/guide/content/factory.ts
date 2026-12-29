@@ -65,7 +65,7 @@ export const claiming: Topic = {
         { k: 'p', t: 'Free upgrades all go to one building: once you have used one, the rest can only go to that building (to any of your modules there).' },
         { k: 'p', t: 'Every claim must be paid for: with Mine credits (one claim per round) or with Production Increase (one claim per card). Only two claims are free: your first claims before the first turn, and Short Sale.' },
         { k: 'p', t: 'The module you place must be in your tray. A module already on another building is not in your tray: to free it, upgrade that building past it first.' },
-        { k: 'p', t: `Modules below the number of Mines can no longer be placed. With ${MINE_COUNT} Mines your ${listWords(Array.from({ length: MINE_COUNT - 1 }, (_, i) => String(i + 1)))} are of no more use: they can never be rolled. The game greys them out, in your tray and on the board; tap one in your tray to see why. One already on a building stays there, and you can upgrade it to a higher one.` },
+        { k: 'p', t: `Modules below the number of Mines can no longer be placed. With ${MINE_COUNT} Mines your ${listWords(Array.from({ length: MINE_COUNT - 1 }, (_, i) => String(i + 1)))} are of no more use: they can never be rolled. The game grays them out, in your tray and on the board; tap one in your tray to see why. One already on a building stays there, and you can upgrade it to a higher one.` },
         { k: 'p', t: 'A building has one owner. Nothing puts your module on a building another player has claimed: Short Sale and Changing Priorities, too, go only to an unclaimed building or one you already hold a claim on. See their card entries in [[cards|Leverage cards]].' },
         { k: 'p', t: 'If your last Control Module leaves a building (through Changing Priorities), the building has no owner: every material in its inputs and output goes to the bank, and your teleporters on it come back to you. So nobody who claims it later gets your material.' },
       ],
@@ -145,7 +145,7 @@ export const factories: Topic = {
     },
     {
       k: 'details', blocks: [
-        { k: 'p', t: 'An input accepts a material only if a valid recipe is still possible afterwards. A Sphere Factory holding an Ore will not take a second Ore, because there is no Ore + Ore recipe — whether that Ore comes from a Mine, a belt or your hand. Refused material stays where it was.' },
+        { k: 'p', t: 'An input accepts a material only if a valid recipe is still possible afterward. A Sphere Factory holding an Ore will not take a second Ore, because there is no Ore + Ore recipe — whether that Ore comes from a Mine, a belt or your hand. Refused material stays where it was.' },
         { k: 'note', tone: 'example', t: 'A Tesseract Factory holding Ore + Plate can only take a Sphere next. One holding Ore can take a Plate or a Sphere, but never a second Ore.' },
         { k: 'p', t: 'Material in an input cannot be taken out again. A factory empties its input only by running.' },
         { k: 'p', t: 'Only claimed buildings receive material. An unclaimed building holds nothing: its inputs and output stay empty, and it feeds nothing.' },
@@ -217,7 +217,7 @@ export const belts: Topic = {
   title: 'Belts',
   summary: 'Laying belts, where they can go, and whose belts carry what.',
   blocks: [
-    { k: 'p', t: 'A belt lies on one piece and links two of its connection points. It never crosses from one piece to another. Instead, belts **chain**: where a belt ends at the edge of a piece, the next belt can start at the matching point of the neighbouring piece.' },
+    { k: 'p', t: 'A belt lies on one piece and links two of its connection points. It never crosses from one piece to another. Instead, belts **chain**: where a belt ends at the edge of a piece, the next belt can start at the matching point of the neighboring piece.' },
     { k: 'p', t: 'A chain carries material from a **source** — a Mine\'s ore exit or a building\'s output — to the **input** of a claimed building, when its first and last belts end at the points facing them.' },
     BELT_CHAIN_PLAY_FIGURE,
     { k: 'h', t: 'Laying belts', id: 'laying' },
@@ -237,7 +237,7 @@ export const belts: Topic = {
       k: 'list', items: [
         'A belt\'s two ends must be **more than two points apart** around the piece: it cannot run along one edge or cut across a single corner.',
         'Each connection point holds one belt.',
-        'Belts lie on blank tiles and on the pieces with buildings — anyone may lay belts across anyone\'s building piece. They never lie on a Mine, and never end on an input or output itself: the belt ends on the neighbouring piece, at the point facing it.',
+        'Belts lie on blank tiles and on the pieces with buildings — anyone may lay belts across anyone\'s building piece. They never lie on a Mine, and never end on an input or output itself: the belt ends on the neighboring piece, at the point facing it.',
         'A belt end may not face the input or output of a building claimed only by other players. Those points are reserved for its owners.',
         'A belt end may not meet another player\'s belt across an edge, so you cannot join or extend someone else\'s chain.',
         '**Only one belt per turn** may have an end facing a Mine\'s ore exit.',

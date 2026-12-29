@@ -1,5 +1,5 @@
 {
-  "version": "5c924624180b",
+  "version": "ceb58208096b",
   "voice": "am_fenrir",
   "speed": 1.15,
   "clips": {
@@ -19,275 +19,378 @@
       "ms": 1250
     },
     "intro.01": {
-      "file": "intro.01-237bb081.mp3",
-      "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts (3 with 5 or 6 players) on their own turn wins.",
-      "ms": 9340
+      "file": "intro.01-90528408.mp3",
+      "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts on their own turn wins. With 5 or more players, 3 Tesseracts are needed to win.",
+      "ms": 12560,
+      "said": "30d8873d"
     },
     "intro.01.few": {
-      "file": "intro.01.few-54fbbe16.mp3",
+      "file": "intro.01.few-23af8b4e.mp3",
       "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts on their own turn wins.",
-      "ms": 7510
+      "ms": 8680,
+      "said": "4a4263ea"
     },
     "intro.01.many": {
-      "file": "intro.01.many-70ae4707.mp3",
+      "file": "intro.01.many-742727ac.mp3",
       "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 3 Tesseracts on their own turn wins.",
-      "ms": 7590
+      "ms": 8710,
+      "said": "6927132b"
     },
     "intro.02": {
-      "file": "intro.02-6b225252.mp3",
-      "text": "This is the first Mine. Ore comes out of it without end, at any of its 13 exits.",
-      "ms": 4570
+      "file": "intro.02-de6ea811.mp3",
+      "text": "This is the first Mine. Ore comes out of it at 13 different places when a board piece with a building is connected to it.",
+      "ms": 7350,
+      "said": "a2b74919"
     },
     "intro.03": {
-      "file": "intro.03-9fd00a8a.mp3",
-      "text": "A building takes material in at its input, the side with the arrow pointing in. This Plate Factory's input faces a Mine exit.",
-      "ms": 7530
+      "file": "intro.03-3d8004f2.mp3",
+      "text": "A building receives one or more lower-value materials at its inputs, which allows it to manufacture a higher-value material.",
+      "ms": 7410,
+      "said": "54a5630d",
+      "cues": {
+        "manufacture": 5230
+      }
     },
     "intro.04": {
-      "file": "intro.04-c7453ccd.mp3",
-      "text": "Once the building carries one of your Control Modules it is yours, and Ore flows straight in.",
-      "ms": 4740
+      "file": "intro.04-d97f8e59.mp3",
+      "text": "The side of the board piece with arrows pointing toward the building is the input. It is the only place where material can enter the building. This Plate Factory's input is connected directly to an Ore exit of the Mine.",
+      "ms": 12200,
+      "said": "f8830211",
+      "cues": {
+        "an Ore exit": 10730
+      }
     },
     "intro.05": {
-      "file": "intro.05-27ea9e82.mp3",
-      "text": "When the dice show the number on your Control Module, on anyone's turn, you may run the building.",
-      "ms": 4760
+      "file": "intro.05-20322b8c.mp3",
+      "text": "Once the building carries one of your Control Modules, it is yours, and Ore flows straight in.",
+      "ms": 5290,
+      "said": "55c541dd"
     },
     "intro.06": {
-      "file": "intro.06-f7227a51.mp3",
-      "text": "Running a Plate Factory costs 1 Power Token and turns the Ore into a Plate.",
-      "ms": 4170
+      "file": "intro.06-3b116589.mp3",
+      "text": "When the dice show the number on your Control Module, on anyone's turn, you may run the building.",
+      "ms": 5360,
+      "said": "1474f7e5"
     },
     "intro.07": {
-      "file": "intro.07-130062a9.mp3",
-      "text": "A Sphere Factory needs two materials: Ore and a Plate, or two Plates. Placed against the Plate Factory's output, it gets the Plate directly.",
-      "ms": 7510
+      "file": "intro.07-f1804a6c.mp3",
+      "text": "Running a Plate Factory costs 1 Power Token and turns the Ore into a Plate.",
+      "ms": 4680,
+      "said": "a5447e7d"
     },
     "intro.08": {
-      "file": "intro.08-c515b6ec.mp3",
-      "text": "Its second input is not next to the Mine. A board piece placed in between carries a belt from a Mine exit to it.",
-      "ms": 6150
+      "file": "intro.08-515541dd.mp3",
+      "text": "A Sphere Factory needs two materials, one on each input. To generate a Sphere, the factory needs an Ore and a Plate, or two Plates. The Plate usually comes from a Plate Factory's output. As soon as the two buildings are properly connected, the Plate moves immediately.",
+      "ms": 16020,
+      "said": "1179b678",
+      "cues": {
+        "the Plate moves": 14630
+      }
     },
     "intro.09": {
-      "file": "intro.09-ba119080.mp3",
-      "text": "When its number is rolled: 2 Power Tokens, and the Ore and the Plate become a Sphere.",
-      "ms": 4110
+      "file": "intro.09-fd036439.mp3",
+      "text": "Its second input is not next to the Mine. A board piece placed in between carries a belt from a Mine exit to it.",
+      "ms": 6410,
+      "said": "a100298a"
     },
     "intro.10": {
-      "file": "intro.10-ac6fe310.mp3",
-      "text": "Material moves one way: in at the input arrows, out at the output arrow. What a building makes stays on its output, unless the output is connected to another of your buildings or a Teleporter sends the material to your inventory.",
-      "ms": 12340
+      "file": "intro.10-5abe2f92.mp3",
+      "text": "When its number is rolled, the Ore and the Plate, plus 2 Power Tokens from the player, allow the building to generate the Sphere.",
+      "ms": 7580,
+      "said": "81a210d4"
     },
     "intro.11": {
-      "file": "intro.11-85032a13.mp3",
-      "text": "Material never enters through any other side: a Mine exit or a belt facing a building's belt connection point puts nothing into it.",
-      "ms": 7450
+      "file": "intro.11-ece2a1e0.mp3",
+      "text": "Material moves one way: in at the input arrows, out at the output arrow. What a building makes stays on its output, unless the output is connected to another of your buildings or a Teleporter sends the material to your inventory.",
+      "ms": 13900,
+      "said": "b6549471",
+      "cues": {
+        "What a building makes": 5580
+      }
     },
     "intro.12": {
-      "file": "intro.12-e30f047d.mp3",
-      "text": "Each factory needs one of every lower material: a Plate Factory takes Ore, a Sphere Factory Ore and a Plate, and a Tesseract Factory Ore, a Plate and a Sphere.",
-      "ms": 9040
+      "file": "intro.12-b06a5360.mp3",
+      "text": "Material never enters through any other side: a Mine exit or a belt facing a building's belt connection point puts nothing into it.",
+      "ms": 7860,
+      "said": "d7517302"
     },
     "intro.13": {
-      "file": "intro.13-c9f01f94.mp3",
-      "text": "A higher-value material can stand in for a lower one, as long as it is below what the factory makes: two Plates also make a Sphere, and Ore with two Spheres a Tesseract.",
-      "ms": 9570
+      "file": "intro.13-1be98644.mp3",
+      "text": "Each factory needs one of every lower material: a Plate Factory takes Ore; a Sphere Factory takes Ore and a Plate; and a Tesseract Factory takes Ore, a Plate and a Sphere.",
+      "ms": 12880,
+      "said": "2943d19d",
+      "cues": {
+        "a Plate Factory takes": 3390,
+        "a Sphere Factory takes": 5750,
+        "a Tesseract Factory takes": 9190
+      }
     },
     "intro.14": {
-      "file": "intro.14-6936b784.mp3",
-      "text": "A Power Plant makes the Power Tokens that pay for running factories. When its number is rolled it runs for free and uses up the material in its input.",
-      "ms": 8620
+      "file": "intro.14-848b2f13.mp3",
+      "text": "A higher-value material can stand in for a lower one, as long as it is below what the factory makes. Two Plates also make a Sphere, and Ore with two Spheres makes a Tesseract.",
+      "ms": 11240,
+      "said": "cf225aae"
     },
     "intro.15": {
-      "file": "intro.15-96667abf.mp3",
-      "text": "With nothing in its input, you get 1 Power Token; with Ore, 2; with a Plate, 5; with a Sphere, 10. Every player starts with a Power Plant and 3 Power Tokens and may hold up to 10.",
-      "ms": 14200,
-      "pauseMs": 700,
-      "commaPauseMs": 400
+      "file": "intro.15-f1e897fe.mp3",
+      "text": "A Power Plant makes the Power Tokens that pay for running factories. When its number is rolled, it runs for free and uses up the material in its input.",
+      "ms": 9540,
+      "said": "134c3e57"
     },
     "intro.16": {
-      "file": "intro.16-bba82fae.mp3",
-      "text": "A belt lies on one board piece and joins two of its connection points. Belts continue from piece to piece where their ends meet.",
-      "ms": 7030
+      "file": "intro.16-d45128d4.mp3",
+      "text": "With nothing in a Power Plant's input, you get 1 Power Token; with Ore, 2; with a Plate, 5; with a Sphere, 10. Every player starts with a Power Plant and 3 Power Tokens, and may hold up to 10.",
+      "ms": 15110,
+      "said": "9d79a36e",
+      "cues": {
+        "With nothing": 0,
+        "with Ore": 4400,
+        "with a Plate": 6320,
+        "with a Sphere": 8290
+      }
     },
     "intro.17": {
-      "file": "intro.17-a0227556.mp3",
-      "text": "To feed a building, the belt lies on the piece next to it, with one end facing the building's input.",
-      "ms": 4990
+      "file": "intro.17-002d7137.mp3",
+      "text": "A belt lies on one board piece and joins two of its connection points. Belts continue from piece to piece where their ends meet.",
+      "ms": 7840,
+      "said": "ce9b3aeb"
     },
     "intro.18": {
-      "file": "intro.18-f1d6c1ef.mp3",
-      "text": "No tight turns: the two ends of a belt must be more than two connection points apart.",
-      "ms": 4380
+      "file": "intro.18-52716ced.mp3",
+      "text": "To feed a building, the belt lies on the piece next to it, with one end facing the building's input.",
+      "ms": 5610,
+      "said": "120c3be6"
     },
     "intro.19": {
-      "file": "intro.19-c4b8c2d5.mp3",
-      "text": "A belt end may not face the input or output of another player's building. Here the point next to Red's input is refused.",
-      "ms": 6820
+      "file": "intro.19-dfdcdf54.mp3",
+      "text": "No tight turns: the two ends of a belt must be more than two connection points apart.",
+      "ms": 4740,
+      "said": "493f506f"
     },
     "intro.20": {
-      "file": "intro.20-a80161f1.mp3",
-      "text": "Materials are also what you pay with: their value buys belts, Teleporters, Leverage cards and Mines. Ore is worth 1.",
-      "ms": 7170,
-      "pauseMs": 700
+      "file": "intro.20-3dbb188c.mp3",
+      "text": "A belt end may not face the input or output of another player's building. Here the point next to Red's input is refused.",
+      "ms": 7030,
+      "said": "db8f8d7e"
     },
     "intro.21": {
-      "file": "intro.21-47e92144.mp3",
+      "file": "intro.21-ad8cefa3.mp3",
+      "text": "Materials are also what you pay with: their value buys belts, Teleporters, Mines and Leverage cards. Ore is worth 1.",
+      "ms": 8860,
+      "said": "c60a17c7"
+    },
+    "intro.22": {
+      "file": "intro.22-47e92144.mp3",
       "text": "A Plate is worth 3.",
       "ms": 1080
     },
-    "intro.22": {
-      "file": "intro.22-8c75b799.mp3",
+    "intro.23": {
+      "file": "intro.23-8c75b799.mp3",
       "text": "A Sphere is worth 7.",
       "ms": 1130
     },
-    "intro.23": {
-      "file": "intro.23-4c1b1fbc.mp3",
-      "text": "A Tesseract is worth 23. Prices are paid in these values, and the bank breaks a Plate, Sphere or Tesseract down into smaller materials of the same value.",
-      "ms": 8970
-    },
     "intro.24": {
-      "file": "intro.24-e4500411.mp3",
-      "text": "At the end of every round each player gets free Control Module upgrades: one for each Mine on the board, all on one building.",
-      "ms": 6810
+      "file": "intro.24-907b9006.mp3",
+      "text": "A Tesseract is worth 23. Prices are paid in these values. The bank can break a material down into lower-value ones of the same total value, but it cannot exchange materials for a higher-value one.",
+      "ms": 12620,
+      "said": "be89bbbf"
     },
     "intro.25": {
-      "file": "intro.25-dd4df6fe.mp3",
-      "text": "An upgrade swaps the Control Module on one of your buildings for a higher one from your tray, one number per upgrade. Only numbers still in your tray can be used.",
-      "ms": 8830
+      "file": "intro.25-e2420466.mp3",
+      "text": "At the end of every round each player gets free Control Module upgrades: one for each Mine on the board, all on one building.",
+      "ms": 7760,
+      "said": "9ea68701"
     },
     "intro.26": {
-      "file": "intro.26-9e8b0ad5.mp3",
-      "text": "Your turn ends by placing your meeple. Every Mine has two meeple points.",
-      "ms": 3970
+      "file": "intro.26-1c9209fd.mp3",
+      "text": "An upgrade swaps the Control Module on one of your buildings for a higher one from your tray, one number per upgrade. Only numbers still in your tray can be used.",
+      "ms": 9480,
+      "said": "44ad6986"
     },
     "intro.27": {
-      "file": "intro.27-491ab73a.mp3",
-      "text": "The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third.",
-      "ms": 7050
+      "file": "intro.27-4032bd4e.mp3",
+      "text": "Your turn ends by placing your meeple. Every Mine has two meeple points.",
+      "ms": 4310,
+      "said": "e150d7c0"
     },
     "intro.28": {
-      "file": "intro.28-e91b8a0b.mp3",
-      "text": "The upgrade point gives Mine credits: upgrades for the end of the round, 2 on the first Mine, 3 on the second and 4 on the third. Apart from Leverage cards, they are the only way to claim another building.",
-      "ms": 10840
+      "file": "intro.28-d1f98961.mp3",
+      "text": "The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third Mine.",
+      "ms": 8780,
+      "said": "94f80573"
     },
     "intro.29": {
-      "file": "intro.29-f2f74691.mp3",
-      "text": "Your meeple can also go on a building you have claimed. What that building made stays on its output, unless a connection or a Teleporter has taken it away. At the end of the round you may collect it and run the building once yourself, without a roll, paying its Power Tokens as usual.",
-      "ms": 14260
+      "file": "intro.29-fa5156b0.mp3",
+      "text": "The upgrade point gives Mine credits: upgrades for the end of the round. 2 upgrades on the first Mine, 3 on the second and 4 on the third Mine. Apart from Leverage cards, they are the only way to claim another building.",
+      "ms": 14240,
+      "said": "c3971974"
     },
     "intro.30": {
-      "file": "intro.30-79ec3872.mp3",
+      "file": "intro.30-ab8dcbcf.mp3",
+      "text": "What a building manufactures stays on its output, unless a connection or a Teleporter has taken it away. To collect material manually, your meeple can go on a building you have claimed. At the end of the round, you may collect the material and run the building once yourself, without a roll, paying its Power Tokens as usual.",
+      "ms": 18290,
+      "said": "11d9952b",
+      "cues": {
+        "you may collect the material": 12140,
+        "run the building once": 13930
+      }
+    },
+    "intro.31": {
+      "file": "intro.31-fd6d3056.mp3",
+      "text": "In your actions step, you can buy a Teleporter and place it on an input or the output of a building you have claimed. It costs the number of Teleporters on the board plus 1: 1 for the first, 2 for the next, and so on. Each player has 4, and a placed Teleporter stays there.",
+      "ms": 17140,
+      "said": "d603a1eb",
+      "cues": {
+        "place it on": 3340,
+        "2 for the next": 11420
+      }
+    },
+    "intro.32": {
+      "file": "intro.32-79ec3872.mp3",
       "text": "A Teleporter on a building's output sends what the building makes straight into your inventory.",
       "ms": 4680
     },
-    "intro.31": {
-      "file": "intro.31-a0781937.mp3",
+    "intro.33": {
+      "file": "intro.33-a0781937.mp3",
       "text": "A Teleporter on an input lets you fill that input from your inventory when the building runs.",
       "ms": 5080
     },
-    "intro.32": {
-      "file": "intro.32-784a3892.mp3",
-      "text": "One die is rolled for each Mine on the board. With one Mine, every number from 1 to 6 is equally likely.",
-      "ms": 6140
-    },
-    "intro.33": {
-      "file": "intro.33-4c771f8f.mp3",
-      "text": "With two Mines, 7 comes up most often and 1 never: Control Modules near 7 now run most often.",
-      "ms": 6110
-    },
     "intro.34": {
-      "file": "intro.34-1ebf3741.mp3",
-      "text": "With three Mines the middle numbers, 10 and 11, come up most often.",
-      "ms": 3490
+      "file": "intro.34-a0fbdfbb.mp3",
+      "text": "One die is rolled for each Mine on the board. With one Mine, every number from 1 to 6 is equally likely.",
+      "ms": 6690,
+      "said": "3ce521dd"
     },
     "intro.35": {
-      "file": "intro.35-d0fdb6dc.mp3",
-      "text": "Leverage cards bend the rules in your favour: extra pieces, free claims, material, Power Tokens. You buy them in your actions step for the number of Mines + 1, and may play up to 2 a turn.",
-      "ms": 10970
+      "file": "intro.35-5fb2c6b4.mp3",
+      "text": "With two Mines, 7 comes up most often and 1 never: Control Modules near 7 now run most often.",
+      "ms": 7040,
+      "said": "fad9a370"
     },
     "intro.36": {
-      "file": "intro.36-90b3416d.mp3",
-      "text": "Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
-      "ms": 8840
-    },
-    "intro.36.few": {
-      "file": "intro.36.few-7833eaa3.mp3",
-      "text": "Three Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
-      "ms": 9260
-    },
-    "intro.36.many": {
-      "file": "intro.36.many-6a4a4503.mp3",
-      "text": "Two Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
-      "ms": 9270
+      "file": "intro.36-3ed52c8d.mp3",
+      "text": "With three Mines the middle numbers, 10 and 11, come up most often.",
+      "ms": 4750,
+      "said": "8871c664"
     },
     "intro.37": {
-      "file": "intro.37-b9e9cf1d.mp3",
-      "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8, and is not available with 5 or more players. Factory Empire needs the most buildings claimed, at least 6.",
-      "ms": 12730,
-      "pauseMs": 700
-    },
-    "intro.37.few": {
-      "file": "intro.37.few-e554a8eb.mp3",
-      "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8. Factory Empire needs the most buildings claimed, at least 6.",
-      "ms": 9750,
-      "pauseMs": 700
-    },
-    "intro.37.many": {
-      "file": "intro.37.many-fa515271.mp3",
-      "text": "The Investor needs the highest Control Module, at least 10. Factory Empire needs the most buildings claimed, at least 6.",
-      "ms": 6590,
-      "pauseMs": 700
+      "file": "intro.37-8ff4cae7.mp3",
+      "text": "Leverage cards bend the rules in your favor: extra pieces, free claims, material, Power Tokens. You buy them in your actions step, for the number of Mines + 1, and may play up to 2 a turn.",
+      "ms": 13450,
+      "said": "d5157e84"
     },
     "intro.38": {
-      "file": "intro.38-61238da0.mp3",
-      "text": "The simplest way to manufacture Tesseracts: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.",
-      "ms": 10340
+      "file": "intro.38-e989d1aa.mp3",
+      "text": "Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+      "ms": 10040,
+      "said": "7cba0fdb"
+    },
+    "intro.38.few": {
+      "file": "intro.38.few-ab109160.mp3",
+      "text": "Three Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+      "ms": 10330,
+      "said": "4c2d2b70"
+    },
+    "intro.38.many": {
+      "file": "intro.38.many-3e408fe9.mp3",
+      "text": "Two Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+      "ms": 10250,
+      "said": "7bfc5a41"
     },
     "intro.39": {
-      "file": "intro.39-30c69809.mp3",
-      "text": "Each factory runs when its number is rolled and pays its Power Tokens. The Plates move on to the Sphere and Tesseract Factories, the Sphere to the Tesseract Factory.",
-      "ms": 9300
+      "file": "intro.39-8bf8b45c.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8, and is not available with 5 or more players. Factory Empire needs the most buildings claimed, at least 6.",
+      "ms": 14830,
+      "said": "210977a8"
+    },
+    "intro.39.few": {
+      "file": "intro.39.few-600fb415.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8. Factory Empire needs the most buildings claimed, at least 6.",
+      "ms": 11890,
+      "said": "5e14cdbf"
+    },
+    "intro.39.many": {
+      "file": "intro.39.many-6252cd83.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10. Factory Empire needs the most buildings claimed, at least 6.",
+      "ms": 8070,
+      "said": "ebd24141"
     },
     "intro.40": {
-      "file": "intro.40-58dd8e49.mp3",
-      "text": "With Ore, a Plate and a Sphere in its inputs, the Tesseract Factory runs for 3 Power Tokens and makes a Tesseract.",
-      "ms": 6490
+      "file": "intro.40-aebfa5eb.mp3",
+      "text": "The simplest way to manufacture Tesseracts: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.",
+      "ms": 12410,
+      "said": "dd0057b5",
+      "cues": {
+        "two Plate Factories": 2950,
+        "a Sphere Factory": 4600,
+        "a Tesseract Factory": 6360,
+        "Belts bring Ore": 9540
+      }
     },
     "intro.41": {
-      "file": "intro.41-bd193028.mp3",
-      "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, not available with 5 or more players, and claim 6 buildings for Factory Empire.",
-      "ms": 10120
-    },
-    "intro.41.few": {
-      "file": "intro.41.few-07f5b87d.mp3",
-      "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, and claim 6 buildings for Factory Empire.",
-      "ms": 7740
-    },
-    "intro.41.many": {
-      "file": "intro.41.many-7a817e0b.mp3",
-      "text": "Raise a Control Module to 10 for The Investor, and claim 6 buildings for Factory Empire.",
-      "ms": 5140
+      "file": "intro.41-369a509f.mp3",
+      "text": "Each factory runs when its number is rolled and pays its Power Tokens. The Plates move on to the Sphere and Tesseract Factories, the Sphere to the Tesseract Factory.",
+      "ms": 10310,
+      "said": "c245abb3"
     },
     "intro.42": {
-      "file": "intro.42-8fd3484f.mp3",
-      "text": "The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or more players. Bonus Tesseracts count together with the Tesseracts you make.",
-      "ms": 8730
-    },
-    "intro.42.few": {
-      "file": "intro.42.few-6610c2ad.mp3",
-      "text": "The first player to show 4 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
-      "ms": 6630
-    },
-    "intro.42.many": {
-      "file": "intro.42.many-8034078a.mp3",
-      "text": "The first player to show 3 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
-      "ms": 6720
+      "file": "intro.42-239e1917.mp3",
+      "text": "With Ore, a Plate and a Sphere in its inputs, the Tesseract Factory runs for 3 Power Tokens and makes a Tesseract.",
+      "ms": 8010,
+      "said": "b1dcd384"
     },
     "intro.43": {
-      "file": "intro.43-50257f0c.mp3",
+      "file": "intro.43-6cd68a93.mp3",
+      "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, not available with 5 or more players, and claim 6 buildings for Factory Empire.",
+      "ms": 11580,
+      "said": "80b810c2",
+      "cues": {
+        "join 8 belts": 3310,
+        "claim 6 buildings": 9350
+      }
+    },
+    "intro.43.few": {
+      "file": "intro.43.few-fb79ecc0.mp3",
+      "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, and claim 6 buildings for Factory Empire.",
+      "ms": 8860,
+      "said": "172b5076",
+      "cues": {
+        "join 8 belts": 3300,
+        "claim 6 buildings": 6650
+      }
+    },
+    "intro.43.many": {
+      "file": "intro.43.many-dbb174f4.mp3",
+      "text": "Raise a Control Module to 10 for The Investor, and claim 6 buildings for Factory Empire.",
+      "ms": 5640,
+      "said": "30a14b01",
+      "cues": {
+        "claim 6 buildings": 3490
+      }
+    },
+    "intro.44": {
+      "file": "intro.44-490a056b.mp3",
+      "text": "The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or more players. Bonus Tesseracts count together with the Tesseracts you make.",
+      "ms": 9260,
+      "said": "05b0705d"
+    },
+    "intro.44.few": {
+      "file": "intro.44.few-807bb600.mp3",
+      "text": "The first player to show 4 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
+      "ms": 6930,
+      "said": "aac1e5ba"
+    },
+    "intro.44.many": {
+      "file": "intro.44.many-3231e4e4.mp3",
+      "text": "The first player to show 3 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
+      "ms": 7030,
+      "said": "ef296dbf"
+    },
+    "intro.45": {
+      "file": "intro.45-d7d09ce8.mp3",
       "text": "That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions.",
-      "ms": 7640
+      "ms": 9190,
+      "said": "a131fbad"
     },
     "over": {
       "file": "over-9a81051f.mp3",

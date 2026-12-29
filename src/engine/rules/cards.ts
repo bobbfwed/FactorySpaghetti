@@ -244,7 +244,7 @@ export function resolvePlayOnDraw(state: GameState, card: CardType, activeId: Pl
     case 'solarFlare':        return resolveSolarFlare(state);
     case 'overstockSupplies': return resolveOverstockSupplies(state);
     default:
-      return err('INTERNAL', `${card} is not a recognised play-on-draw card`);
+      return err('INTERNAL', `${card} is not a recognized play-on-draw card`);
   }
 }
 

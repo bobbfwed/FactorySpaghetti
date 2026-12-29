@@ -66,7 +66,7 @@ export const CARD_GUIDE: Record<CardType, CardGuide> = {
     ],
     details: [
       p('The piece is gone for good; it does not go back into a stack.'),
-      p('Belts on neighbouring pieces that pointed into it stay where they are, but lead nowhere until another piece fills the gap.'),
+      p('Belts on neighboring pieces that pointed into it stay where they are, but lead nowhere until another piece fills the gap.'),
     ],
   },
   overstockSupplies: {

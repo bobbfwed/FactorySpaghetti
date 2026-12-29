@@ -116,6 +116,8 @@ The printed game is the visual reference. The designer's files are outside the r
 - Use the seeded RNG for *everything* random. A game is fully described by `(seed, action[])`.
 - Session and network code is tested through the in-memory transport in Vitest; a feature that only works over real WebRTC is not done.
 - Interface text uses the rulebook's words (Control Module, Power Token, Leverage card), never internal names such as `placePiece`.
+- Interface text, the guide, the introduction and the release notes use American spelling (color, center, toward; the owner, 2026-12-29); `src/ui/__tests__/spelling.test.ts` checks it.
+- In the introduction, pauses for the voice are written in the captions as `{0.4}` (seconds; `src/ui/intro/pauses.ts`): after every sentence, around words set off by commas and between the parts of a list. After changing a caption, write `lines.json` and render the clips again (`tools/voice/README.md`).
 - Design for a phone first: every touch target at least 44 px, no hover-only information.
 - **Always commit after each round of code changes.** When a piece of work is finished and its checks pass, commit it before starting the next; do not leave finished work uncommitted in the working tree.
 - **Version number:** see the section "Version number" below, and "Release tags" after it. The owner usually pushes by hand, so before saying whether something has been pushed, run `git fetch origin` and compare `main` with `origin/main` instead of assuming.
@@ -209,7 +211,9 @@ Rules that follow from this:
   `USE_METERED_RELAY` in `src/net/relay.ts`, and its line taken out of the release notes. On
   2026-12-28 a fourth push followed ("Release this as 0.2.06"): changes to the introduction only (material
   stays on a building's output, pauses in the voice, the order on the material value pages), and a fifth on the same day (slower amounts on its Power Plant page, what
-  the material values are for). These pushes have
+  the material values are for). On 2026-12-29 the owner had more changes made with "Keep on 0.2.06": clearer
+  pages and pauses in the introduction, the owner's colour on the buildings of the 3D looks, and Power Plants as
+  solar fields (a local commit that had raised the number to 0.2.7 was taken back before it was pushed). These pushes have
   product code without a bump. The tag `v0.2.06` stays on the first commit. From then on the steps above apply with no exception:
   the next release is 0.2.7.
 

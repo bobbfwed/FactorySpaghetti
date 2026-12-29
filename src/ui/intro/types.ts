@@ -5,7 +5,7 @@
 // pieces (material pictures, dice, Leverage cards).
 
 import type { CardType } from '../../engine/config';
-import type { PlayExample, PlayStep } from '../guide/figures/types';
+import type { FigModel, PlayExample, PlayStep } from '../guide/figures/types';
 
 /** A flat picture, drawn by flat.ts. */
 export type FlatPicture =
@@ -57,6 +57,8 @@ export type IntroGroup = 'any' | 'few' | 'many';
 /** A step's words for one version of the introduction. */
 export interface StepWords {
   readonly caption: string;
+  /** The caption with the voice's pauses in it (pauses.ts), when it has any. */
+  readonly say?: string;
   readonly alt: string;
 }
 
@@ -64,8 +66,8 @@ export interface StepWords {
  * One part of a board step: an example step without its caption (the intro step has the caption).
  * `holdMs`: a step without moves (a picture that only lights something) rests this long when the
  * intro step plays, instead of the usual still-step time; one with moves stays this long once played.
- * `cue`: words of the caption; the part waits until the voice reaches them (cues.ts has the times
- * measured in the clips; without the voice the picture keeps the same times).
+ * `cue`: words of the caption; the part waits until the voice reaches them (the clip's index has the times
+ * measured when the clip is rendered; without the voice the picture keeps the same times).
  * `pace`: this part's animation takes this share of the introduction's usual time (0.5: twice as fast).
  */
 export type BoardPart = Omit<PlayStep, 'caption'> & { readonly holdMs?: number; readonly cue?: string; readonly pace?: number };
@@ -73,10 +75,8 @@ export type BoardPart = Omit<PlayStep, 'caption'> & { readonly holdMs?: number; 
 export interface IntroStep {
   /** Two short sentences (three where the facts need it), in the rulebook's words. */
   readonly caption: string;
-  /** The voice is silent this long (ms) after each sentence, and after each semicolon; without it, the voice's own short pause. */
-  readonly pauseMs?: number;
-  /** With `pauseMs`: the voice is also silent this long (ms) after each comma. */
-  readonly commaPauseMs?: number;
+  /** The caption with the voice's pauses in it (pauses.ts), when it has any. */
+  readonly say?: string;
   /** What a screen reader says for the picture at the end of the step. */
   readonly alt: string;
   /**
@@ -88,6 +88,8 @@ export interface IntroStep {
   readonly partsFor?: (group: IntroGroup) => readonly BoardPart[];
   /** On a flat scene: its picture (drawn for the introduction's version: flat.ts). */
   readonly flat?: FlatPicture;
+  /** On a flat scene with rows: words of the caption, one for each row, which appears as the voice reaches them. */
+  readonly rowCues?: readonly string[];
   /**
    * A step that depends on the number of players: its words for a game of 2 to 4 players and of 5
    * or 6 (caption and alt above are the 'any' version). Each version has its own voice clip.
@@ -104,6 +106,8 @@ export type IntroBoard = Omit<PlayExample, 'id' | 'steps' | 'aspect'> & {
    * for example the Tesseracts a player holds toward the number that wins. Used instead of `start`.
    */
   readonly startFor?: (group: IntroGroup) => PlayExample['start'];
+  /** A close-up of a small thing the board shows, in a corner of the picture, with its name. */
+  readonly closeUp?: { readonly model: FigModel; readonly name: string };
 };
 
 export interface IntroScene {

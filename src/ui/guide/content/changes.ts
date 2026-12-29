@@ -321,7 +321,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           {
             title: 'A bonus counts only while you hold it',
             before: 'When a bonus is achieved, its card is placed in front of the player, and it moves at once when someone does better.',
-            now: 'The same, and a bonus counts only while its card is in front of you: you cannot claim afterwards that you had it all along.',
+            now: 'The same, and a bonus counts only while its card is in front of you: you cannot claim afterward that you had it all along.',
             see: 'bonuses',
           },
           {

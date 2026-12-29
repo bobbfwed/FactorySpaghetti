@@ -143,7 +143,7 @@ export const BELT_CHAIN_PLAY: PlayExample = {
       moves: [{ act: { type: 'PLACE_BELT', pieceId: 'b1', fromPoint: 7, toPoint: 10 } }],
     },
     {
-      caption: 'The next belt starts at the matching point of the neighbouring tile and ends at the point facing the Plate Factory\'s input.',
+      caption: 'The next belt starts at the matching point of the neighboring tile and ends at the point facing the Plate Factory\'s input.',
       moves: [{ act: { type: 'PLACE_BELT', pieceId: 'b2', fromPoint: 5, toPoint: 1 } }],
     },
     {
@@ -478,14 +478,14 @@ export const MINE_DROP_PLAY: PlayExample = {
       moves: [{ act: { type: 'ROLL_DICE', rolls: [2, 5] } }],
     },
     {
-      caption: 'Control Module 1 is greyed in the tray: a 1 can no longer be rolled. A claim now costs one upgrade less (module − 2 Mines + 1).',
+      caption: 'Control Module 1 is grayed in the tray: a 1 can no longer be rolled. A claim now costs one upgrade less (module − 2 Mines + 1).',
       callouts: [],
     },
   ],
 };
 
 export const MINE_DROP_PLAY_FIGURE = play(
-  'Blue places the last piece of stack 1; the second Mine drops into play. Red places it, then rolls two dice. Control Module 1 turns grey in Red\'s tray.',
+  'Blue places the last piece of stack 1; the second Mine drops into play. Red places it, then rolls two dice. Control Module 1 turns gray in Red\'s tray.',
   'A Mine coming into play: another die, a module that can no longer be rolled, cheaper claims.',
   MINE_DROP_PLAY,
 );

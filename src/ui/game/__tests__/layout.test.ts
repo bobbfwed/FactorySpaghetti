@@ -89,7 +89,7 @@ describe('the top row on desktop', () => {
   beforeAll(() => { undo = installFakeDom(); });
   afterAll(() => undo());
 
-  it('leaves room for every button at the top right (Tutorial mode, two turn buttons, Re-centre, Top-down view, guide)', () => {
+  it('leaves room for every button at the top right (Tutorial mode, two turn buttons, Re-center, Top-down view, guide)', () => {
     const ctx = { ui: initialUi(), camera: {}, redraw: () => undefined } as unknown as Ctx;
     const n = (cameraButtons(ctx) as unknown as FakeEl).children.length;
     expect(n).toBe(6);
@@ -114,8 +114,8 @@ describe('the top row on desktop', () => {
     const ctx = { ui: initialUi(), camera: { rotate: (s: number) => { turned.push(s); } }, redraw: () => undefined } as unknown as Ctx;
     const bar = cameraButtons(ctx) as unknown as FakeEl;
     const turns = bar.querySelectorAll('button[data-turn]');
-    expect(turns.map(b => b.getAttribute('aria-label'))).toEqual(['Turn the table anticlockwise', 'Turn the table clockwise']);
-    expect(turns.map(b => b.title)).toEqual(['Turn the table anticlockwise', 'Turn the table clockwise']);
+    expect(turns.map(b => b.getAttribute('aria-label'))).toEqual(['Turn the table counterclockwise', 'Turn the table clockwise']);
+    expect(turns.map(b => b.title)).toEqual(['Turn the table counterclockwise', 'Turn the table clockwise']);
     // Next to each other in the toolbar, with different (mirrored) arrows.
     expect(bar.children.indexOf(turns[1]!) - bar.children.indexOf(turns[0]!)).toBe(1);
     expect(turns[0]!.children[0]!.innerHTML).not.toBe(turns[1]!.children[0]!.innerHTML);

@@ -8,16 +8,16 @@
 // introduction's own chunk.
 
 import { INTRO } from '../intro/content';
-import type { IntroScene } from '../intro/types';
+import type { IntroGroup, IntroScene, IntroStep } from '../intro/types';
 import { FIXED_LINES, type VoiceLine } from './fixedLines';
 import { stepLineId } from '../intro/build';
 
 export type { VoiceLine };
 
-/** The pauses a line asks for, if any. */
-const pausesOf = (x: Pick<VoiceLine, 'pauseMs' | 'commaPauseMs'>): Pick<VoiceLine, 'pauseMs' | 'commaPauseMs'> => ({
-  ...(x.pauseMs ? { pauseMs: x.pauseMs } : {}), ...(x.commaPauseMs ? { commaPauseMs: x.commaPauseMs } : {}),
-});
+/** The words of a step a picture waits for, in a version. */
+const cuesOf = (st: IntroStep, g: IntroGroup): string[] => [
+  ...(st.partsFor?.(g) ?? st.parts ?? []).flatMap(p => (p.cue === undefined ? [] : [p.cue])), ...(st.rowCues ?? []),
+];
 
 /** One line per introduction step (and per other version of a step's caption), in the order the introduction shows them. */
 export function introLines(scenes: readonly IntroScene[] = INTRO): VoiceLine[] {
@@ -28,8 +28,9 @@ export function introLines(scenes: readonly IntroScene[] = INTRO): VoiceLine[] {
       const id = stepLineId(st, i, g);
       if (seen.has(id)) continue;
       seen.add(id);
-      const text = g === 'any' || !st.variants ? st.caption : st.variants[g].caption;
-      out.push({ id, text, kind: 'intro', ...pausesOf(st) });
+      const { caption, say } = g === 'any' || !st.variants ? st : st.variants[g];
+      const cues = cuesOf(st, g);
+      out.push({ id, text: caption, kind: 'intro', ...(say ? { say } : {}), ...(cues.length ? { cues } : {}) });
     }
   });
   return out;
@@ -40,7 +41,7 @@ export function voiceLines(): VoiceLine[] {
   return [...introLines(), ...FIXED_LINES];
 }
 
-/** The catalogue as tools/voice/lines.json holds it: id, text and a pause where one is asked for, 2-space JSON with a final newline. */
+/** The catalogue as tools/voice/lines.json holds it: id, text, and where there are any the text with its pauses and the words to time, 2-space JSON with a final newline. */
 export function linesJson(lines: readonly VoiceLine[] = voiceLines()): string {
-  return `${JSON.stringify(lines.map(l => ({ id: l.id, text: l.text, ...pausesOf(l) })), null, 2)}\n`;
+  return `${JSON.stringify(lines.map(l => ({ id: l.id, text: l.text, ...(l.say ? { say: l.say } : {}), ...(l.cues ? { cues: l.cues } : {}) })), null, 2)}\n`;
 }

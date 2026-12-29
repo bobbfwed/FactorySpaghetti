@@ -13,6 +13,7 @@
 import {
   BONUS_KINDS, BONUS_THRESHOLDS, PLAYER_COUNTS, bonusInPlay, tesseractsToWin, type BonusKind,
 } from '../../engine/config';
+import { BRIEF, LONG, spokenList } from './pauses';
 import type { IntroGroup } from './types';
 
 export const BONUS_TITLE: Readonly<Record<BonusKind, string>> = { investor: 'The Investor', beltWeaver: 'Belt Weaver', factoryEmpire: 'Factory Empire' };
@@ -119,30 +120,32 @@ export function winRows(group: IntroGroup): WinRow[] {
   return group === 'any' ? [row('few'), row('many')] : [row(group)];
 }
 
-// ── Captions (read aloud: plain sentences, no symbols or parentheses) ──
+// ── Captions (read aloud: plain sentences, no symbols or parentheses; the pauses: pauses.ts) ──
 
-/** The goal page in a known game: "… The first player to show 4 Tesseracts on their own turn wins." */
-export function goalCaption(group: Exclude<IntroGroup, 'any'>): string {
-  return `You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show ${toWinOf(group)} Tesseracts on their own turn wins.`;
+/** The goal page. With no game known, the number for larger games follows in a sentence of its own (the owner, 2026-12-29). */
+export function goalCaption(group: IntroGroup): string {
+  const rows = winRows(group);
+  const others = rows.slice(1).map(r => ` With ${r.players} players, ${BRIEF}${r.toWin} Tesseracts are needed to win.`).join('');
+  return `You build a factory that turns Ore into ${spokenList(['Plates', 'Spheres', 'Tesseracts'])}. The first player to show ${rows[0]!.toWin} Tesseracts on their own turn wins.${others}`;
 }
 
 export function bonusCaption(group: IntroGroup): string {
   const n = bonusKindsOf(group).length;
   const lead = group === 'any' ? 'Bonus Tesseracts each count' : `${cap(word(n))} Bonus Tesseracts each count`;
-  return `${lead} as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.`;
+  return `${lead} as one Tesseract toward winning ${BRIEF}but cannot be spent. Only one player holds each, ${BRIEF}and it moves as soon as another player does better.`;
 }
 
 export function bonusRulesCaption(group: IntroGroup): string {
   // One sentence each: "The Investor needs …, at least 10. Belt Weaver needs …. Factory Empire needs …."
   const part = (r: BonusRow): string => {
     const what = r.kind === 'investor' ? 'the highest Control Module' : r.kind === 'beltWeaver' ? 'the longest belt chain' : 'the most buildings claimed';
-    return `${r.name} needs ${what}, at least ${r.threshold}${r.notWith ? `, and is ${notAvailable(r.notWith)}` : ''}.`;
+    return `${r.name} needs ${what}, ${BRIEF}at least ${r.threshold}${r.notWith ? `, ${BRIEF}and is ${notAvailable(r.notWith)}` : ''}.`;
   };
-  return bonusRows(group).map(part).join(' ');
+  return bonusRows(group).map(part).join(` ${LONG}`);
 }
 
 export function winCaption(group: IntroGroup): string {
   const rows = winRows(group);
-  const first = `The first player to show ${rows[0]!.toWin} Tesseracts on their own turn wins${rows.slice(1).map(r => `, or ${r.toWin} with ${r.players} players`).join('')}.`;
+  const first = `The first player to show ${rows[0]!.toWin} Tesseracts on their own turn wins${rows.slice(1).map(r => `, ${BRIEF}or ${r.toWin} with ${r.players} players`).join('')}.`;
   return `${first} Bonus Tesseracts count together with the Tesseracts you make.`;
 }

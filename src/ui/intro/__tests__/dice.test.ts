@@ -32,7 +32,7 @@ describe('the thrown die', () => {
   it('is in every introduction step with a roll (nine rolls in seven steps)', () => {
     expect(rollSteps.map(r => r.caption.slice(0, 30))).toEqual([
       'When the dice show the number ',
-      'When its number is rolled: 2 P',
+      'When its number is rolled, the',
       'A Power Plant makes the Power ',
       'A Teleporter on a building\'s o',
       'A Teleporter on an input lets ',

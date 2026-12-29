@@ -67,7 +67,7 @@ export function markAt(game: GameState, at: CalloutAt, { places, plate, az }: Sp
   }
   if ('teleporter' in at) {
     const t = places.teleporter(piece, at.teleporter, at.slot ?? 0);
-    return { x: t.x, y: t.y + TELEPORTER_HEIGHT * TELEPORTER_SCALE + 6, z: t.z };
+    return { x: t.x, y: t.y + TELEPORTER_HEIGHT * TELEPORTER_SCALE + 6 + (at.up ?? 0), z: t.z };
   }
   if ('point' in at) { const c = pointWorld(piece, at.point); return { x: c.x, y, z: c.z }; }
   // At the upper edge of the spot, or above the meeple standing on it.

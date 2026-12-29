@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, cardCost, pieceTemplate,
+  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, TELEPORTER_COUNT, cardCost, pieceTemplate, teleporterCost,
 } from '../../../engine/config';
 import { applyAction } from '../../../engine/reducer';
 import { adjAt, getRole } from '../../../engine/rules/flow';
@@ -13,10 +13,17 @@ import { MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS } from '../../../engine/rul
 import type { GameState } from '../../../engine/state';
 import { startState } from '../../guide/figures/play';
 import { diceOdds, likeliest } from '../../guide/content/facts';
+import { shown } from '../pauses';
 import { buildIntro, introExamples, type BuiltIntro } from '../build';
-import { CARD_EXAMPLES, INTRO, OWN_BUILDING_CAPTION, RIVAL_TRIAL, RIVAL_UNCLAIMED, TIGHT, mineExitOrder } from '../content';
+import { CARD_EXAMPLES, INTRO, OWN_BUILDING_CAPTION as OWN_BUILDING_SAID, RIVAL_TRIAL, RIVAL_UNCLAIMED, TIGHT, mineExitOrder } from '../content';
 
+const OWN_BUILDING_CAPTION = shown(OWN_BUILDING_SAID);
 const intro: BuiltIntro = buildIntro(INTRO);
+/** The pages that need more than two sentences (the owner's words, 2026-12-28 and 29). */
+const LONGER: readonly (readonly [string, number])[] = [
+  ['You build a factory', 3], ['The side of the board piece', 3], ['A Sphere Factory needs', 4], [OWN_BUILDING_CAPTION, 3], ['The Investor needs', 3],
+  ['A Tesseract is worth', 3], ['The upgrade point gives', 3], ['In your actions step, you can buy a Teleporter', 3],
+];
 
 /** The state a step rests on (board steps only). */
 function after(sceneId: string, n = -1): GameState {
@@ -41,14 +48,14 @@ describe('the introduction builds', () => {
     }
   });
 
-  it('has about 25 to 43 steps, each with a picture, a caption of at most two sentences (three on the pages that need them) and a description', () => {
+  it('has about 25 to 45 steps, each with a picture, a caption of at most two sentences (more on the pages that need them) and a description', () => {
     expect(intro.steps.length).toBeGreaterThanOrEqual(25);
-    expect(intro.steps.length).toBeLessThanOrEqual(43);
+    expect(intro.steps.length).toBeLessThanOrEqual(45);
     for (const s of intro.steps) {
       expect(s.caption.length).toBeGreaterThan(10);
       expect(s.alt.length).toBeGreaterThan(10);
       const sentences = s.caption.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean);
-      expect(sentences.length, s.caption).toBeLessThanOrEqual(s.caption === OWN_BUILDING_CAPTION || s.caption.startsWith('The Investor needs') ? 3 : 2);
+      expect(sentences.length, s.caption).toBeLessThanOrEqual(LONGER.find(([start]) => s.caption.startsWith(start))?.[1] ?? 2);
     }
     const ids = INTRO.map(s => s.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -80,7 +87,7 @@ describe('what the captions say is what the engine does', () => {
     const exits = mine.points.filter(p => p.role === 'ore_output' && p.enabled).length;
     expect(exits).toBe(13);
     expect(mineExitOrder()).toHaveLength(exits);
-    expect(intro.steps.find(s => s.sceneId === 'mine')!.caption).toContain(`${exits} exits`);
+    expect(intro.steps.find(s => s.sceneId === 'mine')!.caption).toContain(`at ${exits} different places`);
   });
 
   it('scene 2: the Plate Factory is placed with its input facing an exit, and once claimed its input holds Ore', () => {
@@ -138,6 +145,9 @@ describe('what the captions say is what the engine does', () => {
       expect(facing[i]!.piece.type).toBe('mine');
       expect(getRole(facing[i]!.piece, facing[i]!.pos)).toBe('ore_output');
     }
+    // Both are crossed out (the owner, 2026-12-29).
+    const pic = intro.steps.find(x => x.sceneId === 'one-way-side')!.picture as { board: number; first: number };
+    expect(intro.boards[pic.board]!.example.steps[pic.first]!.callouts!.map(c => c.at)).toEqual([{ piece: 'pf', point: 4 }, { piece: 'pf', point: 5 }]);
     expect(getRole(pf, 0)).toBe('input_buffer');
     expect(adjAt(pf.coord, pf.rotation ?? 0, 0, s.board)).toBeNull();
   });
@@ -189,12 +199,12 @@ describe('what the captions say is what the engine does', () => {
     expect(MATERIAL_VALUES).toEqual({ ore: 1, plate: 3, sphere: 7, tesseract: 23 });
     const caps = intro.steps.filter(s => s.sceneId === 'values').map(s => s.caption);
     expect(caps[0]).toContain(`worth ${MATERIAL_VALUES.ore}`);
-    expect(caps[0]).toContain('their value buys belts, Teleporters, Leverage cards and Mines');
+    expect(caps[0]).toContain('their value buys belts, Teleporters, Mines and Leverage cards');
     expect(caps[1]).toContain(`worth ${MATERIAL_VALUES.plate}`);
     expect(caps[2]).toContain(`worth ${MATERIAL_VALUES.sphere}`);
     expect(caps[3]).toContain(`worth ${MATERIAL_VALUES.tesseract}`);
     // "the bank breaks a Plate, Sphere or Tesseract down into smaller materials of the same value"
-    expect(caps[3]).toContain('breaks a Plate, Sphere or Tesseract down into smaller materials of the same value');
+    expect(caps[3]).toContain('The bank can break a material down into lower-value ones of the same total value, but it cannot exchange materials for a higher-value one.');
     for (const give of ['plate', 'sphere', 'tesseract'] as const) {
       const s0 = startState({ scene: { pieces: [{ id: 'mine-1', type: 'mine', q: 0, r: 0 }] }, players: [{ materials: { ore: 0, [give]: 1 } }] });
       const r = applyAction(s0, { type: 'EXCHANGE_MATERIALS', give });
@@ -248,9 +258,9 @@ describe('what the captions say is what the engine does', () => {
     expect(b.players[0]!.freeActionCredits).toBe(MINE_UPGRADE_REWARDS[0]);
     const caps = intro.steps.filter(s => s.sceneId === 'meeple').map(s => s.caption);
     expect(MINE_RESOURCE_REWARDS.map(x => x.amount)).toEqual([2, 1, 1]);
-    expect(caps[1]).toBe('The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third.');
+    expect(caps[1]).toBe('The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third Mine.');
     expect(MINE_UPGRADE_REWARDS).toEqual([2, 3, 4]);
-    expect(caps[2]).toBe('The upgrade point gives Mine credits: upgrades for the end of the round, 2 on the first Mine, 3 on the second and 4 on the third. Apart from Leverage cards, they are the only way to claim another building.');
+    expect(caps[2]).toBe('The upgrade point gives Mine credits: upgrades for the end of the round. 2 upgrades on the first Mine, 3 on the second and 4 on the third Mine. Apart from Leverage cards, they are the only way to claim another building.');
   });
 
   it('the meeple on your own building: placed there, then at the round end the output is collected and the building run without a roll', () => {
@@ -277,15 +287,26 @@ describe('what the captions say is what the engine does', () => {
     expect(applyAction(away, { type: 'OPERATE_BUILDING', pieceId: 'pf' }).ok).toBe(false);
   });
 
+  it('the Teleporters are bought and placed first: for the Teleporters on the board plus 1, on the output and on an input', () => {
+    const s0 = before('teleporters', 0), s = after('teleporters', 0);
+    expect(s0.players[0]!.inventory.ore - s.players[0]!.inventory.ore).toBe(teleporterCost(0) + teleporterCost(1));
+    expect(s0.players[0]!.teleportersRemaining - s.players[0]!.teleportersRemaining).toBe(2);
+    expect(piece(s, 'tout').output!.teleporters).toEqual([0]);
+    expect(piece(s, 'tin').input!.teleporters).toEqual([0]);
+    const cap = intro.steps.find(x => x.sceneId === 'teleporters')!.caption;
+    expect(cap).toContain('the number of Teleporters on the board plus 1: 1 for the first, 2 for the next, and so on');
+    expect(cap).toContain(`Each player has ${TELEPORTER_COUNT},`);
+  });
+
   it('scenes 10 and 11: the output Teleporter sends the Plate to the inventory; the input Teleporter takes Ore from them', () => {
-    const s0 = before('teleporters', 0);
-    const a = after('teleporters', 0);
+    const s0 = before('teleporters', 1);
+    const a = after('teleporters', 1);
     expect(a.players[0]!.inventory.plate - s0.players[0]!.inventory.plate).toBe(1);
     expect(piece(a, 'tout').output!.slots).toEqual([null]);
-    const b = after('teleporters', 1);
+    const b = after('teleporters', 2);
     expect(b.players[0]!.inventory.ore).toBe(a.players[0]!.inventory.ore - 1);
     expect(piece(b, 'tin').output!.slots).toEqual(['plate']);
-    for (const st of intro.steps.filter(x => x.sceneId === 'teleporters')) { expect(st.caption).toContain('your inventory'); expect(`${st.caption} ${st.alt}`).not.toContain('materials'); }
+    for (const st of intro.steps.filter(x => x.sceneId === 'teleporters').slice(1)) { expect(st.caption).toContain('your inventory'); expect(`${st.caption} ${st.alt}`).not.toContain('materials'); }
   });
 
   it('scene 12: the dice odds are computed, and the captions name the likeliest totals', () => {
@@ -308,6 +329,6 @@ describe('what the captions say is what the engine does', () => {
 
   it('the goal names the Tesseracts needed to win', () => {
     // Outside a game the introduction says both numbers (RULES_CHANGES.md #66).
-    expect(intro.steps[0]!.caption).toContain('show 4 Tesseracts (3 with 5 or 6 players) on their own turn');
+    expect(intro.steps[0]!.caption).toContain('show 4 Tesseracts on their own turn wins. With 5 or more players, 3 Tesseracts are needed to win.');
   });
 });

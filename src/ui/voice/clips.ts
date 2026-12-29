@@ -8,6 +8,8 @@ export interface VoiceClip {
   readonly file: string;
   readonly text: string;
   readonly ms: number;
+  /** When some of its words begin (ms), for the pictures that follow the voice. */
+  readonly cues?: Readonly<Record<string, number>>;
 }
 
 export interface VoiceIndex {
@@ -26,9 +28,12 @@ export function readIndex(x: unknown): VoiceIndex {
   const raw = o.clips && typeof o.clips === 'object' ? o.clips as Record<string, unknown> : {};
   for (const [id, c] of Object.entries(raw)) {
     if (!c || typeof c !== 'object') continue;
-    const { file, text, ms } = c as Record<string, unknown>;
+    const { file, text, ms, cues } = c as Record<string, unknown>;
     if (typeof file !== 'string' || !SAFE_FILE.test(file)) continue;
     clips[id] = { file, text: typeof text === 'string' ? text : '', ms: typeof ms === 'number' && Number.isFinite(ms) ? ms : 0 };
+    if (cues && typeof cues === 'object') {
+      clips[id] = { ...clips[id]!, cues: Object.fromEntries(Object.entries(cues).filter((e): e is [string, number] => Number.isFinite(e[1]))) };
+    }
   }
   return { version: typeof o.version === 'string' ? o.version : '0', voice: typeof o.voice === 'string' ? o.voice : '', clips };
 }

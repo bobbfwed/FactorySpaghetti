@@ -7,6 +7,7 @@ import { applyAction } from '../../../engine/reducer';
 import { resolveDirectAdjacency } from '../../../engine/rules/flow';
 import type { GameState, Material } from '../../../engine/state';
 import { startState } from '../../guide/figures/play';
+import { shown } from '../pauses';
 import { buildIntro, type BuiltIntro } from '../build';
 import { INTRO } from '../content';
 import {
@@ -97,7 +98,7 @@ describe('a simple strategy: the factory line', () => {
 
 describe('the captions are read aloud', () => {
   it('plain sentences, no symbols or parentheses, short enough', () => {
-    for (const c of [STRATEGY_LINE_CAPTION, STRATEGY_RUN_CAPTION, STRATEGY_TESSERACT_CAPTION]) {
+    for (const c of [STRATEGY_LINE_CAPTION, STRATEGY_RUN_CAPTION, STRATEGY_TESSERACT_CAPTION].map(shown)) {
       expect(c.length, c).toBeLessThanOrEqual(185);
       expect(c).not.toMatch(/[()→+=]/);
     }

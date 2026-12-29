@@ -611,7 +611,7 @@ function mine(ctx: Ctx, p: PieceInfo, rng: () => number): void {
 
 const design: FlatDesign = {
   type: 'flat', id: 'flat-survey', name: 'Orbital Survey', group: 'planet',
-  blurb: 'Asteroid A535b88R photographed from straight above: grey-beige regolith, craters, boulders and rover tracks, with white pressure halls, tanks, radiators and steel conveyors standing on it.',
+  blurb: 'Asteroid A535b88R photographed from straight above: gray-beige regolith, craters, boulders and rover tracks, with white pressure halls, tanks, radiators and steel conveyors standing on it.',
   variants: { blank: 6, plateFact: 3, sphereFact: 3, tesseractFact: 3, powerPlant: 3 },
   look: { core: '#8f887c', cutLine: 0.3, faceRoughness: 0.7, table: { color: '#565350', roughness: 0.9 }, background: '#1b1a19' },
   draw(ctx, p, variant, rng) {

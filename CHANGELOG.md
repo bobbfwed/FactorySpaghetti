@@ -6,16 +6,13 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
-## 0.2.07 · 28 December 2026
-
-**Better**
-- The voice of the introduction says the amounts of the Power Plant in one flow, so the numbers no longer sound like another speaker.
-
 ## 0.2.06 · 26 December 2026
 
 **Better**
 - In Regolith Colony and Frost Moon, a barrier now also stands between two buildings that line up but cannot use each other's material, such as a Sphere Factory's output against a Plate Factory's input. A barrier always means: these ends don't connect.
-- The introduction explains that what a building makes stays on its output until a connection, a Teleporter or your meeple takes it away. It also says that materials are what you pay with, shows each material first when it explains its value, and the voice takes its time with the amounts of the Power Plant and the Bonus Tesseracts.
+- In Regolith Colony and Frost Moon, a claimed building shows its owner's color on the building itself, and a Power Plant is now a field of solar panels.
+- The introduction explains several things more clearly: what a building does and where its input is, how a Sphere is made, that what a building makes stays on its output until a connection, a Teleporter or your meeple takes it away, that materials are what you pay with, and what a Teleporter costs and looks like.
+- The voice of the introduction pauses after every sentence and between the parts of a list, so there is time to take in each idea.
 - The network check page shows how fast each helper server is and which one the game uses.
 
 ## 0.2.05 · 25 December 2026
@@ -163,7 +160,7 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 **Fixed**
 - The bottom of the game screen no longer jumps a little with every move.
 - A menu entry, a choice or a Control Module that has just appeared now reacts to a firm tap straight away instead of ignoring it.
-- The instruction text in the turn bar always fits its box: short text is centred, long text scrolls.
+- The instruction text in the turn bar always fits its box: short text is centered, long text scrolls.
 - On a phone, the panels over the table no longer cover the buttons at the top.
 - When all players take their round-end steps at the same time, every tap now acts at once on the newest state of the game, even while an earlier move is still animating.
 
@@ -257,7 +254,7 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 - Teleporters use the designer's model, with a glowing swirl, and stand on their input beside the building. Material slides aside when one lands. A switch in the game menu turns the moving swirl off.
 - The log says what paid for each claim and upgrade, and marks the end and start of each round.
 - The game guide has pictures drawn from the game's own pieces.
-- A Control Module that can never be rolled (its number is below the number of Mines) is greyed out.
+- A Control Module that can never be rolled (its number is below the number of Mines) is grayed out.
 - The rules version (0.70) is shown on the start menu, in the game menu and in the guide.
 
 **Better**

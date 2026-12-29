@@ -4,7 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import { FACTORY_RECIPES, MATERIAL_VALUES, type Material } from '../../../engine/config';
 import { CHAIN_FACTORIES, chainRows, isRecipe, standInRows } from '../chain';
-import { CHAIN_CAPTION, INTRO, STAND_IN_CAPTION } from '../content';
+import * as content from '../content';
+import { shown } from '../pauses';
+
+const { INTRO } = content, CHAIN_CAPTION = shown(content.CHAIN_CAPTION), STAND_IN_CAPTION = shown(content.STAND_IN_CAPTION);
 import { buildIntro } from '../build';
 
 const MATS: readonly Material[] = ['ore', 'plate', 'sphere', 'tesseract'];
@@ -55,14 +58,14 @@ describe('from Ore to Tesseract', () => {
 
   it('captions: plain sentences for the voice, in the rulebook\'s words, short enough to read aloud', () => {
     for (const c of [CHAIN_CAPTION, STAND_IN_CAPTION]) {
-      expect(c.length).toBeLessThanOrEqual(170);
+      expect(c.length).toBeLessThanOrEqual(185);
       expect(c).not.toMatch(/[()→+=]/);
     }
     expect(CHAIN_CAPTION).toContain('Plate Factory takes Ore');
-    expect(CHAIN_CAPTION).toContain('Sphere Factory Ore and a Plate');
-    expect(CHAIN_CAPTION).toContain('Tesseract Factory Ore, a Plate and a Sphere');
-    expect(STAND_IN_CAPTION).toContain('two Plates also make a Sphere');
-    expect(STAND_IN_CAPTION).toContain('Ore with two Spheres a Tesseract');
+    expect(CHAIN_CAPTION).toContain('Sphere Factory takes Ore and a Plate');
+    expect(CHAIN_CAPTION).toContain('Tesseract Factory takes Ore, a Plate and a Sphere');
+    expect(STAND_IN_CAPTION).toContain('Two Plates also make a Sphere');
+    expect(STAND_IN_CAPTION).toContain('Ore with two Spheres makes a Tesseract');
   });
 
   it('comes right after "One way only" and before the Power Plant, as two flat pictures', () => {
@@ -70,7 +73,7 @@ describe('from Ore to Tesseract', () => {
     expect(ids.indexOf('chain')).toBe(ids.indexOf('one-way-side') + 1);
     expect(ids[ids.indexOf('chain') + 1]).toBe('power-plant');
     const steps = buildIntro(INTRO).steps.filter(s => s.sceneId === 'chain');
-    expect(steps.map(s => s.picture)).toEqual([{ kind: 'flat', flat: { k: 'chain' } }, { kind: 'flat', flat: { k: 'standIn' } }]);
+    expect(steps.map(s => (s.picture.kind === 'flat' ? s.picture.flat : null))).toEqual([{ k: 'chain' }, { k: 'standIn' }]);
     expect(steps.map(s => s.caption)).toEqual([CHAIN_CAPTION, STAND_IN_CAPTION]);
   });
 });

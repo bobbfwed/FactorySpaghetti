@@ -482,7 +482,7 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   BAD_SEAT: 'That seat cannot be changed that way.',
   BAD_BOT: 'That is not one of the bot levels.',
   SEAT_OCCUPIED: 'A player is sitting in that seat.',
-  COLOR_TAKEN: 'Another player already uses that colour.',
+  COLOR_TAKEN: 'Another player already uses that color.',
   SEATS_OPEN: 'Every seat needs a player or a bot.',
   NOT_READY: 'Every player must be ready.',
   NOT_WAITING: 'That person is no longer waiting.',

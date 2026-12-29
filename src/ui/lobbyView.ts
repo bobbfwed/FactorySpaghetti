@@ -249,10 +249,10 @@ function seatCard(ctrl: AppController, room: Room, s: Seat, isHost: boolean, res
     const swatches = colorChoices(room, s.index).map(c => h('button', {
       class: `swatch${c.mine ? ' on' : ''}`, style: `--sw:${COLORS[c.color]}`, disabled: !c.free,
       title: c.mine ? `${COLOR_NAME[c.color]} (yours)` : c.free ? `Play ${COLOR_NAME[c.color].toLowerCase()}` : `${COLOR_NAME[c.color]} is taken`,
-      attrs: { 'aria-label': `Colour ${COLOR_NAME[c.color]}`, 'aria-pressed': String(c.mine) },
+      attrs: { 'aria-label': `Color ${COLOR_NAME[c.color]}`, 'aria-pressed': String(c.mine) },
       onclick: () => { if (!c.mine) void ctrl.setColor(c.color); },
     }));
-    return h('div', { class: 'seat-wrap' }, card, h('div', { class: 'swatches' }, h('span', { class: 'label', text: 'Your colour' }), swatches));
+    return h('div', { class: 'seat-wrap' }, card, h('div', { class: 'swatches' }, h('span', { class: 'label', text: 'Your color' }), swatches));
   }
   return card;
 }
@@ -355,7 +355,7 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
   const swatches = me === null ? [] : colorChoices(room, me).map(c => h('button', {
     class: `swatch${c.mine ? ' on' : ''}`, style: `--sw:${COLORS[c.color]}`, disabled: !c.free,
     title: c.mine ? `${COLOR_NAME[c.color]} (yours)` : `Play ${COLOR_NAME[c.color].toLowerCase()}`,
-    attrs: { 'aria-label': `Colour ${COLOR_NAME[c.color]}`, 'aria-pressed': String(c.mine) },
+    attrs: { 'aria-label': `Color ${COLOR_NAME[c.color]}`, 'aria-pressed': String(c.mine) },
     onclick: () => { if (!c.mine) void ctrl.setColor(c.color); },
   }));
   const bots = room.seats.filter(s => s.kind === 'bot');
@@ -378,7 +378,7 @@ function soloSetup(ctrl: AppController, room: Room, info: ReturnType<typeof lobb
         // The same three timers as the lobby, all off when a solo game starts; the player may switch them on.
         timerSteppers(ctrl, st),
         h('div', { class: 'set wide' },
-          h('div', { class: 'k' }, 'Your colour'),
+          h('div', { class: 'k' }, 'Your color'),
           h('div', { class: 'v swatches' }, swatches)),
         themeSetting(ctrl, st, true),
         // Each opponent, and which kind of bot plays it.

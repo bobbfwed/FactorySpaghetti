@@ -5,7 +5,7 @@
 // engine's config, so a tuning change cannot leave the introduction wrong without a test failing.
 
 import {
-  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD,
+  FACTORY_POWER_COST, MATERIAL_VALUES, TELEPORTER_COUNT, teleporterCost, MAX_CARDS_PLAYED_PER_TURN, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD,
   POWER_TOKEN_CAP, STARTING_POWER_TOKENS, cardCost, pieceTemplate,
   type CardType, type Material,
 } from '../../engine/config';
@@ -14,7 +14,7 @@ import { scenePieces } from '../guide/figures/scene';
 import { startState } from '../guide/figures/play';
 import { applyAction } from '../../engine/reducer';
 import type { Callout, GlowAt, PlayStart, ScenePiece } from '../guide/figures/types';
-import { CARD_NAME, ORDINAL, USUAL_TESSERACTS_TO_WIN, amount, likeliest, listWords, toWinWords } from '../guide/content/facts';
+import { CARD_NAME, ORDINAL, USUAL_TESSERACTS_TO_WIN, amount, likeliest, listWords } from '../guide/content/facts';
 import { pointWorld, hexCentreOf } from '../../table/layout';
 import type { BoardPart, IntroGroup, IntroScene } from './types';
 import {
@@ -25,6 +25,7 @@ import { BONUS_TITLE, bonusCaption, bonusKindsOf, bonusRulesCaption, goalCaption
 import { chainRows, standInRows } from './chain';
 import { BUILDING_NAME, MATERIAL_NAME } from '../../session/describe';
 import { supplyWords } from '../../play/words';
+import { BRIEF, ITEM, LONG, said, shown, spokenList } from './pauses';
 
 const MINE: ScenePiece = { id: 'mine-1', type: 'mine', q: 0, r: 0 };
 
@@ -56,7 +57,7 @@ const GAP_BELT = { from: 4, to: 9 } as const;
 
 // ── One way only (scene 5): a Plate Factory whose side with belt points touches Mine exits ─────
 /** Turned so that its belt points #5 and #6 (engine points 4 and 5) face two ore exits; its input faces an empty space. */
-const SIDE_PF = { q: -1, r: 0, rot: 1, facing: 4 } as const;
+const SIDE_PF = { q: -1, r: 0, rot: 1, facing: [4, 5] } as const;
 
 // ── Belts (scene 6), the guide's chain of two blank tiles from the Mine to a Plate Factory ────
 const CHAIN: ScenePiece[] = [
@@ -147,32 +148,30 @@ const OWN_BUILDING_START: PlayStart = {
   turn: { seat: 0, phase: 'placeMeeple', order: [1, 0] },
 };
 /** The meeple on your own building (RULES.md: production stays in the output; round-end collect and run). */
-export const OWN_BUILDING_CAPTION = 'Your meeple can also go on a building you have claimed. What that building made stays on its output, unless a connection or a Teleporter has taken it away. At the end of the round you may collect it and run the building once yourself, without a roll, paying its Power Tokens as usual.';
+export const OWN_BUILDING_CAPTION = `What a building manufactures stays on its output, ${BRIEF}unless a connection or a Teleporter has taken it away. To collect material manually, ${BRIEF}your meeple can go on a building you have claimed. At the end of the round, ${BRIEF}you may collect the material ${BRIEF}and run the building once yourself, ${BRIEF}without a roll, ${BRIEF}paying its Power Tokens as usual.`;
 /** What a building makes waits on its output (the owner, 2026-12-28; RULES.md: uncollected output remains in the buffer). */
-export const STAYS_CAPTION = 'Material moves one way: in at the input arrows, out at the output arrow. What a building makes stays on its output, unless the output is connected to another of your buildings or a Teleporter sends the material to your inventory.';
-/** The silence after each sentence of the captions that list one fact after another (the owner, 2026-12-28). */
-const LIST_PAUSE_MS = 700;
-/** The silence between a material and its amount on the Power Plant page: "with Ore, … 2; … with a Plate, … 5". */
-const AMOUNT_PAUSE_MS = 400;
+export const STAYS_CAPTION = `Material moves one way: ${ITEM}in at the input arrows, ${BRIEF}out at the output arrow. What a building makes stays on its output, ${BRIEF}unless the output is connected to another of your buildings ${BRIEF}or a Teleporter sends the material to your inventory.`;
 const amountWords = (r: { readonly material: Material; readonly amount: number }): string => amount(r.amount, r.material);
-const RESOURCE_WORDS = listWords(MINE_RESOURCE_REWARDS.map((r, i) => `${amountWords(r)} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
-const UPGRADE_WORDS = listWords(MINE_UPGRADE_REWARDS.map((n, i) => `${n} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
+/** "first Mine", "second", "third Mine": the word Mine at both ends of the list. */
+const onMine = (i: number, of: number): string => `on the ${ORDINAL[i]}${i === 0 || i === of - 1 ? ' Mine' : ''}`;
+const RESOURCE_WORDS = spokenList(MINE_RESOURCE_REWARDS.map((r, i, all) => `${amountWords(r)} ${onMine(i, all.length)}`), ITEM);
+const UPGRADE_WORDS = spokenList(MINE_UPGRADE_REWARDS.map((n, i, all) => `${n}${i === 0 ? ' upgrades' : ''} ${onMine(i, all.length)}`), ITEM);
 
 /** The chain from Ore to Tesseract (RULES.md "Factories (recipes)": each factory's first recipe). */
-export const CHAIN_CAPTION = 'Each factory needs one of every lower material: a Plate Factory takes Ore, a Sphere Factory Ore and a Plate, and a Tesseract Factory Ore, a Plate and a Sphere.';
+export const CHAIN_CAPTION = `Each factory needs one of every lower material: ${LONG}a Plate Factory takes Ore; ${LONG}a Sphere Factory takes Ore ${BRIEF}and a Plate; ${LONG}and a Tesseract Factory takes Ore, ${BRIEF}a Plate ${BRIEF}and a Sphere.`;
 /**
  * A higher-value material in a lower one's place: only materials below what the factory makes
  * (so no factory takes its own product and a Tesseract is never an input). The two examples are
  * the pictures' (chain.ts standInRows).
  */
-export const STAND_IN_CAPTION = 'A higher-value material can stand in for a lower one, as long as it is below what the factory makes: two Plates also make a Sphere, and Ore with two Spheres a Tesseract.';
+export const STAND_IN_CAPTION = `A higher-value material can stand in for a lower one, ${BRIEF}as long as it is below what the factory makes. Two Plates also make a Sphere, ${LONG}and Ore with two Spheres makes a Tesseract.`;
 
 /** Blue's Power Plant (scene "The Power Plant"): its input faces an ore exit of the Mine's smaller half. */
 const PP_AT = { q: 0, r: 1, rot: 1 } as const;
 /** Where Power Tokens come from (RULES.md "Production": Power Plants cost nothing to run). */
-export const POWER_PLANT_CAPTION = 'A Power Plant makes the Power Tokens that pay for running factories. When its number is rolled it runs for free and uses up the material in its input.';
+export const POWER_PLANT_CAPTION = `A Power Plant makes the Power Tokens that pay for running factories. When its number is rolled, ${BRIEF}it runs for free ${BRIEF}and uses up the material in its input.`;
 /** What a Power Plant gives (config POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD), the start and the limit. */
-export const POWER_YIELD_CAPTION = `With nothing in its input, you get ${POWER_PLANT_BASE_YIELD === 1 ? '1 Power Token' : `${POWER_PLANT_BASE_YIELD} Power Tokens`}; with Ore, ${POWER_PLANT_MATERIAL_YIELD.ore}; with a Plate, ${POWER_PLANT_MATERIAL_YIELD.plate}; with a Sphere, ${POWER_PLANT_MATERIAL_YIELD.sphere}. Every player starts with a Power Plant and ${STARTING_POWER_TOKENS} Power Tokens and may hold up to ${POWER_TOKEN_CAP}.`;
+export const POWER_YIELD_CAPTION = `With nothing in a Power Plant's input, ${BRIEF}you get ${POWER_PLANT_BASE_YIELD === 1 ? '1 Power Token' : `${POWER_PLANT_BASE_YIELD} Power Tokens`}; ${LONG}with Ore, ${BRIEF}${POWER_PLANT_MATERIAL_YIELD.ore}; ${LONG}with a Plate, ${BRIEF}${POWER_PLANT_MATERIAL_YIELD.plate}; ${LONG}with a Sphere, ${BRIEF}${POWER_PLANT_MATERIAL_YIELD.sphere}. ${LONG}Every player starts with a Power Plant and ${STARTING_POWER_TOKENS} Power Tokens, ${BRIEF}and may hold up to ${POWER_TOKEN_CAP}.`;
 
 /** What a screen reader says for the Bonus Tesseract cards of a version. */
 const bonusAlt = (g: IntroGroup): string => `The Bonus Tesseract cards ${listWords(bonusKindsOf(g).map(k => BONUS_TITLE[k]))}, each equal to one Tesseract mark.`;
@@ -189,19 +188,25 @@ export const CARD_EXAMPLES: readonly CardType[] = ['overstockSupplies', 'shortSa
  */
 export const INTRO_DIE = { scale: 2.3, ms: 1250, pauseMs: 250 } as const;
 
+/** The Teleporters of the Teleporter pages, marked. Both buildings are turned so that both portals face the reader (the owner, 2026-12-29). */
+const TP_OUT_MARK: Callout = { mark: '▼', at: { piece: 'tout', teleporter: 'output', up: 8 }, text: 'The Teleporter on the output.' };
+const TP_IN_MARK: Callout = { mark: '▼', at: { piece: 'tin', teleporter: 'input', up: 8 }, text: 'The Teleporter on the input.' };
+const TP_IN_ROT = 0;
+
 const PLATE_COST = FACTORY_POWER_COST.plate;
 const SPHERE_COST = FACTORY_POWER_COST.sphere;
 const tokens = (n: number): string => `${n} Power Token${n === 1 ? '' : 's'}`;
 
 /** What the values are for (the owner, 2026-12-28): everything bought from the bank is paid in materials. */
-export const VALUES_ARE_MONEY = 'Materials are also what you pay with: their value buys belts, Teleporters, Leverage cards and Mines.';
+export const VALUES_ARE_MONEY = `Materials are also what you pay with: ${ITEM}their value buys ${spokenList(['belts', 'Teleporters', 'Mines', 'Leverage cards'])}.`;
 
-export const INTRO: readonly IntroScene[] = [
+/** The scenes with the pauses still in their captions (pauses.ts); INTRO below is what is shown. */
+const SCENES: readonly IntroScene[] = [
   {
     id: 'goal',
     title: 'The goal',
     steps: [{
-      caption: `You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show ${toWinWords()} on their own turn wins.`,
+      caption: goalCaption('any'),
       alt: `Ore, a Plate, a Sphere and a Tesseract in a row, and ${USUAL_TESSERACTS_TO_WIN} Tesseract marks.`,
       flat: { k: 'goal' },
       // In a game of known size, only its own number of Tesseracts (winning.ts).
@@ -219,7 +224,7 @@ export const INTRO: readonly IntroScene[] = [
       portraitTurn: 1.5,
     },
     steps: [{
-      caption: `This is the first Mine. Ore comes out of it without end, at any of its ${EXITS.length} exits.`,
+      caption: `This is the first Mine. Ore comes out of it at ${EXITS.length} different places ${BRIEF}when a board piece with a building is connected to it.`,
       alt: `The first Mine alone on the table; its ${EXITS.length} ore exits light up one after another.`,
       parts: EXITS.map((_, i) => ({ glow: exitGlow(i + 1), holdMs: i === EXITS.length - 1 ? 500 : 170 })),
     }],
@@ -233,16 +238,25 @@ export const INTRO: readonly IntroScene[] = [
       side: { player: 0, tray: true },
     },
     steps: [
+      // Two pages (the owner, 2026-12-29): what a building is for, then where its input is.
       {
-        caption: 'A building takes material in at its input, the side with the arrow pointing in. This Plate Factory\'s input faces a Mine exit.',
-        alt: 'A Plate Factory is placed against the Mine; its input and the Mine exit it faces light up.',
-        parts: [{
-          moves: [{ act: { type: 'PLACE_PIECE', stackIndex: 0, coord: { q: PF_AT.q, r: PF_AT.r }, rotation: PF_AT.rot } }],
-          glow: [{ piece: 'st-plateFact-a', buffer: 'input' }, { piece: 'mine-1', point: 15 }],
-        }],
+        caption: `A building receives one or more lower-value materials at its inputs, ${BRIEF}which allows it to manufacture a higher-value material.`,
+        alt: 'A Plate Factory is placed against the Mine; its input lights up, then its output.',
+        parts: [
+          { moves: [{ act: { type: 'PLACE_PIECE', stackIndex: 0, coord: { q: PF_AT.q, r: PF_AT.r }, rotation: PF_AT.rot } }], glow: [{ piece: 'st-plateFact-a', buffer: 'input' }] },
+          { glow: [{ piece: 'st-plateFact-a', buffer: 'output' }], cue: 'manufacture' },
+        ],
       },
       {
-        caption: 'Once the building carries one of your Control Modules it is yours, and Ore flows straight in.',
+        caption: `The side of the board piece with arrows pointing toward the building is the input. It is the only place where material can enter the building. This Plate Factory's input is connected directly to an Ore exit of the Mine.`,
+        alt: 'The Plate Factory\'s input lights up, then also the Mine exit it touches.',
+        parts: [
+          { glow: [{ piece: 'st-plateFact-a', buffer: 'input' }] },
+          { glow: [{ piece: 'st-plateFact-a', buffer: 'input' }, { piece: 'mine-1', point: 15 }], cue: 'an Ore exit' },
+        ],
+      },
+      {
+        caption: `Once the building carries one of your Control Modules, ${BRIEF}it is yours, ${BRIEF}and Ore flows straight in.`,
         alt: 'Blue\'s Control Module 3 travels from the tray onto the Plate Factory, and Ore moves from the Mine into its input.',
         parts: [
           { turnTo: { seat: 0, phase: 'setupClaimPF' }, moves: [{ act: { type: 'SETUP_CLAIM', pieceId: 'st-plateFact-a' } }] },
@@ -269,12 +283,12 @@ export const INTRO: readonly IntroScene[] = [
     },
     steps: [
       {
-        caption: 'When the dice show the number on your Control Module, on anyone\'s turn, you may run the building.',
+        caption: `When the dice show the number on your Control Module, ${BRIEF}on anyone's turn, ${BRIEF}you may run the building.`,
         alt: 'Red rolls a 3: Blue\'s Plate Factory, with Control Module 3, is activated.',
         parts: [{ moves: [{ act: { type: 'ROLL_DICE', rolls: [3] } }] }],
       },
       {
-        caption: `Running a Plate Factory costs ${tokens(PLATE_COST)} and turns the Ore into a Plate.`,
+        caption: `Running a Plate Factory costs ${tokens(PLATE_COST)} ${BRIEF}and turns the Ore into a Plate.`,
         alt: `${tokens(PLATE_COST)} leaves Blue's supply, a Plate appears at the output, and new Ore flows in from the Mine.`,
         parts: [{ moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pf', ownerId: 0 }, seat: 0 }] }],
       },
@@ -286,12 +300,13 @@ export const INTRO: readonly IntroScene[] = [
     board: 'continues',
     steps: [
       {
-        caption: 'A Sphere Factory needs two materials: Ore and a Plate, or two Plates. Placed against the Plate Factory\'s output, it gets the Plate directly.',
+        // (The words and pauses are the owner's, 2026-12-29.)
+        caption: `A Sphere Factory needs two materials, ${BRIEF}one on each input. To generate a Sphere, ${BRIEF}the factory needs an Ore and a Plate, ${BRIEF}or two Plates. The Plate usually comes from a Plate Factory's output. ${ITEM}As soon as the two buildings are properly connected, ${BRIEF}the Plate moves immediately.`,
         alt: 'A Sphere Factory is placed against the Plate Factory\'s output and gets Blue\'s Control Module 4; the Plate moves into its first input.',
         parts: [
           { turnTo: { seat: 0, phase: 'placePiece' }, moves: [{ act: { type: 'PLACE_PIECE', stackIndex: 0, coord: { q: SF_AT.q, r: SF_AT.r }, rotation: SF_AT.rot } }] },
           { turnTo: { seat: 0, phase: 'roundEnd' }, moves: [{ act: { type: 'CLAIM_BUILDING', pieceId: 'st-sphereFact-a', controlModule: 4, fromFreeClaim: true } }] },
-          { turnTo: { seat: 0, phase: 'actions' }, moves: [{ act: { type: 'END_ACTIONS' } }] },
+          { turnTo: { seat: 0, phase: 'actions' }, moves: [{ act: { type: 'END_ACTIONS' } }], cue: 'the Plate moves' },
         ],
       },
       {
@@ -309,7 +324,7 @@ export const INTRO: readonly IntroScene[] = [
         ],
       },
       {
-        caption: `When its number is rolled: ${tokens(SPHERE_COST)}, and the Ore and the Plate become a Sphere.`,
+        caption: `When its number is rolled, ${ITEM}the Ore and the Plate, ${BRIEF}plus ${tokens(SPHERE_COST)} from the player, ${BRIEF}allow the building to generate the Sphere.`,
         alt: `Red rolls a 4; Blue runs the Sphere Factory: ${tokens(SPHERE_COST)} leave Blue's supply and a Sphere appears at its output.`,
         parts: [
           { turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [4] } }] },
@@ -342,12 +357,12 @@ export const INTRO: readonly IntroScene[] = [
       portraitTurn: 1.5,
     },
     steps: [{
-      caption: 'Material never enters through any other side: a Mine exit or a belt facing a building\'s belt connection point puts nothing into it.',
+      caption: `Material never enters through any other side: ${ITEM}a Mine exit or a belt facing a building's belt connection point ${BRIEF}puts nothing into it.`,
       alt: 'A Plate Factory touches Mine exits with a side that has no input; when material moves, its input stays empty.',
       parts: [{
         moves: [{ act: { type: 'END_ACTIONS' } }],
         glow: [{ piece: 'pf', buffer: 'input' }],
-        callouts: [{ mark: '✗', at: { piece: 'pf', point: SIDE_PF.facing }, text: 'Belt connection points: nothing enters here.' }],
+        callouts: SIDE_PF.facing.map(point => ({ mark: '✗', at: { piece: 'pf', point }, text: 'Belt connection points: nothing enters here.' })),
       }],
     }],
   },
@@ -361,6 +376,7 @@ export const INTRO: readonly IntroScene[] = [
         caption: CHAIN_CAPTION,
         alt: `${chainRows().map(r => `${BUILDING_NAME[r.factory]}: ${supplyWords(r.inputs)} ${r.inputs.length === 1 ? 'makes' : 'make'} a ${MATERIAL_NAME[r.product]}`).join('. ')}. The Ore comes from the Mine.`,
         flat: { k: 'chain' },
+        rowCues: chainRows().map(r => `a ${BUILDING_NAME[r.factory]} takes`),
       },
       {
         caption: STAND_IN_CAPTION,
@@ -398,10 +414,9 @@ export const INTRO: readonly IntroScene[] = [
     steps: [
       {
         caption: POWER_YIELD_CAPTION,
-        pauseMs: LIST_PAUSE_MS,
-        commaPauseMs: AMOUNT_PAUSE_MS,
         alt: `A Power Plant with nothing in its input gives ${tokens(POWER_PLANT_BASE_YIELD)}, with Ore ${tokens(POWER_PLANT_MATERIAL_YIELD.ore)}, with a Plate ${tokens(POWER_PLANT_MATERIAL_YIELD.plate)}, with a Sphere ${tokens(POWER_PLANT_MATERIAL_YIELD.sphere)}.`,
         flat: { k: 'powerYield' },
+        rowCues: ['With nothing', 'with Ore', 'with a Plate', 'with a Sphere'],
       },
     ],
   },
@@ -417,7 +432,7 @@ export const INTRO: readonly IntroScene[] = [
     },
     steps: [
       {
-        caption: 'A belt lies on one board piece and joins two of its connection points. Belts continue from piece to piece where their ends meet.',
+        caption: `A belt lies on one board piece ${BRIEF}and joins two of its connection points. Belts continue from piece to piece where their ends meet.`,
         alt: 'Blue lays a belt across a blank piece, then a second belt on the next piece, starting where the first one ends.',
         parts: [{
           moves: [
@@ -427,7 +442,7 @@ export const INTRO: readonly IntroScene[] = [
         }],
       },
       {
-        caption: 'To feed a building, the belt lies on the piece next to it, with one end facing the building\'s input.',
+        caption: `To feed a building, ${BRIEF}the belt lies on the piece next to it, ${BRIEF}with one end facing the building's input.`,
         alt: 'Ore travels from the Mine along the two belts into the input of Blue\'s Plate Factory.',
         parts: [{
           moves: [{ act: { type: 'END_ACTIONS' } }],
@@ -447,7 +462,7 @@ export const INTRO: readonly IntroScene[] = [
     },
     steps: [
       {
-        caption: 'No tight turns: the two ends of a belt must be more than two connection points apart.',
+        caption: `No tight turns: ${ITEM}the two ends of a belt must be more than two connection points apart.`,
         alt: 'A belt being tried starts at one point of a blank piece; its other end moves from one lit point to the next, never onto the crossed-out points next to the start.',
         parts: beltTrialParts(TIGHT),
       },
@@ -463,8 +478,7 @@ export const INTRO: readonly IntroScene[] = [
     title: 'Material values',
     steps: [
       {
-        pauseMs: LIST_PAUSE_MS,
-        caption: `${VALUES_ARE_MONEY} Ore is worth ${MATERIAL_VALUES.ore}.`,
+        caption: `${VALUES_ARE_MONEY} ${LONG}Ore is worth ${MATERIAL_VALUES.ore}.`,
         alt: `One Ore and its value, ${MATERIAL_VALUES.ore}.`,
         flat: { k: 'values', stage: 1 },
       },
@@ -479,7 +493,7 @@ export const INTRO: readonly IntroScene[] = [
         flat: { k: 'values', stage: 3 },
       },
       {
-        caption: `A Tesseract is worth ${MATERIAL_VALUES.tesseract}. Prices are paid in these values, and the bank breaks a Plate, Sphere or Tesseract down into smaller materials of the same value.`,
+        caption: `A Tesseract is worth ${MATERIAL_VALUES.tesseract}. Prices are paid in these values. The bank can break a material down into lower-value ones of the same total value, ${BRIEF}but it cannot exchange materials for a higher-value one.`,
         alt: `One Tesseract equals 3 Spheres and 2 Ore, which equal ${MATERIAL_VALUES.tesseract} Ore.`,
         flat: { k: 'values', stage: 4 },
       },
@@ -500,12 +514,12 @@ export const INTRO: readonly IntroScene[] = [
     },
     steps: [
       {
-        caption: 'At the end of every round each player gets free Control Module upgrades: one for each Mine on the board, all on one building.',
+        caption: `At the end of every round ${BRIEF}each player gets free Control Module upgrades: ${ITEM}one for each Mine on the board, ${BRIEF}all on one building.`,
         alt: 'Blue, last in the round, places the meeple and ends the turn; the round ends and Blue has 1 free upgrade.',
         parts: [{ moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'pf' } }, { act: { type: 'END_TURN' } }] }],
       },
       {
-        caption: 'An upgrade swaps the Control Module on one of your buildings for a higher one from your tray, one number per upgrade. Only numbers still in your tray can be used.',
+        caption: `An upgrade swaps the Control Module on one of your buildings for a higher one from your tray, ${ITEM}one number per upgrade. Only numbers still in your tray can be used.`,
         alt: 'Control Module 4 travels from Blue\'s tray to the Plate Factory and Control Module 3 goes back to the tray.',
         parts: [{ moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'pf', oldModule: 3, newModule: 4, freeCredits: 1 } }] }],
       },
@@ -528,12 +542,12 @@ export const INTRO: readonly IntroScene[] = [
         parts: [{ glow: [{ piece: 'mine-1', slot: 0 }, { piece: 'mine-1', slot: 1 }], callouts: [{ mark: '1', at: { piece: 'mine-1', slot: 0 }, text: 'Resource point' }, { mark: '2', at: { piece: 'mine-1', slot: 1 }, text: 'Upgrade point' }] }],
       },
       {
-        caption: `The resource point gives material at the end of the round: ${RESOURCE_WORDS}.`,
+        caption: `The resource point gives material at the end of the round: ${ITEM}${RESOURCE_WORDS}.`,
         alt: `Blue's meeple goes on the resource point, the round ends and ${amountWords(MINE_RESOURCE_REWARDS[0]!)} fly to Blue.`,
         parts: [{ moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 0 } }, { act: { type: 'END_TURN' } }] }],
       },
       {
-        caption: `The upgrade point gives Mine credits: upgrades for the end of the round, ${UPGRADE_WORDS}. Apart from Leverage cards, they are the only way to claim another building.`,
+        caption: `The upgrade point gives Mine credits: ${LONG}upgrades for the end of the round. ${UPGRADE_WORDS}. Apart from Leverage cards, ${BRIEF}they are the only way to claim another building.`,
         alt: `Another round: Blue's meeple goes on the upgrade point, the round ends and Blue has ${MINE_UPGRADE_REWARDS[0]} Mine credits.`,
         parts: [{ jump: MEEPLE_START, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 1 } }, { act: { type: 'END_TURN' } }] }],
       },
@@ -542,7 +556,7 @@ export const INTRO: readonly IntroScene[] = [
         alt: 'Blue\'s meeple goes on Blue\'s Plate Factory, which holds a Plate in its output. At the end of the round Blue collects the Plate and runs the factory once: a new Plate comes out.',
         parts: [
           { jump: OWN_BUILDING_START, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'pf' } }, { act: { type: 'END_TURN' } }] },
-          { moves: [{ act: { type: 'COLLECT_OUTPUT', pieceId: 'pf' } }], cue: 'you may collect it' },
+          { moves: [{ act: { type: 'COLLECT_OUTPUT', pieceId: 'pf' } }], cue: 'you may collect the material' },
           { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pf' } }], cue: 'run the building once' },
         ],
       },
@@ -556,35 +570,45 @@ export const INTRO: readonly IntroScene[] = [
         scene: {
           pieces: [
             MINE,
-            { id: 'tout', type: 'plateFact', q: -1, r: 0, rot: 3, claims: [[0, 3]], input: ['ore'], tpOut: 0 },
-            { id: 'tin', type: 'plateFact', q: -2, r: 1, rot: 3, claims: [[0, 4]], tpIn: 0 },
+            { id: 'tout', type: 'plateFact', q: -1, r: 0, rot: 3, claims: [[0, 3]], input: ['ore'] },
+            { id: 'tin', type: 'plateFact', q: -2, r: 1, rot: TP_IN_ROT, claims: [[0, 4]] },
           ],
         },
-        turn: { seat: 1, phase: 'roll' },
-        players: [{ materials: { ore: 1 } }],
+        turn: { seat: 0, phase: 'actions' },
+        // Enough Ore for both Teleporters and for the input of the last page.
+        players: [{ materials: { ore: teleporterCost(0) + teleporterCost(1) + 1 } }],
       },
-      portraitTurn: 4.5,
-      // Close on the two buildings with their Teleporters (the Mine runs off the edge).
-      frame: { pieces: ['tout', 'tin'], pad: 4 },
-      side: { player: 0, holdings: [0], roll: true },
+      // Seen so that both portals face the reader, close on the two buildings (the Mine runs off the edge).
+      turn: 4,
+      frame: { pieces: ['tout', 'tin'], pad: -14 },
+      closeUp: { model: 'teleporter', name: 'Teleporter' },
+      side: { player: 0, supply: true, holdings: [0], roll: true },
       // The die lands on the free space beside both Plate Factories, away from the Mine (the frame is close: drawn a little smaller).
-      throwDice: { q: -2, r: 0, from: { q: -3, r: 0 }, ...INTRO_DIE, scale: 1.7 },
+      throwDice: { q: -2, r: 0, from: { q: -3, r: 0 }, ...INTRO_DIE, scale: 1.5 },
     },
     steps: [
+      {
+        caption: `In your actions step, ${BRIEF}you can buy a Teleporter ${BRIEF}and place it on an input or the output of a building you have claimed. It costs the number of Teleporters on the board plus 1: ${ITEM}${teleporterCost(0)} for the first, ${BRIEF}${teleporterCost(1)} for the next, ${BRIEF}and so on. Each player has ${TELEPORTER_COUNT}, ${BRIEF}and a placed Teleporter stays there.`,
+        alt: `Blue buys two Teleporters: one goes on the output of a Plate Factory for ${teleporterCost(0)} Ore, the next on the input of another for ${teleporterCost(1)} Ore.`,
+        parts: [
+          { moves: [{ act: { type: 'PLACE_TELEPORTER', pieceId: 'tout', bufferType: 'output' } }], callouts: [TP_OUT_MARK], cue: 'place it on' },
+          { moves: [{ act: { type: 'PLACE_TELEPORTER', pieceId: 'tin', bufferType: 'input' } }], callouts: [TP_OUT_MARK, TP_IN_MARK], cue: `${teleporterCost(1)} for the next` },
+        ],
+      },
       {
         caption: 'A Teleporter on a building\'s output sends what the building makes straight into your inventory.',
         alt: 'A 3 is rolled and Blue runs the Plate Factory with a Teleporter on its output: the Plate goes into the portal and arrives in Blue\'s inventory.',
         parts: [
-          { moves: [{ act: { type: 'ROLL_DICE', rolls: [3] } }] },
-          { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'tout', ownerId: 0 }, seat: 0 }] },
+          { turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [3] } }], callouts: [TP_OUT_MARK] },
+          { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'tout', ownerId: 0 }, seat: 0 }], callouts: [TP_OUT_MARK] },
         ],
       },
       {
         caption: 'A Teleporter on an input lets you fill that input from your inventory when the building runs.',
         alt: 'A 4 is rolled and Blue runs the other Plate Factory: an Ore leaves Blue\'s inventory, comes out of the portal on its input, and a Plate is made.',
         parts: [
-          { turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [4] } }] },
-          { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'tin', ownerId: 0, supply: ['ore'] }, seat: 0 }] },
+          { turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [4] } }], callouts: [TP_IN_MARK] },
+          { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'tin', ownerId: 0, supply: ['ore'] }, seat: 0 }], callouts: [TP_IN_MARK] },
         ],
       },
     ],
@@ -594,17 +618,17 @@ export const INTRO: readonly IntroScene[] = [
     title: 'More Mines, more dice',
     steps: [
       {
-        caption: 'One die is rolled for each Mine on the board. With one Mine, every number from 1 to 6 is equally likely.',
+        caption: `One die is rolled for each Mine on the board. With one Mine, ${BRIEF}every number from 1 to 6 is equally likely.`,
         alt: 'One Mine, one die, and six bars of the same height for the totals 1 to 6.',
         flat: { k: 'dice', mines: 1 },
       },
       {
-        caption: `With two Mines, ${likeliest(2).join(' and ')} comes up most often and 1 never: Control Modules near ${likeliest(2)[0]} now run most often.`,
+        caption: `With two Mines, ${BRIEF}${likeliest(2).join(' and ')} comes up most often ${BRIEF}and 1 never: ${ITEM}Control Modules near ${likeliest(2)[0]} now run most often.`,
         alt: `Two Mines, two dice, and bars for the totals 2 to 12, highest at ${likeliest(2).join(' and ')}.`,
         flat: { k: 'dice', mines: 2 },
       },
       {
-        caption: `With three Mines the middle numbers, ${likeliest(3).join(' and ')}, come up most often.`,
+        caption: `With three Mines ${BRIEF}the middle numbers, ${BRIEF}${likeliest(3).join(' and ')}, ${BRIEF}come up most often.`,
         alt: `Three Mines, three dice, and bars for the totals 3 to 18, highest at ${likeliest(3).join(' and ')}.`,
         flat: { k: 'dice', mines: 3 },
       },
@@ -614,7 +638,7 @@ export const INTRO: readonly IntroScene[] = [
     id: 'cards',
     title: 'Leverage cards',
     steps: [{
-      caption: `Leverage cards bend the rules in your favour: extra pieces, free claims, material, Power Tokens. You buy them in your actions step for the number of Mines + 1, and may play up to ${MAX_CARDS_PLAYED_PER_TURN} a turn.`,
+      caption: `Leverage cards bend the rules in your favor: ${ITEM}extra pieces, ${BRIEF}free claims, ${BRIEF}material, ${BRIEF}Power Tokens. You buy them in your actions step, ${BRIEF}for the number of Mines + 1, ${BRIEF}and may play up to ${MAX_CARDS_PLAYED_PER_TURN} a turn.`,
       alt: `Leverage cards: ${listWords(CARD_EXAMPLES.map(c => CARD_NAME[c]))}. With one Mine a card costs ${cardCost(1)}.`,
       flat: { k: 'cards', cards: CARD_EXAMPLES },
     }],
@@ -633,10 +657,9 @@ export const INTRO: readonly IntroScene[] = [
       },
       {
         caption: bonusRulesCaption('any'),
-        pauseMs: LIST_PAUSE_MS,
-        alt: bonusRulesCaption('any'),
+        alt: shown(bonusRulesCaption('any')),
         flat: { k: 'bonusRules' },
-        variants: { few: { caption: bonusRulesCaption('few'), alt: bonusRulesCaption('few') }, many: { caption: bonusRulesCaption('many'), alt: bonusRulesCaption('many') } },
+        variants: { few: { caption: bonusRulesCaption('few'), alt: shown(bonusRulesCaption('few')) }, many: { caption: bonusRulesCaption('many'), alt: shown(bonusRulesCaption('many')) } },
       },
     ],
   },
@@ -712,12 +735,23 @@ export const INTRO: readonly IntroScene[] = [
     id: 'close',
     title: 'Ready to play',
     steps: [{
-      caption: 'That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions.',
+      caption: `That is all you need to start. The game guide ${BRIEF}(the book button) ${BRIEF}explains every rule, ${BRIEF}and Tutorial mode suggests a move at each of your decisions.`,
       alt: 'The game guide\'s book button and the Tutorial mode bulb.',
       flat: { k: 'close' },
     }],
   },
 ];
+
+/** Words as shown, and as read aloud when that has pauses. */
+const voiced = <T extends { readonly caption: string }>(w: T): T => {
+  const say = said(w.caption);
+  return { ...w, caption: shown(w.caption), ...(say === null ? {} : { say }) };
+};
+
+export const INTRO: readonly IntroScene[] = SCENES.map(scene => ({
+  ...scene,
+  steps: scene.steps.map(step => ({ ...voiced(step), ...(step.variants ? { variants: { few: voiced(step.variants.few), many: voiced(step.variants.many) } } : {}) })),
+}));
 
 /** Facts the captions state, for the tests to check against the engine. */
 export const INTRO_FACTS = {

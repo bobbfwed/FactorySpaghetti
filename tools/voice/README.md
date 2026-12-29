@@ -31,22 +31,18 @@ Either one saves `voice.json` and renders every clip again.
 
 ## After the lines changed
 
-The lines the game says are in `lines.json` (`id` and `text`; an optional `pauseMs` reads the line
-sentence by sentence with that much silence between, set by `pauseMs` of the step in `src/ui/intro/content.ts`; `commaPauseMs` adds a silence at each comma, and
-the line is then spoken in one go and its own pauses are made longer, so that a lone number sounds like the
-rest of the sentence; the tool stops when it cannot tell where the voice pauses). Run `node generate.mjs`: it renders
-only new or changed lines, deletes clips no longer used and rewrites the index. Commit
+The lines the game says are in `lines.json`, written from the captions by a test (its file says how):
+`id`, `text`, and where a line has them `say` (the text with its pauses: `{0.4}` is 0.4 s of silence
+before the words that follow; the introduction writes them in its captions, see
+`src/ui/intro/pauses.ts`) and `cues` (words whose time in the clip a picture waits for). A line with
+pauses is spoken in one go and its own pauses are made longer, so that a lone number sounds like the
+rest of the sentence; the tool stops when the voice does not pause at a mark. Run
+`node generate.mjs`: it renders only new or changed lines, deletes clips no longer used and rewrites
+the index (with the time of each cue). Commit
 `public/voice/` and `src/ui/voice/voice-index.json` together. `node generate.mjs --check` renders
 nothing and fails when the clips do not match `lines.json`.
 
 To hear every clip with its text: `node review-server.mjs`, then open http://127.0.0.1:4401.
-
-## Pictures that follow the voice
-
-Some pictures of the introduction wait for words of their caption (`src/ui/intro/cues.ts`). After
-such a line was rendered again, measure the words again and put the times and the new clip's name
-there: `node cues.mjs --text "<the line>" "two Plate Factories" "a Sphere Factory"`. A test of the
-game fails until that is done.
 
 ## Fix a word that sounds wrong
 

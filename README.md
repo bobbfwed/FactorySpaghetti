@@ -6,9 +6,9 @@ An online, isometric 3D version of the board game **Factory Spaghetti** (2–6 p
 
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
-The digital version is **0.2.07** and it plays **Factory Spaghetti rules v0.71**.
+The digital version is **0.2.06** and it plays **Factory Spaghetti rules v0.71**.
 
-**Status: playable, in development.** A full game can be played against bots or online with a room code on the 3D table, with animation and sound, saved as a link or a file, resumed on another device, and replayed move by move afterwards. It installs from the browser and plays solo offline. A full solo game has been played on one real Android phone (0.2.01); it has not yet been tested on other phones or between real networks: [docs/TESTING.md](docs/TESTING.md) is the checklist for that. The plan is in [docs/PLAN.md](docs/PLAN.md).
+**Status: playable, in development.** A full game can be played against bots or online with a room code on the 3D table, with animation and sound, saved as a link or a file, resumed on another device, and replayed move by move afterward. It installs from the browser and plays solo offline. A full solo game has been played on one real Android phone (0.2.01); it has not yet been tested on other phones or between real networks: [docs/TESTING.md](docs/TESTING.md) is the checklist for that. The plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## The game today
 
@@ -22,7 +22,7 @@ The game on a desktop, in the middle of a game on your Actions step: the other p
 
 The spaghetti: late in a game the belts of all four players wind from the Mines through factories and across each other, and where belts cross, the one laid later arches over the others. In the 3D worlds, a belt that crosses a building's piece runs under the ground there, and you can still see its path faintly. The picture shows the look Orbital Survey, where belts lie on top. (This board and the one at the top of the page were made up for the pictures, with every belt laid as a legal move; `dev/spaghetti.html` rebuilds this one.)
 
-![A late-game board in the look Orbital Survey, with belts of four colours crossing between two Mines](docs/screens/v0205-belts-wide.png)
+![A late-game board in the look Orbital Survey, with belts of four colors crossing between two Mines](docs/screens/v0205-belts-wide.png)
 
 ### Looks of the board
 
@@ -64,8 +64,7 @@ More screens of the built game are in [docs/screens](docs/screens); the converte
 
 ## Release history
 
-- **0.2.07** (28 December 2026): the voice of the introduction says the amounts of the Power Plant in one flow.
-- **0.2.06** (26 December 2026): in the two 3D worlds, a barrier also shows where two buildings line up but cannot use each other's material.
+- **0.2.06** (26 December 2026): in the two 3D worlds, buildings show their owner's color, Power Plants are solar fields, and a barrier also shows where two buildings line up but cannot use each other's material.
 - **0.2.05** (25 December 2026): three new looks of the board (one like printed cardboard, two 3D worlds), chosen by the host for everyone at the table; new games start with Regolith Colony.
 - **0.2.04** (23 December 2026): the board piece just placed can be taken back until you roll; belts no longer hide Control Modules; a quick second tap no longer ends your actions.
 - **0.2.03** (20 December 2026): a voice reads the introduction and calls out your turn; online games hold together better on phones (a locked host phone, a second tab, a dead connection).
