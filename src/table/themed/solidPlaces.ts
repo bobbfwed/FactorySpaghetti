@@ -82,7 +82,7 @@ export function solidPlaces(design: SolidDesign, belts: DesignBelts): Places {
       if (!spot) return printed;
       const s = spot.scale ?? BUFFER_MATERIAL_SCALE, y = spot.y + 0.05;
       // With a Teleporter on the stub it lies beside it, as printed.
-      if (teleporterOn(buffer === 'input' ? piece.input : piece.output, slot) !== null) return { x: printed.x, y, z: printed.z, s };
+      if (teleporterOn(buffer === 'input' ? piece.input : piece.output, slot) !== null) return { x: printed.x, y: (spot.beside ?? spot.y) + 0.05, z: printed.z, s };
       const w = modelToWorld(piecePlacement(piece), spot.x, spot.z);
       return { x: w.x, y, z: w.z, s };
     },

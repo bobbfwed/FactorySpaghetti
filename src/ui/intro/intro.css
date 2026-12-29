@@ -305,6 +305,8 @@ html.intro-open, html.intro-open body { overflow: hidden; }
   .in-winn b { font-size: 34px; }
 }
 @media (max-height: 520px) {
+  .in-closeup { left: 6px; top: 6px; padding: 3px 7px 5px; font-size: 12px; }
+  .in-near { width: 60px; }
   .in-bonuses { gap: 6px; }
   .in-brow, .in-brule { gap: 8px; }
   .in-bcard { min-width: 140px; }
@@ -377,6 +379,7 @@ html.intro-open, html.intro-open body { overflow: hidden; }
 @media (orientation: landscape) and (max-height: 520px) {
   .in-board { flex-direction: row; }
   .in-board .in-side { flex: 0 0 180px; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; overflow: hidden; }
+  .in-board .in-side > * { flex: none; height: auto; }
   .in-side .g-proll { min-height: 0; max-width: none; margin: 0; }
   .in-side .g-proll .tg-roll .line { font-size: 12px; }
   .in-side .g-ptray .tg-modtray { grid-template-columns: repeat(6, var(--m, 22px)); --m: 22px; }

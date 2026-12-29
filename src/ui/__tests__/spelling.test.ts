@@ -9,8 +9,8 @@ import ts from 'typescript';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BRITISH = /colour|favour|neighbour|behaviour|honour|centred?\b|\bgrey|recognis|organis|realis|catalogue|cancelled|cancelling|travelled|travelling|afterwards|towards|anticlockwise|whilst|learnt|judgement/i;
-/** Not shown to players: shader code, the details of a damaged file. */
-const NOT_TEXT = /table[\\/]portal\.ts|session[\\/](save|replay)\.ts/;
+/** Not shown to players: shader code, the details of a damaged file, a look's description for the design viewer. */
+const NOT_TEXT = /table[\\/]portal\.ts|session[\\/](save|replay)\.ts|themes[\\/]\w+[\\/]index\.ts/;
 
 function texts(file: string): string[] {
   const out: string[] = [];

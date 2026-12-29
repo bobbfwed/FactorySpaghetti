@@ -6,7 +6,8 @@ import { TOP } from '../shared-colony/kit';
 import { BELT, SPEED, SURFACE, runBelts } from './materials';
 import { parts } from './parts';
 import { MEEPLE, buildPiece } from './pieces';
-import { teleporterSpot } from './plan';
+import { FIELD, teleporterSpot } from './plan';
+import { panelTop } from '../lib/solarField';
 import { seats } from './seats';
 
 /** The table: the dark plain the base stands on, under a black sky. */
@@ -43,7 +44,7 @@ const design: SolidDesign = {
     const s = p.mineSlots[slot];
     return s ? { x: s.x, z: s.z, y: TOP + 0.75 } : { ...MEEPLE, y: TOP };
   },
-  materialSpot: (_p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + SURFACE }),
+  materialSpot: (p, s) => ({ x: s.material.x, z: s.material.z, y: TOP + SURFACE, ...(p.kind === 'powerPlant' ? { beside: panelTop(TOP, FIELD) } : {}) }),
   underground: true,
   teleporterY: TOP, teleporterSpot,
   // The conveyors run: one texture offset for all of them.

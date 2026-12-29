@@ -75,6 +75,17 @@ function landed(p: BoardPiece, fx: SceneFx, gone?: Leaving): BoardPiece {
   const staying = (gone?.modules ?? []).filter(m => m.piece.id === p.id && (still(m) || m.to?.piece.id === p.id)).map(m => ({ ownerId: m.owner as PlayerId, controlModule: m.module }));
   return here.length === p.claims.length && staying.length === 0 ? out : { ...out, claims: [...here, ...staying] };
 }
+/**
+ * The piece as its tile is drawn: with the Control Modules and Teleporters that have landed, so a building
+ * takes its owner's color as the module comes down on it. While its only module is swapped for another
+ * of the same player (an upgrade) it stays theirs.
+ */
+export function shownOn(p: BoardPiece, fx: SceneFx | null, gone?: Leaving): BoardPiece {
+  if (!fx?.active) return p;
+  const on = landed(p, fx, gone), owner = p.claims[0]?.ownerId;
+  const swapped = on.claims.length === 0 && owner !== undefined && (gone?.modules ?? []).some(m => m.piece.id === p.id && m.owner === owner);
+  return swapped ? { ...on, claims: p.claims } : on;
+}
 /** A piece with only those Teleporters on it that have landed (`gone`: and those about to leave). */
 export function teleportersLanded(p: BoardPiece, fx: SceneFx | null, gone?: Leaving): BoardPiece {
   let out = p;

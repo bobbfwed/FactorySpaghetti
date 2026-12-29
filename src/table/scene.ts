@@ -17,7 +17,7 @@ import {
 } from './layout';
 import type { Look, Owner } from './look';
 import type { ModuleAt } from './places';
-import { Barriers, teleportersLanded, type Tried } from './openEnds';
+import { Barriers, shownOn, type Tried } from './openEnds';
 import { freshView, shownGame, sideAnchor } from './framing';
 import { pileLiftScale } from './pileFade';
 import { PrintedLook } from './printedLook';
@@ -273,7 +273,7 @@ export class TableScene {
       const c = axialToWorld(cell);
       this.shadowCasters.push(mat4(c.x, y, c.z, 0));
     }
-    look.tile(piece, mat4(pl.x, y, pl.z, pl.yaw), teleportersLanded(piece, fx, gone));
+    look.tile(piece, mat4(pl.x, y, pl.z, pl.yaw), shownOn(piece, fx, gone));
     // Control Modules, turned to face the viewer, where no belt covers them (modulePlace.ts).
     piece.claims.forEach((claim, i) => {
       const a = fx ? fx.claim(piece.id, i) : null;

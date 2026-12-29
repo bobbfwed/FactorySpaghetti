@@ -310,8 +310,8 @@ export interface SolidDesign extends DesignBase {
   moduleSeats?(p: PieceInfo, filled: number): readonly Seat[];
   /** Where a meeple stands (feet). `slot`: mines, 0 resource / 1 upgrade. Missing: today's place on y = 3. */
   meepleSpot?(p: PieceInfo, slot: number): { x: number; z: number; y: number };
-  /** Where a stub's material lies. Missing: stub.material on y = 3. (With a Teleporter on the stub the viewer uses today's place beside it, at this height.) */
-  materialSpot?(p: PieceInfo, stub: Stub): { x: number; z: number; y: number; scale?: number };
+  /** Where a stub's material lies. Missing: stub.material on y = 3. (With a Teleporter on the stub the viewer uses today's place beside it, at height `beside`, or at this height.) */
+  materialSpot?(p: PieceInfo, stub: Stub): { x: number; z: number; y: number; scale?: number; beside?: number };
   /** Where a Teleporter stands on a stub: centre of its foot, yaw (+x towards the building), and how far in front of that centre material comes out of it (mm). Missing: Stub.teleporter, with the portal of the printed one. */
   teleporterSpot?(p: PieceInfo, stub: Stub): { readonly x: number; readonly z: number; readonly yaw: number; readonly portal: number };
   /** Foot height of a Teleporter (default 3). */

@@ -14,7 +14,7 @@ import { kindOf } from '../../themes/lib/pieceInfo';
 import { Animator, type Leaving, type SceneFx } from '../animator';
 import { TILE_TOP, boardBounds, modelToWorld, piecePlacement, sideLayout } from '../layout';
 import { MODEL_NAMES, type ModelLib, type ModelPart } from '../models';
-import { Barriers, settledAt, wallTo, teleportersLanded, type Tried } from '../openEnds';
+import { Barriers, settledAt, shownOn, wallTo, teleportersLanded, type Tried } from '../openEnds';
 import { Overlay } from '../overlay';
 import { PREVIEW_LIFT, PreviewLayer } from '../preview';
 import type { Look } from '../look';
@@ -110,6 +110,16 @@ describe('what stands on the table now', () => {
     expect(placesOf(b.at(gate, fxOf({ teleporter: () => 0.3 }), flat))).toEqual(expected([plate, sphere(0)]));
     expect(placesOf(b.at(gate, fxOf({ teleporter: () => 0.8 }), flat))).toEqual(expected(gate.board));
     expect(expected(gate.board)).not.toEqual(expected([plate, sphere(0)]));
+  });
+
+  it('a building is drawn as its owner\'s once the Control Module has landed, and stays so while an upgrade swaps the only one', () => {
+    const s = sphere(1), g = gameOf([plate, s]), arriving = fxOf({ claim: () => 'hide' });
+    expect(shownOn(s, null)).toBe(s);
+    expect(shownOn(s, arriving).claims).toEqual([]);
+    expect(shownOn(s, fxOf({})).claims).toEqual(s.claims);
+    const old = (owner: number, y: number): Leaving => ({ ...NOTHING, modules: [{ game: g, piece: s, index: 0, of: 1, owner, module: 4, y, s: 1 }] });
+    expect(shownOn(s, arriving, old(1, 20)).claims[0]!.ownerId).toBe(1);
+    expect(shownOn(s, arriving, old(0, 20)).claims).toEqual([]);
   });
 
   it('what is taken away counts until it lifts off', () => {

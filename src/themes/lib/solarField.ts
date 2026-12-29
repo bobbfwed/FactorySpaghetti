@@ -30,6 +30,9 @@ export interface FieldSpec {
  */
 export interface SolarRun { readonly z: number; readonly x0: number; readonly x1: number; readonly cells: readonly { readonly x0: number; readonly x1: number; readonly u0: number; readonly u1: number }[] }
 
+/** The height of a field's panels at their back edge: there the material rests that lies beside a Teleporter on the way in (its place, as printed, is on the front row). */
+export const panelTop = (top: number, f: { readonly foot: number; readonly rise: number }): number => top + f.foot + f.rise;
+
 /** How far a point is from a rectangle (0 inside). */
 const fromRect = (r: FieldRect, x: number, z: number): number => Math.hypot(Math.max(0, Math.abs(x - r.x) - r.hx), Math.max(0, Math.abs(z - r.z) - r.hz));
 
