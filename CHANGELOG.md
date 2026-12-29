@@ -6,6 +6,11 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
+## 0.2.07 · 28 December 2026
+
+**Better**
+- The voice of the introduction says the amounts of the Power Plant in one flow, so the numbers no longer sound like another speaker.
+
 ## 0.2.06 · 26 December 2026
 
 **Better**

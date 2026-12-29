@@ -1,5 +1,5 @@
 {
-  "version": "27afbca805c4",
+  "version": "5c924624180b",
   "voice": "am_fenrir",
   "speed": 1.15,
   "clips": {
@@ -99,11 +99,11 @@
       "ms": 8620
     },
     "intro.15": {
-      "file": "intro.15-cc2b0ee8.mp3",
+      "file": "intro.15-96667abf.mp3",
       "text": "With nothing in its input, you get 1 Power Token; with Ore, 2; with a Plate, 5; with a Sphere, 10. Every player starts with a Power Plant and 3 Power Tokens and may hold up to 10.",
-      "ms": 14370,
+      "ms": 14200,
       "pauseMs": 700,
-      "commaPauseMs": 500
+      "commaPauseMs": 400
     },
     "intro.16": {
       "file": "intro.16-bba82fae.mp3",

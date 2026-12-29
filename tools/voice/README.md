@@ -32,7 +32,9 @@ Either one saves `voice.json` and renders every clip again.
 ## After the lines changed
 
 The lines the game says are in `lines.json` (`id` and `text`; an optional `pauseMs` reads the line
-sentence by sentence with that much silence between, set by `pauseMs` of the step in `src/ui/intro/content.ts`; `commaPauseMs` does the same at each comma). Run `node generate.mjs`: it renders
+sentence by sentence with that much silence between, set by `pauseMs` of the step in `src/ui/intro/content.ts`; `commaPauseMs` adds a silence at each comma, and
+the line is then spoken in one go and its own pauses are made longer, so that a lone number sounds like the
+rest of the sentence; the tool stops when it cannot tell where the voice pauses). Run `node generate.mjs`: it renders
 only new or changed lines, deletes clips no longer used and rewrites the index. Commit
 `public/voice/` and `src/ui/voice/voice-index.json` together. `node generate.mjs --check` renders
 nothing and fails when the clips do not match `lines.json`.

@@ -211,7 +211,7 @@ function standIn(mp: MaterialPictures): HTMLElement {
 // ── The Power Plant ──
 
 /** When each row of the Power Plant page appears (ms before the introduction's slowdown of 2): as the voice names what lies in the input. */
-const POWER_ROW_AT: readonly number[] = [0, 1700, 2750, 3850];
+const POWER_ROW_AT: readonly number[] = [0, 1880, 2900, 3900];
 
 /** What a Power Plant gives for nothing, Ore, a Plate and a Sphere in its input. */
 function powerYield(mp: MaterialPictures): HTMLElement {

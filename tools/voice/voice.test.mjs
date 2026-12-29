@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lineToPhonemes, splitOverrides, toKokoro } from './phonemes.mjs';
 import { buildIndex, differences, validateLines } from './generate.mjs';
-import { checkSpeed, limitPeak, splitPhonemes, splitSentences, trimSilence } from './voice.mjs';
+import { checkSpeed, gapsOf, limitPeak, markPauses, splitPhonemes, splitSentences, stretchPauses, trimSilence } from './voice.mjs';
 import { take } from './samples.mjs';
 import { pauses, snap } from './cues.mjs';
 
@@ -58,7 +58,6 @@ test('long phoneme strings are split after sentences, short ones are not', () =>
 
 test('a line with a pause is read sentence by sentence, and a changed pause is reported', () => {
   assert.deepEqual(splitSentences('ab, cd; ef. gh.'), ['ab, cd.', 'ef.', 'gh.']);
-  assert.deepEqual(splitSentences('ab, cd; ef.', true), ['ab,', 'cd.', 'ef.']);
   const index = buildIndex('af_bella', 1, { one: { file: 'one-1.mp3', text: 'One.', ms: 1, pauseMs: 700 } });
   const check = line => differences([line], index, { voice: 'af_bella', speed: 1 }, () => true);
   assert.deepEqual(check({ id: 'one', text: 'One.', pauseMs: 700 }), []);
@@ -66,6 +65,23 @@ test('a line with a pause is read sentence by sentence, and a changed pause is r
   assert.throws(() => validateLines([{ id: 'one', text: 'One.', pauseMs: 20 }]), /pauseMs/);
   assert.throws(() => validateLines([{ id: 'one', text: 'One.', commaPauseMs: 500 }]), /needs pauseMs/);
   assert.equal(check({ id: 'one', text: 'One.', pauseMs: 700, commaPauseMs: 500 }).length, 1);
+});
+
+test('a line with comma pauses is spoken in one go: marks to pause at, then the gaps there are made longer', () => {
+  // Every part counts 3 sounds more than it has: 5, 10, 15 and 20 of 20.
+  assert.deepEqual(markPauses('ab, cd; ef. gh.', 700, 400),
+    { marked: 'ab. — cd." ef." gh.', wanted: [{ ms: 400, at: .25 }, { ms: 700, at: .5 }, { ms: 700, at: .75 }] });
+  // A pause, a pause with a breath in it, and near the end a longer stop inside a word.
+  const rate = 1000, clip = new Float32Array(3000).fill(.5);
+  clip.fill(0, 500, 600); clip.fill(.01, 1200, 1300); clip.fill(0, 2500, 2700);
+  const wanted = [{ ms: 400, at: .2 }, { ms: 700, at: .42 }], before = clip.slice(), out = stretchPauses(clip, wanted, rate);
+  assert.equal(out.length, 3000 + 300 + 600);
+  assert.deepEqual(gapsOf(out, rate), [[500, 900], [1500, 2200], [3400, 3600]]);
+  assert.deepEqual(clip, before);
+  // No gap where a pause should be, or two alike: refused.
+  assert.throws(() => stretchPauses(clip, [...wanted, { ms: 700, at: .6 }], rate), /pause 3 of 3/);
+  clip.fill(0, 1350, 1450);
+  assert.throws(() => stretchPauses(clip, wanted, rate), /pause 2 of 2/);
 });
 
 test('trimming keeps 60 ms around the speech and drops a lone click in the silence', () => {

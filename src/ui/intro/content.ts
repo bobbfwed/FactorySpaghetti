@@ -153,7 +153,7 @@ export const STAYS_CAPTION = 'Material moves one way: in at the input arrows, ou
 /** The silence after each sentence of the captions that list one fact after another (the owner, 2026-12-28). */
 const LIST_PAUSE_MS = 700;
 /** The silence between a material and its amount on the Power Plant page: "with Ore, … 2; … with a Plate, … 5". */
-const AMOUNT_PAUSE_MS = 500;
+const AMOUNT_PAUSE_MS = 400;
 const amountWords = (r: { readonly material: Material; readonly amount: number }): string => amount(r.amount, r.material);
 const RESOURCE_WORDS = listWords(MINE_RESOURCE_REWARDS.map((r, i) => `${amountWords(r)} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));
 const UPGRADE_WORDS = listWords(MINE_UPGRADE_REWARDS.map((n, i) => `${n} on the ${ORDINAL[i]}${i === 0 ? ' Mine' : ''}`));

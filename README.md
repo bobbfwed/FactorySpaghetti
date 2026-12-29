@@ -6,7 +6,7 @@ An online, isometric 3D version of the board game **Factory Spaghetti** (2–6 p
 
 **Play it now: https://bobbfwed.github.io/FactorySpaghetti/**
 
-The digital version is **0.2.06** and it plays **Factory Spaghetti rules v0.71**.
+The digital version is **0.2.07** and it plays **Factory Spaghetti rules v0.71**.
 
 **Status: playable, in development.** A full game can be played against bots or online with a room code on the 3D table, with animation and sound, saved as a link or a file, resumed on another device, and replayed move by move afterwards. It installs from the browser and plays solo offline. A full solo game has been played on one real Android phone (0.2.01); it has not yet been tested on other phones or between real networks: [docs/TESTING.md](docs/TESTING.md) is the checklist for that. The plan is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -64,6 +64,7 @@ More screens of the built game are in [docs/screens](docs/screens); the converte
 
 ## Release history
 
+- **0.2.07** (28 December 2026): the voice of the introduction says the amounts of the Power Plant in one flow.
 - **0.2.06** (26 December 2026): in the two 3D worlds, a barrier also shows where two buildings line up but cannot use each other's material.
 - **0.2.05** (25 December 2026): three new looks of the board (one like printed cardboard, two 3D worlds), chosen by the host for everyone at the table; new games start with Regolith Colony.
 - **0.2.04** (23 December 2026): the board piece just placed can be taken back until you roll; belts no longer hide Control Modules; a quick second tap no longer ends your actions.
