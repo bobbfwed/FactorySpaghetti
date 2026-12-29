@@ -24,7 +24,7 @@ export const TESS_FOOT = ngon(17, 12);
 // No building: rows of panels of dark glass fill the half of the piece away from the way in, from edge
 // to edge (lib/solarField.ts). What the game needs stands in a yard on the other half: a small block of
 // ice the way in ends in (straight in from the west) with a ball of gold light on it, three low plinths
-// for the Control Modules, the sign, and the place for a meeple. A panel is under 3 mm high.
+// for the Control Modules, the sign, and the place for a meeple. A panel is 2 mm high, and leans so little that its face shows from every side.
 
 /** The block the way in ends in: its middle and half sizes. The way meets the middle of its west wall. */
 export const INVERTER = { x: -9.5, z: 9.1425, hx: 4.3, hz: 5.75, h: 7 } as const;
@@ -42,7 +42,7 @@ export const POWER_SIGN: P2 = { x: 26.4, z: 9 };
  * middle, and `lane` from the middle of every belt that runs under the piece (`slot` where it goes
  * down into its slot).
  */
-export const FIELD = { depth: 5.2, unit: 6, foot: 0.6, rise: 1.8, edge: 7.6, side: 3.5, way: 8.1, pod: 5.5, meeple: 6.4, sign: 8, lane: 4.8, slot: 6.2, rows: [-22.6, -16, -9.4, -2.8] } as const;
+export const FIELD = { depth: 5.2, unit: 6, foot: 0.6, rise: 1.3, edge: 7.6, side: 3.5, way: 8.1, pod: 5.5, meeple: 6.4, sign: 8, lane: 4.8, slot: 6.2, rows: [-22.6, -16, -9.4, -2.8] } as const;
 
 let field: FieldSpec | null = null;
 /** The rows of the solar field with these belts under the piece. */

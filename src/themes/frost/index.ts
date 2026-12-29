@@ -44,7 +44,7 @@ function table(g: CanvasRenderingContext2D, px: number): void {
 
 const design: SolidDesign = {
   type: 'solid', id: 'solid-ice', name: 'Frost Moon', group: 'planet',
-  blurb: 'An ice moon at night under an aurora: calm dark snow, buildings cut from faceted ice under caps of snow, each kind with its own plan and its own light (lamp-light, pearl, a green heart, gold). Belts are ribbons of coloured light that throw their colour on the snow and run under the snow where a building stands; Control Modules are crystals that lock into sockets.',
+  blurb: 'An ice moon at night under an aurora: calm dark snow, buildings cut from faceted ice under caps of snow, each kind with its own plan and its own light (lamp-light, pearl, a green heart, gold); a Power Plant is a field of dark glass panels with lines of gold light. Belts are ribbons of coloured light that throw their colour on the snow and run under the snow where a building stands; Control Modules are crystals that lock into sockets. A claimed building is edged in its owner\'s light.',
   variants: { blank: 6, plateFact: 3, sphereFact: 3, tesseractFact: 2, powerPlant: 2 },
   look: {
     toneMapping: 'neutral', exposure: 1.0, background: '#05070f', environment: 0.5,

@@ -3,7 +3,8 @@
 // under a dome with a pearl in it (Sphere Factory), a stepped hall with buttresses and spires
 // round a tall lantern in which the green heart turns (Tesseract Factory, the tallest piece), a
 // field of panels of dark glass with lines of gold light, and no building (Power Plant). Whose a
-// building is shows on it: the band of light round its walls is the owner's.
+// building is shows on it: the band of light round its walls and a line of light along the edge
+// of its roof are the owner's.
 //
 // An arch in a wall is an input or the output of that building, nothing else: belts that cross its
 // piece run under the snow, from a slot at one edge to a slot at the other (lib/underground.ts).
@@ -402,7 +403,11 @@ function powerPlant(p: PieceInfo, variant: number, belts: readonly PieceBelt[], 
     if (owner) frame.push([at(x0, 0, 0.04), at(x1, 0, 0.04), at(x1, t, 0.04), at(x0, t, 0.04)], [at(x0, 1 - t, 0.04), at(x1, 1 - t, 0.04), at(x1, 1, 0.04), at(x0, 1, 0.04)], [at(x0, t, 0.04), at(x0 + w, t, 0.04), at(x0 + w, 1 - t, 0.04), at(x0, 1 - t, 0.04)], [at(x1 - w, t, 0.04), at(x1, t, 0.04), at(x1, 1 - t, 0.04), at(x1 - w, 1 - t, 0.04)]);
   }
   const facing: (V3 | 'up')[] = ['up', [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
-  body.forEach((quads, i) => { if (quads.length) bag.solid(faces(quads, facing[i]!), undefined, C.plaque, { rough: 0.3, glow: 0.12 }); });
+  // (And its back, which is what shows of a row from behind, is of the owner's light as well.)
+  body.forEach((quads, i) => {
+    if (!quads.length) return;
+    if (owner && i === 1) bag.glow(faces(quads, facing[i]!), undefined, owner); else bag.solid(faces(quads, facing[i]!), undefined, C.plaque, { rough: 0.3, glow: 0.12 });
+  });
   // The glass: deep blue with a little light of its own, and not a mirror: it looks the same from every side.
   if (glass.length) bag.solid(faces(glass, 'up'), undefined, '#1c2c6c', { rough: 0.3, glow: 0.3 });
   if (frame.length && owner) bag.glow(faces(frame, 'up'), undefined, owner);

@@ -43,7 +43,7 @@ export function teleporterSpot(p: PieceInfo, stub: Stub): { x: number; z: number
 // No building: rows of panels fill the half of the piece away from the way in, from edge to edge. What
 // the game needs stands in a yard on the other half: a small inverter house where the way in ends
 // (straight in from the west), three pods for the Control Modules (seats.ts), the sign, and the place
-// for a meeple. Everything is low: a panel is under 3 mm high.
+// for a meeple. Everything is low: a panel is 2 mm high, and leans so little that its face shows from every side.
 
 /** The inverter: its middle and half sizes. The way in meets the middle of its west wall. */
 export const INVERTER = { x: -9.5, z: 9.1425, hx: 4.3, hz: 5.75 } as const;
@@ -57,7 +57,7 @@ export const POWER_SIGN = { x: 27.2, z: 8.6, hx: 4.7, hz: 5.2 } as const;
  * from the middle of a Control Module's pod, `meeple` from the meeple's place, and `lane` from the
  * middle of every belt that runs under the piece (`slot` where it goes down into its slot).
  */
-export const FIELD = { depth: 5.2, unit: 6, foot: 0.6, rise: 1.8, edge: 6.9, side: 3.5, way: 8.1, pod: 4.9, meeple: 6.4, lane: 5.2, slot: 5.9, rows: [-22.6, -16, -9.4, -2.8] } as const;
+export const FIELD = { depth: 5.2, unit: 6, foot: 0.6, rise: 1.3, edge: 6.9, side: 3.5, way: 8.1, pod: 4.9, meeple: 6.4, lane: 5.2, slot: 5.9, rows: [-22.6, -16, -9.4, -2.8] } as const;
 
 const fields = new Map<string, FieldSpec>();
 /** The rows of the solar field with these belts under the piece. `meeple`: where the meeple stands. */
