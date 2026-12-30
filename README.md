@@ -14,7 +14,7 @@ The digital version is **0.2.07** and it plays **Factory Spaghetti rules v0.72**
 
 The start menu, with a game of bots being played on the table behind it. The background shows the four looks of the board in turn, starting with Regolith Colony:
 
-![The start menu on a desktop, with a game in the look Regolith Colony on the table behind it](docs/screens/v0206-menu-desktop.png)
+![The start menu on a desktop, with a game in the look Regolith Colony on the table behind it](docs/screens/v0207-menu-desktop.png)
 
 The game on a desktop, in the middle of a game on your Actions step: the other players along the top, the turn order and the bank at the sides, and your Control Modules, components, materials and Leverage cards along the bottom.
 
