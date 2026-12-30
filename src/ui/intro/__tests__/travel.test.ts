@@ -162,7 +162,7 @@ describe('the introduction\'s piles and tray equal the engine\'s state', () => {
       expect(tray(side) !== null, `step ${step.index + 1}`).toBe(uses);
       stage.dispose();
     }
-    expect(boardSteps.filter(s => moves(s.board, s.first, s.last).some(m => MODULE_MOVES.has(m.action.type))).length).toBe(4);
+    expect(boardSteps.filter(s => moves(s.board, s.first, s.last).some(m => MODULE_MOVES.has(m.action.type))).length).toBe(5);
   });
 });
 
@@ -269,7 +269,9 @@ describe('a Control Module travels as one piece', () => {
         if (!m) continue;
         const { stage, side, fx } = await stageOf(board);
         const piece = (m.action as { pieceId: string }).pieceId;
-        const placed = m.after.board.find(p => p.id === piece)!.claims.find(c => c.ownerId === m.seat)!.controlModule;
+        // The one that is new on the building (it may carry others already).
+        const had = m.before.board.find(p => p.id === piece)!.claims.map(c => c.controlModule);
+        const placed = m.after.board.find(p => p.id === piece)!.claims.find(c => c.ownerId === m.seat && !had.includes(c.controlModule))!.controlModule;
         const seg = stepTiming(st, 1, true, true).segments[st.moves.indexOf(m)]!;
         stage.panelFor(i);
         stage.begin(i, 1);
@@ -302,7 +304,7 @@ describe('a Control Module travels as one piece', () => {
         stage.dispose();
       }
     }
-    expect(n).toBe(3);
+    expect(n).toBe(5);
   });
 });
 
