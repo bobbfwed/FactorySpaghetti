@@ -6,6 +6,15 @@ The version number is shown on the start menu. It reads like "0.1.12": the last 
 
 Changes to how the game is played (the rules) are listed separately in [RULES_CHANGES.md](RULES_CHANGES.md) and in the "What changed" topic of the game guide. Where a release changed the rules, it says so below in one line.
 
+## 0.2.07 · 30 December 2026
+
+**New**
+- The introduction has an **Autoplay** button: it goes through the pages by itself, with a short pause between them. The start menu says how long it takes: about 9 minutes.
+- The introduction explains the four steps of a turn, and that placing a building does not make it yours: you claim it with a Mine's upgrade point or a Leverage card.
+
+**Fixed**
+- At the end of a round, a move no longer shortens your time. Before, only 20 seconds were left after each move, even when the host had set several minutes, so a free upgrade could be lost while you were still choosing it. Now you keep the time you have left, and always have at least 20 seconds after a move.
+
 ## 0.2.06 · 26 December 2026
 
 **Better**

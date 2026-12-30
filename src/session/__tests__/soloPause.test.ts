@@ -164,7 +164,8 @@ describe('pausing a solo game', () => {
     const { host, sched, ann } = await solo(annsRoundEnd(), 0, { stepTimeoutMs: 0 });
     await sched.flushDue();
     expect(host.room.roundEndDeadline).toBe(sched.now() + ROUND_END_TIMEOUT_MS);
-    // A move of her own: the shorter follow-up length.
+    // A move of her own with 5 s left: at least the follow-up length.
+    await sched.advance(ROUND_END_TIMEOUT_MS - 5_000);
     const g = host.room.game!;
     const move = legalActions(g, 0).find(a => a.type !== 'END_ACTIONS')!;
     expect((await ann.act(move)).ok).toBe(true);

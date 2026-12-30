@@ -14,7 +14,7 @@ import { BOT_TYPES, DEFAULT_BOT_ID, LEGACY_BOT_LABELS, SIM_ONLY_BOTS, articled, 
 import type { ChatEntry, LogEntry, Room, RoomSettings, Seat, StepDeadline, TableEvent } from './room';
 import {
   NAME_MAX, STAND_IN_BOT, TIMER_RANGES, activeSeat, appendLog, cleanName, clipName, introPending, isBotControlled, isPaused,
-  botRoleOf, isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndFollowUpMs, sameName, seatBotId, stepFollowUpMs, withoutIntroWait,
+  botRoleOf, isHumanControlled, newLobbyRoom, openSeat, recordRecent, roundEndAfterMoveMs, sameName, seatBotId, stepFollowUpMs, withoutIntroWait,
   withoutPause,
 } from './room';
 import type { ClientMsg, ClosedWhy, HostMsg, WireError } from './protocol';
@@ -169,13 +169,13 @@ export class HostSession {
   private opTimer: unknown = null;
   private roundEndTimer: unknown = null;
   private roundEndKey: string | null = null;
-  /** The round-end turn (round:player index) in which its player last made a move. */
-  private roundEndMovedKey: string | null = null;
+  /** The round-end turn (round:player index) in which its player last made a move, and what was left of their time then. */
+  private roundEndMoved: { key: string; left: number } | null = null;
   // A round end taken together (#61): one time limit per seat. The timer of each seat with a running
   // limit, the round it was armed in, and the round in which the seat last made a move of its own
-  // (its next limit is then the shorter follow-up length).
+  // with what was left of its time then (its next limit is never shorter: roundEndAfterMoveMs).
   private readonly seatTimers = new Map<number, { handle: unknown; round: number; deadline: number }>();
-  private readonly seatMovedRound = new Map<number, number>();
+  private readonly seatMoved = new Map<number, { round: number; left: number }>();
   // A hand over the Leverage limit (#62): the time limit of each person who must discard, with the
   // hand size it was armed for (a further discard that leaves them over the limit arms a new one).
   private readonly discardTimers = new Map<number, { handle: unknown; held: number; deadline: number }>();
@@ -597,8 +597,8 @@ export class HostSession {
    * its full time: no follow-up lengths, and nothing kept of a round-end limit that a discard stopped.
    */
   private forgetTimeUsed(): void {
-    this.roundEndMovedKey = null;
-    this.seatMovedRound.clear();
+    this.roundEndMoved = null;
+    this.seatMoved.clear();
     this.roundEndPaused = null;
     this.seatPausedLeft.clear();
     this.stepFollowUp = null;
@@ -1170,15 +1170,17 @@ export class HostSession {
     this.moveJournal.moves.push(action);
     this.moveJournal = capJournal(this.moveJournal, after, seq);
     this.burst = true;
-    // A move by the player in their own round-end turn restarts their countdown, at the
-    // follow-up length (updateTimers re-arms it).
+    // A move by the player in their own round-end turn re-arms their countdown: what was left of it,
+    // and at least the follow-up length (roundEndAfterMoveMs, in updateTimers).
     if (source === 'human' && togetherRoundEnd(game)) {
-      // A round end taken together: only this seat's own limit restarts (#61).
-      this.seatMovedRound.set(seat, game.round);
+      // A round end taken together: only this seat's own limit is touched (#61).
+      const t = this.seatTimers.get(seat);
+      this.seatMoved.set(seat, { round: game.round, left: t ? t.deadline - this.sched.now() : 0 });
       this.clearSeatTimer(seat);
     } else if (source === 'human' && (game.phase === 'roundEnd' || game.phase === 'cardDeal') && activeSeat(game) === seat) {
       // (Also a piece of a free Overstock Supplies placed between the rounds, #63.)
-      this.roundEndMovedKey = roundEndTurnKey(game);
+      const at = this.roundEndTimer !== null ? this.room.roundEndDeadline : null;
+      this.roundEndMoved = { key: roundEndTurnKey(game), left: at === null ? 0 : at - this.sched.now() };
       this.clearTimer('roundEnd');
     }
     // A move of the player's own restarts their time limit for each step (the full time again, also
@@ -1319,7 +1321,7 @@ export class HostSession {
           ...(watching.length > 0 ? { introWait: watching } : {}),
         };
         this.moveJournal = fullJournal(seed, r.settings.playerCount);
-        this.roundEndMovedKey = null;
+        this.roundEndMoved = null;
         return done();
       }
 
@@ -1815,8 +1817,8 @@ export class HostSession {
       opDeadline = null;
     }
 
-    // Idle round-end turn of a person: the setting before their first move, the shorter
-    // follow-up length after each move (roundEndFollowUpMs).
+    // Idle round-end turn of a person: the setting to start with; a move never shortens what is left
+    // and leaves at least the follow-up length (roundEndAfterMoveMs).
     const reMs = r.settings.roundEndTimeoutMs;
     let roundEndDeadlines: Array<number | null> | undefined;
     if (live && togetherRoundEnd(g)) {
@@ -1845,7 +1847,7 @@ export class HostSession {
         this.roundEndKey = key;
         const paused = this.roundEndPaused?.key === key ? this.roundEndPaused.left : null;
         this.roundEndPaused = null;
-        const ms = paused ?? (this.roundEndMovedKey === key ? roundEndFollowUpMs(reMs) : reMs);
+        const ms = paused ?? (this.roundEndMoved?.key === key ? roundEndAfterMoveMs(reMs, this.roundEndMoved.left) : reMs);
         roundEndDeadline = now + ms;
         this.roundEndTimer = this.deadline(() => this.onRoundEndTimeout(), ms);
       }
@@ -2075,8 +2077,8 @@ export class HostSession {
    * The per-seat limits of a round end taken together (#61), armed or cleared to match the game;
    * returns each seat's deadline (null: no running limit). A seat has a running limit while a person
    * plays it (not a bot, not on autopilot), it has not finished and its claim does not wait for an
-   * earlier player. It starts with the full time (the setting); after a move of the seat's own, the
-   * follow-up length. While its claim waits it has none, and afterwards the full time again.
+   * earlier player. It starts with the full time (the setting); a move of the seat's own keeps
+   * what is left, and at least the follow-up length (roundEndAfterMoveMs). While its claim waits it has none, and afterwards the full time again.
    */
   private updateSeatTimers(g: GameState, reMs: number, now: number): Array<number | null> {
     const r = this.room;
@@ -2089,7 +2091,7 @@ export class HostSession {
       if (!runs) {
         this.clearSeatTimer(seat.index);
         // Waiting for a claim (or under a bot): the next limit is a full one.
-        if (s && !s.finished) this.seatMovedRound.delete(seat.index);
+        if (s && !s.finished) this.seatMoved.delete(seat.index);
         continue;
       }
       // A discard over the hand limit (#62) is due: the limit pauses, keeping what was left.
@@ -2102,7 +2104,8 @@ export class HostSession {
       this.clearSeatTimer(seat.index);
       const left = this.seatPausedLeft.get(seat.index);
       this.seatPausedLeft.delete(seat.index);
-      const ms = left ?? (this.seatMovedRound.get(seat.index) === g.round ? roundEndFollowUpMs(reMs) : reMs);
+      const moved = this.seatMoved.get(seat.index);
+      const ms = left ?? (moved?.round === g.round ? roundEndAfterMoveMs(reMs, moved.left) : reMs);
       const index = seat.index;
       const handle = this.deadline(() => this.onSeatRoundEndTimeout(index), ms);
       this.seatTimers.set(index, { handle, round: g.round, deadline: now + ms });

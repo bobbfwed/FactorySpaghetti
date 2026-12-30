@@ -34,7 +34,7 @@ export interface Seat {
 export interface RoomSettings {
   playerCount: PlayerCount;
   factoryOpTimeoutMs: number;   // off-turn operate-or-skip default; <= 0 disables
-  roundEndTimeoutMs: number;    // idle round-end turn auto-ends: time before the first move (see roundEndFollowUpMs); <= 0 disables
+  roundEndTimeoutMs: number;    // idle round-end turn auto-ends: the time a player starts with (after a move: roundEndAfterMoveMs); <= 0 disables
   // "Time limit for each step" (app 0.2.1): every wait for a person that no limit above covers (the
   // setup claims, the roll, placing a piece, the actions, the meeple). On expiry the host makes the
   // simplest legal move; the seat's next steps in the same turn get the follow-up length (stepFollowUpMs)
@@ -301,13 +301,22 @@ export function defaultSettings(): RoomSettings {
 }
 
 /**
- * The round-end countdown after a move in a round-end turn, for a setting of `firstMs` (the time
- * before the first move): ROUND_END_FOLLOW_UP_MS, but never longer than `firstMs` (a host who
- * sets 15 s gets 15 s both times). 0 while the timer is off (`firstMs` <= 0).
+ * The least time a player has after a move in their round-end steps, for a setting of `firstMs` (the
+ * time they start with): ROUND_END_FOLLOW_UP_MS, but never longer than `firstMs` (a host who sets
+ * 15 s gets 15 s). 0 while the timer is off (`firstMs` <= 0).
  */
 export function roundEndFollowUpMs(firstMs: number): number {
   if (firstMs <= 0) return 0;
   return Math.min(firstMs, ROUND_END_FOLLOW_UP_MS);
+}
+
+/**
+ * The round-end countdown after a move made with `leftMs` on the clock: a move never takes time away
+ * (the owner, 2026-12-30: with 3 minutes set, a claim used to leave 20 seconds), and there are always
+ * at least roundEndFollowUpMs.
+ */
+export function roundEndAfterMoveMs(firstMs: number, leftMs: number): number {
+  return Math.max(roundEndFollowUpMs(firstMs), firstMs > 0 ? leftMs : 0);
 }
 
 /**

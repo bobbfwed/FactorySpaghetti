@@ -136,9 +136,9 @@ export const FACTORY_OP_TIMEOUT_MS = 16000;
 
 // A player's round-end turn (claiming buildings / upgrading Control Modules) is time-limited
 // so an idle player can't stall the table; on expiry their round-end turn auto-ends. This is
-// the time before the player's first move of the turn (host-adjustable; default 40 s). Each
-// move restarts the countdown at ROUND_END_FOLLOW_UP_MS (20 s; never longer than the host's
-// setting), so an actively-playing player is never cut off.
+// the time before the player's first move of the turn (host-adjustable; default 40 s). A move
+// never takes time away: the player keeps what is left, and has at least ROUND_END_FOLLOW_UP_MS
+// (20 s; never longer than the host's setting) after each move, so an actively-playing player is never cut off.
 // The same setting (its full time) is the time a player over the Leverage hand limit has to choose
 // the card to discard (RULES_CHANGES.md #62): the host then discards a card drawn at random.
 export const ROUND_END_TIMEOUT_MS = 40000;

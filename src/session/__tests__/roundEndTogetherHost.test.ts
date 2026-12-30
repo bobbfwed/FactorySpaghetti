@@ -153,7 +153,7 @@ describe('every seat moves at the same time', () => {
 });
 
 describe('one time limit per seat', () => {
-  it('starts with the full time for every person, restarts only on the seat\'s own move, and ends only that seat', async () => {
+  it('starts with the full time for every person, is extended only by the seat\'s own move, and ends only that seat', async () => {
     const t = await table(roundEndGame());
     const t0 = t.sched.now();
     expect(t.host.room.roundEndDeadlines).toEqual([t0 + 40_000, t0 + 40_000, t0 + 40_000]);
@@ -179,6 +179,22 @@ describe('one time limit per seat', () => {
     t.host.dispose();
   });
 
+  // A real game (2026-12-30): 3 minutes set, a claim, then an upgrade being chosen; the round-end
+  // steps ended 20 s after the claim and the free upgrade was lost.
+  it('a move never takes time away: a claim after 30 of 180 s leaves the free upgrade its 2:30', async () => {
+    const t = await table(roundEndGame(p => ({ freeActionCredits: p.id === CAL ? 2 : 0 })), { roundEndTimeoutMs: 180_000 });
+    const t0 = t.sched.now();
+    await t.sched.advance(30_000);
+    expect(await t.cal.client.act({ type: 'CLAIM_BUILDING', pieceId: 'u', controlModule: 1, fromFreeClaim: true })).toEqual({ ok: true });
+    await settle();
+    expect(t.host.room.roundEndDeadlines![CAL]).toBe(t0 + 180_000);
+    await t.sched.advance(140_000); // 10 s left: the upgrade still goes through, and leaves 20 s
+    expect(await t.cal.client.act(up('c', 3, 4))).toEqual({ ok: true });
+    await settle();
+    expect(t.host.room.roundEndDeadlines![CAL]).toBe(t0 + 190_000);
+    t.host.dispose();
+  });
+
   it('no limit while a claim waits; the full time when it no longer waits', async () => {
     const t = await table(roundEndGame(p => ({ freeActionCredits: p.id === CAL ? 0 : 2 })));
     const t0 = t.sched.now();
@@ -186,7 +202,7 @@ describe('one time limit per seat', () => {
     await t.sched.advance(5_000);
     expect(await t.ann.act({ type: 'CLAIM_BUILDING', pieceId: 'u', controlModule: 1, fromFreeClaim: true })).toEqual({ ok: true });
     await settle();
-    expect(t.host.room.roundEndDeadlines).toEqual([t0 + 25_000, t0 + 45_000, t0 + 40_000]);
+    expect(t.host.room.roundEndDeadlines).toEqual([t0 + 40_000, t0 + 45_000, t0 + 40_000]);
     t.host.dispose();
   });
 
