@@ -82,13 +82,15 @@ export function textAutoFacts(i: TextAutoInputs): AutoFacts {
 /**
  * The big button whose countdown may press it, in a row that keeps the same shape whether the
  * countdown runs or not (so a redraw never swaps the button out from under a finger): while it runs,
- * "· 14" after the label (figures of one width) and "Wait" beside it, and the button's name says
- * once that it acts by itself.
+ * "· 14" after the label (figures of one width), "Wait" beside the roll, and the button's name says
+ * once that it acts by itself. `beside`: "Move meeple" beside "End my turn" (#75), always there.
  */
-export function autoOptionButton(o: GameOption, cls: string, busy: boolean, running: AutoView | null, act: () => unknown, wait: () => void): HTMLElement {
+export function autoOptionButton(o: GameOption, cls: string, busy: boolean, running: AutoView | null, act: () => unknown, wait: () => void,
+  beside: { option: GameOption; act: () => unknown } | null = null): HTMLElement {
   const btn = actionButton([h('span', { class: 'lbl', text: o.label }), running ? autoCount(running) : null], cls, act, { disabled: busy });
   if (running) btn.setAttribute('aria-label', autoName(o.label, running));
-  return h('div', { class: 'opt-autorow' }, btn, running ? autoWaitButton(running, wait) : null);
+  return h('div', { class: 'opt-autorow' }, btn,
+    beside ? actionButton(beside.option.label, 'btn btn-dark tg-remeeple', beside.act, { disabled: busy }) : running ? autoWaitButton(running, wait) : null);
 }
 
 /**

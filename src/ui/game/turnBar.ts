@@ -231,7 +231,8 @@ export function primaryButton(ctx: Ctx, cls = ''): HTMLElement | null {
     const off = !p.enabled || !!ctx.bigPaused;
     const why = !p.enabled && p.hint ? p.hint : null;
     // The countdown that presses it by itself (autoContinueUi.ts): the seconds after the label, and
-    // "Wait" beside it. The move control's name (data-act) stays the same as the number changes.
+    // "Wait" beside the roll. The move control's name (data-act) stays the same as the number changes.
+    // Beside End turn stands "Move meeple", counting down or not (#75).
     const auto = p.enabled ? runningAuto(ctx.auto, v) : null;
     const btn = h('button', {
       class: `btn btn-gold btn-lg tg-primary${off ? ' is-disabled' : ''}${why ? ' has-why' : ''}${auto ? ' has-auto' : ''} ${cls}`,
@@ -242,7 +243,8 @@ export function primaryButton(ctx: Ctx, cls = ''): HTMLElement | null {
       },
       onclick: () => ctx.play.primary(),
     }, h('span', { class: 'lbl', text: p.label }), auto ? autoCount(auto) : null, why ? h('small', { class: 'why', text: why }) : null);
-    return auto ? h('div', { class: 'tg-autorow' }, btn, autoWaitButton(auto, () => ctx.auto?.wait())) : btn;
+    const beside = moveMeepleButton(ctx) ?? (auto ? autoWaitButton(auto, () => ctx.auto?.wait()) : null);
+    return auto || beside ? h('div', { class: 'tg-autorow' }, btn, beside) : btn;
   }
   if (ctx.game.gameOver) return null;
   const a = activePlayer(ctx.game);
@@ -280,14 +282,30 @@ export function undoBeltsButton(ctx: Ctx): HTMLElement | null {
   return h('button', { class: 'btn btn-dark tg-undo', title: it.detail ?? it.label, attrs: { 'data-act': it.id }, onclick: () => ctx.play.choose(it.id) }, icon('undo'), it.label);
 }
 
+/** The id of "Move meeple" (PlayView.back), which stands in the big button's own row. */
+const MOVE_MEEPLE = 'back:meeple';
+
+/**
+ * "Move meeple" beside End turn, while the engine lists taking the meeple back (#75). It comes up
+ * where the confirmation was just pressed, so it waits with the big button (`data-ends`).
+ */
+function moveMeepleButton(ctx: Ctx): HTMLElement | null {
+  const it = ctx.view.back;
+  if (!it || !it.enabled || it.id !== MOVE_MEEPLE) return null;
+  return h('button', {
+    class: `btn btn-dark tg-remeeple${ctx.bigPaused ? ' is-disabled' : ''}`, title: it.detail ?? it.label,
+    attrs: { 'data-act': it.id, 'data-ends': '1', 'aria-disabled': String(!!ctx.bigPaused) }, onclick: () => ctx.play.choose(it.id),
+  }, icon('undo'), h('span', { class: 'lbl', text: it.label }));
+}
+
 /**
  * Going back one step (PlayView.back), only when the engine lists it: a quiet button beside the big
  * one. "Back to actions" in my meeple step, right after Done with actions (#59); "Move the piece" in
- * my roll step, right after placing it (#69).
+ * my roll step, right after placing it (#69). ("Move meeple" is in the big button's row.)
  */
 export function goBackButton(ctx: Ctx): HTMLElement | null {
   const it = ctx.view.back;
-  if (!it || !it.enabled) return null;
+  if (!it || !it.enabled || it.id === MOVE_MEEPLE) return null;
   return h('button', { class: 'btn btn-dark tg-undo tg-back', title: it.detail ?? it.label, attrs: { 'data-act': it.id }, onclick: () => ctx.play.choose(it.id) }, icon('undo'), it.label);
 }
 

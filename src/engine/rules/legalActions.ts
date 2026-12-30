@@ -14,9 +14,9 @@ import { minePlacementError } from './buildings';
 import type { CardType } from '../config';
 import { MINE_COSTS, cardCost, pieceTemplate, BELT_COST, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, MAX_CLAIMS_PER_BUILDING, teleporterCost } from '../config';
 import type { Material } from '../config';
-import { GO_BACK_AFTER_ACTIONS, GO_BACK_TO_PLACEMENT, ROUND_END_UPGRADES } from '../config';
+import { GO_BACK_AFTER_ACTIONS, GO_BACK_TO_MEEPLE, GO_BACK_TO_PLACEMENT, ROUND_END_UPGRADES } from '../config';
 import { claimBudget, mayStillClaim } from './roundEndUpgrades';
-import { goBackError, placementBackError } from './goBack';
+import { goBackError, meepleBackError, placementBackError } from './goBack';
 import { discardMoves, playersOverHandLimit } from './handLimit';
 import { oreChoiceFor } from './cardDeal';
 import { actingAs, togetherActive, togetherMoves } from './roundEndTogether';
@@ -83,9 +83,9 @@ export function legalActions(incoming: GameState, playerId: PlayerId): Action[] 
     // Taking the piece just placed back (#69) is listed LAST, as going back to the actions is below.
     case 'roll':         return [...ownTurnExtras(state, playerId), ...takePieceBack(state)];
     case 'actions':      return computeActions(state, playerId);
-    // Going back to the actions step (#59) is listed LAST, so a bot that falls back on the first
-    // listed move never picks it.
-    case 'placeMeeple':  return [...computePlaceMeeple(state, playerId), ...ownTurnExtras(state, playerId), ...goBack(state)];
+    // Going back to the actions step (#59) and taking the meeple back (#75) are listed LAST, so a bot
+    // that falls back on the first listed move never picks them.
+    case 'placeMeeple':  return [...computePlaceMeeple(state, playerId), ...ownTurnExtras(state, playerId), ...goBack(state), ...meepleBack(state)];
     case 'roundEnd':     return computeRoundEnd(state, playerId);
     // After the free cards (#63): the active player places the pieces of their free Overstock
     // Supplies, and a dropped Mine that lies on them (discards come first, at the top). Nothing else can be done between the rounds.
@@ -663,9 +663,14 @@ function takePieceBack(state: GameState): Action[] {
   return placementBackError(state, GO_BACK_TO_PLACEMENT) === null ? [{ type: 'UNDO_PLACE_PIECE' }] : [];
 }
 
+// The meeple back into the supply, to place it again, while it is down and the turn has not ended (#75).
+function meepleBack(state: GameState): Action[] {
+  return meepleBackError(state, GO_BACK_TO_MEEPLE) === null ? [{ type: 'UNDO_PLACE_MEEPLE' }] : [];
+}
+
 function computePlaceMeeple(state: GameState, playerId: PlayerId): Action[] {
   const player = state.players[playerId];
-  // Once placed: only END_TURN (the engine refuses a second placement: MEEPLE_ALREADY_PLACED).
+  // Once placed: only END_TURN here (meepleBack adds taking it back; the engine refuses a second placement: MEEPLE_ALREADY_PLACED).
   if (!player || player.meepleOnPieceId !== null) return [{ type: 'END_TURN' }];
 
   // Meeple placement is mandatory: END_TURN is withheld until a target is chosen (the engine

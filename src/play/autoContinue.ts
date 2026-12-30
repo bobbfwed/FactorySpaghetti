@@ -1,6 +1,6 @@
 // The countdowns that press the big button by themselves (owner's request for 0.2.02): at my roll
-// step the dice roll after 20 seconds, and once my meeple is down and "End turn" is what is left the
-// turn ends after 10 seconds. The longer roll time leaves room to play a Leverage card or spend a
+// step the dice roll after 20 seconds, and once my meeple is down the turn ends after 10 seconds,
+// which leaves time to move the meeple if it went to the wrong place (#75) or to play a Leverage card. The longer roll time leaves room to play a Leverage card or spend a
 // Production Increase before the roll.
 //
 // It runs on this device only: when the countdown ends, the device presses the same button through
@@ -8,8 +8,8 @@
 // or a message. The play controller says when the button is the only thing left to press
 // (PlayView.autoStep); the screen says what holds the countdown back (a bot playing the seat, a
 // question or panel open, Tutorial mode, the introduction, a held game, a hidden page). Anything that
-// holds it back stops it, and it starts again from the full time once nothing does. "Wait" stops it
-// for that step only; the next roll step or end of turn counts down again.
+// holds it back stops it, and it starts again from the full time once nothing does. "Wait" (at the
+// roll only) stops it for that step; the next roll step counts down again.
 
 import { isPaused, type Room } from '../session/room';
 import type { AutoStep } from './types';

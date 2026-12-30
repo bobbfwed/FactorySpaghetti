@@ -16,6 +16,9 @@
 // The second part of this file does the same one step earlier: from the roll step back to the
 // place-a-piece step (UNDO_PLACE_PIECE, #69, switched by GO_BACK_TO_PLACEMENT), with a record of its own
 // (`placementUndo`).
+//
+// The last part takes the meeple back within the meeple step (UNDO_PLACE_MEEPLE, #75, switched by
+// GO_BACK_TO_MEEPLE). It needs no record: placing the meeple changes only where the meeple stands.
 
 import type { BoardPiece, GameState, PieceStack, Player, UnplacedPiece } from '../state';
 import type { RulesError } from '../actions';
@@ -214,4 +217,26 @@ export function restorePlacement(state: GameState): GameState {
   if (rec.drawn === 'absent') delete (out as { drawnStackIndex?: unknown }).drawnStackIndex;
   else (out as { drawnStackIndex?: 0 | 1 | 2 | null }).drawnStackIndex = rec.drawn ?? null;
   return out;
+}
+
+// ── Placing the meeple again (#75) ────────────────────────────────────────────
+
+/** Why taking the meeple back is refused now, or null when it is allowed (the active player's meeple step, the meeple down). */
+export function meepleBackError(state: GameState, enabled: boolean): RulesError | null {
+  if (!enabled) return { code: 'GO_BACK_OFF', message: 'Taking the placed meeple back is switched off' };
+  if (state.phase !== 'placeMeeple') return { code: 'WRONG_PHASE', message: `Expected placeMeeple phase, got ${state.phase}` };
+  const activeId = state.turnOrder[state.activePlayerIndex];
+  const me = activeId === undefined ? undefined : state.players[activeId];
+  if (!me) return { code: 'INTERNAL', message: 'No active player' };
+  if (me.meepleOnPieceId === null) return { code: 'NO_GO_BACK', message: 'Your meeple is not placed yet' };
+  return null;
+}
+
+/** `state` with the active player's meeple back in their supply: the meeple step as before it was placed. */
+export function takeMeepleBack(state: GameState): GameState {
+  const activeId = state.turnOrder[state.activePlayerIndex];
+  return {
+    ...withoutGoBack(state),
+    players: state.players.map(p => (p.id === activeId ? { ...p, meepleOnPieceId: null, meepleSlotIndex: null } : p)),
+  };
 }

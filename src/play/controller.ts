@@ -555,13 +555,6 @@ export class PlayController {
     if (this.queue.length === 0) return;
     const next = this.queue[0]!;
     const legal = legalFor(g, me);
-    if (next.type === 'END_TURN') {
-      // The turn ends by itself once the meeple is down, when ending it is the only move left.
-      this.queue = [];
-      const only = legal.length === 1 && legal[0]!.type === 'END_TURN' ? legal[0]! : null;
-      if (only) { this.queueSent = only; this.sendFn(only); }
-      return;
-    }
     const match = next.type === 'PLACE_BELT'
       ? ofType(legal, 'PLACE_BELT').find(a => a.pieceId === next.pieceId
         && ((a.fromPoint === next.fromPoint && a.toPoint === next.toPoint)
@@ -583,7 +576,6 @@ export class PlayController {
     if (a.type === 'BUY_BELT') {
       return (next.players[me]?.beltsRemaining ?? 0) > (prev.players[me]?.beltsRemaining ?? 0);
     }
-    if (a.type === 'PLACE_MEEPLE') return next.players[me]?.meepleOnPieceId != null;
     if (a.type === 'PLACE_BELT') {
       return next.belts.some(b => b.pieceId === a.pieceId && b.ownerId === me
         && ((b.fromPoint === a.fromPoint && b.toPoint === a.toPoint) || (b.fromPoint === a.toPoint && b.toPoint === a.fromPoint)));
@@ -2001,7 +1993,13 @@ export class PlayController {
     // Leverage cards (or a Production Increase) are still playable here, before and after the meeple is down.
     const cardsLeft = legal.some(a => a.type === 'PLAY_CARD') || this.piActions(g, me).length > 0;
     if (places.length === 0) {
-      // Nothing to choose: one explicit button ends the turn.
+      // Nothing to choose: one explicit button ends the turn (or the countdown on it). Until then the
+      // meeple may be taken back and placed again (#75): offered only when the engine lists it.
+      const again = legal.find(a => a.type === 'UNDO_PLACE_MEEPLE');
+      if (again) {
+        v.back = b.item({ id: 'back:meeple', label: W.moveMeeple, detail: W.moveMeepleDetail, enabled: true },
+          () => { this.queue = []; this.send(again); });
+      }
       const placed = !!player.meepleOnPieceId;
       v.instruction = placed ? (cardsLeft ? W.meepleDoneCards : W.meepleDone) : W.noMeepleSpot;
       v.primary = { label: placed ? W.endTurn : W.noMeepleSpotEnd, enabled: !!end, ends: true };
@@ -2038,8 +2036,8 @@ export class PlayController {
     v.instruction = gain ? W.meepleConfirmGain(where, gain.what) + gain.cut : W.meepleConfirm(where);
     v.meeplePick = { pieceId: m.pieceId, slot: m.slot };
     v.confirmBar = { confirm: true, rotate: false, cancel: true };
-    // Placing the meeple is the last thing a turn needs: the turn then ends by itself.
-    b.onConfirm = (): void => { this.mode = IDLE; this.startQueue([a, { type: 'END_TURN' }]); };
+    // The turn then waits for End turn, or for its countdown (autoContinue.ts).
+    b.onConfirm = (): void => this.send(a);
     return true;
   }
 

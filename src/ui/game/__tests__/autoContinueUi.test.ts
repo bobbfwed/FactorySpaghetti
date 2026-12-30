@@ -11,7 +11,7 @@ import { W } from '../../../play/words';
 import { autoFacts, runningAuto, type AutoInputs } from '../autoContinueUi';
 import type { Ctx } from '../context';
 import { initialUi } from '../context';
-import { primaryButton } from '../turnBar';
+import { goBackButton, primaryButton } from '../turnBar';
 
 let undo: () => void = () => undefined;
 beforeAll(() => { undo = installFakeDom(); });
@@ -99,7 +99,7 @@ describe('the big button with the countdown', () => {
     expect(btn.dataset.act).toBe('primary:Roll 1 die');
     const wait = row.querySelector('.tg-autowait')!;
     expect(wait.textContent).toBe(W.autoWait);
-    expect(wait.getAttribute('aria-label')).toBe(W.autoWaitDetail('roll'));
+    expect(wait.getAttribute('aria-label')).toBe(W.autoWaitDetail);
   });
 
   it('the same name at 3 seconds as at 14 (nothing said each second)', () => {
@@ -116,6 +116,33 @@ describe('the big button with the countdown', () => {
       expect(btn.querySelector('.tg-autocount')).toBeNull();
       expect(btn.getAttribute('aria-label')).toBeNull();
     }
+  });
+
+  it('End turn: no Wait, but "Move meeple" beside it, whether the countdown runs or not; not a second time elsewhere', () => {
+    const chosen: string[] = [];
+    const meeple = (auto: AutoView | null, extra: Partial<Ctx> = {}): Ctx => {
+      const view = {
+        primary: { label: W.endTurn, enabled: true, ends: true }, confirmBar: null, menu: null, choices: null, autoStep: { step: 'endTurn', key: 'e' },
+        back: { id: 'back:meeple', label: W.moveMeeple, detail: W.moveMeepleDetail, enabled: true },
+      } as unknown as PlayView;
+      return { ...ctx(auto), view, play: { primary: () => undefined, choose: (id: string) => { chosen.push(id); } }, ...extra } as unknown as Ctx;
+    };
+    const run: AutoView = { step: 'endTurn', seconds: 10, total: 10, waited: false };
+    for (const auto of [run, { ...run, seconds: null }, null]) {
+      const row = el(meeple(auto));
+      expect(row.classList.contains('tg-autorow')).toBe(true);
+      expect(row.querySelector('.tg-primary')!.textContent).toBe(auto === run ? 'End turn·\u00a010' : 'End turn');
+      expect(row.querySelector('.tg-autowait')).toBeNull();
+      const move = row.querySelector('.tg-remeeple')!;
+      expect(move.textContent).toBe('Move meeple');
+      expect(move.dataset.act).toBe('back:meeple');
+
+      expect(goBackButton(meeple(auto))).toBeNull();
+    }
+    // Where Confirm was just pressed it waits with the big button, greyed.
+    const paused = el(meeple(run, { bigPaused: true })).querySelector('.tg-remeeple')!;
+    expect(paused.getAttribute('aria-disabled')).toBe('true');
+    expect(paused.dataset.ends).toBe('1');
   });
 
   it('only for the step the view marks (not a countdown left from another step)', () => {

@@ -109,8 +109,8 @@ function compute(real: GameState, me: PlayerId, opts: AdviseOptions): Advice | n
   const awaited = othersDeciding(real, me).length > 0;
   const raw = smartBot(awaited ? { ...state, pendingFactoryOps: [] } : state, me);
   if (awaited && raw.type === 'END_ACTIONS') return null;
-  // Going back a step (to the actions, or to place the piece again) is a digital-game allowance, never advice.
-  if (raw.type === 'UNDO_END_ACTIONS' || raw.type === 'UNDO_PLACE_PIECE') return null;
+  // Going back a step (to the actions, or to place the piece or the meeple again) is a digital-game allowance, never advice.
+  if (raw.type === 'UNDO_END_ACTIONS' || raw.type === 'UNDO_PLACE_PIECE' || raw.type === 'UNDO_PLACE_MEEPLE') return null;
   // Nor is loading an Ore that a Mine brings by itself (the bot does not make this move today).
   if (needlessOreLoad(state, me, raw)) return null;
   // The roll's dice are the host's: the suggestion is "roll", not a particular roll. A belt keeps

@@ -273,6 +273,7 @@ export const FINGERPRINT_EXCLUDED: Readonly<Record<string, string>> = {
   isPlayerCount: 'a type check (PLAYER_COUNTS is in the fingerprint)',
   pieceTemplate: 'a lookup into PIECE_TEMPLATES and MINE_TEMPLATES (both in the fingerprint)',
   GO_BACK_TO_PLACEMENT: 'a convenience of the digital game (#69): no position or result depends on it',
+  GO_BACK_TO_MEEPLE: 'a convenience of the digital game (#75): no position or result depends on it',
   tesseractsToWin: 'a lookup into TESSERACTS_TO_WIN (in the fingerprint)',
   bonusInPlay: 'a lookup into BONUS_TESSERACTS_NOT_USED and bonusesEnabled (both in the fingerprint)',
 };

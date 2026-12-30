@@ -49,7 +49,7 @@ describe('the marks lead to any listed move', () => {
       let checked = 0;
       playRandom(seed, players, 1400, (s, p) => {
         // Going back a step (#59, #69) is never suggested, so it is never marked.
-        const moves = offered(s, p).filter(a => a.type !== 'UNDO_END_ACTIONS' && a.type !== 'UNDO_PLACE_PIECE');
+        const moves = offered(s, p).filter(a => a.type !== 'UNDO_END_ACTIONS' && a.type !== 'UNDO_PLACE_PIECE' && a.type !== 'UNDO_PLACE_MEEPLE');
         if (moves.length === 0 || r.next() > 0.35) return;
         // One move of each kind on offer here, so rare kinds are not drowned by belts and spaces.
         const kinds = [...new Set(moves.map(a => a.type + (a.type === 'PLAY_CARD' ? a.cardType : '')))];

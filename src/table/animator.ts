@@ -72,9 +72,11 @@ export interface Leaving {
     game: GameState; piece: BoardPiece; index: number; of: number; owner: number; module: number; y: number; s: number;
     to?: { piece: BoardPiece; index: number; of: number; t: number };
   }[];
+  /** A meeple taken back to be placed again (#75), from `slot` of a Mine or from a building (null). */
+  readonly meeples: readonly { piece: BoardPiece; slot: number | null; player: number; y: number; s: number }[];
 }
 
-const NOTHING_LEAVING: Leaving = { pieces: [], belts: [], teleporters: [], modules: [] };
+const NOTHING_LEAVING: Leaving = { pieces: [], belts: [], teleporters: [], modules: [], meeples: [] };
 
 type Timed = AnimStep & { t0: number; t1: number };
 
@@ -642,8 +644,8 @@ export class Animator implements SceneFx {
 
   leaving(): Leaving {
     const prev = this.prev;
-    if (!prev || !this.steps.some(s => s.kind === 'remove' || s.kind === 'unplace' || s.kind === 'unbelt' || s.kind === 'unteleport' || s.kind === 'unmodule')) return NOTHING_LEAVING;
-    const out = { pieces: [] as Leaving['pieces'][number][], belts: [] as Leaving['belts'][number][], teleporters: [] as Leaving['teleporters'][number][], modules: [] as Leaving['modules'][number][] };
+    if (!prev || !this.steps.some(s => s.kind === 'remove' || s.kind === 'unplace' || s.kind === 'unbelt' || s.kind === 'unteleport' || s.kind === 'unmodule' || s.kind === 'unmeeple')) return NOTHING_LEAVING;
+    const out = { pieces: [] as Leaving['pieces'][number][], belts: [] as Leaving['belts'][number][], teleporters: [] as Leaving['teleporters'][number][], modules: [] as Leaving['modules'][number][], meeples: [] as Leaving['meeples'][number][] };
     // Until its step starts it stands where it was; then it lifts and shrinks away.
     const away = (p: number, lift: number): { y: number; s: number } => {
       const e = easeInOut(clamp01(p));
@@ -663,6 +665,9 @@ export class Animator implements SceneFx {
       } else if (s.kind === 'unteleport') {
         const piece = prev.board.find(b => b.id === s.pieceId);
         if (piece) out.teleporters.push({ piece, buffer: s.buffer, slot: s.slot, owner: s.owner, ...away(p, 30) });
+      } else if (s.kind === 'unmeeple') {
+        const piece = prev.board.find(b => b.id === s.pieceId);
+        if (piece) out.meeples.push({ piece, slot: s.slot, player: s.player, ...away(p, 34) });
       } else if (s.kind === 'unmodule') {
         const piece = prev.board.find(b => b.id === s.pieceId);
         if (!piece) continue;

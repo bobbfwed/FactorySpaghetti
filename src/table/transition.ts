@@ -98,6 +98,8 @@ export type StepBody =
   | { kind: 'unbelt'; beltId: string }
   /** A Teleporter leaves a building (back to its owner): it lifts and shrinks away. */
   | { kind: 'unteleport'; pieceId: string; buffer: Buf; slot: number; owner: number }
+  /** The meeple just placed goes back to its player, to be placed again (#75): it lifts and shrinks away. */
+  | { kind: 'unmeeple'; player: number; pieceId: string; slot: number | null }
   /**
    * A Control Module leaves a building (index in the claims before): it lifts away. With `toPieceId`
    * it travels to that building instead, landing as claim `toIndex` there (Changing Priorities).
@@ -299,6 +301,11 @@ export function planTransition(prev: GameState, next: GameState, events: readonl
   }
   for (const pl of next.players) {
     const was = prev.players[pl.id];
+    // Taken back to be placed again (#75). (At the end of a round all meeples go home, with no show of it.)
+    if (was?.meepleOnPieceId && !pl.meepleOnPieceId && prev.phase === 'placeMeeple' && next.phase === 'placeMeeple' && prev.round === next.round
+      && after.has(was.meepleOnPieceId)) {
+      phases[P_REMOVE]!.push({ kind: 'unmeeple', player: pl.id, pieceId: was.meepleOnPieceId, slot: was.meepleSlotIndex });
+    }
     if (!pl.meepleOnPieceId) continue;
     if (was && was.meepleOnPieceId === pl.meepleOnPieceId && was.meepleSlotIndex === pl.meepleSlotIndex) continue;
     phases[P_BUILD]!.push({ kind: 'meeple', player: pl.id, fromPieceId: was?.meepleOnPieceId ?? null, fromSlot: was?.meepleSlotIndex ?? null });
@@ -649,7 +656,7 @@ function durationOf(s: StepBody): number {
     case 'consume': return DUR.consume;
     case 'appear': return DUR.appear;
     case 'portalIn': case 'portalOut': return DUR.portal;
-    case 'leave': case 'unbelt': case 'unteleport': return DUR.leave;
+    case 'leave': case 'unbelt': case 'unteleport': case 'unmeeple': return DUR.leave;
     case 'remove': return DUR.remove;
     case 'unmodule': return s.toPieceId ? DUR.moduleMove : DUR.leave;
     case 'flow': return Math.max(DUR.flowMin, Math.min(DUR.flowMax, 300 + pathLength(s.path) * 1.6));
@@ -721,7 +728,7 @@ export type SoundName = 'dice' | 'place' | 'belt' | 'tick' | 'card' | 'turn' | '
 export function soundOf(s: AnimStep): SoundName | null {
   switch (s.kind) {
     case 'dice': return 'dice';
-    case 'place': case 'unplace': case 'module': case 'meeple': case 'teleporter': return 'place';
+    case 'place': case 'unplace': case 'module': case 'meeple': case 'unmeeple': case 'teleporter': return 'place';
     case 'belt': return 'belt';
     case 'flow': case 'appear': case 'portalIn': case 'portalOut': return 'tick';
     case 'toPlayer': case 'fromPlayer': return s.item === 'card' ? 'card' : 'tick';

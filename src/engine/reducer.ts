@@ -1,7 +1,8 @@
 import type { GameState, PlayerId } from './state';
-import { GO_BACK_AFTER_ACTIONS, GO_BACK_TO_PLACEMENT, tesseractsToWin } from './config';
+import { GO_BACK_AFTER_ACTIONS, GO_BACK_TO_MEEPLE, GO_BACK_TO_PLACEMENT, tesseractsToWin } from './config';
 import {
-  goBackError, goBackRecord, placementBackError, placementRecord, restoreActions, restorePlacement, withoutGoBack,
+  goBackError, goBackRecord, meepleBackError, placementBackError, placementRecord, restoreActions, restorePlacement,
+  takeMeepleBack, withoutGoBack,
 } from './rules/goBack';
 import type { Action, RulesError, SkipFactoryRollAction, ExchangeMaterialsAction } from './actions';
 import { applySetupClaim } from './rules/setupClaim';
@@ -61,6 +62,7 @@ function dispatch(state: GameState, action: Action): ApplyResult {
     case 'UNDO_BELTS':           return applyUndoBelts(state);
     // Handled in applyAction before any other move (it bypasses the checks after a move).
     case 'UNDO_END_ACTIONS':
+    case 'UNDO_PLACE_MEEPLE':
     case 'UNDO_PLACE_PIECE':     return { ok: false, error: { code: 'INTERNAL', message: 'Going back is handled by applyAction' } };
     case 'PLACE_TELEPORTER':     return applyPlaceTeleporter(state, action);
     case 'CLAIM_BUILDING':       return applyClaimBuilding(state, action);
@@ -121,6 +123,11 @@ export function applyAction(incoming: GameState, action: Action): ApplyResult {
   if (action.type === 'UNDO_PLACE_PIECE') {
     const refused = placementBackError(settledState, GO_BACK_TO_PLACEMENT);
     return refused ? { ok: false, error: refused } : { ok: true, state: restorePlacement(settledState) };
+  }
+  // Taking the meeple back, to place it again in the same step (#75).
+  if (action.type === 'UNDO_PLACE_MEEPLE') {
+    const refused = meepleBackError(settledState, GO_BACK_TO_MEEPLE);
+    return refused ? { ok: false, error: refused } : { ok: true, state: takeMeepleBack(settledState) };
   }
   // Every other move drops the records: one step back only (an END_ACTIONS or a placement below
   // makes a new one).

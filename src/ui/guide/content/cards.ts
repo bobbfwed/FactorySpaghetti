@@ -170,7 +170,7 @@ export const cards: Topic = {
       k: 'details', blocks: [
         p('Scouting Drone can be played in step 1 only before you draw from a stack: once you have drawn, the drawn piece must be placed first. In the other steps it can be played as usual.'),
         p('If a card in step 1 empties a stack and a Mine drops, the Mine takes the place of your piece; if it takes the last piece of all, there is nothing left to place and your turn goes on to the roll.'),
-        p('Once your meeple is down, **End turn** counts down 10 seconds and then ends your turn by itself. Play your card before then, or press **Wait** to stop the countdown for that turn. In Tutorial mode there is no countdown: press **End turn** when you are done.'),
+        p('Once your meeple is down, **End turn** counts down 10 seconds and then ends your turn by itself. Tap a card before then and the countdown stops; it starts again from 10 seconds once the card is played or put away. In Tutorial mode there is no countdown: press **End turn** when you are done.'),
       ],
     },
     { k: 'p', t: `${listWords(onDraw.map(c => `**${CARD_NAME[c]}**`))} are **played as soon as they are drawn** and never go to your hand. Each uses up one of your ${MAX_CARDS_PLAYED_PER_TURN} plays for the turn if you have one left; if you have already played ${MAX_CARDS_PLAYED_PER_TURN}, it still takes effect. Buying is never blocked.` },

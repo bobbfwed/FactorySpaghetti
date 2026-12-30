@@ -1,4 +1,5 @@
-/* The countdown on the big button and the small "Wait" beside it (autoContinueUi.ts). The row takes
+/* The countdown on the big button and the small "Wait" beside the roll, or "Move meeple" beside End
+   turn (autoContinueUi.ts, turnBar.ts). The row takes
    the big button's place and height; the number has figures of one width and room for two of them,
    so nothing moves as it counts down. */
 .tg-autorow { display: flex; align-items: stretch; gap: 6px; width: 100%; min-width: 0; }
@@ -7,4 +8,7 @@
 .tg-autorow .btn.tg-primary .lbl { min-width: 0; }
 .tg-autocount { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tg-autocount .n { display: inline-block; min-width: 2ch; text-align: left; }
-.tg-autorow .btn.tg-autowait { flex: none; height: auto; min-height: 44px; min-width: 56px; padding: 0 10px; font-size: 14px; font-weight: 700; }
+.tg-autorow .btn.tg-autowait, .tg-autorow .btn.tg-remeeple { flex: none; height: auto; min-height: 44px; min-width: 56px; padding: 0 10px; font-size: 14px; font-weight: 700; }
+/* In the narrow panel of a desktop "Move meeple" takes two lines, so End turn keeps its size. */
+.tg-autorow .btn.tg-remeeple { width: auto; gap: 6px; line-height: 1.15; white-space: normal; text-align: left; }
+.tg-act .tg-autorow .btn.tg-remeeple .lbl { max-width: 56px; }

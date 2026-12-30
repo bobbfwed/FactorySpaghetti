@@ -154,7 +154,7 @@ describe('the roll button counts down and rolls by itself', () => {
     expect(el.querySelector('.tg-autocount')!.getAttribute('aria-hidden')).toBe('true');
     for (let e: FakeEl | null = btn; e; e = e.parentNode) expect(e.getAttribute('aria-live')).toBeNull();
     expect(waitButton(el)!.textContent).toBe(W.autoWait);
-    expect(waitButton(el)!.getAttribute('aria-label')).toBe(W.autoWaitDetail('roll'));
+    expect(waitButton(el)!.getAttribute('aria-label')).toBe(W.autoWaitDetail);
     // Leverage cards are listed too (owner's decision: the countdown still runs).
     expect(el.querySelector('.g-cards')).not.toBeNull();
 
@@ -196,6 +196,29 @@ describe('"End my turn" counts down once the meeple is placed', () => {
     expect(ctrl.acts).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(ctrl.acts).toEqual([{ type: 'END_TURN' }]);
+    view.unmounted?.();
+  });
+
+  it('has "Move meeple" beside it, not "Wait"; it sends the move, and no countdown runs until the meeple is placed again', async () => {
+    const { s, p } = endTurnState();
+    const { ctrl, view, el } = await open(roomOf(s), p);
+    expect(waitButton(el)).toBeNull();
+    const move = el.querySelector('.opt-autorow')!.querySelector('.tg-remeeple')!;
+    expect(move.textContent).toBe(W.moveMeeple);
+    // Once only: not a big button of its own as well.
+    expect(el.textContent!.split(W.moveMeeple)).toHaveLength(2);
+    click(move);
+    expect(ctrl.acts).toEqual([{ type: 'UNDO_PLACE_MEEPLE' }]);
+    const back = apply(s, { type: 'UNDO_PLACE_MEEPLE' });
+    ctrl.room = { ...ctrl.room, game: back };
+    view.update();
+    expect(shown(el)).toBeNull();
+    expect(el.querySelector('.tg-remeeple')).toBeNull();
+    vi.advanceTimersByTime(120_000);
+    expect(ctrl.acts).toHaveLength(1);
+    ctrl.room = { ...ctrl.room, game: apply(back, legalActions(back, p).find(a => a.type === 'PLACE_MEEPLE')!) };
+    view.update();
+    expect(shown(el)).toBe(10);
     view.unmounted?.();
   });
 });

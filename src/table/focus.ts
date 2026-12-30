@@ -10,7 +10,7 @@ import type { AnimStep } from './transition';
 function piecesOf(s: AnimStep, prev: GameState, next: GameState): string[] {
   switch (s.kind) {
     case 'pulse': case 'place': case 'module': case 'teleporter': case 'slide': case 'regroup': case 'consume':
-    case 'portalIn': case 'portalOut': case 'leave': case 'remove': case 'unplace': case 'unteleport': case 'appear':
+    case 'portalIn': case 'portalOut': case 'leave': case 'remove': case 'unplace': case 'unteleport': case 'unmeeple': case 'appear':
       return [s.pieceId];
     case 'unmodule':
       return s.toPieceId ? [s.pieceId, s.toPieceId] : [s.pieceId];

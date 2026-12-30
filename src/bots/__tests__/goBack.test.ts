@@ -1,5 +1,5 @@
 // Bots never go back to the actions (UNDO_END_ACTIONS, RULES_CHANGES.md #59) nor take the piece they
-// placed back (UNDO_PLACE_PIECE, #69): a bot choosing from
+// placed back (UNDO_PLACE_PIECE, #69) or their meeple (UNDO_PLACE_MEEPLE, #75): a bot choosing from
 // the raw move list could bounce between Done with actions and going back forever. Every kind of
 // bot, the simulator-only ones included, plays seeded games here: the move is listed to it at
 // every meeple step right after Done with actions, it never picks it, and every game ends well
@@ -29,7 +29,7 @@ function play(bot: BotFn, seed: number, pc: 2 | 3 | 4): { moves: number; offered
     const me = ((playersOverHandLimit(s)[0] ?? s.pendingFactoryOps[0]?.ownerId) ?? s.turnOrder[s.activePlayerIndex]) as PlayerId;
     if (legalActions(s, me).some(a => a.type === 'UNDO_END_ACTIONS')) offered++;
     let a = bot(s, me);
-    expect(['UNDO_END_ACTIONS', 'UNDO_PLACE_PIECE'], `seed ${seed}, move ${moves}`).not.toContain(a.type);
+    expect(['UNDO_END_ACTIONS', 'UNDO_PLACE_PIECE', 'UNDO_PLACE_MEEPLE'], `seed ${seed}, move ${moves}`).not.toContain(a.type);
     if (a.type === 'ROLL_DICE') {
       const rolls: number[] = [];
       for (let i = 0; i < s.mineCount; i++) { const [v, next] = nextIntBelow(dice, 6); rolls.push(v + 1); dice = next; }
@@ -82,6 +82,7 @@ describe('the shared filter and the fallback move leave going back out', () => {
   it('botMay and botMoves', () => {
     expect(botMay(BACK)).toBe(false);
     expect(botMay({ type: 'UNDO_PLACE_PIECE' })).toBe(false);
+    expect(botMay({ type: 'UNDO_PLACE_MEEPLE' })).toBe(false);
     expect(botMay({ type: 'END_ACTIONS' })).toBe(true);
     expect(botMay({ type: 'UNDO_BELTS' })).toBe(true);
     const { s, me } = meepleStepWithGoBack(41, 2);

@@ -183,7 +183,8 @@ export interface PlayView {
   /**
    * Going back one step (chosen with choose(id)); absent when the engine does not list it: "Back to
    * actions" in my meeple step, right after Done with actions (UNDO_END_ACTIONS, #59), or "Move the
-   * piece" in my roll step, right after placing it (UNDO_PLACE_PIECE, #69).
+   * piece" in my roll step, right after placing it (UNDO_PLACE_PIECE, #69), or "Move meeple" once my
+   * meeple is down, beside End turn (UNDO_PLACE_MEEPLE, #75).
    */
   back?: Item | null;
   /**

@@ -317,6 +317,10 @@ export class TableScene {
       const tp = places.teleporter(t.piece, t.buffer, t.slot);
       look.teleporter({ ...tp, y: tp.y + t.y }, t.s, this.owner(t.owner), t.buffer);
     }
+    for (const m of gone.meeples) {
+      const at = places.meeple(m.piece, m.slot);
+      look.meeple(mat4(at.x, at.y + m.y, at.z, az, m.s), this.owner(m.player));
+    }
     for (const md of gone.modules) {
       let at = places.module(md.game, md.piece, md.index, az, md.of);
       if (md.to) at = between(at, places.module(this.game, md.to.piece, md.to.index, az, md.to.of), md.to.t);

@@ -1,9 +1,10 @@
 // Your turn: the overview, the four steps, and the end of a round.
 
 import {
-  BELT_COST, CONTROL_MODULE_MAX, GO_BACK_AFTER_ACTIONS, GO_BACK_TO_PLACEMENT, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COUNT, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
+  BELT_COST, CONTROL_MODULE_MAX, GO_BACK_AFTER_ACTIONS, GO_BACK_TO_MEEPLE, GO_BACK_TO_PLACEMENT, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COUNT, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
   PRODUCTION_INCREASE_BUDGET, ROUND_END_TIMEOUT_MS,
 } from '../../../engine/config';
+import { AUTO_CONTINUE } from '../../../play/autoContinue';
 import { roundEndFollowUpMs } from '../../../session/room';
 import { W } from '../../../play/words';
 import type { Block, Topic } from '../types';
@@ -41,7 +42,7 @@ export const turn: Topic = {
         '**Place a piece**: draw a board piece and add it to the board. [[step-place|More…]]',
         '**Roll**: roll one die per Mine. Every building whose Control Module matches the total may run. [[step-roll|More…]]',
         '**Actions**: buy and lay belts, buy Leverage cards and Mines, place teleporters and exchange materials. Press **Done with actions** when finished. [[step-actions|More…]]',
-        '**Place meeple** on one of your buildings or on a Mine point. Confirming it ends your turn. [[step-meeple|More…]]',
+        '**Place meeple** on one of your buildings or on a Mine point, then end your turn. [[step-meeple|More…]]',
       ],
     },
     TURN_STEPS_FIGURE,
@@ -165,7 +166,8 @@ export const stepMeeple: Topic = {
   title: 'Step 4: Place your meeple',
   summary: 'On one of your buildings, or on a Mine\'s resource or upgrade point.',
   blocks: [
-    { k: 'p', t: 'Every turn ends with placing your meeple. If it has anywhere to go, it **must** be placed: your turn cannot end without it. It stays there until the end of the round. Tap a glowing spot and confirm; confirming ends your turn — unless you could still play a Leverage card, in which case the game waits for **End turn**.' },
+    { k: 'p', t: 'Every turn ends with placing your meeple. If it has anywhere to go, it **must** be placed: your turn cannot end without it. It stays there until the end of the round. Tap a glowing spot and confirm. Then press **End turn**.' },
+    { k: 'p', t: `**End turn** counts down ${seconds(AUTO_CONTINUE.endTurnMs)} and then ends your turn by itself, so you have a moment to play a Leverage card${GO_BACK_TO_MEEPLE ? ` or to correct the spot. Placed it in the wrong place? **${W.moveMeeple}**, beside **End turn**, takes your meeple back: every spot it may take glows again, and nothing counts down until you have confirmed a new one. You can do this as often as you like until your turn ends; it is a convenience of this digital version, not a rule of the printed game` : ''}. In Tutorial mode there is no countdown.` },
     ...(GO_BACK_AFTER_ACTIONS ? [{ k: 'p' as const, t: 'Forgot something before placing your meeple, such as breaking a material down? Press **Back to actions**: your actions step comes back exactly as it was before **Done with actions**, and the material that moved goes back too. It is offered until your meeple is placed; it is a convenience of this digital version, not a rule of the printed game.' }] : []),
     {
       k: 'table', head: ['Where', 'What it gives you at the end of the round'], rows: [
@@ -181,7 +183,7 @@ export const stepMeeple: Topic = {
         { k: 'p', t: `An upgrade point gives the number shown on its Mine: ${upgradePointWords()}. The number of Mines in play does not change it.` },
         { k: 'p', t: `Rewards above your limit of ${INVENTORY_CAP} of a material are lost.` },
         { k: 'p', t: 'Only if there is nowhere for your meeple (every Mine point taken and no building of yours on the board) do you end your turn without placing it: the button then reads **No place for your meeple: end turn**.' },
-        { k: 'p', t: 'Your meeple is placed once per turn. Tapping somewhere that is not a glowing spot puts your choice back; only a glowing spot can be confirmed.' },
+        { k: 'p', t: 'Your meeple stands in one place per turn. Tapping somewhere that is not a glowing spot puts your choice back; only a glowing spot can be confirmed.' },
       ],
     },
   ],

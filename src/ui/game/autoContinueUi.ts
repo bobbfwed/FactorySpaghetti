@@ -1,6 +1,7 @@
 // The countdown on the big button (src/play/autoContinue.ts) on the table screen: what holds it back
 // here, and how the button shows it. "Roll 1 die · 20" counts down each second (tabular figures,
-// so the button never changes size); a small "Wait" beside it stops the countdown for that step.
+// so the button never changes size); a small "Wait" beside the roll stops its countdown for that
+// step. Beside "End turn · 10" stands "Move meeple" instead (turnBar.ts, #75).
 // Screen readers hear once, in the button's name, that it acts by itself; never each second.
 
 import type { PlayView } from '../../play';
@@ -65,12 +66,12 @@ export function autoName(label: string, a: AutoView): string {
   return `${label}. ${W.autoSoon(a.step, a.total)}`;
 }
 
-/** "Wait" beside the big button: stops the countdown for this step. */
-export function autoWaitButton(a: AutoView, wait: () => void): HTMLElement {
-  const words = W.autoWaitDetail(a.step);
+/** "Wait" beside the big button of the roll step: stops the countdown for this step. None at the end of the turn. */
+export function autoWaitButton(a: AutoView, wait: () => void): HTMLElement | null {
+  if (a.step !== 'roll') return null;
   return h('button', {
-    class: 'btn btn-dark tg-autowait', title: words,
-    attrs: { 'aria-label': words, 'data-autowait': a.step },
+    class: 'btn btn-dark tg-autowait', title: W.autoWaitDetail,
+    attrs: { 'aria-label': W.autoWaitDetail, 'data-autowait': a.step },
     onclick: () => wait(),
   }, W.autoWait);
 }

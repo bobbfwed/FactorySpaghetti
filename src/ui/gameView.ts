@@ -344,7 +344,10 @@ function optionButton(ctrl: AppController, room: Room, o: GameOption, cls: strin
   if (step) {
     const a = x.auto.view;
     const running = a && a.step === step && a.seconds !== null ? a : null;
-    return autoOptionButton(o, cls, busy, running, () => ctrl.act(o.action), () => x.auto.wait());
+    // "Move meeple" stands beside "End my turn" (#75), not in a button of its own below it.
+    const again = step === 'endTurn' ? x.groups.flatMap(g => g.options).find(y => y.action.type === 'UNDO_PLACE_MEEPLE') : undefined;
+    return autoOptionButton(o, cls, busy, running, () => ctrl.act(o.action), () => x.auto.wait(),
+      again ? { option: again, act: () => ctrl.act(again.action) } : null);
   }
   // A Finish of the round end asks first when it would give up a free upgrade or the free claim.
   const kind = big ? finishKind(o, room) : null;
@@ -379,6 +382,7 @@ function groupBody(ctrl: AppController, room: Room, grp: OptionGroup, busy: bool
   const subs = new Map<string, GameOption[]>();
   const plain: GameOption[] = [];
   for (const o of grp.options) {
+    if (o.action.type === 'UNDO_PLACE_MEEPLE') continue; // beside "End my turn" (optionButton)
     if (o.sub === undefined) plain.push(o);
     else subs.set(o.sub, [...(subs.get(o.sub) ?? []), o]);
   }

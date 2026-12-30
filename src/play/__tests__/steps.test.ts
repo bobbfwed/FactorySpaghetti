@@ -158,14 +158,14 @@ describe('Leverage cards outside the actions step', () => {
     expect(harness(s, p).c.view.hand[0]).toMatchObject({ enabled: false, reason: W.cardOwnTurnOnly });
   });
 
-  it('after the meeple is down the turn waits while a card can still be played', () => {
+  it('after the meeple is down the turn waits, and says that a card can still be played', () => {
     const { s, p } = at('placeMeeple', ['embezzlement'], (st, pl) => legalActions(st, pl).some(a => a.type === 'PLACE_MEEPLE'));
     const meeple = legalActions(s, p).find(a => a.type === 'PLACE_MEEPLE')!;
     const { c, sent } = harness(s, p);
     gesturesFor(c, meeple);
     expect(sent).toEqual([meeple]);
     c.update(apply(s, meeple), p);
-    // END_TURN is not the only move (the card can still be played): nothing more is sent.
+    // The turn never ends at once by itself (play/__tests__/moveMeeple.test.ts): nothing more is sent.
     expect(sent).toHaveLength(1);
     expect(c.view.instruction).toBe(W.meepleDoneCards);
     expect(c.view.primary).toMatchObject({ label: W.endTurn, enabled: true });

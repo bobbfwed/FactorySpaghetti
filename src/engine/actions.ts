@@ -285,6 +285,13 @@ export interface UndoPlacePieceAction {
   readonly type: 'UNDO_PLACE_PIECE';
 }
 
+// Take the meeple just placed back into the supply, to place it again: in the meeple step, any time
+// before END_TURN (also after a Leverage card played with the meeple down). A digital-game allowance
+// (RULES_CHANGES.md #75; rules/goBack.ts).
+export interface UndoPlaceMeepleAction {
+  readonly type: 'UNDO_PLACE_MEEPLE';
+}
+
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
 // S7 interactive setup: active player claims a building (type enforced by phase).
@@ -307,6 +314,7 @@ export type Action =
   | UndoBeltsAction
   | UndoEndActionsAction
   | UndoPlacePieceAction
+  | UndoPlaceMeepleAction
   | PlaceTeleporterAction
   | ClaimBuildingAction
   | UpgradeBuildingAction

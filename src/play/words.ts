@@ -137,10 +137,9 @@ export const W = {
   /** The big button's name for screen readers, said once: "Roll 1 die. Rolls by itself in 20 seconds". */
   autoSoon: (step: 'roll' | 'endTurn', seconds: number): string =>
     (step === 'roll' ? `Rolls by itself in ${seconds} seconds` : `Your turn ends by itself in ${seconds} seconds`),
-  /** The small control beside it that stops the countdown for this step. */
+  /** The small control beside the roll that stops its countdown for this step. */
   autoWait: 'Wait',
-  autoWaitDetail: (step: 'roll' | 'endTurn'): string =>
-    (step === 'roll' ? 'Wait: do not roll by itself this time' : 'Wait: do not end the turn by itself this time'),
+  autoWaitDetail: 'Wait: do not roll by itself this time',
 
   // Step 3
   actionsIdle: 'Take any actions you want, then press Done with actions.',
@@ -199,6 +198,9 @@ export const W = {
   meepleDone: 'Your meeple is placed. End your turn.',
   meepleDoneCards: 'Your meeple is placed. You may still play a Leverage card; then end your turn.',
   endTurn: 'End turn',
+  /** Taking the meeple just placed back, until the turn ends (#75). */
+  moveMeeple: 'Move meeple',
+  moveMeepleDetail: 'Take your meeple back and place it again, until your turn ends.',
   noMeepleSpot: 'There is nowhere to place your meeple. End your turn.',
   /** Going back from the meeple step (#59). */
   backToActions: 'Back to actions',
@@ -435,7 +437,7 @@ export const W = {
   noBeltEndsHere: 'No belt can end here.',
   bufferNoBelt: "A belt cannot end on a building's input or output; it ends on the tile next to it.",
   meepleChoose: 'Place your meeple',
-  meepleChooseWhy: 'Tap a glowing building or Mine point; your turn ends when you confirm.',
+  meepleChooseWhy: 'Tap a glowing building or Mine point, then confirm.',
   noMeepleSpotEnd: 'No place for your meeple: end turn',
   removeBeltDetail: 'Laid this turn: it comes back to your belts. Laid earlier: it goes back to the bank',
   yourBelt: 'Your belt',

@@ -598,7 +598,7 @@ describe('moves the list never offered are refused by the engine too (#43)', () 
     expect(code(s, { type: 'PLACE_MEEPLE', pieceId: own.id, slotIndex: 0 })).toBe('INVALID_MEEPLE_TARGET');
     const placed = expectOk(applyAction(s, { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 0 }));
     expect(code(placed, { type: 'PLACE_MEEPLE', pieceId: own.id })).toBe('MEEPLE_ALREADY_PLACED');
-    expect(legalActions(placed, me)).toEqual([{ type: 'END_TURN' }]);
+    expect(legalActions(placed, me)).toEqual([{ type: 'END_TURN' }, { type: 'UNDO_PLACE_MEEPLE' }]); // end the turn, or take the meeple back (#75)
     expect(code(placed, { type: 'END_TURN' })).toBeNull();
     // END_TURN outside the place-meeple step is refused, before any end-of-turn victory check.
     expect(code(acts, { type: 'END_TURN' })).toBe('WRONG_PHASE');

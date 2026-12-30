@@ -54,7 +54,7 @@ const feet = (at: readonly THREE.Matrix4[]): THREE.Matrix4[] => {
 
 /** A transition of which only some things are said. */
 const fxOf = (o: Partial<SceneFx>): SceneFx => ({ active: true, piece: () => null, claim: () => null, slot: () => null, teleporter: () => null, meeple: () => null, belt: () => null, die: () => null, extras: () => [], ...o });
-const NOTHING: Leaving = { pieces: [], belts: [], teleporters: [], modules: [] };
+const NOTHING: Leaving = { pieces: [], belts: [], teleporters: [], modules: [], meeples: [] };
 
 /** A Plate Factory of player 0, and right of it a Sphere Factory turned so that its first input takes the Plates. */
 const plate = piece('a', 'plateFact', 0, 0, 0, 0), out = Array.from({ length: 12 }, (_, i) => i).find(i => getRole(plate, i) === 'output_buffer')!;

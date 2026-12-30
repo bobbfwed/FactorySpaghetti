@@ -6,7 +6,7 @@ import { LEVERAGE_HAND, ROUND_END_CARD, ROUND_END_PROCEDURE } from '../../engine
 import { oreChoiceOffered, oreInsteadAmount } from '../../engine/rules/cardDeal';
 import { recipesInOrder } from '../../play/recipes';
 import {
-  BELT_COST, FACTORY_POWER_COST, GO_BACK_AFTER_ACTIONS, GO_BACK_TO_PLACEMENT, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
+  BELT_COST, FACTORY_POWER_COST, GO_BACK_AFTER_ACTIONS, GO_BACK_TO_MEEPLE, GO_BACK_TO_PLACEMENT, FACTORY_RECIPES, INVENTORY_CAP, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
   MAX_CLAIMS_PER_BUILDING, MINE_COSTS, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD, POWER_TOKEN_CAP, PRODUCTION_INCREASE_BUDGET,
   PLAY_ON_DRAW_CARDS, PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT, bonusesEnabled, cardCost, teleporterCost, tesseractsToWin,
 } from '../../engine/config';
@@ -70,7 +70,8 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
       h('li', null, h('b', { text: 'Roll' }), ` one die per Mine (now ${plural(mines, 'die', 'dice')}). Every building whose Control Module matches the total may run, on anyone's turn.`),
       h('li', null, h('b', { text: 'Actions' }), ': buy and lay belts, buy Leverage cards and Mines, place teleporters, exchange materials. A building of yours the roll activated is run or skipped first.'),
       h('li', null, h('b', { text: 'Place meeple' }), ' on one of your buildings or on a Mine point. If it has anywhere to go, it must be placed.'
-        + (GO_BACK_AFTER_ACTIONS ? ' Forgot something? Back to actions, until the meeple is placed.' : ''))),
+        + (GO_BACK_AFTER_ACTIONS ? ' Forgot something? Back to actions, until the meeple is placed.' : '')
+        + (GO_BACK_TO_MEEPLE ? ' Wrong place? Move meeple, until your turn ends.' : ''))),
     h('p', { class: 'muted', text: `Leverage cards: play up to ${MAX_CARDS_PLAYED_PER_TURN} per turn, in any of the four steps of your own turn (before or after your meeple is down), never in another player's turn or the round-end steps. Buy them in step 3. Scouting Drone in step 1 only before you draw. ${W.handLimitRule(LEVERAGE_HAND.limit, Math.round(ctx.room.settings.roundEndTimeoutMs / 1000))}` }),
     h('p', { class: 'muted', text: ROUND_END_PROCEDURE.together
       // The round end taken together (#61): everyone at once, settled in turn order.

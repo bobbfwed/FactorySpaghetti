@@ -92,6 +92,7 @@ export function explain(s: GameState, me: PlayerId, a: Action, after: GameState 
     // Digital-game allowances the tutor never suggests (advise.ts); described only for completeness.
     case 'UNDO_END_ACTIONS': return out('Go back to your actions', ['Your actions step comes back exactly as it was before you ended it.'], ['undo']);
     case 'UNDO_PLACE_PIECE': return out('Take the piece back', ['The piece you just placed is yours to place again.'], ['undo']);
+    case 'UNDO_PLACE_MEEPLE': return out('Take the meeple back', ['Your meeple is yours to place again.'], ['undo']);
     case 'EXCHANGE_MATERIALS': return exchange(x, a.give);
     // A hand over the limit (#62): the card the tutor would keep least.
     case 'DISCARD_CARD': return out(`Discard ${CARD_NAME[a.cardType]}`, [

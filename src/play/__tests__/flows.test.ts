@@ -503,8 +503,8 @@ describe('Belts', () => {
   });
 });
 
-describe('The meeple ends the turn', () => {
-  it('confirming the meeple places it and then ends the turn by itself', () => {
+describe('The meeple, then End turn', () => {
+  it('confirming the meeple places it; the turn waits for End turn', () => {
     const { state, player } = findState((s, p) => s.phase === 'placeMeeple' && active(s) === p && s.players[p]!.meepleOnPieceId === null
       && legalActions(s, p).some(a => a.type === 'PLACE_MEEPLE'));
     const { c, sent } = harness(state, player);
@@ -514,6 +514,9 @@ describe('The meeple ends the turn', () => {
     expect(sent).toEqual([a]);
     const s1 = apply(state, a);
     c.update(s1, player);
+    expect(sent).toEqual([a]);
+    expect(c.view.primary).toMatchObject({ label: W.endTurn, enabled: true });
+    c.primary();
     expect(sent).toEqual([a, { type: 'END_TURN' }]);
   });
 

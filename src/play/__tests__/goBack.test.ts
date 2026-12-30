@@ -47,7 +47,7 @@ describe('Back to actions (#59)', () => {
     expect(harness(meeple, other).c.view.back ?? null).toBeNull();
     expect(harness(state, player).c.view.back ?? null).toBeNull();
     const place = legalActions(meeple, player).find(a => a.type === 'PLACE_MEEPLE')!;
-    expect(harness(apply(meeple, place), player).c.view.back ?? null).toBeNull();
+    expect(harness(apply(meeple, place), player).c.view.back?.id).toBe('back:meeple'); // only the meeple goes back then (#75)
     expect(harness(withoutGoBack(meeple), player).c.view.back ?? null).toBeNull();
     // A tap on its id when it is not offered sends nothing.
     const { c, sent } = harness(state, player);
