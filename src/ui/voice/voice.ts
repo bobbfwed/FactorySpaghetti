@@ -57,6 +57,11 @@ export class PageVoice {
     return this.player.say(id, opts);
   }
 
+  /** Whether this line is being spoken or still will be. */
+  expects(id: string): boolean {
+    return this.player.expects(id);
+  }
+
   /** The introduction moved to another step or closed: stop its reading now. */
   stopIntro(): void {
     this.player.stopIntro();

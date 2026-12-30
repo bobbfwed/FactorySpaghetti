@@ -1,4 +1,5 @@
-// Keeps the screen on while a game is shown (Screen Wake Lock API). The browser drops the lock
+// Keeps the screen on while a game is shown, or while the introduction plays by itself (Screen
+// Wake Lock API). The browser drops the lock
 // whenever the page is hidden, so it is taken again when the page comes back. Absent API or a
 // refusal (battery saver) is fine: the game just behaves like any page.
 //
@@ -32,7 +33,7 @@ export class ScreenKeeper {
     return !!this.sentinel && !this.sentinel.released;
   }
 
-  /** Whether a game is on screen (call on every change; repeated calls are cheap). */
+  /** Whether the screen should stay on (call on every change; repeated calls are cheap). */
   setWanted(on: boolean): void {
     if (on === this.wanted) return;
     this.wanted = on;

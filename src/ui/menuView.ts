@@ -13,6 +13,7 @@ import { openGuide } from './guide/open';
 import { tutorSwitch } from './tutorSwitch';
 import { openIntro } from './intro/open';
 import { introSeen, onIntroSeenChange } from './intro/introPref';
+import { INTRO_TIME_TEXT } from './intro/introTime';
 import { toWinWords } from './guide/content/facts';
 
 export interface View {
@@ -86,7 +87,7 @@ export function menuView(ctrl: AppController, version: string): View {
   const paintIntro = (): void => {
     const first = !introSeen();
     introBtn.classList.toggle('first', first);
-    introSub.textContent = first ? 'start here' : 'the basics';
+    introSub.textContent = `${first ? 'start here' : 'the basics'} · ${INTRO_TIME_TEXT}`;
   };
   paintIntro();
   const offIntro = onIntroSeenChange(paintIntro);

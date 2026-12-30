@@ -19,6 +19,7 @@ import { installAdvice } from './install';
 import type { WakeSentinel } from './wakeLock';
 import { ScreenKeeper } from './wakeLock';
 import { mountApp } from '../ui/mount';
+import { isIntroAutoplaying, onIntroAutoplay } from '../ui/intro/open';
 
 const params = new URLSearchParams(window.location.search);
 const sameBrowser = params.get('t') === 'local';
@@ -151,13 +152,15 @@ watchInstall((fn) => {
 });
 showInstall();
 
-// ── Keep the screen on while a game is shown ──
+// ── Keep the screen on while a game is shown, or the introduction plays by itself ──
 const wakeLock = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<WakeSentinel> } }).wakeLock;
 const keeper = new ScreenKeeper({
   ...(wakeLock ? { request: (): Promise<WakeSentinel> => wakeLock.request('screen') } : {}),
   visible: (): boolean => document.visibilityState === 'visible',
 });
-ctrl.subscribe(() => keeper.setWanted(ctrl.wantsScreenOn));
+const keepScreen = (): void => keeper.setWanted(ctrl.wantsScreenOn || isIntroAutoplaying());
+ctrl.subscribe(keepScreen);
+onIntroAutoplay(keepScreen);
 document.addEventListener('visibilitychange', () => keeper.onVisibility());
 (window as unknown as { __wake: ScreenKeeper }).__wake = keeper;
 

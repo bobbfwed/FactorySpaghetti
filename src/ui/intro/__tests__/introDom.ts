@@ -57,6 +57,7 @@ export function installIntroDom(): FakeWorld {
   const up = (from: FakeEl, test: (e: FakeEl) => boolean): FakeEl | null => { for (let e: FakeEl | null = from; e; e = e.parentNode) if (test(e)) return e; return null; };
   add('isConnected', { get(this: FakeEl) { return up(this, e => e === world.body) !== null; } });
   add('closest', { value(this: FakeEl, sel: string) { return up(this, e => e.tagName.toLowerCase() === sel); } });
+  add('prepend', { value(this: FakeEl, ...cs: (FakeEl | string)[]) { const kids = this.childNodes; this.childNodes = []; this.append(...cs); this.childNodes.push(...kids); } });
   add('attributes', { get() { return []; } });
   add('value', { value: '', writable: true });
   add('nodeType', { get() { return 1; } });

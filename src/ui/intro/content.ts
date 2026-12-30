@@ -163,6 +163,14 @@ export const MORE_MODULES_CAPTION = `Mine credits can also add a Control Module 
 export const OWN_BUILDING_CAPTION = `What a building manufactures stays on its output, ${BRIEF}unless a connection or a Teleporter has taken it away. To collect material manually, ${BRIEF}your meeple can go on a building you have claimed. At the end of the round, ${BRIEF}you may collect the material ${BRIEF}and run the building once yourself, ${BRIEF}without a roll, ${BRIEF}paying its Power Tokens as usual.`;
 /** What a building makes waits on its output (the owner, 2026-12-28; RULES.md: uncollected output remains in the buffer). */
 export const STAYS_CAPTION = `Material moves one way: ${ITEM}in at the input arrows, ${BRIEF}out at the output arrow. What a building makes stays on its output, ${BRIEF}unless the output is connected to another of your buildings ${BRIEF}or a Teleporter sends the material to your inventory.`;
+/** The four steps of a turn (RULES.md "Turn structure"), before the end of a round (the owner, 2026-12-30). */
+export const TURN_STEPS_CAPTION = `Every turn has four steps. First you place a piece, ${ITEM}then you roll the dice, ${ITEM}then you take your actions, ${ITEM}and last you place your meeple.`;
+/** Placing a building claims nothing (RULES.md "Buildings: claiming & upgrading"). */
+export const UNCLAIMED_CAPTION = `Placing a building does not make it yours. Until someone's Control Module is on it, ${BRIEF}it belongs to nobody, ${BRIEF}and any player may claim it.`;
+/** The ways to claim it: Mine credits, or a Leverage card (Short Sale, Production Increase, Changing Priorities). */
+export const CLAIM_CAPTION = `To claim it, ${BRIEF}place your meeple on a Mine's upgrade point ${BRIEF}and use the Mine credits at the end of the round, ${ITEM}or play a Leverage card that lets you claim a building.`;
+/** The Control Module Blue claims the new building with: it costs exactly the first Mine's credits. */
+export const CLAIM_MODULE = 2;
 const amountWords = (r: { readonly material: Material; readonly amount: number }): string => amount(r.amount, r.material);
 /** "first Mine", "second", "third Mine": the word Mine at both ends of the list. */
 const onMine = (i: number, of: number): string => `on the ${ORDINAL[i]}${i === 0 || i === of - 1 ? ' Mine' : ''}`;
@@ -508,6 +516,48 @@ const SCENES: readonly IntroScene[] = [
         caption: `A Tesseract is worth ${MATERIAL_VALUES.tesseract}. Prices are paid in these values. The bank can break a material down into lower-value ones of the same total value, ${BRIEF}but it cannot exchange materials for a higher-value one.`,
         alt: `One Tesseract equals 3 Spheres and 2 Ore, which equal ${MATERIAL_VALUES.tesseract} Ore.`,
         flat: { k: 'values', stage: 4 },
+      },
+    ],
+  },
+  {
+    // What a turn is made of, and that placing a building is not claiming it (the owner, 2026-12-30).
+    id: 'turn-steps',
+    title: 'The steps of a turn',
+    steps: [{
+      caption: TURN_STEPS_CAPTION,
+      alt: 'The four steps of a turn, numbered: 1 Place a piece, 2 Roll, 3 Actions, 4 Place meeple, each with what is done in it.',
+      flat: { k: 'turnSteps' },
+      rowCues: ['you place a piece', 'you roll the dice', 'you take your actions', 'you place your meeple'],
+    }],
+  },
+  {
+    // Blue owns one Plate Factory and places another: it has no Control Module until Blue claims it.
+    id: 'turn-claim',
+    title: 'The steps of a turn',
+    board: {
+      start: {
+        scene: { pieces: [MINE, { id: 'pf', type: 'plateFact', q: -1, r: 0, rot: 3, claims: [[0, 3]], input: ['ore'] }] },
+        turn: { seat: 0, phase: 'placePiece', order: [1, 0] },
+        stack: ['plateFact', 'blank'],
+      },
+      // Seen from the other side, as the other pages with the meeple.
+      turn: 3,
+      portraitTurn: 1.5,
+      side: { player: 0, tray: true, upgrades: true },
+    },
+    steps: [
+      {
+        caption: UNCLAIMED_CAPTION,
+        alt: 'Blue places a second Plate Factory beside the Mine. It carries no Control Module; Blue\'s first Plate Factory carries Control Module 3.',
+        parts: [{ moves: [{ act: { type: 'PLACE_PIECE', stackIndex: 0, coord: { q: 0, r: 1 }, rotation: 2 } }] }],
+      },
+      {
+        caption: CLAIM_CAPTION,
+        alt: `Blue's meeple goes on the Mine's upgrade point and the round ends. Blue uses the ${MINE_UPGRADE_REWARDS[0]} Mine credits: Control Module ${CLAIM_MODULE} travels from the tray onto the new Plate Factory.`,
+        parts: [
+          { turnTo: { seat: 0, phase: 'placeMeeple' }, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 1 } }, { act: { type: 'END_TURN' } }], cue: 'place your meeple' },
+          { moves: [{ act: { type: 'CLAIM_BUILDING', pieceId: 'st-plateFact-a', controlModule: CLAIM_MODULE, fromFreeClaim: true } }], cue: 'use the Mine credits' },
+        ],
       },
     ],
   },

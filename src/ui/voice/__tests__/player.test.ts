@@ -105,6 +105,27 @@ describe('the voice queue', () => {
     expect(backend.starts[0]).toEqual({ id: 'turn.yours', at: VOICE_TIMING.afterCueMs });
   });
 
+  it('says whether a line is still to be heard: waiting, loading or playing; not once it ended, failed to load or was dropped', async () => {
+    const { clock, backend, player } = setup(['wait.you', 'intro.01', 'intro.02'], { ready: false });
+    backend.readyNow.add('wait.you');
+    player.say('wait.you');
+    player.say('intro.01');
+    expect(player.expects('intro.01')).toBe(true); // waiting
+    expect(player.expects('intro.02')).toBe(false);
+    clock.advance(1000 + VOICE_TIMING.pauseMs);
+    expect(player.expects('intro.01')).toBe(true); // loading
+    await flush();
+    expect(player.speaking).toBe('intro.01');
+    expect(player.expects('intro.01')).toBe(true);
+    clock.advance(1000);
+    expect(player.expects('intro.01')).toBe(false);
+    backend.failing.add('intro.02');
+    player.say('intro.02');
+    clock.advance(VOICE_TIMING.pauseMs);
+    await flush();
+    expect(player.expects('intro.02')).toBe(false);
+  });
+
   it('never queues the same line twice', () => {
     const { clock, backend, player } = setup(['turn.yours', 'wait.you']);
     player.say('turn.yours');

@@ -49,6 +49,7 @@ describe('the start menu', () => {
     const el = view.el as unknown as FakeEl;
     const btn = el.querySelector('[data-intro-open="menu"]')!;
     expect(btn.textContent).toContain('Introduction for new players');
+    expect(btn.textContent).toContain('start here · about 9 minutes');
     // Placed just before the guide's button.
     const guide = el.querySelector('[data-guide="1"]')!;
     const kids = btn.parentNode!.children;
@@ -58,6 +59,7 @@ describe('the start menu', () => {
     expect(opened).toHaveLength(1);
     pref.markIntroSeen();
     expect(btn.classList.contains('first')).toBe(false);
+    expect(btn.textContent).toContain('the basics · about 9 minutes');
     view.unmounted?.();
   });
 });
@@ -73,6 +75,7 @@ describe('the lobby', () => {
     const seq = ctrl.room!.seq;
     const btn = (online.el as unknown as FakeEl).querySelector('[data-intro-open="lobby"]')!;
     expect(btn.textContent).toBe('Watch the introduction');
+    expect(btn.parentNode!.textContent).toContain('A tour of the game (about 9 minutes), on this device only.');
     click(btn);
     expect(opened).toHaveLength(1);
     expect(ctrl.room!.seq).toBe(seq);

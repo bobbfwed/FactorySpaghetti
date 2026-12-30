@@ -3,7 +3,8 @@
 // caption; at the bottom Back, the position and a large Next; top right Close (Skip introduction at
 // the start of a game). Each step plays its animation once when it appears; Next is always
 // available and, during an animation, goes straight on to the next step; Back shows the previous
-// step's finished picture; Play again repeats the step. Nothing advances by itself.
+// step's finished picture; Play again repeats the step. With Autoplay on (a button at the bottom, off
+// whenever the introduction opens) each finished step is followed by the next one (autoplay.ts).
 //
 // Board pictures are the guide's animated examples (figures/playMount.ts DomStage: the game's own
 // TableScene, Animator, tray, Power Tokens and dice, drawn by the table's renderer), always in the
@@ -28,14 +29,16 @@ import { INTRO } from './content';
 import { INTRO_LOOK } from './look';
 import { MaterialPictures, flatDuration, flatPicture } from './flat';
 import { clampStep, navKey, navLabels } from './nav';
+import { Autoplay, readingTime } from './autoplay';
 import { PartRunner, boardParts } from './runner';
 import { INTRO_SLOWDOWN, introTimeScale } from './speed';
 import { markIntroSeen } from './introPref';
 import { INTRO_STARTED_TEXT, nameList } from './gameStart';
 import { confirmOpen } from '../confirmDialog';
-import { claimIntroPop, owePop, setIntroOpen, type IntroCloseHow, type IntroOptions } from './open';
+import { claimIntroPop, owePop, setIntroAutoplaying, setIntroOpen, type IntroCloseHow, type IntroOptions } from './open';
 import { onFeelChange } from '../game/feel';
 import { pageVoice } from '../voice/voice';
+import { VOICE_INDEX } from '../voice/clips';
 
 const HISTORY_KEY = 'fsIntro';
 /** A caption asked for that is not heard this long after (its clip is late or missing) is not waited for by the picture. */
@@ -125,6 +128,9 @@ export class IntroView {
   private readonly offLine: () => void;
   /** The step shown is still animating (Next skips it). */
   private moving = false;
+  /** The step shown waits for its board (the renderer and the models load). */
+  private boardLoading = false;
+  private readonly auto: Autoplay;
   private readonly picHost: HTMLElement;
   private readonly loading: HTMLElement;
   private readonly nopic: HTMLElement;
@@ -140,6 +146,7 @@ export class IntroView {
   private readonly closeBtn: HTMLButtonElement;
   private readonly againBtn: HTMLButtonElement;
   private readonly voiceBtn: HTMLButtonElement;
+  private readonly autoBtn: HTMLButtonElement;
   private readonly offFeel: () => void;
   private readonly opener: HTMLElement | null;
   private pushed = false;
@@ -151,6 +158,7 @@ export class IntroView {
   private readonly onKeyBound = (e: KeyboardEvent): void => this.onKey(e);
   private readonly onPopBound = (e: Event): void => this.onPop(e);
   private readonly onResizeBound = (): void => this.onResize();
+  private readonly onVisibleBound = (): void => this.auto.look();
 
   constructor(private readonly host: HTMLElement, opts: IntroOptions, deps: IntroDeps) {
     this.opts = opts;
@@ -159,6 +167,13 @@ export class IntroView {
     this.motion = deps.motion ?? playMotion();
     this.cache = deps.cache === undefined ? figureCache() : deps.cache;
     this.mats = new MaterialPictures(this.cache);
+    this.auto = new Autoplay({
+      clock: this.clock,
+      moving: (): boolean => this.moving || this.boardLoading,
+      reading: (): boolean => pageVoice().expects(this.intro.steps[this.index]!.lineId),
+      held: (): boolean => (typeof document !== 'undefined' && document.hidden === true) || confirmOpen(),
+      next: (): void => this.autoNext(),
+    });
     const active = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
     this.opener = active && typeof active.focus === 'function' ? active : null;
 
@@ -176,6 +191,7 @@ export class IntroView {
     this.liveEl = h('div', { class: 'g-sr', attrs: { 'aria-live': 'polite' } });
     this.backBtn = h('button', { class: 'btn btn-dark in-back', attrs: { 'data-intro': 'back', 'aria-label': 'Previous step' }, onclick: () => this.back() }, 'Back');
     this.nextBtn = h('button', { class: 'btn btn-gold in-next', attrs: { 'data-intro': 'next' }, onclick: () => this.next() });
+    this.autoBtn = h('button', { class: 'btn btn-dark in-auto', attrs: { 'data-intro': 'autoplay', 'aria-label': 'Autoplay: go on to the next page by itself' }, onclick: () => this.setAutoplay(!this.auto.on) });
     this.posEl = h('span', { class: 'in-pos' });
     this.barEl = h('span', { class: 'in-barfill' });
 
@@ -186,15 +202,23 @@ export class IntroView {
       this.gameNote,
       this.liveEl,
       h('footer', { class: 'in-foot' },
+        h('div', { class: 'in-where' }, h('span', { class: 'in-progress', attrs: { 'aria-hidden': 'true' } }, this.barEl), this.posEl),
         this.backBtn,
-        h('div', { class: 'in-where' }, this.posEl, h('span', { class: 'in-progress', attrs: { 'aria-hidden': 'true' } }, this.barEl)),
+        this.autoBtn,
         this.nextBtn));
     host.append(this.root);
     this.offFeel = onFeelChange(() => this.syncVoice());
-    this.offLine = pageVoice().onLine(e => { if (e.state === 'start' && e.id === this.intro.steps[this.index]!.lineId) this.read.heard = this.clock.now(); });
+    this.offLine = pageVoice().onLine(e => {
+      if (e.id !== this.intro.steps[this.index]!.lineId) return;
+      if (e.state === 'start') this.read.heard = this.clock.now(); else this.auto.look();
+    });
     this.syncVoice();
+    this.syncAutoplay();
     pageVoice().warmIntro(this.intro.steps.map(st => st.lineId), clampStep(opts.step, this.intro.steps.length));
-    if (typeof document !== 'undefined') document.documentElement?.classList?.add('intro-open');
+    if (typeof document !== 'undefined') {
+      document.documentElement?.classList?.add('intro-open');
+      document.addEventListener('visibilitychange', this.onVisibleBound);
+    }
     setIntroOpen(true);
     suspendPlays(true);
     // However long the player reads a page: the boards stay ready.
@@ -221,6 +245,37 @@ export class IntroView {
   get count(): number { return this.intro.steps.length; }
   /** The step shown is still animating. */
   get animating(): boolean { return this.moving; }
+  /** The introduction goes on by itself. */
+  get autoplay(): boolean { return this.auto.on; }
+
+  /** Autoplay on or off (never remembered: off whenever the introduction opens). */
+  setAutoplay(on: boolean): void {
+    if (this.closed) return;
+    this.auto.set(on);
+    this.syncAutoplay();
+  }
+
+  /** Autoplay goes on: to the next step, or on the last one off (it never closes the introduction). */
+  private autoNext(): void {
+    if (this.closed) return;
+    if (this.index >= this.count - 1) this.setAutoplay(false);
+    else this.show(this.index + 1, true);
+  }
+
+  /** The introduction closes: no timer is left, and the screen may go to sleep again. */
+  private stopAutoplay(): void {
+    this.auto.stop();
+    setIntroAutoplaying(false);
+  }
+
+  private syncAutoplay(): void {
+    const on = this.auto.on;
+    this.autoBtn.replaceChildren(icon(on ? 'pause' : 'play'), h('span', { class: 'in-autotext', text: 'Autoplay' }));
+    this.autoBtn.classList.toggle('on', on);
+    this.autoBtn.title = `Autoplay: ${on ? 'on' : 'off'}`;
+    this.autoBtn.setAttribute('aria-pressed', String(on));
+    setIntroAutoplaying(on);
+  }
 
   next(): void {
     if (this.closed) return;
@@ -282,6 +337,7 @@ export class IntroView {
   close(how: IntroCloseHow | null): void {
     if (this.closed || this.closing !== undefined) return;
     this.closing = how;
+    this.stopAutoplay();
     // Our history entry goes first, so the phone's Back button stays in step; the popstate finishes.
     if (this.pushed) {
       this.pushed = false;
@@ -308,6 +364,7 @@ export class IntroView {
   private finishClose(): void {
     if (this.closed) return;
     this.closed = true;
+    this.stopAutoplay();
     const how = this.closing ?? null;
     // The caption being read stops with the overlay.
     this.offFeel();
@@ -322,7 +379,10 @@ export class IntroView {
       window.removeEventListener('resize', this.onResizeBound);
     }
     this.resizeObs?.disconnect();
-    if (typeof document !== 'undefined') document.documentElement?.classList?.remove('intro-open');
+    if (typeof document !== 'undefined') {
+      document.documentElement?.classList?.remove('intro-open');
+      document.removeEventListener('visibilitychange', this.onVisibleBound);
+    }
     if (current === this) current = null;
     suspendPlays(false);
     this.cache?.unhold();
@@ -411,9 +471,11 @@ export class IntroView {
   private show(i: number, play: boolean): void {
     this.stopPicture();
     this.index = i;
+    const step = this.intro.steps[i]!;
+    // First: this page's count starts, and a step Autoplay was about to take is canceled.
+    this.auto.page(readingTime(step.caption, VOICE_INDEX.clips[step.lineId]?.ms));
     this.label();
     this.readCaption();
-    const step = this.intro.steps[i]!;
     if (step.picture.kind === 'flat') this.showFlat(step, play);
     else this.showBoard(step, play);
   }
@@ -421,7 +483,7 @@ export class IntroView {
   /**
    * Read the caption of the step shown (ui/voice): the caption being read stops at once (the player
    * moved on) and this one starts, unless a notification is being spoken (it waits for its end).
-   * Nothing advances by itself, so no step waits for its reading.
+   * Only Autoplay waits for the reading; Next never does.
    */
   private readCaption(): void {
     const v = pageVoice();
@@ -465,6 +527,14 @@ export class IntroView {
     this.board?.runner.stop();
     if (this.flatTimer !== null) { this.clock.cancel(this.flatTimer); this.flatTimer = null; }
     this.moving = false;
+    this.boardLoading = false;
+  }
+
+  /** The step's animation has come to rest. */
+  private settled(): void {
+    this.moving = false;
+    this.syncAgain();
+    this.auto.look();
   }
 
   private syncAgain(): void {
@@ -485,7 +555,7 @@ export class IntroView {
     this.picHost.replaceChildren(el);
     if (!still) {
       this.moving = true;
-      this.flatTimer = this.clock.later(() => { this.flatTimer = null; this.moving = false; el.classList.add('is-still'); this.syncAgain(); }, flatDuration(el, k));
+      this.flatTimer = this.clock.later(() => { this.flatTimer = null; el.classList.add('is-still'); this.settled(); }, flatDuration(el, k));
     }
     this.syncAgain();
   }
@@ -496,6 +566,7 @@ export class IntroView {
     const b = this.mountBoard(pic.board);
     const run = (): void => {
       if (this.closed || this.board !== b || this.index !== step.index) return;
+      this.boardLoading = false;
       this.loading.hidden = true;
       this.nopic.hidden = b.ok !== false;
       this.root.classList.toggle('is-nopic', b.ok === false);
@@ -507,8 +578,7 @@ export class IntroView {
         this.moving = true;
         this.playedAt = this.clock.now();
         b.runner.play(pic.first, pic.last, () => {
-          this.moving = false;
-          this.syncAgain();
+          this.settled();
           if (this.refit) { this.refit = false; if (this.fit(b)) b.runner.rest(pic.last); }
         });
       } else {
@@ -519,6 +589,7 @@ export class IntroView {
     };
     // Not there yet, or gone meanwhile (the graphics context was lost): the step waits for its board, or the start of its move would be missed.
     if (b.ok === null || (b.ok && !b.stage.live)) {
+      this.boardLoading = true;
       this.loading.hidden = false;
       this.nopic.hidden = true;
       this.syncAgain();

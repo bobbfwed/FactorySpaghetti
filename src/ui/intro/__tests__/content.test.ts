@@ -11,11 +11,14 @@ import { applyAction } from '../../../engine/reducer';
 import { adjAt, getRole } from '../../../engine/rules/flow';
 import { MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS } from '../../../engine/rules/mineRewards';
 import type { GameState } from '../../../engine/state';
-import { startState } from '../../guide/figures/play';
+import { passTurn, startState } from '../../guide/figures/play';
+import { legalActions } from '../../../engine/rules/legalActions';
+import turnBarSource from '../../game/turnBar.ts?raw';
 import { diceOdds, likeliest } from '../../guide/content/facts';
 import { shown } from '../pauses';
 import { buildIntro, introExamples, type BuiltIntro } from '../build';
-import { CARD_EXAMPLES, INTRO, MORE_MODULES, OWN_BUILDING_CAPTION as OWN_BUILDING_SAID, RIVAL_TRIAL, RIVAL_UNCLAIMED, TIGHT, mineExitOrder } from '../content';
+import { TURN_STEPS } from '../flat';
+import { CARD_EXAMPLES, CLAIM_MODULE, INTRO, MORE_MODULES, OWN_BUILDING_CAPTION as OWN_BUILDING_SAID, RIVAL_TRIAL, RIVAL_UNCLAIMED, TIGHT, mineExitOrder } from '../content';
 
 const OWN_BUILDING_CAPTION = shown(OWN_BUILDING_SAID);
 const intro: BuiltIntro = buildIntro(INTRO);
@@ -48,9 +51,9 @@ describe('the introduction builds', () => {
     }
   });
 
-  it('has about 25 to 46 steps, each with a picture, a caption of at most two sentences (more on the pages that need them) and a description', () => {
+  it('has about 25 to 49 steps, each with a picture, a caption of at most two sentences (more on the pages that need them) and a description', () => {
     expect(intro.steps.length).toBeGreaterThanOrEqual(25);
-    expect(intro.steps.length).toBeLessThanOrEqual(46);
+    expect(intro.steps.length).toBeLessThanOrEqual(49);
     for (const s of intro.steps) {
       expect(s.caption.length).toBeGreaterThan(10);
       expect(s.alt.length).toBeGreaterThan(10);
@@ -218,6 +221,49 @@ describe('what the captions say is what the engine does', () => {
     // Ore cannot be broken down.
     const s1 = startState({ scene: { pieces: [{ id: 'mine-1', type: 'mine', q: 0, r: 0 }] }, players: [{ materials: { ore: 2 } }] });
     expect(applyAction(s1, { type: 'EXCHANGE_MATERIALS', give: 'ore' }).ok).toBe(false);
+  });
+
+  it('the steps of a turn: three pages right before the end of a round, with the turn bar\'s names', () => {
+    const ids = INTRO.map(s => s.id);
+    expect(ids.slice(ids.indexOf('round-end') - 2, ids.indexOf('round-end'))).toEqual(['turn-steps', 'turn-claim']);
+    const pages = intro.steps.filter(s => s.sceneTitle === 'The steps of a turn');
+    expect(pages.map(s => s.caption)).toEqual([
+      'Every turn has four steps. First you place a piece, then you roll the dice, then you take your actions, and last you place your meeple.',
+      'Placing a building does not make it yours. Until someone\'s Control Module is on it, it belongs to nobody, and any player may claim it.',
+      'To claim it, place your meeple on a Mine\'s upgrade point and use the Mine credits at the end of the round, or play a Leverage card that lets you claim a building.',
+    ]);
+    expect(turnBarSource).toContain(`const STEPS = [${TURN_STEPS.map(s => `'${s.name}'`).join(', ')}]`);
+  });
+
+  it('a building just placed belongs to nobody and any player may claim it; Blue claims it with the Mine credits of the upgrade point', () => {
+    const placed = after('turn-claim', 0);
+    expect(piece(placed, 'st-plateFact-a').claims).toEqual([]);
+    expect(piece(placed, 'pf').claims).toEqual([{ ownerId: 0, controlModule: 3 }]);
+    const claim = { type: 'CLAIM_BUILDING', pieceId: 'st-plateFact-a', controlModule: CLAIM_MODULE, fromFreeClaim: true } as const;
+    // Any player, Red as well as Blue, with Mine credits at the round end; nobody without them.
+    for (const seat of [0, 1]) {
+      const s = passTurn(placed, seat, 'roundEnd', [seat, 1 - seat]);
+      const none = applyAction(s, claim);
+      expect(none.ok ? 'ok' : 'refused').toBe('refused');
+      const paid = applyAction({ ...s, players: s.players.map(p => (p.id === seat ? { ...p, freeActionCredits: MINE_UPGRADE_REWARDS[0]! } : p)) }, claim);
+      expect(paid.ok && piece(paid.state, 'st-plateFact-a').claims).toEqual([{ ownerId: seat, controlModule: CLAIM_MODULE }]);
+    }
+    const pic = intro.steps.filter(s => s.sceneId === 'turn-claim')[1]!.picture as { board: number; first: number; last: number };
+    const [round, claimed] = intro.boards[pic.board]!.timeline.steps.slice(pic.first, pic.last + 1);
+    expect(round!.moves.map(m => m.action.type)).toEqual(['PLACE_MEEPLE', 'END_TURN']);
+    expect(round!.after.phase).toBe('roundEnd');
+    expect(round!.after.players[0]!.freeActionCredits).toBe(MINE_UPGRADE_REWARDS[0]);
+    expect(piece(claimed!.after, 'st-plateFact-a').claims).toEqual([{ ownerId: 0, controlModule: CLAIM_MODULE }]);
+    expect(claimed!.after.players[0]!.freeActionCredits).toBe(0);
+  });
+
+  it('a Leverage card can claim a building: Short Sale puts a Control Module on it with no credits', () => {
+    const s0 = passTurn(after('turn-claim', 0), 0, 'actions');
+    const s = { ...s0, players: s0.players.map(p => (p.id === 0 ? { ...p, hand: ['shortSale' as const] } : p)) };
+    const plays = legalActions(s, 0).filter(a => a.type === 'PLAY_CARD' && JSON.stringify(a).includes('st-plateFact-a'));
+    expect(plays.length).toBeGreaterThan(0);
+    const r = applyAction(s, plays[0]!);
+    expect(r.ok && piece(r.state, 'st-plateFact-a').claims.map(c => c.ownerId)).toEqual([0]);
   });
 
   it('scene 8: the round end gives one free upgrade per Mine; the upgrade swaps the module for a higher one from the tray', () => {

@@ -233,6 +233,29 @@ function powerYield(mp: MaterialPictures, rowsAt?: readonly number[]): HTMLEleme
   return h('div', { class: 'in-flat in-chain in-power' }, h('div', { class: 'in-powername', text: BUILDING_NAME.powerPlant }), rows);
 }
 
+// ── The steps of a turn ──
+
+/** The four steps with the turn bar's names (game/turnBar.ts), a picture and a few words each. */
+export const TURN_STEPS: readonly { readonly name: string; readonly words: string }[] = [
+  { name: 'Place a piece', words: 'Add a board piece to the board.' },
+  { name: 'Roll', words: 'One die for each Mine.' },
+  { name: 'Actions', words: 'Buy and lay belts. Buy Leverage cards, Mines and Teleporters. Exchange materials.' },
+  { name: 'Place meeple', words: 'On a Mine or one of your buildings.' },
+];
+
+function turnSteps(mp: MaterialPictures, rowsAt?: readonly number[]): HTMLElement {
+  const pics = [
+    (): HTMLElement => mp.piece('tile-sphere-factory', 'in-tile3d', h('span', { class: 'in-hex', attrs: { 'aria-hidden': 'true' } })),
+    (): HTMLElement => die(4),
+    (): HTMLElement => icon('belt', 'blue'),
+    (): HTMLElement => icon('meeple', 'blue'),
+  ];
+  return h('div', { class: 'in-flat in-turn' }, TURN_STEPS.map((s, i) => fresh(h('div', { class: 'in-tstep', attrs: { 'data-step': String(i + 1) } },
+    h('span', { class: 'in-tnum', text: String(i + 1) }),
+    h('span', { class: 'in-tpic', attrs: { 'aria-hidden': 'true' } }, pics[i]!()),
+    h('span', { class: 'in-ttext' }, h('b', { text: s.name }), h('span', { text: s.words }))), rowDelay(rowsAt, i, 900))));
+}
+
 // ── More Mines, more dice ──
 
 /** The three Mines, each drawn as it is on the table. */
@@ -321,6 +344,7 @@ export function flatPicture(f: FlatPicture, mp: MaterialPictures, still: boolean
       : f.k === 'chain' ? chain(mp, rowsAt)
       : f.k === 'standIn' ? standIn(mp)
       : f.k === 'powerYield' ? powerYield(mp, rowsAt)
+      : f.k === 'turnSteps' ? turnSteps(mp, rowsAt)
       : f.k === 'dice' ? dice(mp, f.mines)
         : f.k === 'cards' ? cards(f.cards)
           : close();

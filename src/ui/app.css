@@ -642,8 +642,9 @@ html:has(body[data-screen="lobby"]), html:has(body[data-screen="game"]), html:ha
 .tg-turnbar .intro-wait.inline .tx { flex: 0 1 auto; }
 .intro-wait .btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .intro-wait .btns .btn { min-height: 44px; padding: 0 14px; }
-/* A narrow phone: the button's long name takes the room; the gold ring still marks it. */
-@media (max-width: 420px) { .intro-btn .sub { display: none; } }
+/* The start menu's button: how long it takes on a second line, under its long name (every screen size). */
+.btn.big.intro-btn { flex-wrap: wrap; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; align-content: center; }
+.btn.big.intro-btn .sub { flex: 0 0 100%; box-sizing: border-box; margin: 0; padding-left: 34px; text-align: left; }
 /* The phone's sheet: the notice on one row under the instruction (the sheet's middle scrolls if needed). */
 .tg-sheetmid .intro-wait.inline { flex-wrap: nowrap; margin-top: 4px; padding: 3px 3px 3px 10px; gap: 8px; }
 .tg-sheetmid .intro-wait.inline .tx { flex: 1 1 auto; min-width: 0; font-size: 13.5px; }

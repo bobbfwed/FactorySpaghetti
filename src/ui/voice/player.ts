@@ -119,6 +119,11 @@ export class VoicePlayer {
     return this.queue.map(q => q.id);
   }
 
+  /** Whether this line is being heard, is loading, or waits for its turn (false: it is not going to be spoken). */
+  expects(id: string): boolean {
+    return this.cur?.id === id || this.queue.some(q => q.id === id);
+  }
+
   /**
    * Ask for a line. It is dropped (false) when Voice or its kind is off, before the page's audio was
    * unlocked, when it has no clip, or when the same line is already playing or waiting.

@@ -25,6 +25,7 @@ import type { View } from './menuView';
 import { tutorSwitch } from './tutorSwitch';
 import { openIntro } from './intro/open';
 import { introSeen } from './intro/introPref';
+import { INTRO_TIME_TEXT } from './intro/introTime';
 import { revealChosenTheme, themeSetting, themeShown } from './themePicker';
 import { warmTheme } from './tableTheme';
 import { themeOf } from '../themes';
@@ -97,7 +98,7 @@ function render(ctrl: AppController, room: Room): Child[] {
 function introButton(place: 'lobby' | 'solo'): HTMLElement {
   return h('div', { class: 'intro-row' },
     h('button', { class: 'btn btn-dark intro-btn intro-watch', attrs: { 'data-intro-open': place }, onclick: () => openIntro() }, icon('play'), 'Watch the introduction'),
-    h('p', { class: 'hint', text: 'A short tour of the game, on this device only. You stay in the room.' }));
+    h('p', { class: 'hint', text: `A tour of the game (${INTRO_TIME_TEXT}), on this device only. You stay in the room.` }));
 }
 
 /** The note under the host's switch in an online room. */

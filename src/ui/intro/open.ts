@@ -74,6 +74,32 @@ export function setIntroOpen(open: boolean): void {
   }
 }
 
+// ── Autoplay ────────────────────────────────────────────────────────────────────────────────────
+// While the introduction plays itself nobody touches the screen: the app keeps it on (app/main.ts).
+
+let autoplaying = false;
+const autoplayWatchers = new Set<() => void>();
+
+/** Whether the introduction is open and going from page to page by itself. */
+export function isIntroAutoplaying(): boolean {
+  return autoplaying;
+}
+
+/** Be told when Autoplay starts or stops. Returns the way to stop. */
+export function onIntroAutoplay(fn: () => void): () => void {
+  autoplayWatchers.add(fn);
+  return () => { autoplayWatchers.delete(fn); };
+}
+
+/** The viewer says Autoplay started or stopped. */
+export function setIntroAutoplaying(on: boolean): void {
+  if (on === autoplaying) return;
+  autoplaying = on;
+  for (const fn of [...autoplayWatchers]) {
+    try { fn(); } catch { /* one watcher never stops another */ }
+  }
+}
+
 /** Where the overlay goes (mount.ts gives it its own element beside the screens and the guide). */
 export function setIntroHost(el: HTMLElement): void {
   host = el;

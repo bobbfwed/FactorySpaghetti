@@ -35,6 +35,8 @@ export type FlatPicture =
    * POWER_PLANT_MATERIAL_YIELD).
    */
   | { readonly k: 'powerYield' }
+  /** The four steps of a turn, numbered, each with what is done in it. */
+  | { readonly k: 'turnSteps' }
   /** One die per Mine, and how often each total comes up (computed from the dice). */
   | { readonly k: 'dice'; readonly mines: 1 | 2 | 3 }
   /** Leverage card faces, with the card price for one Mine. */
