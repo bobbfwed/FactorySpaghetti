@@ -28,7 +28,7 @@ function waiting(seed: number, moves: number): [GameState, PlayerId][] {
 
 describe('the tip while my claim waits for an earlier player', () => {
   it('is never "Finish"', () => {
-    const states = [1, 2, 3].flatMap(seed => waiting(seed, 450));
+    const states = [1, 4, 5].flatMap(seed => waiting(seed, 450));
     let wouldFinish = 0;
     for (const [s, me] of states) {
       if (smartBot(s, me).type === 'END_ACTIONS') { wouldFinish++; expect(advise(s, me)).toBeNull(); }
