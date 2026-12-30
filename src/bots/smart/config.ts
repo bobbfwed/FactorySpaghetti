@@ -192,7 +192,4 @@ export const EASY_STYLE: SmartConfig = {
   missRunRate: 0.3,
   // A casual player does not read the position for its Leverage cards: the fixed table (2026-12-16).
   cardValuation: 'table',
-  // Nor does it plan its round-end upgrades: the claim first, then the best upgrade left (2026-12-30).
-  roundEndUpgrades: 'steps',
-  upgradePoint: 'single',
 };

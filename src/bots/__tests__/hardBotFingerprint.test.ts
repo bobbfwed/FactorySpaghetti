@@ -188,3 +188,29 @@ describe('the bots play their fixed games under rules v0.71 move for move (Ore i
     }, 120_000);
   }
 });
+
+/**
+ * Games under today's rules (v0.72: one amount of upgrades at the round end, #74): hashes taken when
+ * the bots began to choose the claim and the upgrades of a round end together (2026-12-30,
+ * docs/SMART_BOT_LOG.md, "One amount of upgrades at the round end").
+ */
+const TODAY_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
+  { seed: 15, seats: ['greedy', 'greedy'], hash: '3a7eab41cfd9aa81' },
+  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: '236862a7432adb89' },
+  { seed: 14, seats: ['greedy', 'medium', 'easy', 'greedy'], hash: 'ac6f02d7ee0dd522' },
+  { seed: 13, seats: ['cardShark', 'hoarder', 'mineRusher', 'greedy'], hash: 'a7a50bca4acdd80f' },
+  { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: '360dc828aa70d4c7' },
+  { seed: 18, seats: ['greedy', 'medium', 'easy', 'greedy', 'medium', 'easy'], hash: 'cb8b07632f0d4c4e' },
+];
+
+describe('the bots play their fixed games under today\'s rules move for move (one amount of round-end upgrades, #74)', () => {
+  for (const g of TODAY_GAMES) {
+    it(`seed ${g.seed} [${g.seats.join(', ')}]`, () => {
+      expect(ROUND_END_UPGRADES).toEqual({ oneBucket: true });
+      expect(ROUND_END_CARD).toEqual({ enabled: true, oreInstead: 'minesPlusOne' });
+      const f = gameFingerprint(g.seed, g.seats);
+      expect(f.over).toBe(true);
+      expect(f.hash).toBe(g.hash);
+    }, 120_000);
+  }
+});
