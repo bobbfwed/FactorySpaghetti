@@ -1,5 +1,5 @@
 {
-  "version": "0d55f70765ac",
+  "version": "dc59423452fc",
   "voice": "am_fenrir",
   "speed": 1.15,
   "clips": {
@@ -275,13 +275,13 @@
       }
     },
     "intro.35": {
-      "file": "intro.35-fd6d3056.mp3",
-      "text": "In your actions step, you can buy a Teleporter and place it on an input or the output of a building you have claimed. It costs the number of Teleporters on the board plus 1: 1 for the first, 2 for the next, and so on. Each player has 4, and a placed Teleporter stays there.",
-      "ms": 17140,
-      "said": "d603a1eb",
+      "file": "intro.35-2955eefc.mp3",
+      "text": "In your actions step, you can buy a Teleporter and place it on an input or the output of a building you have claimed. It costs the number of Teleporters on the board plus 1: 1 for the first, 2 for the next, and so on. Each player has 4, and a placed Teleporter cannot be moved or removed for the rest of the game.",
+      "ms": 18400,
+      "said": "a7598782",
       "cues": {
-        "place it on": 3340,
-        "2 for the next": 11420
+        "place it on": 3100,
+        "2 for the next": 10940
       }
     },
     "intro.36": {

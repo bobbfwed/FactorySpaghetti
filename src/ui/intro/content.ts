@@ -686,7 +686,7 @@ const SCENES: readonly IntroScene[] = [
     },
     steps: [
       {
-        caption: `In your actions step, ${BRIEF}you can buy a Teleporter ${BRIEF}and place it on an input or the output of a building you have claimed. It costs the number of Teleporters on the board plus 1: ${ITEM}${teleporterCost(0)} for the first, ${BRIEF}${teleporterCost(1)} for the next, ${BRIEF}and so on. Each player has ${TELEPORTER_COUNT}, ${BRIEF}and a placed Teleporter stays there.`,
+        caption: `In your actions step, ${BRIEF}you can buy a Teleporter ${BRIEF}and place it on an input or the output of a building you have claimed. It costs the number of Teleporters on the board plus 1: ${ITEM}${teleporterCost(0)} for the first, ${BRIEF}${teleporterCost(1)} for the next, ${BRIEF}and so on. Each player has ${TELEPORTER_COUNT}, ${BRIEF}and a placed Teleporter cannot be moved or removed for the rest of the game.`,
         alt: `Blue buys two Teleporters: one goes on the output of a Plate Factory for ${teleporterCost(0)} Ore, the next on the input of another for ${teleporterCost(1)} Ore.`,
         parts: [
           { moves: [{ act: { type: 'PLACE_TELEPORTER', pieceId: 'tout', bufferType: 'output' } }], callouts: [TP_OUT_MARK], cue: 'place it on' },

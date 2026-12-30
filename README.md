@@ -20,7 +20,7 @@ The game on a desktop, in the middle of a game on your Actions step: the other p
 
 ![The game screen on a desktop, in the look Regolith Colony](docs/screens/v0206-desktop-actions.png)
 
-The spaghetti: late in a game the belts of all four players wind from the Mines through factories and across each other, and where belts cross, the one laid later arches over the others. In the 3D worlds, a belt that crosses a building's piece runs under the ground there, and you can still see its path faintly. The picture shows the look Orbital Survey, where belts lie on top. (This board and the one at the top of the page were made up for the pictures, with every belt laid as a legal move; `dev/spaghetti.html` rebuilds this one.)
+The spaghetti: late in a game the belts of all four players wind from the Mines through factories and across each other, and where belts cross, the one laid later arches over the others. In the 3D worlds, a belt that crosses a building's piece runs under the ground there, and you can still see its path faintly. The picture shows the look Orbital Survey, where belts lie on top. (This board and the one at the top of the page were made up for the pictures, with every belt laid as a legal move; `dev/spaghetti.html` makes a board like this one.)
 
 ![A late-game board in the look Orbital Survey, with belts of four colors crossing between two Mines](docs/screens/v0206-belts-wide.png)
 

@@ -221,8 +221,8 @@
   },
   {
     "id": "intro.35",
-    "text": "In your actions step, you can buy a Teleporter and place it on an input or the output of a building you have claimed. It costs the number of Teleporters on the board plus 1: 1 for the first, 2 for the next, and so on. Each player has 4, and a placed Teleporter stays there.",
-    "say": "In your actions step, {0.4}you can buy a Teleporter {0.4}and place it on an input or the output of a building you have claimed. {0.6}It costs the number of Teleporters on the board plus 1: {0.5}1 for the first, {0.4}2 for the next, {0.4}and so on. {0.6}Each player has 4, {0.4}and a placed Teleporter stays there.",
+    "text": "In your actions step, you can buy a Teleporter and place it on an input or the output of a building you have claimed. It costs the number of Teleporters on the board plus 1: 1 for the first, 2 for the next, and so on. Each player has 4, and a placed Teleporter cannot be moved or removed for the rest of the game.",
+    "say": "In your actions step, {0.4}you can buy a Teleporter {0.4}and place it on an input or the output of a building you have claimed. {0.6}It costs the number of Teleporters on the board plus 1: {0.5}1 for the first, {0.4}2 for the next, {0.4}and so on. {0.6}Each player has 4, {0.4}and a placed Teleporter cannot be moved or removed for the rest of the game.",
     "cues": [
       "place it on",
       "2 for the next"
