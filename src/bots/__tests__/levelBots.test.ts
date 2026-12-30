@@ -142,9 +142,11 @@ describe('strength order on fixed seeds (2 players, both seat orders)', () => {
   }, 120_000);
 
   it('Medium beats Easy', () => {
-    const r = headToHead('medium', 'easy', seeds);
+    // 40 games: the two are closer than the others (Medium won 160 of 240 on seeds 6001 to 6120, 2026-12-30),
+    // and the 20 games of the shared seeds came out 10 to 10 once Mine 3 waited for stack 2 (#73).
+    const r = headToHead('medium', 'easy', [...seeds, ...seeds.map(x => x + 10)]);
     expect(r.a).toBeGreaterThan(r.b);
-  }, 120_000);
+  }, 240_000);
 
   it('Hard beats Easy in nearly every game', () => {
     const r = headToHead('greedy', 'easy', seeds);

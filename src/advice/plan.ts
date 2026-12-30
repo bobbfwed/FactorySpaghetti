@@ -3,6 +3,7 @@
 // a fact about the state: counts, thresholds and who holds what.
 
 import type { GameState, PlayerId } from '../engine/state';
+import { stackBeforeNextMine } from '../engine/rules/pieces';
 import { BONUS_THRESHOLDS, CONTROL_MODULE_MAX, bonusInPlay, tesseractsToWin } from '../engine/config';
 import {
   BONUS_NAME, buildingsOf, chainOf, diceWords, holderOf, tesseractsOf, topModule, waysToRoll, allRolls, type Names,
@@ -85,12 +86,10 @@ export function planLines(state: GameState, me: PlayerId, names: Names): PlanLin
   }
 
   if (state.mineCount < 3 && state.pendingMineIds.length === 0 && state.unplacedMines.length > 0) {
-    let fewest: { i: number; n: number } | null = null;
-    state.stacks.forEach((s, i) => {
-      if (s.available && s.pieces.length > 0 && (fewest === null || s.pieces.length < fewest.n)) fewest = { i, n: s.pieces.length };
-    });
-    const f = fewest as { i: number; n: number } | null;
-    if (f && f.n <= state.playerCount * 2) {
+    // Only the stack before the next Mine brings it (RULES_CHANGES.md #73).
+    const i = stackBeforeNextMine(state);
+    const f = i === null ? null : { i, n: state.stacks[i].pieces.length };
+    if (f && f.n > 0 && f.n <= state.playerCount * 2) {
       const dice = state.mineCount + 1;
       const peak = dice === 2 ? '7 then comes up most' : '10 and 11 then come up most';
       const at = dice === 2 ? 7 : 10;

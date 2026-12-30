@@ -51,10 +51,11 @@ export interface Recipe {
 }
 
 /**
- * The recipe of the README picture: seed 1 scored best of seeds 1..12 with these settings
+ * The recipe of the belt-spaghetti board: seed 6 scored best of seeds 1..12 with these settings (seed 1
+ * until Mine 3 came to wait for stack 2, RULES_CHANGES.md #73; the README picture was made with it)
  * (findSpaghetti: most belts, and the fewest belts of any one player as high as can be).
  */
-export const RECIPE: Recipe = { seed: 1, fromRound: 4, routesPerTurn: 2, beltTarget: 120, piecesLeft: 6, maxRoute: 10, perPlayer: 24 };
+export const RECIPE: Recipe = { seed: 6, fromRound: 4, routesPerTurn: 2, beltTarget: 120, piecesLeft: 6, maxRoute: 10, perPlayer: 24 };
 
 export interface Stats {
   readonly seed: number;

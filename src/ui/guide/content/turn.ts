@@ -68,7 +68,7 @@ export const stepPlace: Topic = {
     ...(GO_BACK_TO_PLACEMENT ? [{ k: 'p' as const, t: 'Not happy with it? Until you roll, **Move the piece** (or **Move the Mine**) gives you the same piece back to place again; it is a convenience of this digital version, not a rule of the printed game.' }] : []),
     { k: 'note', tone: 'tip', t: 'Turn a building so its input faces something useful: a Mine\'s ore exit, another building\'s output, or a spot where your belts can reach it.' },
     { k: 'h', t: 'When a stack runs out' },
-    { k: 'p', t: 'When a stack becomes empty, the next Mine **drops** into play by itself and the stack under it opens. The next player places that Mine instead of drawing a piece. See [[mines|Mines]].' },
+    { k: 'p', t: 'When stack 1 becomes empty, the second Mine **drops** into play by itself and stack 2, under it, opens; when stack 2 becomes empty, the third Mine drops and opens stack 3. The next player places that Mine instead of drawing a piece. If the second Mine was bought before stack 1 ran out, nothing drops when it does. See [[mines|Mines]].' },
     { k: 'p', t: 'When all three stacks are empty, the round is finished: every remaining turn starts at the roll (the turn bar shows step 1 struck through), the round-end steps are taken, and then the game ends. A notice says **The pieces have run out: this is the final round.** See [[winning#exhausted|When the pieces run out]].' },
     {
       k: 'details', blocks: [

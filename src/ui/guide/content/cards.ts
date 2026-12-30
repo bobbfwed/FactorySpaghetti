@@ -32,7 +32,7 @@ export const CARD_GUIDE: Record<CardType, CardGuide> = {
     ],
     details: [
       p('This piece comes on top of your normal piece for the turn.'),
-      p('If taking the piece empties a stack, the next Mine drops into play. See [[mines|Mines]].'),
+      p('If taking the piece empties a stack, the Mine that follows that stack drops into play, unless it was bought before. See [[mines|Mines]].'),
       p('While a dropped Mine waits to be placed, you cannot take a piece from the stack under it, only from another open stack. With no other piece to take, keep the card until the Mine is placed.'),
     ],
   },
@@ -76,7 +76,7 @@ export const CARD_GUIDE: Record<CardType, CardGuide> = {
       p('Place all of them before **Done with actions**.'),
     ],
     details: [
-      p('If the stack runs out while the pieces are drawn, the next Mine drops, its stack opens, and the drawing carries on from there.'),
+      p('If the stack runs out while the pieces are drawn, the drawing carries on from the next stack; the Mine lying on that stack drops first, unless it was bought before.'),
       p('A dropped Mine is placed before any of these pieces that come from the stack under it: you place the Mine, then those pieces. That also goes for a Mine that was already waiting. See [[mines|Mines]].'),
       p('If fewer than 3 pieces are left in the stacks, you place what there is.'),
     ],
@@ -169,7 +169,7 @@ export const cards: Topic = {
     {
       k: 'details', blocks: [
         p('Scouting Drone can be played in step 1 only before you draw from a stack: once you have drawn, the drawn piece must be placed first. In the other steps it can be played as usual.'),
-        p('If a card in step 1 empties a stack, the next Mine drops and takes the place of your piece; if it takes the last piece of all, there is nothing left to place and your turn goes on to the roll.'),
+        p('If a card in step 1 empties a stack and a Mine drops, the Mine takes the place of your piece; if it takes the last piece of all, there is nothing left to place and your turn goes on to the roll.'),
         p('Once your meeple is down, **End turn** counts down 10 seconds and then ends your turn by itself. Play your card before then, or press **Wait** to stop the countdown for that turn. In Tutorial mode there is no countdown: press **End turn** when you are done.'),
       ],
     },

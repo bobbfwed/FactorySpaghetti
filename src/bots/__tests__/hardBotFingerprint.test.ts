@@ -14,6 +14,11 @@
 // hashes are now pinned for 'greedy-table' below, in the games without a play-style bot (those bots
 // changed too): f4310a21a145a524, c9eee6732d1a2789, dcc3ec580e7975bc, 5af2a0b69f79f7fb,
 // 28e77d6fe9ecaa81, a1db2dacf015119d.
+// Re-pinned on 2026-12-30 when Mine 3 stopped dropping as stack 1 runs out after Mine 2 was bought
+// (RULES_CHANGES.md #73): 8 games, in each of which the first different move comes with Mine 2 in
+// play and stack 1 (nearly) empty, where the old rule dropped Mine 3 or the bot expected it. Before:
+// d2637a5cee649cde, a1db2dacf015119d, d33b69a4f96812a2, fc5414282a332fdf,
+// e77f4394bb0c3a9c, 7f54bc2db783b80e, 504dc12bdfa585b0, c712afa45f73b3a6.
 
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -59,10 +64,10 @@ function gameFingerprint(seed: number, seats: readonly string[], maxActions = 12
 const GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
   { seed: 11, seats: ['greedy', 'bonusHunter'], hash: 'e0c9a0a1bd2aa011' },
   { seed: 12, seats: ['planner', 'greedy', 'teleporter'], hash: '3c6b3e159a013d07' },
-  { seed: 13, seats: ['cardShark', 'hoarder', 'mineRusher', 'greedy'], hash: '7f54bc2db783b80e' },
+  { seed: 13, seats: ['cardShark', 'hoarder', 'mineRusher', 'greedy'], hash: '8f0bd279fded8b73' },
   { seed: 14, seats: ['greedy', 'greedy', 'greedy', 'greedy'], hash: '7ef0396fc40d8a97' },
   { seed: 15, seats: ['greedy', 'greedy'], hash: '0f2fc4b3f37441c5' },
-  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: 'fc5414282a332fdf' },
+  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: '6ccb500170630021' },
 ];
 
 /**
@@ -76,7 +81,7 @@ const GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
 const TABLE_GAMES: ReadonlyArray<{ seed: number; seats: string[]; freeCard: boolean; hash: string }> = [
   { seed: 14, seats: ['greedy-table', 'greedy-table', 'greedy-table', 'greedy-table'], freeCard: false, hash: '5af2a0b69f79f7fb' },
   { seed: 15, seats: ['greedy-table', 'greedy-table'], freeCard: false, hash: '28e77d6fe9ecaa81' },
-  { seed: 16, seats: ['greedy-table', 'greedy-table', 'greedy-table'], freeCard: false, hash: 'a1db2dacf015119d' },
+  { seed: 16, seats: ['greedy-table', 'greedy-table', 'greedy-table'], freeCard: false, hash: '5c06daa898c72b41' },
   { seed: 15, seats: ['greedy-table', 'greedy-table'], freeCard: true, hash: '85d13dd6b362e7f5' },
   { seed: 16, seats: ['greedy-table', 'greedy-table', 'greedy-table'], freeCard: true, hash: 'ab0e81be6afc1f74' },
 ];
@@ -121,8 +126,8 @@ describe("'greedy-table' plays exactly as the Hard Bot did before its card valua
  * hashes taken when the Hard Bot began to follow those rules (2026-12-17).
  */
 const FIVE_SIX_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
-  { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: 'd33b69a4f96812a2' },
-  { seed: 18, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: 'd2637a5cee649cde' },
+  { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: '5d204c4bd80c85f0' },
+  { seed: 18, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: '210ba480c0f0a937' },
 ];
 
 describe('the Hard Bot plays its fixed 5- and 6-player games move for move', () => {
@@ -153,9 +158,9 @@ describe('the Hard Bot plays its fixed 5- and 6-player games move for move', () 
 const TODAY_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
   { seed: 15, seats: ['greedy', 'greedy'], hash: '006af2a913a2ddc0' },
   { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: 'b33e1e413b80da33' },
-  { seed: 14, seats: ['greedy', 'medium', 'easy', 'greedy'], hash: '504dc12bdfa585b0' },
-  { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: 'c712afa45f73b3a6' },
-  { seed: 18, seats: ['greedy', 'medium', 'easy', 'greedy', 'medium', 'easy'], hash: 'e77f4394bb0c3a9c' },
+  { seed: 14, seats: ['greedy', 'medium', 'easy', 'greedy'], hash: 'a69599fc32527dff' },
+  { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: 'b47e2c80c9c38cbb' },
+  { seed: 18, seats: ['greedy', 'medium', 'easy', 'greedy', 'medium', 'easy'], hash: '84e130abccada215' },
 ];
 
 describe('the bots play their fixed games under today\'s rules move for move (Ore instead of the free card, #68)', () => {

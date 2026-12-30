@@ -4,6 +4,7 @@
 // (and can never roll 1), three dice peak at 10–11. Pure and deterministic.
 
 import type { GameState, PlayerId } from '../../engine/state';
+import { stackBeforeNextMine } from '../../engine/rules/pieces';
 import { nextIntBelow } from '../../engine/rng';
 import type { RngState } from '../../engine/rng';
 
@@ -34,15 +35,15 @@ export function hitChance(module: number, mines: number): number {
 
 /**
  * How soon the next Mine is expected, as a weight 0–1 for "plan for the next dice count".
- * The next Mine drops when the open stack runs out (or someone buys it): a stack with fewer
+ * The next Mine drops when the stack before it runs out (#73; or someone buys it): that stack with fewer
  * pieces left than about two rounds of placements means the dice are about to change.
  */
 export function nextMineWeight(state: GameState): number {
-  if (state.mineCount >= 3 || state.unplacedMines.length === 0) return 0;
-  let fewest = Infinity;
-  for (const s of state.stacks) if (s.available && s.pieces.length > 0) fewest = Math.min(fewest, s.pieces.length);
-  if (fewest === Infinity) return 0;
-  const roundsLeft = fewest / state.playerCount;
+  const before = stackBeforeNextMine(state);
+  if (state.mineCount >= 3 || before === null) return 0;
+  const left = state.stacks[before].pieces.length;
+  if (left === 0) return 0;
+  const roundsLeft = left / state.playerCount;
   return Math.max(0, Math.min(1, 1 - (roundsLeft - 1) / 5));
 }
 

@@ -61,7 +61,8 @@ describe('heavy 4-player late games from legal play', () => {
   // RULES_REVISION 8 (#70; only the fingerprint differs): 5637, 6147, 7325 before.
   // The look of the board (app 0.2.5, one more setting in the room, Orbital Survey in a new one): 5635, 6146, 7325 before.
   // Regolith Colony in a new room (app 0.2.5; only those letters differ): 5649, 6159, 7338 before.
-  for (const [beltsEach, v1Length] of [[30, 5647], [40, 6158], [60, 7337]] as const) {
+  // RULES_REVISION 9 (#73: Mine 3 waits for stack 2, a different game): 5647, 6158, 7337 before.
+  for (const [beltsEach, v1Length] of [[30, 5670], [40, 6246], [60, 7359]] as const) {
     it(`${beltsEach} belts per player: the link is far under ${LIMIT} characters, and it round-trips`, async () => {
       const s = heavyGame(beltsEach);
       // The room's timers as they were when these lengths were measured (8 s and 20 s then).

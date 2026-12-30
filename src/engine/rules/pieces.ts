@@ -113,6 +113,26 @@ export function stackOfPiece(id: string): 0 | 1 | 2 | null {
   return m ? (Number(m[1]) as 0 | 1 | 2) : null;
 }
 
+// The number of the stack (0-based) whose last piece brings the next Mine: Mine 2 drops when stack 1
+// runs out, Mine 3 when stack 2 runs out (RULES_CHANGES.md #73). Null when every Mine has come.
+export function stackBeforeNextMine(state: Pick<GameState, 'unplacedMines'>): 0 | 1 | null {
+  const id = state.unplacedMines[0]?.id;
+  return id === 'mine-2' ? 0 : id === 'mine-3' ? 1 : null;
+}
+
+export type MineDrop = Pick<GameState, 'stacks' | 'unplacedMines' | 'pendingMineIds'>;
+
+// The last piece of stack `emptied` has been taken: the Mine that follows it drops (it waits in
+// pendingMineIds) and the stack under it opens. Nothing happens when that Mine is in play already,
+// because it was bought: then the later Mine keeps lying on its own stack (#73). The one place that
+// drops a Mine, for a piece placed, Overstock Supplies and Scouting Drone.
+export function dropMineAfter(emptied: number, s: MineDrop): MineDrop {
+  const mine = s.unplacedMines[0];
+  if (!mine || stackBeforeNextMine(s) !== emptied) return s;
+  const open = (i: 0 | 1 | 2): PieceStack => (i === emptied + 1 ? { ...s.stacks[i], available: true } : s.stacks[i]);
+  return { stacks: [open(0), open(1), open(2)], unplacedMines: s.unplacedMines.slice(1), pendingMineIds: [...s.pendingMineIds, mine.id] };
+}
+
 // Whether a dropped Mine that is still waiting to be placed lies on this stack (Mine 2 on stack 2,
 // Mine 3 on stack 3). Nothing comes off such a stack until its Mine is on the board (RULES_CHANGES.md
 // #70), although dropping the Mine has already opened it: no draw, no Overstock Supplies piece, no
@@ -237,38 +257,20 @@ export function applyPlacePiece(state: GameState, action: PlacePieceAction): Act
     pieces: stack.pieces.slice(1), // ReadonlyArray<UnplacedPiece> accepts UnplacedPiece[]
   };
 
-  let updatedStacks: readonly [PieceStack, PieceStack, PieceStack] = [
+  const updatedStacks: readonly [PieceStack, PieceStack, PieceStack] = [
     stackIndex === 0 ? newStack : state.stacks[0],
     stackIndex === 1 ? newStack : state.stacks[1],
     stackIndex === 2 ? newStack : state.stacks[2],
   ];
 
-  // Auto-drop: if the stack just became empty and there are unplaced mines, the
-  // next mine drops immediately (enters pendingMineIds) and its stack unlocks.
-  let pendingMineIds = state.pendingMineIds;
-  let unplacedMines = state.unplacedMines;
-
-  if (newStack.pieces.length === 0 && unplacedMines.length > 0) {
-    const droppedMine = unplacedMines[0]!;
-    unplacedMines = unplacedMines.slice(1);
-    pendingMineIds = [...pendingMineIds, droppedMine.id];
-    // Stack unlock for auto-drop: mine 2 drop → unlock stacks[1]; mine 3 → stacks[2]
-    const dropsRemaining = unplacedMines.length; // how many are still unplaced after this drop
-    if (dropsRemaining === 1) {
-      // We just dropped mine 2 (one more remains)
-      updatedStacks = [updatedStacks[0], { ...updatedStacks[1], available: true }, updatedStacks[2]];
-    } else if (dropsRemaining === 0) {
-      // We just dropped mine 3 (none remain)
-      updatedStacks = [updatedStacks[0], updatedStacks[1], { ...updatedStacks[2], available: true }];
-    }
-  }
+  // The stack just ran out: the Mine that follows it drops, unless it was bought before (#73).
+  const taken: MineDrop = { stacks: updatedStacks, unplacedMines: state.unplacedMines, pendingMineIds: state.pendingMineIds };
+  const drop = newStack.pieces.length === 0 ? dropMineAfter(stackIndex, taken) : taken;
 
   const newState: GameState = {
     ...state,
     board: [...state.board, newPiece],
-    stacks: updatedStacks,
-    unplacedMines,
-    pendingMineIds,
+    ...drop,
     drawnStackIndex: null,
     phase: 'roll',
   };

@@ -268,7 +268,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           {
             title: 'The next Mine drops into play when a stack runs out',
             before: 'Stacks 2 and 3 open only when their Mine is bought. If the pieces run out, the discard pile is shuffled in; if there are still none, another Mine must be bought.',
-            now: `When a stack runs out, the next Mine drops into play by itself: the next player to place a piece places the Mine instead, and its stack opens. A Mine may still be bought earlier (${minePriceWords()}). Pieces removed by Sink Hole never come back.`,
+            now: `When stack 1 runs out the second Mine drops into play by itself, and when stack 2 runs out the third: the next player to place a piece places the Mine instead, and its stack opens. A Mine may still be bought earlier (${minePriceWords()}). Pieces removed by Sink Hole never come back.`,
             see: 'mines#next',
           },
           {

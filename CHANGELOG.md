@@ -14,6 +14,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 
 **Fixed**
 - At the end of a round, a move no longer shortens your time. Before, only 20 seconds were left after each move, even when the host had set several minutes, so a free upgrade could be lost while you were still choosing it. Now you keep the time you have left, and always have at least 20 seconds after a move.
+- The third Mine now comes into play when stack 2 runs out. Before, it also dropped when stack 1 ran out after someone had bought the second Mine. See RULES_CHANGES.md, #73.
 
 ## 0.2.06 · 26 December 2026
 

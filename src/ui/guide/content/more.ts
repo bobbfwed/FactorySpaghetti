@@ -46,7 +46,7 @@ export const mines: Topic = {
     {
       k: 'list', items: [
         `**Buy it** in your actions step: ${minePriceWords()}. You place it at once, next to the board.`,
-        '**It drops** when a stack runs out: the next Mine comes into play by itself, and the next player places it instead of drawing a piece. If someone gets Overstock Supplies before that, they place the Mine first, then their pieces from the stack under it. Nothing comes off that stack until the Mine is on the board, not even with Scouting Drone.',
+        '**It drops** when the stack before it runs out (the second Mine when stack 1 runs out, the third when stack 2 does): it comes into play by itself, and the next player places it instead of drawing a piece. If someone gets Overstock Supplies before that, they place the Mine first, then their pieces from the stack under it. Nothing comes off that stack until the Mine is on the board, not even with Scouting Drone.',
       ],
     },
     { k: 'p', t: 'Either way the stack under that Mine opens, and from then on everyone rolls one more die.' },

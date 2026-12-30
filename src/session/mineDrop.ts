@@ -1,4 +1,4 @@
-// A Mine that has dropped, in words: when a stack runs out the next Mine drops and waits to be
+// A Mine that has dropped, in words: when the stack before it runs out a Mine drops and waits to be
 // placed. One sentence, the same in the log, in the notice on the table and in the record of
 // Leverage cards played, so nobody misses it.
 

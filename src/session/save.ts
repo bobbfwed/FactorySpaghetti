@@ -246,8 +246,11 @@ function stable(x: unknown): unknown {
  *      still rules v0.71: a correction). Saves of 0.2.0 to 0.2.3
  *      open with the "different rules" note and play on, also in the middle of such a placement (the
  *      Mine is then next); a replay in which those pieces went first stops at the first of them.
+ *   9: Mine 3 drops when stack 2 runs out, no longer when stack 1 runs out after Mine 2 was bought
+ *      (#73; app 0.2.7, still rules v0.71: a correction). Older saves open with the "different rules"
+ *      note and play on, also with a Mine 3 that dropped too early; a replay stops where it is placed.
  */
-export const RULES_REVISION = 8;
+export const RULES_REVISION = 9;
 
 /**
  * Exports of engine/config.ts that are not rules, left out of the fingerprint on purpose. Every

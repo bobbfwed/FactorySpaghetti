@@ -26,7 +26,7 @@ import {
   MAX_CLAIMS_PER_BUILDING,
   PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT,
 } from '../config';
-import { isCoordsOccupied, isAdjacentToBoard, makeBuffers, validRotation, drawnStack, coveredByWaitingMine, mineBeforeOverstock, OWN_TURN_STEPS } from './pieces';
+import { isCoordsOccupied, isAdjacentToBoard, makeBuffers, validRotation, drawnStack, coveredByWaitingMine, dropMineAfter, mineBeforeOverstock, OWN_TURN_STEPS } from './pieces';
 import { mineBeltAmong, payMaterials, teleporterTarget } from './flow';
 import { mayAddClaim } from './ownership';
 import { shuffle } from '../rng';
@@ -329,15 +329,8 @@ function resolveOverstockSupplies(state: GameState): ActionResult {
       si === 2 ? newStack : stacks[2],
     ];
 
-    // Auto-drop if stack just emptied
-    if (newStack.pieces.length === 0 && unplacedMines.length > 0) {
-      const mine = unplacedMines[0]!;
-      unplacedMines = unplacedMines.slice(1);
-      pendingMineIds = [...pendingMineIds, mine.id];
-      const rem = unplacedMines.length;
-      if (rem === 1) stacks = [stacks[0], { ...stacks[1], available: true }, stacks[2]];
-      else if (rem === 0) stacks = [stacks[0], stacks[1], { ...stacks[2], available: true }];
-    }
+    // The stack just ran out: the Mine that follows it drops, unless it was bought before (#73).
+    if (newStack.pieces.length === 0) ({ stacks, unplacedMines, pendingMineIds } = dropMineAfter(si, { stacks, unplacedMines, pendingMineIds }));
   }
 
   return {
@@ -406,32 +399,21 @@ function resolveScoutingDrone(
     ...stack.pieces.slice(pieceIndex + 1),
   ];
   const newStack: PieceStack = { ...stack, pieces: newPieces };
-  let stacks: readonly [PieceStack, PieceStack, PieceStack] = [
+  const stacks: readonly [PieceStack, PieceStack, PieceStack] = [
     stackIndex === 0 ? newStack : state.stacks[0],
     stackIndex === 1 ? newStack : state.stacks[1],
     stackIndex === 2 ? newStack : state.stacks[2],
   ];
-  let unplacedMines = state.unplacedMines;
-  let pendingMineIds = state.pendingMineIds;
-
-  // Auto-drop if stack emptied
-  if (newPieces.length === 0 && unplacedMines.length > 0) {
-    const mine = unplacedMines[0]!;
-    unplacedMines = unplacedMines.slice(1);
-    pendingMineIds = [...pendingMineIds, mine.id];
-    const rem = unplacedMines.length;
-    if (rem === 1) stacks = [stacks[0], { ...stacks[1], available: true }, stacks[2]];
-    else if (rem === 0) stacks = [stacks[0], stacks[1], { ...stacks[2], available: true }];
-  }
+  // The stack just ran out: the Mine that follows it drops, unless it was bought before (#73).
+  const taken = { stacks, unplacedMines: state.unplacedMines, pendingMineIds: state.pendingMineIds };
+  const drop = newPieces.length === 0 ? dropMineAfter(stackIndex, taken) : taken;
 
   return {
     ok: true,
     state: {
       ...state,
       board: [...state.board, newBoardPiece],
-      stacks,
-      unplacedMines,
-      pendingMineIds,
+      ...drop,
     },
   };
 }
