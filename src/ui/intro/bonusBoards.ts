@@ -91,7 +91,7 @@ function partsOf(kind: BonusKind, group: IntroGroup): BoardPart[] {
   switch (kind) {
     case 'investor': return [
       { jump: investorBoard(group), holdMs: 600 },
-      { moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'ipf', oldModule: BONUS_THRESHOLDS.investor - 1, newModule: BONUS_THRESHOLDS.investor, fromMineCredit: true } }] },
+      { moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'ipf', oldModule: BONUS_THRESHOLDS.investor - 1, newModule: BONUS_THRESHOLDS.investor, freeCredits: 1 } }] },
     ];
     case 'beltWeaver': {
       const last = WEAVE_BELTS[WEAVE_BELTS.length - 1]!;

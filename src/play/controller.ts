@@ -16,6 +16,7 @@ import { playersOverHandLimit } from '../engine/rules/handLimit';
 import { BELT_COST, CONTROL_MODULE_MAX, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COSTS, POWER_TOKEN_CAP, cardCost, pieceTemplate, teleporterCost, tesseractsToWin } from '../engine/config';
 import { applyAction } from '../engine/reducer';
 import { cappedAmount, mineSlotReward } from '../engine/rules/mineRewards';
+import { claimBudget } from '../engine/rules/roundEndUpgrades';
 import { coveredByWaitingMine, mineBeforeOverstock, piecesExhausted, revealedStack as revealedStackOf } from '../engine/rules/pieces';
 import { cardsLeftToDraw } from '../engine/rules/cards';
 import { freeCardComing, oreChoiceFor, oreInsteadAmount } from '../engine/rules/cardDeal';
@@ -1400,7 +1401,7 @@ export class PlayController {
     const waitFor = g.phase === 'roundEnd' ? claimWaitingFor(g, me) : null;
     if (waitFor !== null && waitingMoves(g, me).claims.some(a => a.pieceId === id)) {
       items.push(b.item({
-        id: 'menu:claim:free', label: W.menuClaimFree, detail: W.payFreeClaim(player.freeActionCredits),
+        id: 'menu:claim:free', label: W.menuClaimFree, detail: W.payFreeClaim(claimBudget(player)),
         enabled: false, reason: W.claimWaits(this.nameOf(waitFor)),
       }));
     }
@@ -1409,7 +1410,7 @@ export class PlayController {
       items.push(b.item({
         id: `menu:claim:${src}`,
         label: src === 'pi' ? W.menuClaim : W.menuClaimFree,
-        detail: src === 'pi' ? W.payPI(g.productionIncreaseBudget) : W.payFreeClaim(player.freeActionCredits),
+        detail: src === 'pi' ? W.payPI(g.productionIncreaseBudget) : W.payFreeClaim(claimBudget(player)),
         enabled: true,
       }, () => this.setMode({ k: 'claim', src, pieceId: id })));
     }

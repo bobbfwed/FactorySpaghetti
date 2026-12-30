@@ -201,17 +201,15 @@ function recordRoundEnd(start: GameState, rand: Rand, label: string): RoundEndRe
 }
 
 /**
- * A round-end start made livelier: every player gets Mine credits (so several may claim), more free
- * upgrades, the Control Modules they do not have in play (up to 18), and some Tesseracts.
+ * A round-end start made livelier: every player may claim (so several do) and has more upgrades, the Control Modules they do not have in play (up to 18), and some Tesseracts.
  */
 function livelier(s: GameState, rand: Rand, tesseracts: boolean): GameState {
   const inPlay = (p: PlayerId): number[] => s.board.flatMap(b => b.claims.filter(c => c.ownerId === p).map(c => c.controlModule));
   const players = s.players.map(p => ({
     ...p,
     controlModules: Array.from({ length: 18 }, (_, i) => i + 1).filter(m => !inPlay(p.id).includes(m)),
-    freeActionCredits: 2 + rand.below(4),
+    freeUpgradesRemaining: s.mineCount + 2 + rand.below(4) + rand.below(6),
     freeClaimUsed: false,
-    freeUpgradesRemaining: s.mineCount + rand.below(6),
     inventory: tesseracts ? { ...p.inventory, tesseract: 1 + rand.below(3) } : p.inventory,
   }));
   return withRoundEndRecord(withoutRoundEndRecord({ ...s, players }));

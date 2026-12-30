@@ -157,12 +157,12 @@ function labelFor(game: GameState, a: Action, names: readonly string[], me: numb
     case 'PLACE_TELEPORTER':
       return { group: 'buildings', sub: 'Place a teleporter', label: `On ${spotLabel(game, a.pieceId, a.bufferType, a.inputIndex)} of the ${piece(a.pieceId)}` };
     case 'CLAIM_BUILDING': {
-      const how = a.fromFreeClaim ? ' (free claim)' : a.fromProductionIncrease ? ' (Production Increase)' : '';
+      const how = a.fromFreeClaim ? ` (${upgradeCount(a.controlModule - game.mineCount + 1)})` : a.fromProductionIncrease ? ' (Production Increase)' : '';
       return { group: 'buildings', sub: `Claim the ${piece(a.pieceId)}`, label: `With module ${a.controlModule}${how}` };
     }
     case 'UPGRADE_BUILDING': {
       const how = a.fromMineCredit ? ' (mine credit)' : a.fromProductionIncrease ? ' (Production Increase)'
-        : a.freeCredits ? ` (${a.freeCredits} free)` : '';
+        : a.freeCredits ? ` (${upgradeCount(a.freeCredits)})` : '';
       return { group: 'buildings', sub: `Upgrade the ${piece(a.pieceId)}`, label: `Module ${a.oldModule} → ${a.newModule}${how}` };
     }
     case 'LOAD_BUILDING_INPUT':
@@ -212,6 +212,11 @@ function cardDetail(game: GameState, a: Extract<Action, { type: 'PLAY_CARD' }>, 
     case 'changingPriorities': return `Move module ${a.controlModule ?? '?'} from the ${piece(a.pieceId)} to the ${piece(a.toPieceId)}`;
     default: return 'Play it';
   }
+}
+
+/** "1 upgrade", "3 upgrades": what a move of the round end costs. */
+function upgradeCount(n: number): string {
+  return `${n} ${n === 1 ? 'upgrade' : 'upgrades'}`;
 }
 
 function actionKey(a: Action): string {
@@ -397,13 +402,15 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   CLAIM_NOT_FOUND: 'You do not have that Control Module on that building.',
   MUST_UPGRADE: 'The new Control Module must be higher than the old one.',
   UNFUNDED_UPGRADE: 'You cannot pay for that upgrade.',
-  FREE_CLAIM_USED: 'You have already used the free claim from the Mine this round.',
-  INSUFFICIENT_CREDITS: 'You do not have enough Mine credits for that.',
-  INSUFFICIENT_FREE_UPGRADES: 'You do not have enough free upgrades left.',
-  WRONG_FREE_UPGRADE_TARGET: 'Your free upgrades this round belong to another building.',
+  FREE_CLAIM_USED: 'You have already claimed a building this round.',
+  NO_CLAIM_THIS_ROUND: 'At the end of the round you can claim only when your meeple is on a Mine\'s upgrade point.',
+  INSUFFICIENT_CREDITS: 'You do not have enough upgrades left for that.',
+  INSUFFICIENT_FREE_UPGRADES: 'You do not have enough upgrades left for that.',
+  NO_MINE_CREDITS: 'Your upgrades at the end of the round are one amount. Choose the upgrade again.',
+  WRONG_FREE_UPGRADE_TARGET: 'Your upgrades this round belong to another building.',
   INSUFFICIENT_PI_BUDGET: 'Production Increase does not have enough upgrades left for that.',
   PI_CLAIM_USED: 'Production Increase allows only one claim per turn.',
-  UNFUNDED_CLAIM: 'A claim must be paid with the Mine\'s free claim or with Production Increase.',
+  UNFUNDED_CLAIM: 'A claim must be paid with your upgrades at the end of the round or with Production Increase.',
   SAME_BUILDING: 'Move the Control Module to a different building.',
   MEEPLE_ON_BUILDING: 'Your meeple stands on that building, so your last Control Module there must stay.',
   // Engine: buildings, materials and Power Tokens

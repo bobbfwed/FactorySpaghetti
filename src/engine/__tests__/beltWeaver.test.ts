@@ -6,6 +6,7 @@ import { longestBeltChain } from '../rules/beltWeaver';
 import { recomputeBonuses } from '../rules/scoring';
 import { adjAt, getRole } from '../rules/flow';
 import { applyAction } from '../index';
+import { asV071 } from './helpers';
 import type { Action } from '../actions';
 import type { PointRole } from '../config';
 import type { GameState, BoardPiece, PieceType, PlayerId, Belt, HexCoord } from '../state';
@@ -386,7 +387,7 @@ describe('Belt Weaver bonus (recomputeBonuses)', () => {
 // the moves of a 3-player replay, nothing else). Player 0 has 9 belts: 3 from Mine 1 to their Plate
 // Factory, 2 from it to their Sphere Factory, and 4 from Mine 1 to the Sphere Factory's other input.
 describe('the reported game (seed 2876741340, 3 players)', () => {
-  // Played under rules 0.70: no free Leverage card at the round end (#63).
+  // Played under rules 0.70: no free Leverage card at the round end (#63), two amounts of upgrades (#74).
   const was = ROUND_END_CARD.enabled;
   beforeAll(() => { ROUND_END_CARD.enabled = false; });
   afterAll(() => { ROUND_END_CARD.enabled = was; });
@@ -394,12 +395,11 @@ describe('the reported game (seed 2876741340, 3 players)', () => {
     start: { seed: number; playerCount: 2 | 3 | 4 }; moves: Action[];
   };
   it('replays, and player 0\'s longest chain is 5: nobody holds Belt Weaver', () => {
-    let s = createGame(game.start.seed, game.start.playerCount);
-    for (const [i, m] of game.moves.entries()) {
-      const r = applyAction(s, m);
+    const s = asV071(() => game.moves.reduce((at, m, i) => {
+      const r = applyAction(at, m);
       if (!r.ok) throw new Error(`move ${i + 1} refused: ${r.error.code}`);
-      s = r.state;
-    }
+      return r.state;
+    }, createGame(game.start.seed, game.start.playerCount)));
     expect(s.belts.filter(b => b.ownerId === 0)).toHaveLength(9);
     expect(longestBeltChain(s, 0)).toBe(5);
     expect(s.players.map(p => p.bonusTesseracts.beltWeaver)).toEqual([false, false, false]);

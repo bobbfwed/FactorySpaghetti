@@ -3,7 +3,7 @@
 import type { Action } from '../engine/actions';
 import type { FreeCard, GameState } from '../engine/state';
 import type { CardType, Material, PieceType } from '../engine/config';
-import { PLAY_ON_DRAW_CARDS } from '../engine/config';
+import { PLAY_ON_DRAW_CARDS, ROUND_END_UPGRADES } from '../engine/config';
 import { nextCardDrawn } from '../engine/rules/cards';
 import { applyAction, isRoundEndAction, piecesExhausted, togetherActive } from '../engine';
 import { whereWords } from './where';
@@ -93,9 +93,9 @@ function activeOf(s: GameState, a?: Action): GameState['players'][number] | unde
 
 /**
  * What paid for a claim or an upgrade, read from the engine's own bookkeeping before and after
- * the move (never from the move's flags alone): the Mine credits from a meeple on a Mine's
- * upgrade point, the Production Increase upgrades of this turn, or the free end-of-round
- * upgrades. Null when none of them went down (nothing to say).
+ * the move (never from the move's flags alone): the Production Increase upgrades of this turn, or the
+ * upgrades of the round end (one amount, RULES_CHANGES.md #74; with ROUND_END_UPGRADES.oneBucket off,
+ * the two of rules v0.71 by their names of then). Null when none of them went down (nothing to say).
  */
 function paidWith(before: GameState, after: GameState, action?: Action): string | null {
   const b = activeOf(before, action);
@@ -106,6 +106,11 @@ function paidWith(before: GameState, after: GameState, action?: Action): string 
   const pi = before.productionIncreaseBudget - after.productionIncreaseBudget;
   if (pi > 0) return `using ${count(pi, 'upgrade', 'upgrades')} from Production Increase`;
   const free = b.freeUpgradesRemaining - a.freeUpgradesRemaining;
+  if (free > 0 && ROUND_END_UPGRADES.oneBucket) {
+    // A claim also says where the meeple is that allows it: how a bot could claim is not plain otherwise.
+    const claimed = a.freeClaimUsed && !b.freeClaimUsed;
+    return `using ${count(free, 'upgrade', 'upgrades')}${claimed ? `, with their meeple on ${mineOrdinal(before, b.meepleOnPieceId)}` : ''}`;
+  }
   if (free > 0) return `using ${count(free, 'free end-of-round upgrade', 'free end-of-round upgrades')}`;
   return null;
 }

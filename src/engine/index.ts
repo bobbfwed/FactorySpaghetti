@@ -12,6 +12,7 @@ export { beltDirections, type BeltDirection } from './rules/beltDirection';
 export {
   mineSlotReward, cappedAmount, MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS, type MineSlotReward,
 } from './rules/mineRewards';
+export { mayStillClaim, claimBudget, onUpgradePoint, inOneBucket } from './rules/roundEndUpgrades';
 export { listedForm, isListedMove } from './rules/legalActions';
 export {
   roundEndStatus, actingAs, togetherActive, claimWaitsFor, hasFinished, pointerPlayer,

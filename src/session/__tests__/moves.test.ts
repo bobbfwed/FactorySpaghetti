@@ -59,11 +59,13 @@ describe('moves', () => {
   });
 
   it('lets the owner of an activated factory answer on someone else\'s turn, and only for themselves', async () => {
-    const game = findState(2, s => s.phase === 'actions'
-      && s.pendingFactoryOps.some(e => e.ownerId !== activeSeat(s)));
+    // The owner's building can run with nothing supplied through a teleporter.
+    const runsPlain = (s: GameState, e: GameState['pendingFactoryOps'][number]): boolean => e.ownerId !== activeSeat(s)
+      && legalActions(s, e.ownerId).some(a => a.type === 'OPERATE_BUILDING' && a.pieceId === e.pieceId && a.supply === undefined);
+    const game = findState(2, s => s.phase === 'actions' && s.pendingFactoryOps.some(e => runsPlain(s, e)));
     const active = activeSeat(game)!;
     const owner = 1 - active;
-    const entry = game.pendingFactoryOps.find(e => e.ownerId === owner)!;
+    const entry = game.pendingFactoryOps.find(e => runsPlain(game, e))!;
     const { host, ann, bea } = await twoHumans(game, active); // Ann active, Bea owns the activation
 
     // The active player cannot answer for the owner (the host stamps the sender as owner).

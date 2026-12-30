@@ -27,8 +27,8 @@ function guideText(id: string): string {
 }
 
 describe('rules version', () => {
-  it('is v0.71, with the printed rulebook at v0.61', () => {
-    expect(RULES_VERSION).toBe('0.71');
+  it('is v0.72, with the printed rulebook at v0.61', () => {
+    expect(RULES_VERSION).toBe('0.72');
     expect(PRINTED_RULES_VERSION).toBe('0.61');
   });
 

@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import type { Action } from '../actions';
 import type { CardType } from '../config';
 import type { GameState, PlayerCount, PlayerId, UnplacedPiece } from '../state';
-import { applyAction, createGame } from '../index';
+import { applyAction, createGame, inOneBucket } from '../index';
+import { asV071 } from './helpers';
 
 export const REPORTED = JSON.parse(readFileSync(new URL('./fixtures/mine-before-overstock.json', import.meta.url), 'utf8')) as {
   start: { seed: number; playerCount: PlayerCount }; moves: Action[];
@@ -22,9 +23,9 @@ export function ok(s: GameState, a: Action): GameState {
   return r.state;
 }
 
-/** The reported game after its first `n` moves. */
+/** The reported game after its first `n` moves (played under rules v0.71, with two amounts of upgrades, #74). */
 export function reportedAfter(n: number): GameState {
-  return REPORTED.moves.slice(0, n).reduce(ok, createGame(REPORTED.start.seed, REPORTED.start.playerCount));
+  return inOneBucket(asV071(() => REPORTED.moves.slice(0, n).reduce(ok, createGame(REPORTED.start.seed, REPORTED.start.playerCount))));
 }
 
 const blanks = (stack: 0 | 1 | 2, n: number): UnplacedPiece[] => Array.from({ length: n }, (_, i) => ({ id: `s${stack}-blank-${900 + i}`, type: 'blank' as const }));

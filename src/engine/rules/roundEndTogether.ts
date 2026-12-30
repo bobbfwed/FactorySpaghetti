@@ -7,9 +7,9 @@
 //     Anything outside the engine that reads "the active player" reads the pointer.
 //   • Who acts: a round-end move names its player (`by`, actions.ts RoundEndActor); absent means the
 //     pointer player. A player who has finished (END_ACTIONS) has no moves.
-//   • Claims wait in order: a player's free claim (`fromFreeClaim`) waits while an earlier player who
-//     has not finished can still claim (Mine credits left and the free claim unused). Only claims
-//     can take something from another player (the building), so claims happen in turn order.
+//   • Claims wait in order: a player's claim (`fromFreeClaim`) waits while an earlier player who has
+//     not finished may still claim (roundEndUpgrades.ts mayStillClaim). Only claims can take
+//     something from another player (the building), so claims happen in turn order.
 //   • A Tesseract is broken down (or otherwise leaves the inventory) only by the pointer player: so
 //     a player's Tesseract count never falls while they wait, and the count the pointer finds when
 //     it reaches them is the highest they have had (see the win below).
@@ -50,6 +50,7 @@ import { resolveDirectAdjacency } from './flow';
 import { endRound } from './production';
 import { settleLostClaims } from './ownership';
 import { startNextRound } from './cardDeal';
+import { mayStillClaim } from './roundEndUpgrades';
 
 type Result = { ok: true; state: GameState } | { ok: false; error: RulesError };
 
@@ -113,24 +114,16 @@ export function actorOf(state: GameState, action: Action): PlayerId | undefined 
 }
 
 /**
- * The earlier player `playerId`'s free claim waits for: the first player before them in round-end
- * order who has not finished and can still claim (Mine credits left, free claim unused); null when
- * none (the claim may be made).
+ * The earlier player `playerId`'s claim waits for: the first player before them in round-end order
+ * who has not finished and may still claim (mayStillClaim); null when none (the claim may be made).
  */
 export function claimWaitsFor(state: GameState, playerId: PlayerId): PlayerId | null {
   const pos = state.turnOrder.indexOf(playerId);
   for (let i = 0; i < pos; i++) {
     const q = state.turnOrder[i]!;
-    const p = state.players[q];
-    if (!hasFinished(state, q) && p && p.freeActionCredits > 0 && !p.freeClaimUsed) return q;
+    if (!hasFinished(state, q) && mayStillClaim(state, q)) return q;
   }
   return null;
-}
-
-/** Whether `playerId` still has the Mine's free claim to make (Mine credits left, free claim unused). */
-function mayClaim(state: GameState, playerId: PlayerId): boolean {
-  const p = state.players[playerId];
-  return !!p && p.freeActionCredits > 0 && !p.freeClaimUsed;
 }
 
 /** Whether a move by `actor` is one that takes a Tesseract out of their inventory. */
@@ -252,7 +245,7 @@ export interface RoundEndPlayerStatus {
   readonly player: PlayerId;
   /** Finished their round-end steps (Done). */
   readonly finished: boolean;
-  /** The earlier player their free claim waits for (claimWaitsFor), or null; null too when they have no claim to make (no Mine credits, or the free claim used). */
+  /** The earlier player their claim waits for (claimWaitsFor), or null; null too when they may not claim (mayStillClaim). */
   readonly claimWaitsFor: PlayerId | null;
   /** Holds a Tesseract and may not break it down yet (not the pointer player and not finished). */
   readonly tesseractWaits: boolean;
@@ -286,7 +279,7 @@ export function roundEndStatus(incoming: GameState): RoundEndStatus | null {
       return {
         player,
         finished,
-        claimWaitsFor: finished || !mayClaim(state, player) ? null : claimWaitsFor(state, player),
+        claimWaitsFor: finished || !mayStillClaim(state, player) ? null : claimWaitsFor(state, player),
         tesseractWaits: !finished && player !== pointer && (state.players[player]?.inventory.tesseract ?? 0) > 0,
         countsNow,
         changesWaiting: !!live && !!b && (live.investor !== b.investor || live.empire !== b.empire || live.chain !== b.chain),

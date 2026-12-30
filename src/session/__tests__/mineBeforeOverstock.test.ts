@@ -3,7 +3,8 @@
 // of app 0.2.3 made in the middle of such a placement, and a replay and a journal of the old order.
 
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ROUND_END_UPGRADES } from '../../engine/config';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
 import { createGame, legalActions } from '../../engine';
@@ -233,6 +234,10 @@ describe('a second Overstock Supplies bought while pieces wait (#71)', () => {
 });
 
 describe('games recorded in the old order', () => {
+  // Recorded under rules v0.71, with two amounts of upgrades (#74); today a replay stops at the first
+  // upgrade paid with Mine credits (roundEndUpgrades.test.ts), before the moves looked at here.
+  beforeAll(() => { ROUND_END_UPGRADES.oneBucket = false; });
+  afterAll(() => { ROUND_END_UPGRADES.oneBucket = true; });
   const file = {
     kind: 'factory-spaghetti-replay', v: 1, rules: '6f972684', app: '0.2.3+71f4b49', savedAt: 1, code: 'MINES', start: REPORTED.start,
     players: NAMES.map((name, seat) => ({ seat, name, color: ['blue', 'green', 'orange'][seat], bot: null })), moves: REPORTED.moves,

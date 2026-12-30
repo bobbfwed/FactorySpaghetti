@@ -16,7 +16,8 @@ import type {
   PlaceMineAction,
   RulesError,
 } from '../actions';
-import { MINE_COSTS, MAX_CLAIMS_PER_BUILDING } from '../config';
+import { MINE_COSTS, MAX_CLAIMS_PER_BUILDING, ROUND_END_UPGRADES } from '../config';
+import { claimBudget, onUpgradePoint } from './roundEndUpgrades';
 import { payMaterials } from './flow';
 import { mayAddClaim } from './ownership';
 import { isCoordsOccupied, isAdjacentToBoard, mineBeforeOverstock, mineSecondaryCoord, validRotation, OWN_TURN_STEPS } from './pieces';
@@ -63,16 +64,16 @@ export function applyClaimBuilding(
 ): ActionResult {
   const { fromProductionIncrease = false, fromFreeClaim = false } = action;
 
-  // A claim is always funded by exactly one source of upgrade-units: the Mine's free claim
-  // (round end) or the Production Increase budget (actions). A claim naming neither used to be
+  // A claim is always funded by exactly one source of upgrade-units: the round-end upgrades
+  // (`fromFreeClaim`) or the Production Increase budget (actions). A claim naming neither used to be
   // accepted for nothing in the actions phase, although the move list never offered it.
   if (fromFreeClaim === fromProductionIncrease) {
-    return err('UNFUNDED_CLAIM', 'A claim must be paid from the Mine free claim or from Production Increase');
+    return err('UNFUNDED_CLAIM', 'A claim must be paid from the round-end upgrades or from Production Increase');
   }
 
   if (fromFreeClaim) {
     if (state.phase !== 'roundEnd') {
-      return err('WRONG_PHASE', 'Free claim only usable in roundEnd phase');
+      return err('WRONG_PHASE', 'This claim is made only at the end of the round');
     }
   } else if (!OWN_TURN_STEPS.has(state.phase)) {
     // Production Increase is spent in any step of the turn it is played in (RULES_CHANGES.md #50).
@@ -87,11 +88,14 @@ export function applyClaimBuilding(
 
   if (fromFreeClaim) {
     if (player.freeClaimUsed) {
-      return err('FREE_CLAIM_USED', 'The free claim from mine slot 1 has already been used this round');
+      return onUpgradePoint(player)
+        ? err('FREE_CLAIM_USED', 'You have already claimed a building this round')
+        : err('NO_CLAIM_THIS_ROUND', "You may claim only when your meeple is on a Mine's upgrade point");
     }
     const claimCost = action.controlModule - state.mineCount + 1;
-    if (player.freeActionCredits < claimCost) {
-      return err('INSUFFICIENT_CREDITS', `Claiming module ${action.controlModule} costs ${claimCost} mine credits; only ${player.freeActionCredits} available`);
+    const budget = claimBudget(player);
+    if (budget < claimCost) {
+      return err('INSUFFICIENT_CREDITS', `Claiming module ${action.controlModule} costs ${claimCost} upgrade(s); only ${budget} left`);
     }
   }
 
@@ -151,13 +155,15 @@ export function applyClaimBuilding(
       : p,
   );
 
+  // What the round-end claim costs, taken from the one bucket (from the Mine credits in v0.71).
+  const spent = fromFreeClaim ? controlModule - state.mineCount + 1 : 0;
+  const oneBucket = ROUND_END_UPGRADES.oneBucket;
   const newPlayers = mapPlayer(state.players, activeId, p => ({
     ...p,
     inventory: newInv,
     controlModules: p.controlModules.filter(m => m !== controlModule),
-    freeActionCredits: fromFreeClaim
-      ? p.freeActionCredits - (controlModule - state.mineCount + 1)
-      : p.freeActionCredits,
+    freeUpgradesRemaining: p.freeUpgradesRemaining - (oneBucket ? spent : 0),
+    freeActionCredits: p.freeActionCredits - (oneBucket ? 0 : spent),
     freeClaimUsed: fromFreeClaim ? true : p.freeClaimUsed,
   }));
 
@@ -182,7 +188,7 @@ export function applyUpgradeBuilding(
   action: UpgradeBuildingAction,
 ): ActionResult {
   // A Production Increase is spent in any step of the player's own turn (RULES_CHANGES.md #50);
-  // the other upgrade credits as before, in the actions step or the round-end turn.
+  // the round-end upgrades as before, in the actions step or the round-end turn.
   const phaseOk = action.fromProductionIncrease === true && action.fromMineCredit !== true
     ? OWN_TURN_STEPS.has(state.phase)
     : state.phase === 'actions' || state.phase === 'roundEnd';
@@ -204,6 +210,11 @@ export function applyUpgradeBuilding(
   }
 
   const { oldModule, newModule, freeCredits = 0, fromProductionIncrease = false, fromMineCredit = false } = action;
+
+  // One amount of upgrades at the round end (#74): there are no separate Mine credits to pay with.
+  if (fromMineCredit && ROUND_END_UPGRADES.oneBucket) {
+    return err('NO_MINE_CREDITS', 'The upgrades from a Mine are part of the round-end upgrades');
+  }
 
   // Player must have an existing claim with oldModule on this piece
   const claimIdx = piece.claims.findIndex(
@@ -233,7 +244,7 @@ export function applyUpgradeBuilding(
   const diff = newModule - oldModule;
 
   // Upgrades are NEVER paid with materials — they cost upgrade-units, funded by exactly one
-  // source: mine-slot credits, the Production Increase budget, or round-end free upgrades.
+  // source: the round-end upgrades, the Production Increase budget, or (v0.71 only) the Mine credits.
   if (fromMineCredit) {
     if (player.freeActionCredits < diff) {
       return err('INSUFFICIENT_CREDITS', `Upgrading ${oldModule}→${newModule} costs ${diff} mine credits; only ${player.freeActionCredits} available`);
@@ -243,14 +254,16 @@ export function applyUpgradeBuilding(
       return err('INSUFFICIENT_PI_BUDGET', `Upgrading ${oldModule}→${newModule} costs ${diff} Production Increase upgrade(s); only ${state.productionIncreaseBudget} remaining`);
     }
   } else {
-    // Round-end free upgrades (= #mines). Must be fully covered — there is no material cost.
+    // The round-end upgrades. Must be fully covered — there is no material cost.
     if (freeCredits !== diff) {
       return err('UNFUNDED_UPGRADE', `Upgrading ${oldModule}→${newModule} costs ${diff} upgrade credit(s); materials cannot pay for upgrades`);
     }
     if (freeCredits > player.freeUpgradesRemaining) {
-      return err('INSUFFICIENT_FREE_UPGRADES', `You only have ${player.freeUpgradesRemaining} free upgrade credit(s)`);
+      return err('INSUFFICIENT_FREE_UPGRADES', `You only have ${player.freeUpgradesRemaining} upgrade(s) left`);
     }
+    // v0.71: all of them on one building. One bucket: spread as the player likes.
     if (
+      !ROUND_END_UPGRADES.oneBucket &&
       player.freeUpgradePieceId !== null &&
       player.freeUpgradePieceId !== action.pieceId
     ) {
@@ -274,7 +287,7 @@ export function applyUpgradeBuilding(
     ...p,
     controlModules: newModules,
     freeUpgradesRemaining: usesFreeUpgrades ? p.freeUpgradesRemaining - freeCredits : p.freeUpgradesRemaining,
-    freeUpgradePieceId: usesFreeUpgrades ? action.pieceId : p.freeUpgradePieceId,
+    freeUpgradePieceId: usesFreeUpgrades && !ROUND_END_UPGRADES.oneBucket ? action.pieceId : p.freeUpgradePieceId,
     freeActionCredits: fromMineCredit ? p.freeActionCredits - diff : p.freeActionCredits,
     stats: { ...p.stats, modulesUpgraded: p.stats.modulesUpgraded + 1 },
   }));

@@ -1,7 +1,7 @@
 // The rules fingerprint of saves, links and replays (save.ts rulesFingerprint) covers every rule
 // tunable of engine/config.ts: each export is either in its input or on the commented list of
 // things that are not rules; nothing in it reads as an empty object (a Set or Map that JSON would
-// turn into {}), and the rules of v0.71 are in it.
+// turn into {}), and the rules of v0.71 and v0.72 are in it.
 
 import { describe, expect, it } from 'vitest';
 import * as config from '../../engine/config';
@@ -38,6 +38,12 @@ describe('the rules fingerprint', () => {
     // The prices that are functions, at sampled arguments.
     expect(text.cardCost).toEqual([2, 3, 4]);
     expect(text.teleporterCost).toEqual([1, 2, 3, 4]);
+  });
+
+  it('covers the one amount of upgrades of v0.72 (#74)', () => {
+    expect(text.ROUND_END_UPGRADES).toEqual({ oneBucket: true });
+    config.ROUND_END_UPGRADES.oneBucket = false;
+    try { expect(fingerprintText()).not.toBe(JSON.stringify(text)); } finally { config.ROUND_END_UPGRADES.oneBucket = true; }
   });
 
   it('covers the rules of v0.71 and their revision', () => {

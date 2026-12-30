@@ -193,7 +193,8 @@ describe('seeded random games: every placement can be taken back exactly', () =>
   it('holds for 2 to 6 players, whichever placement is made', { timeout: 120_000 }, () => {
     const seen = { piece: 0, mine: 0, drawn: 0, last: 0 };
     let pick: RngState = createRng(99);
-    for (const [seed, pc] of [[31, 2], [32, 3], [33, 4], [34, 5], [35, 6], [36, 2], [37, 4]] as const) {
+    // The last two are games in which a Mine is bought early, so two stacks are open for a while.
+    for (const [seed, pc] of [[31, 2], [32, 3], [33, 4], [34, 5], [35, 6], [42, 4], [61, 3]] as const) {
       let s = createGame(seed, pc), dice: RngState = createRng(seed);
       for (let n = 0; n < 2500 && !s.gameOver; n++) {
         if (placing(s)) {

@@ -112,21 +112,22 @@ export interface BuyBeltAction {
 }
 
 // Place one of your Control Modules on a building to claim/multi-claim it.
-// Paid in upgrade-units: from the Mine free claim (round end) or a Production Increase played
-// this turn (any step of your own turn). Minimum module = mineCount (claim floor).
+// Paid in upgrade-units: from the round-end upgrades (`fromFreeClaim`, only with a meeple on a Mine's
+// upgrade point; RULES_CHANGES.md #74) or a Production Increase played this turn (any step of your
+// own turn). Minimum module = mineCount (claim floor).
 // A player may hold at most 3 claims on a single building.
 export interface ClaimBuildingAction extends RoundEndActor {
   readonly type: 'CLAIM_BUILDING';
   readonly pieceId: string;
   readonly controlModule: number;       // which module from player.controlModules to place
   readonly fromProductionIncrease?: boolean; // consumes one of the 4 PI bonus actions
-  readonly fromFreeClaim?: boolean;     // free claim earned from mine slot 1 (no ore cost)
+  readonly fromFreeClaim?: boolean;     // the round-end claim (meeple on a Mine's upgrade point)
 }
 
 // Swap one of your in-play modules for a higher one.
-// Paid cost = newModule - oldModule value-units.
-// freeCredits (0–diff): how many freeUpgradesRemaining to consume instead of paying.
-// All free credits in a round must go to the same building (tracked via freeUpgradePieceId).
+// Costs newModule - oldModule upgrades: `freeCredits` (exactly that many) from the round-end upgrades
+// (freeUpgradesRemaining), or a Production Increase. `fromMineCredit` exists only with
+// ROUND_END_UPGRADES.oneBucket off (v0.71, RULES_CHANGES.md #74); it is refused otherwise.
 export interface UpgradeBuildingAction extends RoundEndActor {
   readonly type: 'UPGRADE_BUILDING';
   readonly pieceId: string;
@@ -134,7 +135,7 @@ export interface UpgradeBuildingAction extends RoundEndActor {
   readonly newModule: number;
   readonly freeCredits?: number;        // defaults to 0; draws from freeUpgradesRemaining
   readonly fromProductionIncrease?: boolean; // consumes one of the 4 PI bonus actions
-  readonly fromMineCredit?: boolean;    // draws diff credits from freeActionCredits (no ore)
+  readonly fromMineCredit?: boolean;    // v0.71 only: draws diff credits from freeActionCredits
 }
 
 // Purchase the next available mine and place it on the board immediately.

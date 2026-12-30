@@ -14,7 +14,8 @@ import { minePlacementError } from './buildings';
 import type { CardType } from '../config';
 import { MINE_COSTS, cardCost, pieceTemplate, BELT_COST, INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, MAX_CLAIMS_PER_BUILDING, teleporterCost } from '../config';
 import type { Material } from '../config';
-import { GO_BACK_AFTER_ACTIONS, GO_BACK_TO_PLACEMENT } from '../config';
+import { GO_BACK_AFTER_ACTIONS, GO_BACK_TO_PLACEMENT, ROUND_END_UPGRADES } from '../config';
+import { claimBudget, mayStillClaim } from './roundEndUpgrades';
 import { goBackError, placementBackError } from './goBack';
 import { discardMoves, playersOverHandLimit } from './handLimit';
 import { oreChoiceFor } from './cardDeal';
@@ -432,10 +433,10 @@ function addClaimBuilding(
     if (piece.claims.length >= MAX_CLAIMS_PER_BUILDING) continue;
     for (const module of validModules) {
       // Claiming never costs materials. Placing module M draws (M − mineCount + 1)
-      // upgrade-units from whichever budget funds this claim (mine credits or PI).
+      // upgrade-units from whichever budget funds this claim (the round-end upgrades or PI).
       const cost = module - state.mineCount + 1;
       if (fromFreeClaim) {
-        if (player.freeClaimUsed || player.freeActionCredits < cost) continue;
+        if (player.freeClaimUsed || claimBudget(player) < cost) continue;
       }
       if (fromPI) {
         if (state.productionIncreaseClaimedThisTurn || state.productionIncreaseBudget < cost) continue;
@@ -452,7 +453,7 @@ function addClaimBuilding(
 }
 
 // Upgrades never cost materials. fromPI=true funds from the Production Increase budget;
-// otherwise it's a round-end free upgrade (= #mines), locked to a single building.
+// otherwise from the round-end upgrades, for any own building (v0.71: locked to a single one).
 function addUpgradeBuilding(
   state: GameState,
   playerId: PlayerId,
@@ -473,8 +474,8 @@ function addUpgradeBuilding(
           if (state.productionIncreaseBudget < diff) continue;
           out.push({ type: 'UPGRADE_BUILDING', pieceId: piece.id, oldModule, newModule, fromProductionIncrease: true });
         } else {
-          // Round-end free upgrades: fully covered by free credits, single building only.
-          const canUseFree = player.freeUpgradePieceId === null || player.freeUpgradePieceId === piece.id;
+          // Round-end upgrades: fully covered by them; in v0.71 a single building only.
+          const canUseFree = ROUND_END_UPGRADES.oneBucket || player.freeUpgradePieceId === null || player.freeUpgradePieceId === piece.id;
           if (!canUseFree || player.freeUpgradesRemaining < diff) continue;
           out.push({ type: 'UPGRADE_BUILDING', pieceId: piece.id, oldModule, newModule, freeCredits: diff });
         }
@@ -485,6 +486,7 @@ function addUpgradeBuilding(
 
 // ── roundEnd phase ────────────────────────────────────────────────────────────
 
+// v0.71 only (ROUND_END_UPGRADES.oneBucket off): upgrades from the separate Mine credits.
 function addUpgradeBuildingFromMineCredit(state: GameState, playerId: PlayerId, out: Action[]): void {
   const player = state.players[playerId];
   if (!player || player.freeActionCredits <= 0) return;
@@ -543,10 +545,10 @@ function computeRoundEnd(state: GameState, playerId: PlayerId): Action[] {
   if (player.freeUpgradesRemaining > 0) {
     addUpgradeBuilding(state, playerId, actions, false);
   }
-  if (player.freeActionCredits > 0 && !player.freeClaimUsed) {
+  if (mayStillClaim(state, playerId)) {
     addClaimBuilding(state, playerId, actions, false, true);
   }
-  if (player.freeActionCredits > 0) {
+  if (!ROUND_END_UPGRADES.oneBucket && player.freeActionCredits > 0) {
     addUpgradeBuildingFromMineCredit(state, playerId, actions);
   }
   addExchangeMaterials(state, playerId, actions);

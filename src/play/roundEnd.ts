@@ -5,7 +5,7 @@
 import type { Action, ClaimBuildingAction } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { tesseractsToWin } from '../engine/config';
-import { mineBeforeOverstock, roundEndStatus, type RoundEndPlayerStatus, type RoundEndStatus } from '../engine';
+import { mayStillClaim, mineBeforeOverstock, roundEndStatus, type RoundEndPlayerStatus, type RoundEndStatus } from '../engine';
 import { tesseractCount } from '../engine/rules/scoring';
 import { playersOverHandLimit } from '../engine/rules/handLimit';
 import { waitingMineLabel } from '../session/mineDrop';
@@ -113,9 +113,7 @@ export function waitingMoves(g: GameState, me: number): WaitingMoves {
 /** The free claim of `me` waits for an earlier player (and there is something to claim then): that player, or null. */
 export function claimWaitingFor(g: GameState, me: number): PlayerId | null {
   const f = roundEndFacts(g, me);
-  const p = g.players[me];
-  if (!f?.mine || f.mine.finished || f.mine.claimWaitsFor === null || !p) return null;
-  if (p.freeActionCredits <= 0 || p.freeClaimUsed) return null;
+  if (!f?.mine || f.mine.finished || f.mine.claimWaitsFor === null || !mayStillClaim(g, me as PlayerId)) return null;
   return waitingMoves(g, me).claims.length > 0 ? f.mine.claimWaitsFor : null;
 }
 

@@ -77,16 +77,18 @@ export interface Player {
     beltWeaver: boolean;
     factoryEmpire: boolean;
   }>;
-  // Credits given at end of each round (= mineCount); usable to raise ONE in-play module.
+  // The upgrades left this round end (RULES_CHANGES.md #74, rules/roundEndUpgrades.ts): 1 per Mine in
+  // play plus the 2 / 3 / 4 of a Mine's upgrade point (slot 1) under the meeple. Spent on upgrades
+  // (1 per module step, any own building) and on one claim (controlModule − mineCount + 1).
+  // With ROUND_END_UPGRADES.oneBucket off (v0.71) only the 1 per Mine, for upgrades of one building.
   readonly freeUpgradesRemaining: number;
-  // Which building received free upgrade credits this round (null = none yet).
-  // All free credits in a round must go to the same building.
+  // v0.71 only (always null with one bucket): the building the end-of-round upgrades are locked to.
   readonly freeUpgradePieceId: string | null;
-  // Credits from a Mine's upgrade point (slot 1): 2 / 3 / 4 on Mine 1 / 2 / 3. Spend on:
-  //   • 1 free claim (cost = controlModule − mineCount + 1, max once per trigger)
-  //   • free upgrades (1 credit per module step, any building)
+  // v0.71 only (always 0 with one bucket): the separate credits from a Mine's upgrade point.
   readonly freeActionCredits: number;
-  // True once a free claim has been used from freeActionCredits this round.
+  // True when the player may not claim (any more) this round end: the claim is made, or, with one
+  // bucket, the meeple did not stand on an upgrade point. False outside the round end. Ask
+  // mayStillClaim (rules/roundEndUpgrades.ts) instead of reading it.
   readonly freeClaimUsed: boolean;
   // True once this player has operated their meeple building during the current
   // roundEnd phase — a building may be operated at most once per round end.

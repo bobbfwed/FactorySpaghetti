@@ -132,8 +132,9 @@ function withHoldings(s: GameState, start: PlayStart): GameState {
         ...pl,
         powerTokens: x.power ?? pl.powerTokens,
         inventory: inv,
-        freeActionCredits: x.credits ?? pl.freeActionCredits,
-        freeUpgradesRemaining: x.freeUpgrades ?? pl.freeUpgradesRemaining,
+        // One amount of upgrades at the round end (RULES_CHANGES.md #74).
+        freeUpgradesRemaining: x.credits === undefined && x.freeUpgrades === undefined
+          ? pl.freeUpgradesRemaining : (x.credits ?? 0) + (x.freeUpgrades ?? 0),
         hand: x.hand ?? pl.hand,
         beltsRemaining: x.belts ?? pl.beltsRemaining,
         teleportersRemaining: x.teleporters ?? pl.teleportersRemaining,

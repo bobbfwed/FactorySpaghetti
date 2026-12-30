@@ -6,10 +6,22 @@
 // robust to changes in the starting-board layout.
 
 import { createGame } from '../rules/setup';
+import { ROUND_END_UPGRADES } from '../config';
 import { applyAction, legalActions, type ApplyResult } from '../reducer';
 import { hexNeighbours, isCoordsOccupied, mineSecondaryCoord } from '../rules/pieces';
 import type { GameState, HexCoord, PlayerId } from '../state';
 import type { Action } from '../actions';
+
+/** `run` with two amounts of upgrades at the round end, as in rules v0.71 (RULES_CHANGES.md #74): for games recorded, or found by searching, before. */
+export function asV071<T>(run: () => T): T {
+  const was = ROUND_END_UPGRADES.oneBucket;
+  ROUND_END_UPGRADES.oneBucket = false;
+  try {
+    return run();
+  } finally {
+    ROUND_END_UPGRADES.oneBucket = was;
+  }
+}
 
 // Unwrap an ApplyResult, throwing a descriptive error on failure.
 export function expectOk(r: ApplyResult): GameState {

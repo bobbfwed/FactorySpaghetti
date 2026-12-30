@@ -6,8 +6,8 @@
 // statement, so the rest of these checks open them with no released version ('dev').
 
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ROUND_END_CARD } from '../../engine/config';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { ROUND_END_CARD, ROUND_END_UPGRADES } from '../../engine/config';
 import { useV070Stacks } from '../../engine/__tests__/v070Stacks';
 import type { MemoryHub } from '../../net/memory';
 import { createMemoryHub } from '../../net/memory';
@@ -90,6 +90,7 @@ describe('files made before the draw step', () => {
   const deal = ROUND_END_CARD.enabled;
   let todaysStacks = (): void => undefined;
   beforeAll(() => { ROUND_END_CARD.enabled = false; todaysStacks = useV070Stacks([2, 4]); });
+  afterEach(() => { ROUND_END_UPGRADES.oneBucket = true; });
   afterAll(() => { ROUND_END_CARD.enabled = deal; todaysStacks(); });
   it('as recorded, are refused by their version with the old-saves statement', async () => {
     for (const [text, noun] of [[RECORDED_REPLAY, 'Replays'], [RECORDED_REPORT, 'Replays']] as const) {
@@ -116,10 +117,9 @@ describe('files made before the draw step', () => {
     expect(rs.status).toBe('ready');
     const c = rs.cursor!;
     expect(c.sameRules).toBe(false);
-    // Stacks opened one at a time in this game, so no draw was ever needed. Its Mine credits
-    // follow the old upgrade point (Mines + 1), so the replay stops at the first upgrade that
-    // spends more credits than the Mine's printed number now gives (RULES_CHANGES.md #49).
-    expect(c.refused).toMatchObject({ error: { code: 'INSUFFICIENT_CREDITS' } });
+    // Stacks opened one at a time in this game, so no draw was ever needed. The replay stops at the
+    // first upgrade paid with Mine credits, which are part of one amount now (RULES_CHANGES.md #74).
+    expect(c.refused).toMatchObject({ error: { code: 'NO_MINE_CREDITS' } });
     expect(c.length).toBeGreaterThan(100);
     expect(c.length).toBeLessThan((JSON.parse(OLD_REPLAY) as { moves: unknown[] }).moves.length);
     for (let p = 0; p <= c.length; p += 7) { expect(c.stateAt(p).phase).toBeTruthy(); expect(c.lineAt(p)).toBeTruthy(); }
@@ -128,7 +128,9 @@ describe('files made before the draw step', () => {
   }, 30_000);
 
   it('a replay of a game with several open stacks, recorded without draws, stops at the first move that needed one', async () => {
-    // As an older build would have recorded this game: the same moves without DRAW_PIECE.
+    // As an older build would have recorded this game: the same moves without DRAW_PIECE (and played,
+    // here too, with two amounts of upgrades, #74, or the replay would stop before the draw).
+    ROUND_END_UPGRADES.oneBucket = false;
     const all = greedyGame(SEED_WITH_DRAWS);
     const firstDraw = all.findIndex(m => m.type === 'DRAW_PIECE');
     expect(firstDraw).toBeGreaterThan(0);

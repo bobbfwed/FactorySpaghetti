@@ -13,7 +13,7 @@ import { handOutComing, oreChoiceFor, oreInsteadAmount } from '../rules/cardDeal
 import { chooseAction as randomBot } from '../../bots/randomBot';
 import { diceStream } from '../../sim/tournament';
 import { nextIntBelow } from '../rng';
-import { expectOk } from './helpers';
+import { asV071, expectOk } from './helpers';
 
 const keep = { ...ROUND_END_CARD };
 const keepTogether = ROUND_END_PROCEDURE.together;
@@ -190,8 +190,9 @@ describe('a free Overstock Supplies', () => {
 describe('the rule switched off, both procedures, determinism', () => {
   it('enabled: false plays exactly as before the rule (a seeded game pinned against the engine before it)', () => {
     ROUND_END_CARD.enabled = false;
-    // Random Bots, 3 players, seed 31: the hash of the final state with the engine of commit f8e386e.
-    const s = playUntil(31, 3, () => false);
+    // Random Bots, 3 players, seed 31: the hash of the final state with the engine of commit f8e386e
+    // (which had two amounts of round-end upgrades, #74).
+    const s = asV071(() => playUntil(31, 3, () => false));
     expect(s.gameOver).toBe(true);
     expect(s.freeCards).toBeUndefined();
     expect(createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0, 16)).toBe('7a89eaecde926225');

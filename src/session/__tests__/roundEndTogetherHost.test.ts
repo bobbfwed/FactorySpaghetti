@@ -51,7 +51,8 @@ function building(id: string, owner: PlayerId | null, module: number, q: number)
 
 /**
  * A 3-player round end at its start (round-end order Ann, Bea, Cal), on Mine 1 plus a building of
- * each player and two unclaimed ones (u, v); each player has two free upgrades and a Plate.
+ * each player and two unclaimed ones (u, v); each player has two upgrades and a Plate, and may not
+ * claim unless `patch` says so (mayClaim).
  */
 function roundEndGame(patch: (p: Player) => Partial<Player> = () => ({}), pc: 3 | 4 = 3, board: (b: BoardPiece) => BoardPiece = b => b): GameState {
   const g = createGame(1, pc);
@@ -62,10 +63,13 @@ function roundEndGame(patch: (p: Player) => Partial<Player> = () => ({}), pc: 3 
     turnOrder: pc === 4 ? [ANN, BEA, CAL, 3] : [ANN, BEA, CAL], activePlayerIndex: 0, phase: 'roundEnd', round: 3,
     players: g.players.map(p => ({
       ...p, controlModules: [1, 2, 4, 5, 6, 7, 8], inventory: inv(0, 1), freeUpgradesRemaining: 2, freeUpgradePieceId: null,
-      freeActionCredits: 0, freeClaimUsed: false, meepleOnPieceId: null, meepleSlotIndex: null, ...patch(p),
+      freeActionCredits: 0, freeClaimUsed: true, meepleOnPieceId: null, meepleSlotIndex: null, ...patch(p),
     })),
   }));
 }
+
+/** The seat's meeple on Mine 1's upgrade point: 2 more upgrades, and it may claim. */
+const mayClaim: Partial<Player> = { freeUpgradesRemaining: 4, freeClaimUsed: false, meepleOnPieceId: 'mine-1', meepleSlotIndex: 1 };
 
 interface Table { host: HostSession; sched: ManualScheduler; ann: ClientSession; bea: Joined; cal: Joined }
 
@@ -131,7 +135,7 @@ describe('every seat moves at the same time', () => {
   });
 
   it('refuses a finished seat, a claim that waits and a move naming someone else, with the engine\'s codes', async () => {
-    const game = roundEndGame(() => ({ freeActionCredits: 2 }));
+    const game = roundEndGame(() => mayClaim);
     const t = await table(game);
     const claim: Action = { type: 'CLAIM_BUILDING', pieceId: 'u', controlModule: 1, fromFreeClaim: true };
     const code = async (c: ClientSession, a: Action): Promise<string | null> => { const r = await c.act(a); return r.ok ? null : r.error.code; };
@@ -181,8 +185,8 @@ describe('one time limit per seat', () => {
 
   // A real game (2026-12-30): 3 minutes set, a claim, then an upgrade being chosen; the round-end
   // steps ended 20 s after the claim and the free upgrade was lost.
-  it('a move never takes time away: a claim after 30 of 180 s leaves the free upgrade its 2:30', async () => {
-    const t = await table(roundEndGame(p => ({ freeActionCredits: p.id === CAL ? 2 : 0 })), { roundEndTimeoutMs: 180_000 });
+  it('a move never takes time away: a claim after 30 of 180 s leaves the upgrade its 2:30', async () => {
+    const t = await table(roundEndGame(p => (p.id === CAL ? mayClaim : {})), { roundEndTimeoutMs: 180_000 });
     const t0 = t.sched.now();
     await t.sched.advance(30_000);
     expect(await t.cal.client.act({ type: 'CLAIM_BUILDING', pieceId: 'u', controlModule: 1, fromFreeClaim: true })).toEqual({ ok: true });
@@ -196,7 +200,7 @@ describe('one time limit per seat', () => {
   });
 
   it('no limit while a claim waits; the full time when it no longer waits', async () => {
-    const t = await table(roundEndGame(p => ({ freeActionCredits: p.id === CAL ? 0 : 2 })));
+    const t = await table(roundEndGame(p => (p.id === CAL ? {} : mayClaim)));
     const t0 = t.sched.now();
     expect(t.host.room.roundEndDeadlines).toEqual([t0 + 40_000, null, t0 + 40_000]);
     await t.sched.advance(5_000);
@@ -408,8 +412,8 @@ describe('replays', () => {
 describe('a bot whose claim waits', () => {
   it('waits entirely until the earlier claimer has claimed or finished, then claims as it would one at a time', async () => {
     for (const unblock of ['claim', 'finish'] as const) {
-      // Ann (a person) and Cal (a bot) both hold Mine credits and an unused free claim; Bea none.
-      const t = await table(roundEndGame(p => ({ freeActionCredits: p.id === BEA ? 0 : 2 })), {}, 'bot');
+      // Ann (a person) and Cal (a bot) may both claim; Bea may not.
+      const t = await table(roundEndGame(p => (p.id === BEA ? {} : mayClaim)), {}, 'bot');
       for (let i = 0; i < 5; i++) { await t.sched.flushDue(); await settle(); }
       const calMoves = (): Action[] => t.host.journal!.moves.filter(m => (m as { by?: number }).by === CAL);
       expect(calMoves()).toEqual([]); // nothing at all while its claim waits
@@ -425,7 +429,7 @@ describe('a bot whose claim waits', () => {
 
   it('an all-bot table finishes its round ends with claims waiting', async () => {
     const sched = new ManualScheduler();
-    const game = roundEndGame(() => ({ freeActionCredits: 2 }));
+    const game = roundEndGame(() => mayClaim);
     const room = playingRoom(game, [{ kind: 'human', name: 'Ann' }, { kind: 'bot', name: 'B' }, { kind: 'bot', name: 'C' }], 0,
       { botDelayMs: 0, factoryOpTimeoutMs: 0, roundEndTimeoutMs: 0 });
     room.seats[0] = { ...room.seats[0]!, autopilot: true, botId: 'easy' };

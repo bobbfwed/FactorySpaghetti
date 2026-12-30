@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createGame } from '../rules/setup';
 import { applyAction } from '../reducer';
 import type { GameState, BoardPiece, Player } from '../state';
-import { firstLegal } from './helpers';
+import { asV071, firstLegal } from './helpers';
 
 // ── Test helpers ──────────────────────────────────────────────────────────────
 
@@ -238,7 +238,7 @@ describe('UPGRADE_BUILDING', () => {
     expect(res.error.code).toBe('INSUFFICIENT_PI_BUDGET');
   });
 
-  it('uses free upgrade credits and locks them to the building', () => {
+  it('uses the round-end upgrades, and never locks them to the building (#74)', () => {
     const piece = makePiece({
       id: 'pf-free',
       type: 'plateFact',
@@ -259,7 +259,7 @@ describe('UPGRADE_BUILDING', () => {
       ) as ReadonlyArray<Player>,
     });
 
-    // Upgrade 3→6, diff=3, use all 3 free credits
+    // Upgrade 3→6, diff=3, use all 3 upgrades
     const res = applyAction(state, {
       type: 'UPGRADE_BUILDING',
       pieceId: 'pf-free',
@@ -270,11 +270,11 @@ describe('UPGRADE_BUILDING', () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.state.players[0]?.freeUpgradesRemaining).toBe(0);
-    expect(res.state.players[0]?.freeUpgradePieceId).toBe('pf-free');
+    expect(res.state.players[0]?.freeUpgradePieceId).toBeNull();
     expect(res.state.board.find(p => p.id === 'pf-free')!.claims[0]?.controlModule).toBe(6);
   });
 
-  it('rejects free credits on a different building once locked', () => {
+  it('with two amounts (rules v0.71, ROUND_END_UPGRADES off) rejects them on a different building once locked', () => {
     const piece1 = makePiece({
       id: 'pf-locked-1',
       type: 'plateFact',
@@ -301,14 +301,14 @@ describe('UPGRADE_BUILDING', () => {
       ) as ReadonlyArray<Player>,
     });
 
-    // Try to use free credits on piece2 — must fail
-    const res = applyAction(state, {
+    // Try to use them on piece2 — must fail
+    const res = asV071(() => applyAction(state, {
       type: 'UPGRADE_BUILDING',
       pieceId: 'pf-locked-2',
       oldModule: 4,
       newModule: 5,
       freeCredits: 1,
-    });
+    }));
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error.code).toBe('WRONG_FREE_UPGRADE_TARGET');

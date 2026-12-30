@@ -11,6 +11,7 @@ import { playersOverHandLimit } from '../rules/handLimit';
 import { chooseAction as randomBot } from '../../bots/randomBot';
 import { diceStream } from '../../sim/tournament';
 import type { PlayerCount } from '../../sim/tournament';
+import { asV071 } from './helpers';
 
 const REPORTED = JSON.parse(readFileSync(new URL('./fixtures/mine-3-too-early.json', import.meta.url), 'utf8')) as {
   start: { seed: number; playerCount: 3 }; moves: Action[];
@@ -23,8 +24,8 @@ const ok = (s: GameState, a: Action): GameState => {
 const active = (s: GameState): PlayerId => s.turnOrder[s.activePlayerIndex]!;
 const left = (s: GameState): number[] => s.stacks.map(x => x.pieces.length);
 const LAST = REPORTED.moves.length - 1;
-/** The reported game just before the last piece of stack 1 is placed: Mine 2 bought, 1, 24 and 27 pieces left. */
-const before = REPORTED.moves.slice(0, LAST).reduce(ok, createGame(REPORTED.start.seed, REPORTED.start.playerCount));
+/** The reported game (rules v0.71) just before the last piece of stack 1 is placed: Mine 2 bought, 1, 24 and 27 pieces left. */
+const before = asV071(() => REPORTED.moves.slice(0, LAST).reduce(ok, createGame(REPORTED.start.seed, REPORTED.start.playerCount)));
 /** The same position with only so many pieces left on stacks 1 and 2. */
 const withLeft = (a: number, b: number): GameState => ({
   ...before,

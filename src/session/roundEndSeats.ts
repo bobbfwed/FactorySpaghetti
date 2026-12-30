@@ -12,7 +12,7 @@ export interface SeatRoundEnd {
   readonly seat: number;
   /** Has finished their round-end steps (Done). */
   readonly finished: boolean;
-  /** The seat their free claim waits for (an earlier player who may still claim), or null. */
+  /** The seat their claim waits for (an earlier player who may still claim), or null. */
   readonly claimWaitsFor: number | null;
   /** May not break down a Tesseract yet (an earlier player has not finished). */
   readonly tesseractWaits: boolean;

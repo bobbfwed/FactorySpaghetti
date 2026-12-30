@@ -369,8 +369,9 @@ describe("a Mine's upgrade point gives the number printed on that Mine (#49)", (
     };
     const after = expectOk(applyAction(s, { type: 'END_TURN' }));
     expect(after.phase).toBe('roundEnd');
-    expect(after.players[0]!.freeActionCredits).toBe(2);
-    expect(after.players[1]!.freeActionCredits).toBe(4);
+    // On top of the 1 per Mine in play (#74).
+    expect(after.players[0]!.freeUpgradesRemaining).toBe(3 + 2);
+    expect(after.players[1]!.freeUpgradesRemaining).toBe(3 + 4);
   });
 });
 

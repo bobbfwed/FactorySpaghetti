@@ -16,9 +16,9 @@ export const MINE_RESOURCE_REWARDS: readonly { readonly material: Material; read
 ];
 
 /**
- * The upgrade point of a Mine, by the Mine (Mine 1, 2, 3): the Control Module upgrade credits
- * printed on it — 2, 3, 4 — whatever the number of Mines in play (RULES_CHANGES.md #49). A Mine
- * beyond the list gives what the last entry gives.
+ * The upgrade point of a Mine, by the Mine (Mine 1, 2, 3): the upgrades printed on it — 2, 3, 4 —
+ * whatever the number of Mines in play (RULES_CHANGES.md #49), on top of the player's 1 per Mine
+ * (#74, roundEndUpgrades.ts). A Mine beyond the list gives what the last entry gives.
  */
 export const MINE_UPGRADE_REWARDS: readonly number[] = [2, 3, 4];
 

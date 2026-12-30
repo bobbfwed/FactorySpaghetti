@@ -12,6 +12,7 @@ import { resolveDirectAdjacency, fillInputsFromAdjacentMines } from '../rules/fl
 import { withoutRoundEndRecord } from '../rules/roundEndTogether';
 import { chooseAction as randomBot } from '../../bots/randomBot';
 import { playBotGame } from './roundEndHelpers';
+import { asV071 } from './helpers';
 
 const PROCEDURE = ROUND_END_PROCEDURE.together;
 const CARD = ROUND_END_CARD.enabled;
@@ -28,14 +29,15 @@ const settled = (s: GameState): boolean => canon(resolveDirectAdjacency(s)) === 
  */
 function lastTurnWithCard(): { before: GameState; moves: Action[] } {
   ROUND_END_PROCEDURE.together = false;
-  // Found before Ore instead of the free card (#68): the search game is played without that choice.
+  // Found before Ore instead of the free card (#68) and one amount of upgrades (#74): the search game
+  // is played without them.
   const ore = ROUND_END_CARD.oreInstead;
   ROUND_END_CARD.oreInstead = 'none';
   let before: GameState | null = null;
   let collecting = false;
   const moves: Action[] = [];
   try {
-    playBotGame(207, 2, [randomBot], st => {
+    asV071(() => playBotGame(207, 2, [randomBot], st => {
       if (!before && st.before.round === 4 && st.before.phase === 'placeMeeple' && st.action.type === 'PLAY_CARD' && st.action.cardType === 'rdTaxWriteOff') {
         before = st.before;
         collecting = true;
@@ -43,7 +45,7 @@ function lastTurnWithCard(): { before: GameState; moves: Action[] } {
       if (!collecting) return;
       moves.push(st.action);
       if (st.action.type === 'END_TURN') collecting = false;
-    }, 4000);
+    }, 4000));
   } finally {
     ROUND_END_PROCEDURE.together = PROCEDURE;
     ROUND_END_CARD.oreInstead = ore;

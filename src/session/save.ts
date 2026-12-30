@@ -8,6 +8,7 @@ import { makeBuffers } from '../engine/rules/pieces';
 import { settleLostClaims } from '../engine/rules/ownership';
 import { HIDDEN as GO_BACK_HIDDEN, restoreActions, restorePlacement, withoutGoBack } from '../engine/rules/goBack';
 import { withoutRoundEndRecord } from '../engine/rules/roundEndTogether';
+import { inOneBucket } from '../engine/rules/roundEndUpgrades';
 import type { RoundEndTogether } from '../engine/state';
 import { createGame } from '../engine';
 import type { ChatEntry, Room, SeatColor } from './room';
@@ -249,6 +250,10 @@ function stable(x: unknown): unknown {
  *   9: Mine 3 drops when stack 2 runs out, no longer when stack 1 runs out after Mine 2 was bought
  *      (#73; app 0.2.7, still rules v0.71: a correction). Older saves open with the "different rules"
  *      note and play on, also with a Mine 3 that dropped too early; a replay stops where it is placed.
+ *      Released with it, so in the same revision: one amount of upgrades at the round end (#74, rules
+ *      v0.72), which is config data (ROUND_END_UPGRADES) and changes the fingerprint on its own. A save
+ *      from the middle of a round end gets its two amounts added up (upgradesTogether); a replay stops
+ *      at the first upgrade paid with Mine credits.
  */
 export const RULES_REVISION = 9;
 
@@ -827,7 +832,7 @@ function checkRoom(room: unknown, keepGoBack = false): Room {
     check(isObj(room.game), 'game');
     check(!seats.some(s => (s as Obj).kind === 'open'), 'open seat in a game');
     checkGame(room.game, pc, room.v === 1);
-    const game = withCheckedRoundEnd(settled(withUsableDraw(withTeleporterSlots(goBackChecked(room.game, keepGoBack, pc)))), pc);
+    const game = upgradesTogether(withCheckedRoundEnd(settled(withUsableDraw(withTeleporterSlots(goBackChecked(room.game, keepGoBack, pc)))), pc));
     if (game !== room.game) return { ...current, game } as unknown as Room;
   }
   return current as unknown as Room;
@@ -1055,7 +1060,8 @@ function journalFits(j: JournalData, game: GameState, seq: number): boolean {
 /**
  * `x` as an engine state when it has the shape of one (as checked for saves), or null. A state
  * from before #55 (a replay's or a journal's starting state) comes back with its teleporters moved
- * to their slots (withTeleporterSlots).
+ * to their slots (withTeleporterSlots), and one from the middle of a round end before #74 with its
+ * upgrades in one amount (upgradesTogether).
  */
 export function asGameState(x: unknown): GameState | null {
   try {
@@ -1063,7 +1069,7 @@ export function asGameState(x: unknown): GameState | null {
     const pc = x.playerCount;
     if (!config.isPlayerCount(pc)) return null;
     checkGame(x, pc, hasOldBuffers(x));
-    return withCheckedRoundEnd(settled(withTeleporterSlots(x)), pc) as unknown as GameState;
+    return upgradesTogether(withCheckedRoundEnd(settled(withTeleporterSlots(x)), pc)) as unknown as GameState;
   } catch {
     return null;
   }
@@ -1166,6 +1172,16 @@ function roundEndWellFormed(rec: unknown, pc: number, g: Obj): rec is RoundEndTo
  */
 function settled(g: Obj): Obj {
   return settleLostClaims(g as unknown as GameState) as unknown as Obj;
+}
+
+/**
+ * The game with the upgrades of the round end as one amount (RULES_CHANGES.md #74, rules v0.72): a save
+ * made in the middle of a round end under older rules holds two, which become their sum
+ * (rules/roundEndUpgrades.ts inOneBucket). Returns `g` itself when nothing changes. Call after
+ * checkGame (the shapes are checked).
+ */
+function upgradesTogether(g: Obj): Obj {
+  return inOneBucket(g as unknown as GameState) as unknown as Obj;
 }
 
 /**

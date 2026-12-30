@@ -69,8 +69,8 @@ describe('one owner per building: every claiming route refuses another player\'s
     }
   });
 
-  it('CLAIM_BUILDING with the Mine upgrade point\'s free claim, in the round-end turn', () => {
-    const s = patchPlayer(base('roundEnd'), 0, { freeActionCredits: 3, freeClaimUsed: false });
+  it('CLAIM_BUILDING with the round-end upgrades', () => {
+    const s = patchPlayer(base('roundEnd'), 0, { freeUpgradesRemaining: 3, freeClaimUsed: false });
     const a = (pieceId: string): Action => ({ type: 'CLAIM_BUILDING', pieceId, controlModule: 2, fromFreeClaim: true });
     expect(code(s, a('T'))).toBe('ALREADY_CLAIMED');
     expect(listed(s, a('T'), 0)).toBe(false);
@@ -234,7 +234,7 @@ describe('a save from the older rules: an ownerless building is emptied before a
   const routes: Array<[string, GameState, Action]> = [
     ['CLAIM_BUILDING (Production Increase)', old('actions', {}, { productionIncreaseBudget: 4 }),
       { type: 'CLAIM_BUILDING', pieceId: 'X', controlModule: 2, fromProductionIncrease: true }],
-    ['CLAIM_BUILDING (free claim at round end)', old('roundEnd', { freeActionCredits: 3, freeClaimUsed: false }),
+    ['CLAIM_BUILDING (at the round end)', old('roundEnd', { freeUpgradesRemaining: 3, freeClaimUsed: false }),
       { type: 'CLAIM_BUILDING', pieceId: 'X', controlModule: 2, fromFreeClaim: true }],
     ['Short Sale', old('actions', { hand: ['shortSale'] }), { type: 'PLAY_CARD', cardType: 'shortSale', pieceId: 'X' }],
     ['Changing Priorities', old('actions', { hand: ['changingPriorities'] }),
@@ -316,7 +316,7 @@ describe('no sequence of legal moves lets material of player A be used by player
   const routes: Array<[string, (s: GameState) => GameState, Action]> = [
     ['CLAIM_BUILDING (Production Increase)', (s): GameState => bTurn(s, 'actions', {}, { productionIncreaseBudget: 4 }),
       { type: 'CLAIM_BUILDING', pieceId: 'X', controlModule: 2, fromProductionIncrease: true }],
-    ['CLAIM_BUILDING (free claim at round end)', (s): GameState => bTurn(s, 'roundEnd', { freeActionCredits: 3, freeClaimUsed: false }),
+    ['CLAIM_BUILDING (at the round end)', (s): GameState => bTurn(s, 'roundEnd', { freeUpgradesRemaining: 3, freeClaimUsed: false }),
       { type: 'CLAIM_BUILDING', pieceId: 'X', controlModule: 2, fromFreeClaim: true }],
     ['Short Sale', (s): GameState => bTurn(s, 'actions', { hand: ['shortSale'] }),
       { type: 'PLAY_CARD', cardType: 'shortSale', pieceId: 'X' }],

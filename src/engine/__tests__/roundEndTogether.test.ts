@@ -1,5 +1,5 @@
 // The round end taken together (RULES_CHANGES.md #61, rules/roundEndTogether.ts): hand-made cases,
-// one per behaviour. Every player takes their round-end steps at the same time; a free claim waits
+// one per behaviour. Every player takes their round-end steps at the same time; a claim waits
 // for the earlier players who may still claim; a Tesseract is broken down only in turn; Bonus
 // Tesseracts and the victory are settled as if the players had gone one after another.
 // The equivalence with one-at-a-time play over many games is in roundEndEquivalence.test.ts.
@@ -41,6 +41,7 @@ function building(id: string, type: BoardPiece['type'], owner: PlayerId | null, 
   };
 }
 
+/** `credits`: the upgrades of a Mine's upgrade point (the seat's meeple is on it, so it may claim), on top of `freeUpgrades`. */
 interface Seat { hand?: number[]; inventory?: Inv; freeUpgrades?: number; credits?: number }
 
 /**
@@ -61,12 +62,12 @@ function roundEnd(pieces: BoardPiece[], seats: Seat[], record = true): GameState
       ...p,
       controlModules: seats[i]!.hand ?? [1, 2, 4, 5, 6, 7, 8],
       inventory: seats[i]!.inventory ?? inv(),
-      freeUpgradesRemaining: seats[i]!.freeUpgrades ?? 1,
+      freeUpgradesRemaining: (seats[i]!.freeUpgrades ?? 1) + (seats[i]!.credits ?? 0),
       freeUpgradePieceId: null,
-      freeActionCredits: seats[i]!.credits ?? 0,
-      freeClaimUsed: false,
-      meepleOnPieceId: null,
-      meepleSlotIndex: null,
+      freeActionCredits: 0,
+      freeClaimUsed: !seats[i]!.credits,
+      meepleOnPieceId: seats[i]!.credits ? 'mine-1' : null,
+      meepleSlotIndex: seats[i]!.credits ? 1 : null,
     })),
   });
   return record ? withRoundEndRecord(s) : s;
@@ -137,8 +138,8 @@ describe('the round end taken together: who may act', () => {
 });
 
 describe('claims wait in round-end order', () => {
-  // Players 0 and 1 both have Mine credits (2): each may claim the unclaimed Plate Factory u with
-  // module 1 (cost 1) — the first to claim takes it. Player 2 has none.
+  // All three have their meeple on an upgrade point (1 + 2 upgrades): each may claim the unclaimed
+  // Plate Factory u with module 1 (cost 1) — the first to claim takes it.
   const pieces = [building('u', 'plateFact', null, 0, 60), building('v', 'plateFact', null, 0, 63),
     building('a', 'plateFact', 0, 3, 50), building('b', 'plateFact', 1, 3, 53), building('c', 'plateFact', 2, 3, 56)];
   const seats: Seat[] = [{ credits: 2 }, { credits: 2 }, { credits: 2 }];
@@ -163,10 +164,14 @@ describe('claims wait in round-end order', () => {
     expect(code(s, claim(2, 'v'))).toBe('CLAIM_WAITS'); // player 1 may still claim
   });
 
-  it('becomes available when the earlier player spends their Mine credits', () => {
-    const spend = by({ type: 'UPGRADE_BUILDING', pieceId: 'a', oldModule: 3, newModule: 5, fromMineCredit: true } as Action, 0);
-    const s = play(roundEnd(pieces, seats), spend);
-    expect(s.players[0]!.freeActionCredits).toBe(0);
+  it('becomes available when the earlier player has spent all their upgrades, not before', () => {
+    const spend = (from: number, to: number): Action => by({ type: 'UPGRADE_BUILDING', pieceId: 'a', oldModule: from, newModule: to, freeCredits: to - from } as Action, 0);
+    const some = play(roundEnd(pieces, seats), spend(3, 5));
+    expect(some.players[0]!.freeUpgradesRemaining).toBe(1);
+    expect(listed(some, claim(0), 0)).toBe(true);
+    expect(code(some, claim(1))).toBe('CLAIM_WAITS');
+    const s = play(some, spend(5, 6));
+    expect(s.players[0]!.freeUpgradesRemaining).toBe(0);
     expect(listed(s, claim(1), 1)).toBe(true);
     expect(code(s, claim(1))).toBeNull();
   });

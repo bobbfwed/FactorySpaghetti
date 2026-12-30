@@ -628,13 +628,13 @@ export const BONUS_PLAY: PlayExample = {
   steps: [
     {
       caption: '**Blue** raises a Control Module from 9 to 10 with a Mine credit. Blue now has the highest module in play, at least 10: Blue holds The Investor, which counts as a Tesseract.',
-      moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'bpf', oldModule: 9, newModule: 10, fromMineCredit: true } }],
+      moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'bpf', oldModule: 9, newModule: 10, freeCredits: 1 } }],
     },
     {
       caption: 'In **Red**\'s round-end steps Red raises a module from 9 to 11, higher than Blue\'s: The Investor moves to Red, and Blue\'s count drops back.',
       moves: [
         { act: { type: 'END_ACTIONS' } },
-        { act: { type: 'UPGRADE_BUILDING', pieceId: 'rpf', oldModule: 9, newModule: 11, fromMineCredit: true } },
+        { act: { type: 'UPGRADE_BUILDING', pieceId: 'rpf', oldModule: 9, newModule: 11, freeCredits: 2 } },
       ],
     },
   ],

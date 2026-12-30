@@ -51,8 +51,8 @@ describe('mineSlotReward', () => {
     const [m1, m2, m3] = s0.board.filter(p => p.type === 'mine');
     const seats: Partial<Player>[] = [
       { meepleOnPieceId: m1!.id, meepleSlotIndex: 0, inventory: { ore: 5, plate: 0, sphere: 0, tesseract: 0 } },
-      { meepleOnPieceId: m2!.id, meepleSlotIndex: 0, inventory: { ore: 0, plate: 2, sphere: 0, tesseract: 0 }, freeActionCredits: 0 },
-      { meepleOnPieceId: m3!.id, meepleSlotIndex: 1, freeActionCredits: 1 },
+      { meepleOnPieceId: m2!.id, meepleSlotIndex: 0, inventory: { ore: 0, plate: 2, sphere: 0, tesseract: 0 } },
+      { meepleOnPieceId: m3!.id, meepleSlotIndex: 1 },
     ];
     // The round's last player ends their turn in step 4.
     const s: GameState = {
@@ -65,6 +65,8 @@ describe('mineSlotReward', () => {
     expect(after.phase).toBe('roundEnd');
     expect(after.players[0]!.inventory.ore).toBe(6); // 5 + 2, capped
     expect(after.players[1]!.inventory.plate).toBe(3);
-    expect(after.players[2]!.freeActionCredits).toBe(1 + 4);
+    // One amount (#74): 1 per Mine in play, plus the 4 of Mine 3's upgrade point.
+    expect(after.players.map(p => p.freeUpgradesRemaining)).toEqual([3, 3, 3 + 4]);
+    expect(after.players.map(p => p.freeActionCredits)).toEqual([0, 0, 0]);
   });
 });

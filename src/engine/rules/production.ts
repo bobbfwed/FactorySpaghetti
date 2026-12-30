@@ -16,6 +16,7 @@ import {
 import { resolveDirectAdjacency, fillInputsFromAdjacentMines } from './flow';
 import { factoryProduct, canLoadMaterial } from './recipes';
 import { mineSlotReward } from './mineRewards';
+import { startingUpgrades } from './roundEndUpgrades';
 import { hasInputTeleporterOf, supplySlots, teleporterOn } from './teleporters';
 import { buildingOwner } from './ownership';
 
@@ -484,7 +485,7 @@ export function applyEndActions(state: GameState): ActionResult {
   };
 }
 
-// The round is over (every round-end turn finished): the round-end credits lapse, the meeples come
+// The round is over (every round-end turn finished): the round-end upgrades lapse, the meeples come
 // off, and the next round starts with its first player placing a piece. Shared by the last
 // round-end END_ACTIONS and the last finish of a round end taken together (roundEndTogether.ts),
 // which drops its record of the round end here too.
@@ -591,14 +592,13 @@ function collectMeepleBenefits(state: GameState): GameState {
     if (!piece) return player;
 
     if (piece.type === 'mine' && player.meepleSlotIndex !== null) {
-      // Resource point: Mine 1 → 2 ore, Mine 2 → 1 plate, Mine 3 → 1 sphere; upgrade point: the
-      // credits printed on the Mine, 2 / 3 / 4 (mineRewards.ts).
+      // Resource point: Mine 1 → 2 ore, Mine 2 → 1 plate, Mine 3 → 1 sphere (mineRewards.ts). The
+      // upgrade point is counted with the round-end upgrades (upgradePointReward).
       const r = mineSlotReward(state, piece.id, player.meepleSlotIndex);
       if (r?.kind === 'material') {
         const inv = player.inventory;
         return { ...player, inventory: { ...inv, [r.material]: Math.min(inv[r.material] + r.amount, INVENTORY_CAP) } };
       }
-      if (r?.kind === 'credits') return { ...player, freeActionCredits: player.freeActionCredits + r.amount };
     }
 
     // Building output is NOT auto-collected. With a meeple on the building, the
@@ -608,6 +608,14 @@ function collectMeepleBenefits(state: GameState): GameState {
   });
 
   return { ...state, players: newPlayers };
+}
+
+// The upgrades printed on the Mine (2 / 3 / 4, mineRewards.ts) whose upgrade point the player's meeple
+// stands on; 0 when it stands anywhere else.
+function upgradePointReward(state: GameState, player: Player): number {
+  if (player.meepleOnPieceId === null || player.meepleSlotIndex === null) return 0;
+  const r = mineSlotReward(state, player.meepleOnPieceId, player.meepleSlotIndex);
+  return r?.kind === 'credits' ? r.amount : 0;
 }
 
 // ── LOAD_BUILDING_INPUT ───────────────────────────────────────────────────────
@@ -854,7 +862,7 @@ export function applyEndTurn(state: GameState): ActionResult {
     };
   }
 
-  // Round end: collect meeple benefits, then enter roundEnd phase for free upgrades. First the
+  // Round end: collect meeple benefits, then enter the roundEnd phase. First the
   // material on the whole board moves along (RULES_CHANGES.md #65): a Leverage card played after
   // Done with actions in the round's last turn (a Teleporter, a claim) can have left it unsettled,
   // and every round end starts from a settled board, in both round-end procedures alike (#61),
@@ -867,10 +875,9 @@ export function applyEndTurn(state: GameState): ActionResult {
   // Meeples are cleared when the last player's END_ACTIONS transitions to placePiece.
   const newPlayers = afterBenefits.players.map(p => ({
     ...p,
-    freeUpgradesRemaining: afterBenefits.mineCount,
-    freeUpgradePieceId: null as string | null,
+    // 1 per Mine in play and what the Mine's upgrade point gives: one amount, or two in v0.71 (#74).
+    ...startingUpgrades(p, afterBenefits.mineCount, upgradePointReward(afterBenefits, p)),
     meepleOperatedThisRound: false,
-    // freeActionCredits and freeClaimUsed carried over from collectMeepleBenefits (slot 1 grants)
   }));
 
   // Rotate turn order: first player moves to end

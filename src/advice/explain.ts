@@ -11,6 +11,7 @@ import { freeCardComing, oreChoiceFor } from '../engine/rules/cardDeal';
 import { beltEndpointFacesOreExit } from '../engine/rules/flow';
 import { findInputCompletion } from '../engine/rules/production';
 import { mineSlotReward, cappedAmount } from '../engine/rules/mineRewards';
+import { claimBudget } from '../engine/rules/roundEndUpgrades';
 import { mayAddClaim } from '../engine/rules/ownership';
 import { mineBeforeOverstock } from '../engine/rules/pieces';
 import { factoryProduct } from '../engine/rules/recipes';
@@ -630,7 +631,7 @@ function claim(x: X, pieceId: string, module: number, src: 'free' | 'pi' | null)
   const reasons: string[] = [];
   const tags: string[] = ['claim', 'odds'];
   const cost = module - s.mineCount + 1;
-  const pay = src === 'free' ? ` (${uses(cost, p.freeActionCredits, 'Mine credit', 'Mine credits')})` : src === 'pi' ? ` (${uses(cost, s.productionIncreaseBudget, 'Production Increase upgrade', 'Production Increase upgrades')})` : '';
+  const pay = src === 'free' ? ` (${uses(cost, claimBudget(p), 'upgrade', 'upgrades')})` : src === 'pi' ? ` (${uses(cost, s.productionIncreaseBudget, 'Production Increase upgrade', 'Production Increase upgrades')})` : '';
   reasons.push(`${moduleOdds(module, s.mineCount)}${pay}.`);
   if (piece.type === 'tesseractFact' && !buildingsOf(s, me).some(b => b.type === 'tesseractFact')) {
     reasons.push('It is your first Tesseract Factory: the only way to make real Tesseracts.');

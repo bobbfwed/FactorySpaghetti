@@ -4,13 +4,13 @@
 
 /**
  * The version of the rules this engine plays. The printed rulebook is v0.61 (PRINTED_RULES_VERSION);
- * the rules played today, with every change recorded in RULES_CHANGES.md, are called v0.71. It goes up
+ * the rules played today, with every change recorded in RULES_CHANGES.md, are called v0.72. It goes up
  * only when the owner says a change is a new rule, never for a clarification. It is separate from the
  * app version (`version` in package.json, which tracks the digital game) and from RULES_REVISION in
  * session/save.ts (an internal counter for the saved-game rules fingerprint, which changes whenever
  * rule behaviour changes in code). It is not part of saves, the fingerprint or the network protocol.
  */
-export const RULES_VERSION = '0.71';
+export const RULES_VERSION = '0.72';
 
 /** The rules version in the footer of the paper rulebook ("Rules v0.61, 10/20/2025"). */
 export const PRINTED_RULES_VERSION = '0.61';
@@ -182,6 +182,19 @@ export const ROUND_END_CARD: {
    */
   oreInstead: 'none' | 'one' | 'perMine' | 'minesPlusOne';
 } = { enabled: true, oreInstead: 'minesPlusOne' };
+
+// The upgrades of the round end (RULES_CHANGES.md #74; rules/roundEndUpgrades.ts). An object so a
+// simulator variant (`npm run sim -- --import`) can change it for one run, and a test in place; read
+// it at call time.
+export const ROUND_END_UPGRADES: {
+  /**
+   * One amount (rules v0.72): 1 upgrade per Mine in play plus the 2, 3 or 4 of the Mine's upgrade
+   * point the meeple stands on, spent on any of the player's buildings and, only with a meeple on an
+   * upgrade point, on one claim. Off, as in v0.71: the 1 per Mine all go to one building and never pay
+   * for a claim, and the Mine's 2, 3 or 4 are a separate amount.
+   */
+  oneBucket: boolean;
+} = { oneBucket: true };
 export const MAX_CLAIMS_PER_BUILDING = 3;   // Control Modules on one building (all of its one owner's, #57)
 
 // The Tesseracts (Bonus Tesseracts count) a player must show on their own turn to win, per player
