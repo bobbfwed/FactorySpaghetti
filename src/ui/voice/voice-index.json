@@ -1,5 +1,5 @@
 {
-  "version": "ceb58208096b",
+  "version": "e23201379b01",
   "voice": "am_fenrir",
   "speed": 1.15,
   "clips": {
@@ -226,7 +226,18 @@
       "said": "c3971974"
     },
     "intro.30": {
-      "file": "intro.30-ab8dcbcf.mp3",
+      "file": "intro.30-3844e60a.mp3",
+      "text": "Mine credits can also add a Control Module to a building you have already claimed, up to 3 on one building. The building may run when any of its numbers is rolled, so it runs more often.",
+      "ms": 11200,
+      "said": "f819bdc7",
+      "cues": {
+        "add a Control Module": 1460,
+        "up to": 4920,
+        "any of its numbers": 7960
+      }
+    },
+    "intro.31": {
+      "file": "intro.31-ab8dcbcf.mp3",
       "text": "What a building manufactures stays on its output, unless a connection or a Teleporter has taken it away. To collect material manually, your meeple can go on a building you have claimed. At the end of the round, you may collect the material and run the building once yourself, without a roll, paying its Power Tokens as usual.",
       "ms": 18290,
       "said": "11d9952b",
@@ -235,8 +246,8 @@
         "run the building once": 13930
       }
     },
-    "intro.31": {
-      "file": "intro.31-fd6d3056.mp3",
+    "intro.32": {
+      "file": "intro.32-fd6d3056.mp3",
       "text": "In your actions step, you can buy a Teleporter and place it on an input or the output of a building you have claimed. It costs the number of Teleporters on the board plus 1: 1 for the first, 2 for the next, and so on. Each player has 4, and a placed Teleporter stays there.",
       "ms": 17140,
       "said": "d603a1eb",
@@ -245,78 +256,42 @@
         "2 for the next": 11420
       }
     },
-    "intro.32": {
-      "file": "intro.32-79ec3872.mp3",
+    "intro.33": {
+      "file": "intro.33-79ec3872.mp3",
       "text": "A Teleporter on a building's output sends what the building makes straight into your inventory.",
       "ms": 4680
     },
-    "intro.33": {
-      "file": "intro.33-a0781937.mp3",
+    "intro.34": {
+      "file": "intro.34-a0781937.mp3",
       "text": "A Teleporter on an input lets you fill that input from your inventory when the building runs.",
       "ms": 5080
     },
-    "intro.34": {
-      "file": "intro.34-a0fbdfbb.mp3",
+    "intro.35": {
+      "file": "intro.35-a0fbdfbb.mp3",
       "text": "One die is rolled for each Mine on the board. With one Mine, every number from 1 to 6 is equally likely.",
       "ms": 6690,
       "said": "3ce521dd"
     },
-    "intro.35": {
-      "file": "intro.35-5fb2c6b4.mp3",
+    "intro.36": {
+      "file": "intro.36-5fb2c6b4.mp3",
       "text": "With two Mines, 7 comes up most often and 1 never: Control Modules near 7 now run most often.",
       "ms": 7040,
       "said": "fad9a370"
     },
-    "intro.36": {
-      "file": "intro.36-3ed52c8d.mp3",
+    "intro.37": {
+      "file": "intro.37-3ed52c8d.mp3",
       "text": "With three Mines the middle numbers, 10 and 11, come up most often.",
       "ms": 4750,
       "said": "8871c664"
     },
-    "intro.37": {
-      "file": "intro.37-8ff4cae7.mp3",
+    "intro.38": {
+      "file": "intro.38-8ff4cae7.mp3",
       "text": "Leverage cards bend the rules in your favor: extra pieces, free claims, material, Power Tokens. You buy them in your actions step, for the number of Mines + 1, and may play up to 2 a turn.",
       "ms": 13450,
       "said": "d5157e84"
     },
-    "intro.38": {
-      "file": "intro.38-e989d1aa.mp3",
-      "text": "Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
-      "ms": 10040,
-      "said": "7cba0fdb"
-    },
-    "intro.38.few": {
-      "file": "intro.38.few-ab109160.mp3",
-      "text": "Three Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
-      "ms": 10330,
-      "said": "4c2d2b70"
-    },
-    "intro.38.many": {
-      "file": "intro.38.many-3e408fe9.mp3",
-      "text": "Two Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
-      "ms": 10250,
-      "said": "7bfc5a41"
-    },
     "intro.39": {
-      "file": "intro.39-8bf8b45c.mp3",
-      "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8, and is not available with 5 or more players. Factory Empire needs the most buildings claimed, at least 6.",
-      "ms": 14830,
-      "said": "210977a8"
-    },
-    "intro.39.few": {
-      "file": "intro.39.few-600fb415.mp3",
-      "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8. Factory Empire needs the most buildings claimed, at least 6.",
-      "ms": 11890,
-      "said": "5e14cdbf"
-    },
-    "intro.39.many": {
-      "file": "intro.39.many-6252cd83.mp3",
-      "text": "The Investor needs the highest Control Module, at least 10. Factory Empire needs the most buildings claimed, at least 6.",
-      "ms": 8070,
-      "said": "ebd24141"
-    },
-    "intro.40": {
-      "file": "intro.40-aebfa5eb.mp3",
+      "file": "intro.39-aebfa5eb.mp3",
       "text": "The simplest way to manufacture Tesseracts: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.",
       "ms": 12410,
       "said": "dd0057b5",
@@ -327,20 +302,56 @@
         "Belts bring Ore": 9540
       }
     },
-    "intro.41": {
-      "file": "intro.41-369a509f.mp3",
+    "intro.40": {
+      "file": "intro.40-369a509f.mp3",
       "text": "Each factory runs when its number is rolled and pays its Power Tokens. The Plates move on to the Sphere and Tesseract Factories, the Sphere to the Tesseract Factory.",
       "ms": 10310,
       "said": "c245abb3"
     },
-    "intro.42": {
-      "file": "intro.42-239e1917.mp3",
+    "intro.41": {
+      "file": "intro.41-239e1917.mp3",
       "text": "With Ore, a Plate and a Sphere in its inputs, the Tesseract Factory runs for 3 Power Tokens and makes a Tesseract.",
       "ms": 8010,
       "said": "b1dcd384"
     },
+    "intro.42": {
+      "file": "intro.42-e989d1aa.mp3",
+      "text": "Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+      "ms": 10040,
+      "said": "7cba0fdb"
+    },
+    "intro.42.few": {
+      "file": "intro.42.few-ab109160.mp3",
+      "text": "Three Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+      "ms": 10330,
+      "said": "4c2d2b70"
+    },
+    "intro.42.many": {
+      "file": "intro.42.many-3e408fe9.mp3",
+      "text": "Two Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+      "ms": 10250,
+      "said": "7bfc5a41"
+    },
     "intro.43": {
-      "file": "intro.43-6cd68a93.mp3",
+      "file": "intro.43-8bf8b45c.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8, and is not available with 5 or more players. Factory Empire needs the most buildings claimed, at least 6.",
+      "ms": 14830,
+      "said": "210977a8"
+    },
+    "intro.43.few": {
+      "file": "intro.43.few-600fb415.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8. Factory Empire needs the most buildings claimed, at least 6.",
+      "ms": 11890,
+      "said": "5e14cdbf"
+    },
+    "intro.43.many": {
+      "file": "intro.43.many-6252cd83.mp3",
+      "text": "The Investor needs the highest Control Module, at least 10. Factory Empire needs the most buildings claimed, at least 6.",
+      "ms": 8070,
+      "said": "ebd24141"
+    },
+    "intro.44": {
+      "file": "intro.44-6cd68a93.mp3",
       "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, not available with 5 or more players, and claim 6 buildings for Factory Empire.",
       "ms": 11580,
       "said": "80b810c2",
@@ -349,8 +360,8 @@
         "claim 6 buildings": 9350
       }
     },
-    "intro.43.few": {
-      "file": "intro.43.few-fb79ecc0.mp3",
+    "intro.44.few": {
+      "file": "intro.44.few-fb79ecc0.mp3",
       "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, and claim 6 buildings for Factory Empire.",
       "ms": 8860,
       "said": "172b5076",
@@ -359,8 +370,8 @@
         "claim 6 buildings": 6650
       }
     },
-    "intro.43.many": {
-      "file": "intro.43.many-dbb174f4.mp3",
+    "intro.44.many": {
+      "file": "intro.44.many-dbb174f4.mp3",
       "text": "Raise a Control Module to 10 for The Investor, and claim 6 buildings for Factory Empire.",
       "ms": 5640,
       "said": "30a14b01",
@@ -368,26 +379,26 @@
         "claim 6 buildings": 3490
       }
     },
-    "intro.44": {
-      "file": "intro.44-490a056b.mp3",
+    "intro.45": {
+      "file": "intro.45-490a056b.mp3",
       "text": "The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or more players. Bonus Tesseracts count together with the Tesseracts you make.",
       "ms": 9260,
       "said": "05b0705d"
     },
-    "intro.44.few": {
-      "file": "intro.44.few-807bb600.mp3",
+    "intro.45.few": {
+      "file": "intro.45.few-807bb600.mp3",
       "text": "The first player to show 4 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
       "ms": 6930,
       "said": "aac1e5ba"
     },
-    "intro.44.many": {
-      "file": "intro.44.many-3231e4e4.mp3",
+    "intro.45.many": {
+      "file": "intro.45.many-3231e4e4.mp3",
       "text": "The first player to show 3 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
       "ms": 7030,
       "said": "ef296dbf"
     },
-    "intro.45": {
-      "file": "intro.45-d7d09ce8.mp3",
+    "intro.46": {
+      "file": "intro.46-d7d09ce8.mp3",
       "text": "That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions.",
       "ms": 9190,
       "said": "a131fbad"

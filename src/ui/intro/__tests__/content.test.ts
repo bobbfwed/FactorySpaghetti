@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, TELEPORTER_COUNT, cardCost, pieceTemplate, teleporterCost,
+  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN, MAX_CLAIMS_PER_BUILDING, TELEPORTER_COUNT, cardCost, pieceTemplate, teleporterCost,
 } from '../../../engine/config';
 import { applyAction } from '../../../engine/reducer';
 import { adjAt, getRole } from '../../../engine/rules/flow';
@@ -15,7 +15,7 @@ import { startState } from '../../guide/figures/play';
 import { diceOdds, likeliest } from '../../guide/content/facts';
 import { shown } from '../pauses';
 import { buildIntro, introExamples, type BuiltIntro } from '../build';
-import { CARD_EXAMPLES, INTRO, OWN_BUILDING_CAPTION as OWN_BUILDING_SAID, RIVAL_TRIAL, RIVAL_UNCLAIMED, TIGHT, mineExitOrder } from '../content';
+import { CARD_EXAMPLES, INTRO, MORE_MODULES, OWN_BUILDING_CAPTION as OWN_BUILDING_SAID, RIVAL_TRIAL, RIVAL_UNCLAIMED, TIGHT, mineExitOrder } from '../content';
 
 const OWN_BUILDING_CAPTION = shown(OWN_BUILDING_SAID);
 const intro: BuiltIntro = buildIntro(INTRO);
@@ -48,9 +48,9 @@ describe('the introduction builds', () => {
     }
   });
 
-  it('has about 25 to 45 steps, each with a picture, a caption of at most two sentences (more on the pages that need them) and a description', () => {
+  it('has about 25 to 46 steps, each with a picture, a caption of at most two sentences (more on the pages that need them) and a description', () => {
     expect(intro.steps.length).toBeGreaterThanOrEqual(25);
-    expect(intro.steps.length).toBeLessThanOrEqual(45);
+    expect(intro.steps.length).toBeLessThanOrEqual(46);
     for (const s of intro.steps) {
       expect(s.caption.length).toBeGreaterThan(10);
       expect(s.alt.length).toBeGreaterThan(10);
@@ -263,9 +263,32 @@ describe('what the captions say is what the engine does', () => {
     expect(caps[2]).toBe('The upgrade point gives Mine credits: upgrades for the end of the round. 2 upgrades on the first Mine, 3 on the second and 4 on the third Mine. Apart from Leverage cards, they are the only way to claim another building.');
   });
 
+  it('up to 3 Control Modules on one building, right after the Mine credits: each is paid with them, any of the numbers runs it, a fourth is refused', () => {
+    const ids = INTRO.map(s => s.id);
+    expect(ids.slice(ids.indexOf('meeple'), ids.indexOf('meeple') + 3)).toEqual(['meeple', 'more-modules', 'meeple-own']);
+    const step = intro.steps.find(s => s.sceneId === 'more-modules')!;
+    expect(step.caption).toBe('Mine credits can also add a Control Module to a building you have already claimed, up to 3 on one building. The building may run when any of its numbers is rolled, so it runs more often.');
+    expect(MORE_MODULES).toHaveLength(MAX_CLAIMS_PER_BUILDING);
+    const pic = step.picture as { board: number; first: number; last: number };
+    const runs = intro.boards[pic.board]!.timeline.steps.slice(pic.first, pic.last + 1);
+    expect(runs.map(r => piece(r.after, 'pf').claims.map(c => c.controlModule))).toEqual([[3, 2], [3, 2, 1], [3, 2, 1], [3, 2, 1]]);
+    // The credits are the first Mine's, and each claim takes its price from them.
+    for (const [i, m] of [2, 1].entries()) {
+      expect(runs[i]!.from.players[0]!.freeActionCredits).toBe(MINE_UPGRADE_REWARDS[0]);
+      expect(runs[i]!.after.players[0]!.freeActionCredits).toBe(MINE_UPGRADE_REWARDS[0]! - m);
+    }
+    expect(piece(runs[3]!.after, 'pf').output!.slots).toEqual(['plate']);
+    for (const m of MORE_MODULES) {
+      const rolled = applyAction(runs[2]!.from, { type: 'ROLL_DICE', rolls: [m] });
+      expect(rolled.ok && rolled.state.pendingFactoryOps.length).toBe(1);
+    }
+    const more = { ...runs[1]!.after, players: runs[1]!.after.players.map(p => ({ ...p, freeActionCredits: 9, freeClaimUsed: false })) };
+    const fourth = applyAction(more, { type: 'CLAIM_BUILDING', pieceId: 'pf', controlModule: 5, fromFreeClaim: true });
+    expect(fourth.ok ? 'ok' : fourth.error.code).toBe('TOO_MANY_CLAIMS');
+  });
+
   it('the meeple on your own building: placed there, then at the round end the output is collected and the building run without a roll', () => {
-    const steps = intro.steps.filter(s => s.sceneId === 'meeple');
-    const own = steps[steps.length - 1]!;
+    const own = intro.steps.find(s => s.sceneId === 'meeple-own')!;
     expect(own.caption).toBe(OWN_BUILDING_CAPTION);
     const pic = own.picture as { board: number; first: number; last: number };
     const runs = intro.boards[pic.board]!.timeline.steps.slice(pic.first, pic.last + 1);

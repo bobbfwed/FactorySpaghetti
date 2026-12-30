@@ -11,7 +11,7 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 **Better**
 - In Regolith Colony and Frost Moon, a barrier now also stands between two buildings that line up but cannot use each other's material, such as a Sphere Factory's output against a Plate Factory's input. A barrier always means: these ends don't connect.
 - In Regolith Colony and Frost Moon, a claimed building shows its owner's color on the building itself, and a Power Plant is now a field of solar panels.
-- The introduction explains several things more clearly: what a building does and where its input is, how a Sphere is made, that what a building makes stays on its output until a connection, a Teleporter or your meeple takes it away, that materials are what you pay with, and what a Teleporter costs and looks like.
+- The introduction explains several things more clearly: what a building does and where its input is, how a Sphere is made, that what a building makes stays on its output until a connection, a Teleporter or your meeple takes it away, that materials are what you pay with, and what a Teleporter costs and looks like. A new page shows that a building can carry up to 3 of your Control Modules, and the simple strategy now comes before the Bonus Tesseracts.
 - The voice of the introduction pauses after every sentence and between the parts of a list, so there is time to take in each idea.
 - The network check page shows how fast each helper server is and which one the game uses.
 

@@ -104,8 +104,8 @@ describe('the captions are read aloud', () => {
     }
   });
 
-  it('the strategy comes after the Bonus Tesseracts and before How you win', () => {
+  it('the strategy comes before the Bonus Tesseracts (the owner, 2026-12-29), which are explained and then won, before How you win', () => {
     const ids = INTRO.map(s => s.id);
-    expect(ids.slice(ids.indexOf('bonuses'), ids.indexOf('bonuses') + 4)).toEqual(['bonuses', 'strategy', 'bonus-how', 'win']);
+    expect(ids.slice(ids.indexOf('strategy'), ids.indexOf('strategy') + 4)).toEqual(['strategy', 'bonuses', 'bonus-how', 'win']);
   });
 });

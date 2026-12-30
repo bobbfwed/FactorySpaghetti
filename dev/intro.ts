@@ -12,6 +12,7 @@
 import '../src/app/style.css';
 import '../src/ui/app.css';
 import '../src/ui/game/game.css';
+import '../src/ui/game/tesseracts.css';
 import type { Motion } from '../src/ui/guide/figures/player';
 import { buildIntro } from '../src/ui/intro/build';
 import { INTRO } from '../src/ui/intro/content';

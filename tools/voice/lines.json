@@ -177,6 +177,16 @@
   },
   {
     "id": "intro.30",
+    "text": "Mine credits can also add a Control Module to a building you have already claimed, up to 3 on one building. The building may run when any of its numbers is rolled, so it runs more often.",
+    "say": "Mine credits can also add a Control Module to a building you have already claimed, {0.5}up to 3 on one building. {0.6}The building may run when any of its numbers is rolled, {0.4}so it runs more often.",
+    "cues": [
+      "add a Control Module",
+      "up to",
+      "any of its numbers"
+    ]
+  },
+  {
+    "id": "intro.31",
     "text": "What a building manufactures stays on its output, unless a connection or a Teleporter has taken it away. To collect material manually, your meeple can go on a building you have claimed. At the end of the round, you may collect the material and run the building once yourself, without a roll, paying its Power Tokens as usual.",
     "say": "What a building manufactures stays on its output, {0.4}unless a connection or a Teleporter has taken it away. {0.6}To collect material manually, {0.4}your meeple can go on a building you have claimed. {0.6}At the end of the round, {0.4}you may collect the material {0.4}and run the building once yourself, {0.4}without a roll, {0.4}paying its Power Tokens as usual.",
     "cues": [
@@ -185,7 +195,7 @@
     ]
   },
   {
-    "id": "intro.31",
+    "id": "intro.32",
     "text": "In your actions step, you can buy a Teleporter and place it on an input or the output of a building you have claimed. It costs the number of Teleporters on the board plus 1: 1 for the first, 2 for the next, and so on. Each player has 4, and a placed Teleporter stays there.",
     "say": "In your actions step, {0.4}you can buy a Teleporter {0.4}and place it on an input or the output of a building you have claimed. {0.6}It costs the number of Teleporters on the board plus 1: {0.5}1 for the first, {0.4}2 for the next, {0.4}and so on. {0.6}Each player has 4, {0.4}and a placed Teleporter stays there.",
     "cues": [
@@ -194,65 +204,35 @@
     ]
   },
   {
-    "id": "intro.32",
+    "id": "intro.33",
     "text": "A Teleporter on a building's output sends what the building makes straight into your inventory."
   },
   {
-    "id": "intro.33",
+    "id": "intro.34",
     "text": "A Teleporter on an input lets you fill that input from your inventory when the building runs."
   },
   {
-    "id": "intro.34",
+    "id": "intro.35",
     "text": "One die is rolled for each Mine on the board. With one Mine, every number from 1 to 6 is equally likely.",
     "say": "One die is rolled for each Mine on the board. {0.6}With one Mine, {0.4}every number from 1 to 6 is equally likely."
   },
   {
-    "id": "intro.35",
+    "id": "intro.36",
     "text": "With two Mines, 7 comes up most often and 1 never: Control Modules near 7 now run most often.",
     "say": "With two Mines, {0.4}7 comes up most often {0.4}and 1 never: {0.5}Control Modules near 7 now run most often."
   },
   {
-    "id": "intro.36",
+    "id": "intro.37",
     "text": "With three Mines the middle numbers, 10 and 11, come up most often.",
     "say": "With three Mines {0.4}the middle numbers, {0.4}10 and 11, {0.4}come up most often."
   },
   {
-    "id": "intro.37",
+    "id": "intro.38",
     "text": "Leverage cards bend the rules in your favor: extra pieces, free claims, material, Power Tokens. You buy them in your actions step, for the number of Mines + 1, and may play up to 2 a turn.",
     "say": "Leverage cards bend the rules in your favor: {0.5}extra pieces, {0.4}free claims, {0.4}material, {0.4}Power Tokens. {0.6}You buy them in your actions step, {0.4}for the number of Mines + 1, {0.4}and may play up to 2 a turn."
   },
   {
-    "id": "intro.38",
-    "text": "Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
-    "say": "Bonus Tesseracts each count as one Tesseract toward winning {0.4}but cannot be spent. {0.6}Only one player holds each, {0.4}and it moves as soon as another player does better."
-  },
-  {
-    "id": "intro.38.few",
-    "text": "Three Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
-    "say": "Three Bonus Tesseracts each count as one Tesseract toward winning {0.4}but cannot be spent. {0.6}Only one player holds each, {0.4}and it moves as soon as another player does better."
-  },
-  {
-    "id": "intro.38.many",
-    "text": "Two Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
-    "say": "Two Bonus Tesseracts each count as one Tesseract toward winning {0.4}but cannot be spent. {0.6}Only one player holds each, {0.4}and it moves as soon as another player does better."
-  },
-  {
     "id": "intro.39",
-    "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8, and is not available with 5 or more players. Factory Empire needs the most buildings claimed, at least 6.",
-    "say": "The Investor needs the highest Control Module, {0.4}at least 10. {0.7}Belt Weaver needs the longest belt chain, {0.4}at least 8, {0.4}and is not available with 5 or more players. {0.7}Factory Empire needs the most buildings claimed, {0.4}at least 6."
-  },
-  {
-    "id": "intro.39.few",
-    "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8. Factory Empire needs the most buildings claimed, at least 6.",
-    "say": "The Investor needs the highest Control Module, {0.4}at least 10. {0.7}Belt Weaver needs the longest belt chain, {0.4}at least 8. {0.7}Factory Empire needs the most buildings claimed, {0.4}at least 6."
-  },
-  {
-    "id": "intro.39.many",
-    "text": "The Investor needs the highest Control Module, at least 10. Factory Empire needs the most buildings claimed, at least 6.",
-    "say": "The Investor needs the highest Control Module, {0.4}at least 10. {0.7}Factory Empire needs the most buildings claimed, {0.4}at least 6."
-  },
-  {
-    "id": "intro.40",
     "text": "The simplest way to manufacture Tesseracts: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.",
     "say": "The simplest way to manufacture Tesseracts: {0.5}two Plate Factories, {0.5}a Sphere Factory {0.5}and a Tesseract Factory, {0.4}each feeding the next. {0.6}Belts bring Ore from the Mine where no exit touches.",
     "cues": [
@@ -263,17 +243,47 @@
     ]
   },
   {
-    "id": "intro.41",
+    "id": "intro.40",
     "text": "Each factory runs when its number is rolled and pays its Power Tokens. The Plates move on to the Sphere and Tesseract Factories, the Sphere to the Tesseract Factory.",
     "say": "Each factory runs when its number is rolled {0.4}and pays its Power Tokens. {0.6}The Plates move on to the Sphere and Tesseract Factories, {0.5}the Sphere to the Tesseract Factory."
   },
   {
-    "id": "intro.42",
+    "id": "intro.41",
     "text": "With Ore, a Plate and a Sphere in its inputs, the Tesseract Factory runs for 3 Power Tokens and makes a Tesseract.",
     "say": "With Ore, {0.4}a Plate {0.4}and a Sphere in its inputs, {0.4}the Tesseract Factory runs for 3 Power Tokens {0.4}and makes a Tesseract."
   },
   {
+    "id": "intro.42",
+    "text": "Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+    "say": "Bonus Tesseracts each count as one Tesseract toward winning {0.4}but cannot be spent. {0.6}Only one player holds each, {0.4}and it moves as soon as another player does better."
+  },
+  {
+    "id": "intro.42.few",
+    "text": "Three Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+    "say": "Three Bonus Tesseracts each count as one Tesseract toward winning {0.4}but cannot be spent. {0.6}Only one player holds each, {0.4}and it moves as soon as another player does better."
+  },
+  {
+    "id": "intro.42.many",
+    "text": "Two Bonus Tesseracts each count as one Tesseract toward winning but cannot be spent. Only one player holds each, and it moves as soon as another player does better.",
+    "say": "Two Bonus Tesseracts each count as one Tesseract toward winning {0.4}but cannot be spent. {0.6}Only one player holds each, {0.4}and it moves as soon as another player does better."
+  },
+  {
     "id": "intro.43",
+    "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8, and is not available with 5 or more players. Factory Empire needs the most buildings claimed, at least 6.",
+    "say": "The Investor needs the highest Control Module, {0.4}at least 10. {0.7}Belt Weaver needs the longest belt chain, {0.4}at least 8, {0.4}and is not available with 5 or more players. {0.7}Factory Empire needs the most buildings claimed, {0.4}at least 6."
+  },
+  {
+    "id": "intro.43.few",
+    "text": "The Investor needs the highest Control Module, at least 10. Belt Weaver needs the longest belt chain, at least 8. Factory Empire needs the most buildings claimed, at least 6.",
+    "say": "The Investor needs the highest Control Module, {0.4}at least 10. {0.7}Belt Weaver needs the longest belt chain, {0.4}at least 8. {0.7}Factory Empire needs the most buildings claimed, {0.4}at least 6."
+  },
+  {
+    "id": "intro.43.many",
+    "text": "The Investor needs the highest Control Module, at least 10. Factory Empire needs the most buildings claimed, at least 6.",
+    "say": "The Investor needs the highest Control Module, {0.4}at least 10. {0.7}Factory Empire needs the most buildings claimed, {0.4}at least 6."
+  },
+  {
+    "id": "intro.44",
     "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, not available with 5 or more players, and claim 6 buildings for Factory Empire.",
     "say": "Raise a Control Module to 10 for The Investor, {0.7}join 8 belts in one chain for Belt Weaver, {0.4}not available with 5 or more players, {0.7}and claim 6 buildings for Factory Empire.",
     "cues": [
@@ -282,7 +292,7 @@
     ]
   },
   {
-    "id": "intro.43.few",
+    "id": "intro.44.few",
     "text": "Raise a Control Module to 10 for The Investor, join 8 belts in one chain for Belt Weaver, and claim 6 buildings for Factory Empire.",
     "say": "Raise a Control Module to 10 for The Investor, {0.7}join 8 belts in one chain for Belt Weaver, {0.7}and claim 6 buildings for Factory Empire.",
     "cues": [
@@ -291,7 +301,7 @@
     ]
   },
   {
-    "id": "intro.43.many",
+    "id": "intro.44.many",
     "text": "Raise a Control Module to 10 for The Investor, and claim 6 buildings for Factory Empire.",
     "say": "Raise a Control Module to 10 for The Investor, {0.7}and claim 6 buildings for Factory Empire.",
     "cues": [
@@ -299,22 +309,22 @@
     ]
   },
   {
-    "id": "intro.44",
+    "id": "intro.45",
     "text": "The first player to show 4 Tesseracts on their own turn wins, or 3 with 5 or more players. Bonus Tesseracts count together with the Tesseracts you make.",
     "say": "The first player to show 4 Tesseracts on their own turn wins, {0.4}or 3 with 5 or more players. {0.6}Bonus Tesseracts count together with the Tesseracts you make."
   },
   {
-    "id": "intro.44.few",
+    "id": "intro.45.few",
     "text": "The first player to show 4 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
     "say": "The first player to show 4 Tesseracts on their own turn wins. {0.6}Bonus Tesseracts count together with the Tesseracts you make."
   },
   {
-    "id": "intro.44.many",
+    "id": "intro.45.many",
     "text": "The first player to show 3 Tesseracts on their own turn wins. Bonus Tesseracts count together with the Tesseracts you make.",
     "say": "The first player to show 3 Tesseracts on their own turn wins. {0.6}Bonus Tesseracts count together with the Tesseracts you make."
   },
   {
-    "id": "intro.45",
+    "id": "intro.46",
     "text": "That is all you need to start. The game guide (the book button) explains every rule, and Tutorial mode suggests a move at each of your decisions.",
     "say": "That is all you need to start. {0.6}The game guide {0.4}(the book button) {0.4}explains every rule, {0.4}and Tutorial mode suggests a move at each of your decisions."
   },

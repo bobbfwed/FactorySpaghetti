@@ -5,7 +5,7 @@
 // engine's config, so a tuning change cannot leave the introduction wrong without a test failing.
 
 import {
-  FACTORY_POWER_COST, MATERIAL_VALUES, TELEPORTER_COUNT, teleporterCost, MAX_CARDS_PLAYED_PER_TURN, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD,
+  FACTORY_POWER_COST, MATERIAL_VALUES, MAX_CLAIMS_PER_BUILDING, TELEPORTER_COUNT, teleporterCost, MAX_CARDS_PLAYED_PER_TURN, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD,
   POWER_TOKEN_CAP, STARTING_POWER_TOKENS, cardCost, pieceTemplate,
   type CardType, type Material,
 } from '../../engine/config';
@@ -147,6 +147,18 @@ const OWN_BUILDING_START: PlayStart = {
   scene: { pieces: [MINE, { id: 'pf', type: 'plateFact', q: -1, r: 0, rot: 3, claims: [[0, 3]], input: ['ore'], output: ['plate'] }] },
   turn: { seat: 0, phase: 'placeMeeple', order: [1, 0] },
 };
+/**
+ * Several Control Modules on one building (the owner, 2026-12-29; RULES.md "One owner per building":
+ * up to 3, all of one player). Blue's Plate Factory gets a second and, in another round, a third, each
+ * paid with the first Mine's credits (one claim a round); then Red's roll of the second one runs it.
+ */
+export const MORE_MODULES = [3, 2, 1] as const;
+const moreModulesStart = (n: number): PlayStart => ({
+  scene: { pieces: [MINE, { id: 'pf', type: 'plateFact', q: PF_AT.q, r: PF_AT.r, rot: PF_AT.rot, claims: MORE_MODULES.slice(0, n).map(m => [0, m] as const), input: ['ore'] }] },
+  turn: { seat: 0, phase: 'roundEnd', order: [1, 0] },
+  players: [{ credits: MINE_UPGRADE_REWARDS[0]! }],
+});
+export const MORE_MODULES_CAPTION = `Mine credits can also add a Control Module to a building you have already claimed, ${ITEM}up to ${MAX_CLAIMS_PER_BUILDING} on one building. The building may run when any of its numbers is rolled, ${BRIEF}so it runs more often.`;
 /** The meeple on your own building (RULES.md: production stays in the output; round-end collect and run). */
 export const OWN_BUILDING_CAPTION = `What a building manufactures stays on its output, ${BRIEF}unless a connection or a Teleporter has taken it away. To collect material manually, ${BRIEF}your meeple can go on a building you have claimed. At the end of the round, ${BRIEF}you may collect the material ${BRIEF}and run the building once yourself, ${BRIEF}without a roll, ${BRIEF}paying its Power Tokens as usual.`;
 /** What a building makes waits on its output (the owner, 2026-12-28; RULES.md: uncollected output remains in the buffer). */
@@ -551,11 +563,44 @@ const SCENES: readonly IntroScene[] = [
         alt: `Another round: Blue's meeple goes on the upgrade point, the round ends and Blue has ${MINE_UPGRADE_REWARDS[0]} Mine credits.`,
         parts: [{ jump: MEEPLE_START, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 1 } }, { act: { type: 'END_TURN' } }] }],
       },
+    ],
+  },
+  {
+    // Right after the page on Mine credits, which pay for it.
+    id: 'more-modules',
+    title: 'More Control Modules',
+    board: {
+      start: moreModulesStart(1),
+      portraitTurn: 1.5,
+      side: { player: 0, tray: true, holdings: [0], roll: true },
+      throwDice: { q: 1, r: 1, from: { q: 2, r: 1 }, ...INTRO_DIE },
+    },
+    steps: [{
+      caption: MORE_MODULES_CAPTION,
+      alt: `Control Module ${MORE_MODULES[1]} travels from Blue's tray onto the Plate Factory beside Control Module ${MORE_MODULES[0]}, and in another round Control Module ${MORE_MODULES[2]} too. Then Red rolls a ${MORE_MODULES[1]} and Blue runs the factory: a Plate is made.`,
+      parts: [
+        { moves: [{ act: { type: 'CLAIM_BUILDING', pieceId: 'pf', controlModule: MORE_MODULES[1], fromFreeClaim: true } }], cue: 'add a Control Module' },
+        { jump: moreModulesStart(2), moves: [{ act: { type: 'CLAIM_BUILDING', pieceId: 'pf', controlModule: MORE_MODULES[2], fromFreeClaim: true } }], cue: 'up to' },
+        { turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [MORE_MODULES[1]] } }], cue: 'any of its numbers' },
+        { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pf', ownerId: 0 }, seat: 0 }] },
+      ],
+    }],
+  },
+  {
+    id: 'meeple-own',
+    title: 'The meeple',
+    board: {
+      start: OWN_BUILDING_START,
+      turn: 3,
+      portraitTurn: 1.5,
+      side: { player: 0, holdings: [0], upgrades: true },
+    },
+    steps: [
       {
         caption: OWN_BUILDING_CAPTION,
         alt: 'Blue\'s meeple goes on Blue\'s Plate Factory, which holds a Plate in its output. At the end of the round Blue collects the Plate and runs the factory once: a new Plate comes out.',
         parts: [
-          { jump: OWN_BUILDING_START, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'pf' } }, { act: { type: 'END_TURN' } }] },
+          { moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'pf' } }, { act: { type: 'END_TURN' } }] },
           { moves: [{ act: { type: 'COLLECT_OUTPUT', pieceId: 'pf' } }], cue: 'you may collect the material' },
           { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pf' } }], cue: 'run the building once' },
         ],
@@ -644,26 +689,6 @@ const SCENES: readonly IntroScene[] = [
     }],
   },
   {
-    // The Bonus Tesseracts and how to win, again at the end (the owner, 2026-12-23), for the
-    // game's number of players (winning.ts): each step has words for 2 to 4 and for 5 or 6 players.
-    id: 'bonuses',
-    title: 'Bonus Tesseracts',
-    steps: [
-      {
-        caption: bonusCaption('any'),
-        alt: bonusAlt('any'),
-        flat: { k: 'bonuses' },
-        variants: { few: { caption: bonusCaption('few'), alt: bonusAlt('few') }, many: { caption: bonusCaption('many'), alt: bonusAlt('many') } },
-      },
-      {
-        caption: bonusRulesCaption('any'),
-        alt: shown(bonusRulesCaption('any')),
-        flat: { k: 'bonusRules' },
-        variants: { few: { caption: bonusRulesCaption('few'), alt: shown(bonusRulesCaption('few')) }, many: { caption: bonusRulesCaption('many'), alt: shown(bonusRulesCaption('many')) } },
-      },
-    ],
-  },
-  {
     // A simple strategy (the owner, 2026-12-23; strategy.ts): a factory line from the Mine to a
     // Tesseract, built up as it is named, then each run one roll of the die.
     id: 'strategy',
@@ -698,6 +723,26 @@ const SCENES: readonly IntroScene[] = [
         alt: `Red rolls a ${STRATEGY_MODULES.tf}: Blue runs the Tesseract Factory, and a Tesseract appears at its output.`,
         parts: [{ turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [STRATEGY_MODULES.tf] } }] },
           { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'tf', ownerId: 0 }, seat: 0 }] }],
+      },
+    ],
+  },
+  {
+    // The Bonus Tesseracts and how to win (the owner, 2026-12-23; after the strategy, 2026-12-29), for the
+    // game's number of players (winning.ts): each step has words for 2 to 4 and for 5 or 6 players.
+    id: 'bonuses',
+    title: 'Bonus Tesseracts',
+    steps: [
+      {
+        caption: bonusCaption('any'),
+        alt: bonusAlt('any'),
+        flat: { k: 'bonuses' },
+        variants: { few: { caption: bonusCaption('few'), alt: bonusAlt('few') }, many: { caption: bonusCaption('many'), alt: bonusAlt('many') } },
+      },
+      {
+        caption: bonusRulesCaption('any'),
+        alt: shown(bonusRulesCaption('any')),
+        flat: { k: 'bonusRules' },
+        variants: { few: { caption: bonusRulesCaption('few'), alt: shown(bonusRulesCaption('few')) }, many: { caption: bonusRulesCaption('many'), alt: shown(bonusRulesCaption('many')) } },
       },
     ],
   },

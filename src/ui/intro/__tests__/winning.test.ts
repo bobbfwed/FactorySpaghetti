@@ -117,6 +117,6 @@ describe('the introduction for the number of players', () => {
 
   it('the new pages come after "Leverage cards" and before "Ready to play"', () => {
     const ids = INTRO.map(s => s.id);
-    expect(ids.slice(ids.indexOf('cards'))).toEqual(['cards', 'bonuses', 'strategy', 'bonus-how', 'win', 'close']);
+    expect(ids.slice(ids.indexOf('cards'))).toEqual(['cards', 'strategy', 'bonuses', 'bonus-how', 'win', 'close']);
   });
 });

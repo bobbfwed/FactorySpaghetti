@@ -213,7 +213,7 @@ Rules that follow from this:
   stays on a building's output, pauses in the voice, the order on the material value pages), and a fifth on the same day (slower amounts on its Power Plant page, what
   the material values are for). On 2026-12-29 the owner had more changes made with "Keep on 0.2.06": clearer
   pages and pauses in the introduction, the owner's colour on the buildings of the 3D looks, and Power Plants as
-  solar fields (a local commit that had raised the number to 0.2.7 was taken back before it was pushed). These pushes have
+  solar fields (a local commit that had raised the number to 0.2.7 was taken back before it was pushed). Later that day came new README pictures (no product code) and, again "keep in 0.2.06", an introduction page on up to 3 Control Modules on a building, with the strategy pages before the Bonus Tesseracts. These pushes have
   product code without a bump. The tag `v0.2.06` stays on the first commit. From then on the steps above apply with no exception:
   the next release is 0.2.7.
 
