@@ -210,6 +210,17 @@ describe('one time limit per seat', () => {
     t.host.dispose();
   });
 
+  it('the full time also when the waiting player gives the claim up by spending every upgrade', async () => {
+    const t = await table(roundEndGame(p => (p.id === CAL ? {} : { ...mayClaim, freeUpgradesRemaining: 2 })), { roundEndTimeoutMs: 180_000 });
+    const t0 = t.sched.now();
+    expect(t.host.room.roundEndDeadlines).toEqual([t0 + 180_000, null, t0 + 180_000]);
+    await t.sched.advance(5_000);
+    expect(await t.bea.client.act(up('b', 3, 5))).toEqual({ ok: true });
+    await settle();
+    expect(t.host.room.roundEndDeadlines).toEqual([t0 + 180_000, t0 + 185_000, t0 + 180_000]);
+    t.host.dispose();
+  });
+
   it('bots have none, and with the limit switched off nobody has one', async () => {
     const withBot = await table(roundEndGame(), {}, 'bot');
     await withBot.sched.flushDue();

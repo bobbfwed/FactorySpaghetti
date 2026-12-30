@@ -6,6 +6,7 @@
 import type { Action } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { applyAction, legalActions } from '../engine/reducer';
+import { claimWaitsFor } from '../engine/rules/roundEndTogether';
 import { listedForm } from '../engine/rules/legalActions';
 import { adjAt, getRole } from '../engine/rules/flow';
 import { chooseAction as smartBot } from '../bots/greedyBot';
@@ -109,6 +110,9 @@ function compute(real: GameState, me: PlayerId, opts: AdviseOptions): Advice | n
   const awaited = othersDeciding(real, me).length > 0;
   const raw = smartBot(awaited ? { ...state, pendingFactoryOps: [] } : state, me);
   if (awaited && raw.type === 'END_ACTIONS') return null;
+  // The same at a round end while my claim waits for an earlier player: it is not listed yet, so a bot
+  // that only wants to claim finds nothing to do (the host does not ask it then). No tip until it is free.
+  if (raw.type === 'END_ACTIONS' && state.phase === 'roundEnd' && claimWaitsFor(state, me) !== null) return null;
   // Going back a step (to the actions, or to place the piece or the meeple again) is a digital-game allowance, never advice.
   if (raw.type === 'UNDO_END_ACTIONS' || raw.type === 'UNDO_PLACE_PIECE' || raw.type === 'UNDO_PLACE_MEEPLE') return null;
   // Nor is loading an Ore that a Mine brings by itself (the bot does not make this move today).

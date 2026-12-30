@@ -1175,7 +1175,9 @@ export class HostSession {
     if (source === 'human' && togetherRoundEnd(game)) {
       // A round end taken together: only this seat's own limit is touched (#61).
       const t = this.seatTimers.get(seat);
-      this.seatMoved.set(seat, { round: game.round, left: t ? t.deadline - this.sched.now() : 0 });
+      // With no limit running (its claim waited) the next one is a full one.
+      if (t) this.seatMoved.set(seat, { round: game.round, left: t.deadline - this.sched.now() });
+      else this.seatMoved.delete(seat);
       this.clearSeatTimer(seat);
     } else if (source === 'human' && (game.phase === 'roundEnd' || game.phase === 'cardDeal') && activeSeat(game) === seat) {
       // (Also a piece of a free Overstock Supplies placed between the rounds, #63.)

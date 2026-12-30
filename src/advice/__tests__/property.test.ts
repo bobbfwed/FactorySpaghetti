@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
 import type { GameState, PlayerId } from '../../engine/state';
-import { applyAction, createGame, isListedMove, sameMove } from '../../engine';
+import { applyAction, claimWaitsFor, createGame, isListedMove, sameMove } from '../../engine';
 import { chooseAction as smartBot } from '../../bots/greedyBot';
 import { diceRngFromSeed, rollDice } from '../../session/dice';
 import { PlayController } from '../../play';
@@ -95,6 +95,8 @@ describe('tutorial mode over seeded Smart Bot games', () => {
           if (!decides) { expect(adv).toBeNull(); continue; }
           // While others still decide about their activated buildings there may be nothing to suggest yet (awaited.test.ts).
           if (adv === null && othersDeciding(s, p).length > 0) continue;
+          // Nor while this player's claim waits for an earlier player (claimWaits.test.ts).
+          if (adv === null && claimWaitsFor(s, p) !== null) continue;
           expect(adv).not.toBeNull();
           const a = adv!;
           decisions++;
