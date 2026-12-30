@@ -8,7 +8,11 @@ Changes to how the game is played (the rules) are listed separately in [RULES_CH
 
 ## 0.2.07 · 30 December 2026
 
+This release plays rules v0.72: see RULES_CHANGES.md, #74.
+
 **New**
+- At the end of a round all your upgrades are one amount: one for each Mine, plus those of a Mine's upgrade point if your meeple is there. Spend them on any of your buildings, in any order. With your meeple on an upgrade point you may also claim one building with them.
+- **Move meeple**: after placing your meeple you have 10 seconds to pick it up again and place it somewhere else, before the turn ends.
 - The introduction has an **Autoplay** button: it goes through the pages by itself, with a short pause between them. The start menu says how long it takes: about 9 minutes.
 - The introduction explains the four steps of a turn, and that placing a building does not make it yours: you claim it with a Mine's upgrade point or a Leverage card.
 

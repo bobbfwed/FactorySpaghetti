@@ -64,7 +64,7 @@ More screens of the built game are in [docs/screens](docs/screens); the converte
 
 ## Release history
 
-- **0.2.07** (30 December 2026): the introduction can play by itself and explains the steps of a turn; at the end of a round, a move no longer shortens your time.
+- **0.2.07** (30 December 2026): at the end of a round all upgrades are one amount to spend as you like (rules v0.72), and the introduction can play by itself.
 - **0.2.06** (26 December 2026): a significantly improved introduction for new players; in the two 3D worlds, buildings show their owner's color, Power Plants are solar fields, and a barrier also shows where two buildings line up but cannot use each other's material.
 - **0.2.05** (25 December 2026): three new looks of the board (one like printed cardboard, two 3D worlds), chosen by the host for everyone at the table; new games start with Regolith Colony.
 - **0.2.04** (23 December 2026): the board piece just placed can be taken back until you roll; belts no longer hide Control Modules; a quick second tap no longer ends your actions.
