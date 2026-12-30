@@ -182,19 +182,19 @@ export const CLAIM_PLAY: PlayExample = {
   side: { player: 0, tray: true, upgrades: true },
   steps: [
     {
-      caption: 'The last turn of the round: **Blue** places the meeple on the first Mine\'s upgrade point. The round ends: Blue gets 2 Mine credits, and every player gets 1 free upgrade (one per Mine).',
+      caption: 'The last turn of the round: **Blue** places the meeple on the first Mine\'s upgrade point. The round ends: everyone gets 1 upgrade (1 per Mine), and Blue 2 more from the upgrade point: Blue has **3 upgrades**.',
       moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 1 } }, { act: { type: 'END_TURN' } }],
     },
     {
-      caption: 'In the round-end steps Blue claims the Sphere Factory with Control Module 2. It costs 2 − 1 Mine + 1 = **2** Mine credits.',
+      caption: 'With the meeple on an upgrade point Blue may claim one building: the Sphere Factory, with Control Module 2. It costs 2 − 1 Mine + 1 = **2** upgrades.',
       moves: [{ act: { type: 'CLAIM_BUILDING', pieceId: 'sf', controlModule: 2, fromFreeClaim: true } }],
     },
     {
-      caption: 'Blue upgrades the Power Plant from 4 to 5 with the free upgrade: it costs the difference, **1**. Module 4 goes back to the tray.',
+      caption: 'Blue upgrades the Power Plant from 4 to 5 with the upgrade that is left: it costs the difference, **1**. Module 4 goes back to the tray.',
       moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'pp', oldModule: 4, newModule: 5, freeCredits: 1 } }],
     },
     {
-      caption: 'Later in the game the second Mine is in play. Blue\'s meeple goes on its upgrade point: 3 Mine credits, and 2 free upgrades for everyone. Control Module 1 is grayed: a 1 can no longer be rolled.',
+      caption: 'Later in the game the second Mine is in play. Blue\'s meeple goes on its upgrade point: 2 upgrades, as everyone gets, and 3 more: **5 upgrades**. Control Module 1 is grayed: a 1 can no longer be rolled.',
       jump: {
         scene: {
           pieces: [
@@ -213,11 +213,11 @@ export const CLAIM_PLAY: PlayExample = {
       moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-2', slotIndex: 1 } }, { act: { type: 'END_TURN' } }],
     },
     {
-      caption: 'With two Mines a claim costs less: Control Module 2 on the Tesseract Factory costs 2 − 2 Mines + 1 = **1** Mine credit.',
+      caption: 'With two Mines a claim costs less: Control Module 2 on the Tesseract Factory costs 2 − 2 Mines + 1 = **1** upgrade.',
       moves: [{ act: { type: 'CLAIM_BUILDING', pieceId: 'tf', controlModule: 2, fromFreeClaim: true } }],
     },
     {
-      caption: 'The 2 free upgrades raise the Sphere Factory from 4 to 6: a difference of **2**. Module 4 goes back to the tray.',
+      caption: 'Blue raises the Sphere Factory from 4 to 6: a difference of **2**. Module 4 goes back to the tray, and 2 upgrades are left for any of Blue\'s buildings.',
       moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'sf', oldModule: 4, newModule: 6, freeCredits: 2 } }],
     },
   ],
@@ -225,7 +225,7 @@ export const CLAIM_PLAY: PlayExample = {
 
 export const CLAIM_PLAY_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: 'Blue\'s meeple goes on the first Mine\'s upgrade point and the round ends. Blue claims a Sphere Factory with Control Module 2 for 2 Mine credits and upgrades a Power Plant from 4 to 5 with the free upgrade. Later, with two Mines, Blue claims a Tesseract Factory with module 2 for 1 Mine credit and upgrades the Sphere Factory from 4 to 6 with 2 free upgrades; module 1 is grayed in the tray.',
+  alt: 'Blue\'s meeple goes on the first Mine\'s upgrade point and the round ends. Blue has 3 upgrades: Blue claims a Sphere Factory with Control Module 2 for 2 of them and upgrades a Power Plant from 4 to 5 with the last. Later, with two Mines, Blue has 5 upgrades, claims a Tesseract Factory with module 2 for 1 and upgrades the Sphere Factory from 4 to 6 for 2; module 1 is grayed in the tray.',
   caption: 'Where upgrades come from and what they buy: Control Modules travel from the tray to the buildings, and an upgraded module comes back.',
   show: { kind: 'play', play: CLAIM_PLAY },
 };

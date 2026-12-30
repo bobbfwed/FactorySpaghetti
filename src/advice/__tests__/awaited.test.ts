@@ -34,7 +34,7 @@ function awaitedStates(seed: number, moves: number): GameState[] {
 }
 
 describe('the tip while other players decide about their activated buildings', () => {
-  const states = [11, 12, 13].flatMap(seed => awaitedStates(seed, 500));
+  const states = [11, 12, 13, 14].flatMap(seed => awaitedStates(seed, 500));
 
   it('is never a move made up because the actions cannot be ended yet', () => {
     let none = 0, some = 0;

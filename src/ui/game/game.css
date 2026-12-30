@@ -898,7 +898,8 @@ html.tg-active #app { min-height: 0; height: 100%; }
 /* A round end taken together (#61): every unfinished player is busy at once (a ring in their colour, no
    step forward); a player whose claim waits has a dashed ring and the words "Waiting to claim". */
 .tg-q.busy, .tg-q.waiting { color: var(--text); max-width: 300px; box-shadow: 0 0 0 2px var(--seat), 0 4px 12px rgba(0, 0, 0, 0.45); }
-.tg-q.waiting { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); outline: 2px dashed var(--seat); outline-offset: -2px; }
+/* (The first two undo the lobby's own .waiting block in app.css, which turned this chip into a column.) */
+.tg-q.waiting { flex-direction: row; margin-top: 0; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); outline: 2px dashed var(--seat); outline-offset: -2px; }
 .tg-q.waiting .st { color: var(--text-2); }
 /* Phone row: the rings are drawn inside each chip's own box (the row clips what lies outside it);
    a waiting chip has a dashed ring on its letter and a "…" after it, so it does not rely on colour. */

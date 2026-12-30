@@ -648,8 +648,7 @@ class SidePanel {
     if (this.trayEl && me) this.drawTray(game);
     if (this.upsEl && me) {
       this.upsEl.replaceChildren(
-        h('span', { class: 'g-pchip' }, 'Mine credits ', h('b', { text: String(me.freeActionCredits) })),
-        h('span', { class: 'g-pchip' }, 'Free upgrades ', h('b', { text: String(me.freeUpgradesRemaining) })));
+        h('span', { class: 'g-pchip' }, 'Upgrades ', h('b', { text: String(me.freeUpgradesRemaining) })));
     }
     for (const [p, row] of this.holdEls) {
       const pl = game.players[p];

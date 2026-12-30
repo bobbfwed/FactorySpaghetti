@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import {
   BELT_COST, FACTORY_POWER_COST, MINE_COSTS, POWER_PLANT_BASE_YIELD, POWER_PLANT_MATERIAL_YIELD, cardCost, teleporterCost,
 } from '../../../engine/config';
+import { mayStillClaim } from '../../../engine';
 import { tesseractCount } from '../../../engine/rules/scoring';
 import type { GameState, PlayerId } from '../../../engine/state';
 import * as P from '../content/morePlays';
@@ -120,8 +121,8 @@ describe('The meeple and the end of a round', () => {
     const end = s[2]!.after;
     expect(end.phase).toBe('roundEnd');
     expect(inv(end, 0).ore).toBe(2);
-    expect(end.players[1]!.freeActionCredits).toBe(2);
-    expect(end.players.map(p => p.freeUpgradesRemaining)).toEqual([1, 1, 1]);
+    expect(end.players.map(p => p.freeUpgradesRemaining)).toEqual([1, 1 + 2, 1]);
+    expect(end.players.map(p => mayStillClaim(end, p.id))).toEqual([false, true, false]);
   });
   it('a round-end turn: load, run, collect, upgrade', () => {
     const s = tl(P.ROUND_END_PLAY);

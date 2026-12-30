@@ -130,7 +130,7 @@ describe('a card for every part of the table', () => {
   it('a Mine: both points in one line, the dice and the price it sets', () => {
     const c = card(g, { kind: 'piece', pieceId: 'mine-2' });
     expect(c.title).toBe('Mine 2');
-    expect(c.now).toEqual([`Resource point (${MINE_RESOURCE_REWARDS[1]!.amount} ${MATERIAL_NAME[MINE_RESOURCE_REWARDS[1]!.material]}): free; upgrade point (${MINE_UPGRADE_REWARDS[1]} Mine credits): Bea's meeple.`]);
+    expect(c.now).toEqual([`Resource point (${MINE_RESOURCE_REWARDS[1]!.amount} ${MATERIAL_NAME[MINE_RESOURCE_REWARDS[1]!.material]}): free; upgrade point (${MINE_UPGRADE_REWARDS[1]} upgrades): Bea's meeple.`]);
     expect(text(c)).toContain('(now 3 dice)');
     expect(text(c)).toContain(`Leverage card price (now ${cardCost(3)})`);
     expect(c.how.length).toBeLessThanOrEqual(3);
@@ -146,16 +146,16 @@ describe('a card for every part of the table', () => {
       expect(res.how[0]).toBe(`A meeple here gives its owner ${plural(r.material, r.amount)} at the end of the round, when the last player's turn ends (up to ${INVENTORY_CAP} of each material).`);
       expect(res.now[0]).toBe('Free: a player may put their meeple here in step 4 of their turn.');
       const up = card(g, { kind: 'mineSlot', pieceId: `mine-${n}`, slot: 1 });
-      expect(up.how[0]).toBe(`A meeple here gives its owner ${MINE_UPGRADE_REWARDS[n - 1]} Mine credits at the end of the round, when the last player's turn ends.`);
-      expect(up.how[1]).toMatch(/unused credits are lost/);
+      expect(up.how[0]).toBe(`A meeple here gives its owner ${MINE_UPGRADE_REWARDS[n - 1]} upgrades at the end of the round, when the last player's turn ends, on top of the 1 per Mine everyone gets.`);
+      expect(up.how[1]).toMatch(/lets them claim one building .* Upgrades not used are lost\.$/);
       expect(text(up)).toContain('Each point holds one meeple');
       expect(up.guide).toBe(GUIDE_LINKS.minePoints);
     }
     const taken = card(g, { kind: 'mineSlot', pieceId: 'mine-2', slot: 1 });
     expect(taken.seat).toBe(1);
-    expect(taken.now[0]).toBe(`Bea's meeple: Bea gets ${MINE_UPGRADE_REWARDS[1]} Mine credits at the end of the round, when the last player's turn ends.`);
+    expect(taken.now[0]).toBe(`Bea's meeple: Bea gets ${MINE_UPGRADE_REWARDS[1]} upgrades at the end of the round, when the last player's turn ends.`);
     const mine = card(g, { kind: 'mineSlot', pieceId: 'mine-2', slot: 1 }, { me: 1 as PlayerId });
-    expect(mine.now[0]).toMatch(/^Your meeple: you get 3 Mine credits/);
+    expect(mine.now[0]).toMatch(/^Your meeple: you get 3 upgrades/);
   });
 
   it('a blank tile, a belt, a teleporter, a stack and the Leverage deck', () => {

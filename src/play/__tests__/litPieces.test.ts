@@ -17,7 +17,7 @@ const onPiece = (a: Action, id: string): boolean => 'pieceId' in a && a.pieceId 
 
 /**
  * My round-end turn, my meeple on a building (not on a Mine slot) that has already run this
- * round, and a free upgrade that could go on that building.
+ * round, and an upgrade that could go on that building.
  */
 function ranAtRoundEnd(): { s: GameState; p: PlayerId; id: string } {
   let found: { s: GameState; p: PlayerId; id: string } | null = null;
@@ -39,11 +39,11 @@ describe('lit pieces', () => {
   const f = ranAtRoundEnd();
 
   it('round end: the meeple building that already ran, with nothing else to do, is not lit; a tap says why', () => {
-    // Nothing else to do there: no free upgrade or Mine credit, nothing to load, its output empty.
+    // Nothing else to do there: no upgrade left, nothing to load, its output empty.
     const piece = f.s.board.find(x => x.id === f.id)!;
     const s: GameState = {
       ...patchPlayer(f.s, f.p, {
-        freeUpgradesRemaining: 0, freeActionCredits: 0, inventory: { ore: 0, plate: 0, sphere: 0, tesseract: 0 },
+        freeUpgradesRemaining: 0, inventory: { ore: 0, plate: 0, sphere: 0, tesseract: 0 },
       }),
       board: f.s.board.map(x => (x.id === f.id && piece.output ? { ...x, output: { ...piece.output, slots: piece.output.slots.map(() => null) } } : x)),
     };
@@ -56,12 +56,12 @@ describe('lit pieces', () => {
     expect(sent).toEqual([]);
   });
 
-  it('round end: the same building is lit when a free upgrade can go on it; its menu still says why it cannot run', () => {
+  it('round end: the same building is lit when an upgrade can go on it; its menu still says why it cannot run', () => {
     const { c } = harness(f.s, f.p);
     expect(isLit(c.view, { kind: 'piece', pieceId: f.id })).toBe(true);
     c.tap({ kind: 'piece', pieceId: f.id });
     const items = c.view.menu?.items ?? [];
-    expect(items.some(i => i.id === 'menu:upgrade:endOfRound' && i.enabled)).toBe(true);
+    expect(items.some(i => i.id === 'menu:upgrade:round' && i.enabled)).toBe(true);
     expect(items.find(i => i.id === 'menu:run')).toMatchObject({ enabled: false, reason: W.alreadyRan });
   });
 

@@ -225,7 +225,7 @@ export function gesturesFor(c: PlayController, a: Action): void {
     case 'PLACE_OVERSTOCK_PIECE': placeAt(c, a.coord, a.rotation); return;
     case 'BUY_MINE': pick(c, 'bank:buyMine'); placeAt(c, a.coord, a.rotation); return;
     // The round-end Done with Ore instead of the free card (#68) is its own button.
-    // At a round end Finish may ask first (a free upgrade left, a claim that waits): finish anyway.
+    // At a round end Finish may ask first (upgrades or a claim left): finish anyway.
     case 'END_ACTIONS':
       if (a.take === 'ore') pick(c, 'roundEnd:ore'); else press(c);
       if (hasItem(c, 'finish:yes')) pick(c, 'finish:yes');
@@ -262,13 +262,13 @@ export function gesturesFor(c: PlayController, a: Action): void {
     case 'CLAIM_BUILDING':
       if (a.fromProductionIncrease) spendPI(c);
       tapLit(c, { kind: 'piece', pieceId: a.pieceId });
-      pick(c, `menu:claim:${a.fromProductionIncrease ? 'pi' : 'free'}`);
+      pick(c, `menu:claim:${a.fromProductionIncrease ? 'pi' : 'round'}`);
       pick(c, `module:${a.controlModule}`);
       return;
     case 'UPGRADE_BUILDING': {
       if (a.fromProductionIncrease) spendPI(c);
       tapLit(c, { kind: 'piece', pieceId: a.pieceId });
-      const src = a.fromProductionIncrease ? 'pi' : a.fromMineCredit ? 'mineCredit' : 'endOfRound';
+      const src = a.fromProductionIncrease ? 'pi' : 'round';
       pick(c, `menu:upgrade:${src}`);
       if (hasItem(c, `old:${a.oldModule}`)) pick(c, `old:${a.oldModule}`);
       pick(c, `module:${a.newModule}`);

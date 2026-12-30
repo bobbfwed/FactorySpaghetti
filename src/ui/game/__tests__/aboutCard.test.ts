@@ -102,7 +102,7 @@ describe('round-end reasons on the card (the round end taken together)', () => {
     expect(ui.about?.reason).toBeNull();
     expect(shownAbout(ctxOf(g, 1, ui, c))!.now[0]).toMatch(/^Owned by Ann with Control Module/);
     expect(cardReason(W.nothingHere)).toBeNull();
-    expect(cardReason('Your free upgrades are tied to the Plate Factory.')).toBe('Your free upgrades are tied to the Plate Factory.');
+    expect(cardReason(W.noClaimPoint)).toBe(W.noClaimPoint);
   });
 
   it('a building whose claim waits for an earlier player (round end taken together): its card, with the reason first', () => {

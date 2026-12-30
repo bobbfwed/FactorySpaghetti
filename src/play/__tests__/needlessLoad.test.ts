@@ -17,7 +17,7 @@ import { loadQuestion, needlessOreLoad } from '../needlessLoad';
 import { tileSymbols } from '../tileSymbols';
 import { W } from '../words';
 import { gesturesFor, harness, isLit } from './helpers';
-import { END, building, by, caseLoadFirst, fedByBelt, inv, loaded, play, roundEndState } from './roundEndFixtures';
+import { END, building, by, caseLoadFirst, fedByBelt, inv, loaded, nameOf, play, roundEndState } from './roundEndFixtures';
 
 const DEFAULT = ROUND_END_PROCEDURE.together;
 beforeEach(() => { ROUND_END_PROCEDURE.together = true; });
@@ -99,7 +99,7 @@ describe('a Plate Factory her belt feeds from the Mine, after its run', () => {
 
   it('finishing asks nothing about it', () => {
     const s = fedByBelt('plateFact');
-    expect(finishQuestion(s, BEA, legalActions(s, BEA), by(END, BEA))).toBeNull();
+    expect(finishQuestion(s, BEA, legalActions(s, BEA), by(END, BEA), nameOf)).toBeNull();
     const { c, sent } = harness(s, BEA);
     c.primary();
     expect(sent).toEqual([by(END, BEA)]);

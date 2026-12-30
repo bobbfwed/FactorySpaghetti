@@ -101,7 +101,7 @@ export function finishAskFor(room: Room, me: number | null, groups: readonly Opt
   const g = room.game;
   if (!g || me === null) return null;
   if (!groups.some(gr => gr.id === 'end' && gr.options.some(o => sameMove(o.action, take)))) return null;
-  return finishQuestion(g, me as PlayerId, legalActions(g, me as PlayerId), take);
+  return finishQuestion(g, me as PlayerId, legalActions(g, me as PlayerId), take, id => room.seats[id]?.name ?? `Player ${id + 1}`);
 }
 
 /**

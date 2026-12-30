@@ -165,6 +165,10 @@ export function aboutPanel(ctx: Ctx, notice: (text: string) => void): HTMLElemen
   // phone also when the card leaves room above it for the part tapped); the footer with the guide
   // link and a quiet "Don't show these again", always in view.
   const offer = !a.asked && cardsOn(ctx.ui, ctx.game);
+  // On a phone the card may have room for a line or two only: why nothing can be done here now stands
+  // in the lead's place then (the lead goes to "How it works"), without the picture.
+  const why = ctx.phone ? a.reason : null;
+  const now = why ? card.now.slice(1) : card.now;
   return h('div', {
     class: `tg-about tray ${ctx.phone ? 'phone' : 'desk'}`,
     style: card.seat !== null ? `--seat:${seatHex(ctx.room, card.seat)}` : '',
@@ -178,11 +182,11 @@ export function aboutPanel(ctx: Ctx, notice: (text: string) => void): HTMLElemen
     h('h2', { id: 'tg-about-title', text: card.seat !== null ? `${card.title} · ${card.seat === ctx.me ? 'yours' : seatName(ctx.room, card.seat)}` : card.title }),
     h('button', { class: 'x round', title: 'Close', attrs: { 'aria-label': 'Close', 'data-close': 'about' }, onclick: close }, icon('cross'))),
   // What it does, in one line, before anything else (leadLines.ts): on a phone this is all a glance reads.
-  h('p', { class: 'lead', attrs: { 'data-lead': '1' }, text: card.lead }),
-  diagram(card.diagram),
+  h('p', { class: 'lead', attrs: { [why ? 'data-why' : 'data-lead']: '1' }, text: why ?? card.lead }),
+  why ? null : diagram(card.diagram),
   h('div', { class: 'body' },
-    card.now.length > 0 ? h('section', { class: 'now' }, h('h3', { text: 'Right now' }), card.now.map(t => h('p', { text: t.replace(/^Right now: /, '') }))) : null,
-    h('section', { class: 'how' }, h('h3', { text: 'How it works' }), h('p', { text: card.how.join(' ') }))),
+    now.length > 0 ? h('section', { class: 'now' }, h('h3', { text: 'Right now' }), now.map(t => h('p', { text: t.replace(/^Right now: /, '') }))) : null,
+    h('section', { class: 'how' }, h('h3', { text: 'How it works' }), h('p', { text: (why ? [card.lead, ...card.how] : card.how).join(' ') }))),
   // Footer: the main guide link, and with a second way on, two rows (main link; second link and the control).
   h('div', { class: `ft${also ? ' two' : ''}${card.also === 'plays' ? ' plays' : ''}` },
     h('div', { class: 'links' }, link(card.guide, true), also),

@@ -30,19 +30,20 @@ function ctl(s: GameState, me: PlayerId): { c: PlayController; sent: Action[] } 
 }
 const item = (c: PlayController, id: string): ReturnType<typeof allItems>[number] | undefined => allItems(c.view).find(i => i.id === id);
 const BEA = 1 as PlayerId;
-/** Bea's free upgrade already used: Finish asks nothing about upgrades (finishAsk.test.ts covers that question). */
-const noFreeUpgrade = (s: GameState): GameState => ({ ...s, players: s.players.map((p, i) => (i === BEA ? { ...p, freeUpgradesRemaining: 0 } : p)) });
-const notFirstNoUpgrade = (): GameState => noFreeUpgrade(caseNotFirst());
-const claimWaitsNoUpgrade = (): GameState => noFreeUpgrade(caseClaimWaits());
+/** Bea has nothing to upgrade: Finish asks nothing about upgrades (finishAsk.test.ts covers that question). */
+const bea = (s: GameState, x: Partial<GameState['players'][number]>): GameState => ({ ...s, players: s.players.map((p, i) => (i === BEA ? { ...p, ...x } : p)) });
+const notFirstNoUpgrade = (): GameState => bea(caseNotFirst(), { freeUpgradesRemaining: 0 });
+/** ... but may claim, with the 2 (lower than the 3 on her building). */
+const claimWaitsNoUpgrade = (): GameState => bea(caseClaimWaits(), { controlModules: [2] });
 
 describe('a player who is not the pointer takes their round-end steps', () => {
-  it('gets the round-end view, with the same-time wording and the Finish button', () => {
+  it('gets the round-end view, with what is left to use and the Finish button', () => {
     const s = caseNotFirst();
     expect(roundEndStatus(s)!.pointer).toBe(0);
     const { c } = ctl(s, BEA);
     expect(c.view.step).toBe('roundEnd');
     expect(c.view.myTurn).toBe(true);
-    expect(c.view.instruction).toContain('all players take their round-end steps at the same time');
+    expect(c.view.instruction).toBe('You have 1 upgrade left for any of your buildings. You may also use your meeple\'s building. Nothing to do? Finish your round-end steps.');
     // With Ore instead of the free card (#68) listed for Bea, the big button takes the card and a
     // second button the Ore; with the choice off, the plain Finish button.
     const ore = oreChoiceFor(s, BEA);
@@ -89,7 +90,7 @@ describe('a player who is not the pointer takes their round-end steps', () => {
   });
 
   it('a claim is sent with the player named (nobody before them may claim)', () => {
-    const s = roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 62)], [{}, { credits: 2 }, {}]);
+    const s = roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 62)], [{}, { point: 1 }, {}]);
     const claim = legalActions(s, BEA).find(a => a.type === 'CLAIM_BUILDING')!;
     expect(claim).toBeDefined();
     const { c, sent } = ctl(s, BEA);
@@ -123,7 +124,7 @@ describe('after Finish', () => {
   });
 });
 
-describe('a free claim that waits for an earlier player', () => {
+describe('a claim that waits for an earlier player', () => {
   it('is shown with its reason, not choosable; the building is not lit; a note says so', () => {
     const s = caseClaimWaits();
     const { c, sent } = ctl(s, BEA);
@@ -140,13 +141,13 @@ describe('a free claim that waits for an earlier player', () => {
   it('becomes choosable by itself when the earlier player claims', () => {
     const s = caseClaimWaits();
     const { c, sent } = ctl(s, BEA);
-    const after = play(s, by({ type: 'CLAIM_BUILDING', pieceId: 'u', controlModule: 1, fromFreeClaim: true }, 0));
+    const after = play(s, by({ type: 'CLAIM_BUILDING', pieceId: 'u', controlModule: 2, fromFreeClaim: true }, 0));
     c.update(after, BEA);
     expect(c.view.notes.some(n => n.startsWith('You can claim'))).toBe(false);
     expect(isLit(c.view, { kind: 'piece', pieceId: 'v' })).toBe(true);
     c.tap({ kind: 'piece', pieceId: 'v' });
-    expect(item(c, 'menu:claim:free')).toMatchObject({ enabled: true });
-    c.choose('menu:claim:free');
+    expect(item(c, 'menu:claim:round')).toMatchObject({ enabled: true, label: 'Claim with a Control Module', detail: 'You have 4 upgrades left; one claim a round' });
+    c.choose('menu:claim:round');
     const lit = c.view.tray.filter(t => t.state === 'lit').map(t => t.module);
     expect(lit.length).toBeGreaterThan(0);
     c.choose(`module:${lit[0]}`);
@@ -170,12 +171,12 @@ describe('a free claim that waits for an earlier player', () => {
   });
 
   it('Finish asks once whether to give the claim up', () => {
-    // Bea's free upgrade used up, so the question is about the claim alone (finishAsk.test.ts has both).
+    // Nothing of Bea's can be upgraded, so the question is about the claim alone (finishAsk.test.ts has both).
     const s = claimWaitsNoUpgrade();
     const { c, sent } = ctl(s, BEA);
     c.primary();
     expect(sent).toEqual([]);
-    expect(c.view.choices?.title).toBe('Finish without claiming? Your Mine credits are lost at the end of the round.');
+    expect(c.view.choices?.title).toBe('Your claim waits for Ann. Finish without claiming? Your 4 upgrades are lost at the end of the round.');
     c.choose('finish:no');
     expect(c.view.choices).toBeNull();
     expect(sent).toEqual([]);
@@ -184,7 +185,7 @@ describe('a free claim that waits for an earlier player', () => {
     expect(sent).toEqual([by(END, BEA)]);
   });
 
-  it('without a waiting claim (and no free upgrade left) Finish sends at once', () => {
+  it('without a claim (and no upgrade left) Finish sends at once', () => {
     const { c, sent } = ctl(notFirstNoUpgrade(), BEA);
     c.primary();
     expect(sent).toEqual([by(END, BEA)]);
@@ -199,7 +200,7 @@ describe('a free claim that waits for an earlier player', () => {
     const { c, sent } = ctl(s, BEA);
     c.choose('roundEnd:ore');
     expect(sent).toEqual([]);
-    expect(c.view.choices?.title).toBe(W.finishAskTitle);
+    expect(c.view.choices?.title).toBe(W.finishAskTitle(4, 'Ann'));
     c.choose('finish:yes');
     expect(sent).toEqual([{ type: 'END_ACTIONS', take: 'ore', by: BEA }]);
   });
@@ -306,7 +307,7 @@ describe('other players\' moves do not get in the way', () => {
     const s = caseNotFirst();
     const { c, sent } = ctl(s, BEA);
     c.tap({ kind: 'piece', pieceId: 'b' });
-    c.choose('menu:upgrade:endOfRound');
+    c.choose('menu:upgrade:round');
     expect(c.view.trayChooser).toBe(true);
     // Ann upgrades her own building, then Cy finishes.
     let t = play(s, { type: 'UPGRADE_BUILDING', pieceId: 'a', oldModule: 3, newModule: 4, freeCredits: 1 });
@@ -330,10 +331,10 @@ describe('other players\' moves do not get in the way', () => {
   });
 
   it('a choice the new state makes impossible closes with a short reason', () => {
-    const s = roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 62)], [{}, { credits: 2 }, {}]);
+    const s = roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 62)], [{}, { point: 1 }, {}]);
     const { c } = ctl(s, BEA);
     c.tap({ kind: 'piece', pieceId: 'u' });
-    c.choose('menu:claim:free');
+    c.choose('menu:claim:round');
     expect(c.view.trayChooser).toBe(true);
     // (Hand-made: the building is someone else's now.)
     const taken: GameState = { ...s, board: s.board.map(b => (b.id === 'u' ? { ...b, claims: [{ ownerId: 2 as PlayerId, controlModule: 4 }] } : b)) };
@@ -354,7 +355,7 @@ describe('with the toggle off (one at a time) the interface is as before', () =>
     // Ore instead of the free card (#68) is listed for Ann: the big button takes the card, the note
     // says what finishing gives (its only note here).
     expect(ann.view.primary?.label).toBe(W.roundEndDoneCard);
-    expect(ann.view.instruction.startsWith('End of the round: you may use')).toBe(true);
+    expect(ann.view.instruction.startsWith('You have 1 upgrade left for any of your buildings.')).toBe(true);
     expect(ann.view.instruction).toContain('Finish the round-end turn');
     const ore = oreChoiceFor(s, 0 as PlayerId);
     expect(ann.view.notes).toEqual([W.roundEndChoiceNote(ore, oreInsteadAmount(s))]);

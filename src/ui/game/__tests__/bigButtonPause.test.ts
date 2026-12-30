@@ -130,7 +130,7 @@ function secondTapDropped(make: () => Screen, first: RegExp, then: RegExp, sends
 describe('a second tap where the big button has just changed', () => {
   const inActions = (s: GameState, p: PlayerId): boolean => s.phase === 'actions' && active(s) === p && s.pendingFactoryOps.length === 0 && s.overstockPieces.length === 0;
 
-  const m = findMoment('line', 202, 3)!;
+  const m = findMoment('line', 215, 3)!; // a line of 4 of my own belts (seed 202 until the bots planned the round end as one amount, #74)
   const l = advise(m.state, 0)!.line!;
   const line = (): Screen => {
     const { c, sent } = harness(m.state, 0);

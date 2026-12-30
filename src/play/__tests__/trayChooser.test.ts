@@ -125,9 +125,9 @@ describe('the tray as a chooser in the middle of the screen (PlayView.trayChoose
     for (const a of acts.slice(0, 20)) {
       const { c, sent } = harness(s, p);
       c.tap({ kind: 'piece', pieceId: a.pieceId });
-      if (a.type === 'CLAIM_BUILDING') c.choose(`menu:claim:${a.fromProductionIncrease ? 'pi' : 'free'}`);
+      if (a.type === 'CLAIM_BUILDING') c.choose(`menu:claim:${a.fromProductionIncrease ? 'pi' : 'round'}`);
       else {
-        c.choose(`menu:upgrade:${a.fromProductionIncrease ? 'pi' : a.fromMineCredit ? 'mineCredit' : 'endOfRound'}`);
+        c.choose(`menu:upgrade:${a.fromProductionIncrease ? 'pi' : 'round'}`);
         if (c.view.choices?.items.some(i => i.id === `old:${a.oldModule}`)) c.choose(`old:${a.oldModule}`);
       }
       expect(c.view.trayChooser).toBe(true);
@@ -184,7 +184,7 @@ describe('flows that light the tray (or pick a module) without the chooser', () 
     if (up.type !== 'UPGRADE_BUILDING') throw new Error('upgrade');
     const { c, sent } = harness(found.state, found.player);
     c.tap({ kind: 'piece', pieceId: up.pieceId });
-    c.choose(`menu:upgrade:${up.fromMineCredit ? 'mineCredit' : 'endOfRound'}`);
+    c.choose('menu:upgrade:round');
     if (c.view.choices?.items.some(i => i.id === `old:${up.oldModule}`)) {
       expect(c.view.trayChooser ?? false).toBe(false);
       c.choose(`old:${up.oldModule}`);

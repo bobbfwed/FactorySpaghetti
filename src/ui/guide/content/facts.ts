@@ -52,7 +52,7 @@ export const MINE_RESOURCE_REWARD: readonly { readonly material: Material; reado
 ];
 
 /**
- * Mine credits from a Mine's upgrade point at round end, by the order the Mine came into play: the
+ * The upgrades from a Mine's upgrade point at round end (on top of 1 per Mine for everyone, #74), by the order the Mine came into play: the
  * number printed on that Mine (2, 3, 4), whatever the number of Mines (RULES_CHANGES.md #49).
  */
 export const MINE_UPGRADE_REWARD: readonly number[] = [2, 3, 4];

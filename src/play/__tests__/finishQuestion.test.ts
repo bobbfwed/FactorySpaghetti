@@ -10,11 +10,12 @@ import type { CardType } from '../../engine/config';
 import type { GameState, Player, PlayerId, TurnPhase } from '../../engine/state';
 import { ROUND_END_PROCEDURE } from '../../engine/config';
 import { applyAction, legalActions, oreChoiceFor } from '../../engine';
-import { finishQuestion, freeUpgradesUsable } from '../finishQuestion';
+import { finishQuestion, upgradesUsable } from '../finishQuestion';
+import { PlayController } from '../controller';
 import { autoKey, autoStepOf } from '../autoStep';
 import { W } from '../words';
 import { active, findState, harness } from './helpers';
-import { BASE_PIECES, END, building, by, caseClaimWaits, caseNotFirst, inv, play, roundEndState } from './roundEndFixtures';
+import { BASE_PIECES, END, building, by, caseClaimNow, caseClaimWaits, caseNotFirst, inv, nameOf, play, roundEndState } from './roundEndFixtures';
 
 const DEFAULT = ROUND_END_PROCEDURE.together;
 beforeEach(() => { ROUND_END_PROCEDURE.together = true; });
@@ -24,15 +25,15 @@ const ANN = 0 as PlayerId;
 const BEA = 1 as PlayerId;
 const ORE: Action = { type: 'END_ACTIONS', take: 'ore' };
 
-const ask = (s: GameState, p: PlayerId, take: Action): ReturnType<typeof finishQuestion> => finishQuestion(s, p, legalActions(s, p), take);
+const ask = (s: GameState, p: PlayerId, take: Action): ReturnType<typeof finishQuestion> => finishQuestion(s, p, legalActions(s, p), take, nameOf);
 const patch = (s: GameState, p: PlayerId, x: Partial<Player>): GameState => ({ ...s, players: s.players.map((q, i) => (i === p ? { ...q, ...x } : q)) });
 
 describe('finishQuestion', () => {
-  it('a free upgrade left: the question and its words, the card kept with the big Finish', () => {
+  it('an upgrade left: the question and its words, the card kept with the big Finish', () => {
     const s = caseNotFirst();
     const q = ask(s, BEA, by(END, BEA));
     expect(q).toEqual({
-      title: 'You still have 1 free upgrade. Finish without using it?',
+      title: 'You still have 1 upgrade. Finish without using it?',
       yes: W.finishUpgradesYes, yesDetail: `${W.finishEnds(true)}: ${W.finishTakesCard}`,
       no: W.finishUpgradesNo, noDetail: W.finishBackDetail,
     });
@@ -45,16 +46,36 @@ describe('finishQuestion', () => {
     expect(q?.yesDetail).toBe(`${W.finishEnds(true)}: ${W.finishTakesOre(oreChoiceFor(s, BEA))}`);
   });
 
-  it('two free upgrades: "them"', () => {
+  it('two upgrades: "them"', () => {
     const s = roundEndState(BASE_PIECES(), [{}, { freeUpgrades: 2, inventory: inv(2, 1) }, {}]);
-    expect(ask(s, BEA, by(END, BEA))?.title).toBe('You still have 2 free upgrades. Finish without using them?');
+    expect(ask(s, BEA, by(END, BEA))?.title).toBe('You still have 2 upgrades. Finish without using them?');
   });
 
-  it('the free claim waiting and an upgrade left: one question naming both; the claim alone: the claim question', () => {
+  it('a claim waiting and upgrades left: one question naming both and the player waited for; the claim alone: the claim question', () => {
     const s = caseClaimWaits();
-    expect(ask(s, BEA, by(END, BEA))).toMatchObject({ title: W.finishBothTitle(1), yes: W.finishBothYes, no: W.finishBothNo, noDetail: W.finishBackDetail });
-    const claimOnly = patch(s, BEA, { freeUpgradesRemaining: 0 });
-    expect(ask(claimOnly, BEA, by(END, BEA))).toMatchObject({ title: W.finishAskTitle, yes: W.finishAskYes, no: W.finishAskNo, noDetail: W.finishAskNoDetail });
+    expect(ask(s, BEA, by(END, BEA))).toEqual({
+      title: 'You still have 4 upgrades, and your claim waits for Ann. Finish without using them or claiming?',
+      yes: W.finishBothYes, yesDetail: `${W.finishEnds(true)}: ${W.finishTakesCard}`, no: W.finishBothNo, noDetail: W.finishBackDetail,
+    });
+    // Nothing higher in the tray than the 3 on her building: only the claim is left.
+    const claimOnly = patch(s, BEA, { controlModules: [2] });
+    expect(ask(claimOnly, BEA, by(END, BEA))).toMatchObject({
+      title: 'Your claim waits for Ann. Finish without claiming? Your 4 upgrades are lost at the end of the round.',
+      yes: W.finishAskYes, no: 'Keep waiting to claim', noDetail: W.finishAskNoDetail,
+    });
+  });
+
+  it('a claim possible now: named beside the upgrades, or alone when nothing can be upgraded', () => {
+    const s = caseClaimNow();
+    expect(ask(s, BEA, by(END, BEA))?.title).toBe('You still have 3 upgrades and may still claim a building. Finish without using them or claiming?');
+    const claimOnly = patch(s, BEA, { controlModules: [1] });
+    expect(ask(claimOnly, BEA, by(END, BEA))).toMatchObject({
+      title: 'You may still claim a building. Finish without claiming? Your 3 upgrades are lost at the end of the round.',
+      no: 'Go back and claim', noDetail: W.finishBackDetail,
+    });
+    // Claimed: only the upgrades that are left are asked about.
+    const claimed = play(s, by({ type: 'CLAIM_BUILDING', pieceId: 'u', controlModule: 1, fromFreeClaim: true }, BEA));
+    expect(ask(claimed, BEA, by(END, BEA))?.title).toBe('You still have 2 upgrades. Finish without using them?');
   });
 
   it('one at a time: the answer says the turn ends', () => {
@@ -68,9 +89,9 @@ describe('finishQuestion', () => {
     const s = caseNotFirst();
     expect(ask(patch(s, BEA, { freeUpgradesRemaining: 0 }), BEA, by(END, BEA))).toBeNull();
     const stuck = roundEndState([...BASE_PIECES(), building('m', 'powerPlant', 1, 4, -2, 0)], [{}, { hand: [1, 2], freeUpgrades: 1, inventory: inv(2, 1) }, {}]);
-    expect(freeUpgradesUsable(stuck.players[BEA]!, legalActions(stuck, BEA))).toBe(0);
+    expect(upgradesUsable(stuck.players[BEA]!, legalActions(stuck, BEA))).toBe(0);
     expect(ask(stuck, BEA, by(END, BEA))).toBeNull();
-    // After the last free upgrade is spent.
+    // After the last upgrade is spent.
     const up = legalActions(s, BEA).find(a => a.type === 'UPGRADE_BUILDING' && a.freeCredits !== undefined)!;
     expect(ask(play(s, up), BEA, by(END, BEA))).toBeNull();
     // Bea's Finish is not Ann's (not listed for Ann), and nothing but a Finish asks.
@@ -82,7 +103,8 @@ describe('finishQuestion', () => {
 
   it('says exactly what the play controller shows', () => {
     const s = caseClaimWaits();
-    const { c } = harness(s, BEA);
+    const c = new PlayController({ send: (): void => undefined, names: nameOf });
+    c.update(s, BEA);
     c.primary();
     const q = ask(s, BEA, by(END, BEA))!;
     expect(c.view.choices?.title).toBe(q.title);

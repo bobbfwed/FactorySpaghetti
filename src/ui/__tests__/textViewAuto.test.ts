@@ -17,7 +17,7 @@ import type { GameState, Player, PlayerId, TurnPhase } from '../../engine/state'
 import { W } from '../../play/words';
 import { autoName } from '../game/autoContinueUi';
 import { active, findState } from '../../play/__tests__/helpers';
-import { BASE_PIECES, END, by, caseMineFedPlant, caseNotFirst, inv, play, roundEndState } from '../../play/__tests__/roundEndFixtures';
+import { BASE_PIECES, END, by, caseClaimNow, caseMineFedPlant, caseNotFirst, inv, play, roundEndState } from '../../play/__tests__/roundEndFixtures';
 import { diceRngFromSeed } from '../../session/dice';
 import { defaultSettings, isPaused, SEAT_COLORS, type Room, type Seat } from '../../session/room';
 import type { View } from '../menuView';
@@ -351,7 +351,7 @@ describe('the countdown\'s life', () => {
 
 // ── The finish question ──────────────────────────────────────────────────────────────────────────
 
-describe('finishing the round end with a free upgrade left', () => {
+describe('finishing the round end with an upgrade left', () => {
   const DEFAULT = ROUND_END_PROCEDURE.together;
   beforeEach(() => { ROUND_END_PROCEDURE.together = true; });
   afterEach(() => { ROUND_END_PROCEDURE.together = DEFAULT; });
@@ -367,7 +367,7 @@ describe('finishing the round end with a free upgrade left', () => {
     expect(ctrl.acts).toEqual([]);
     const q = question(el)!;
     expect(q.getAttribute('role')).toBe('alertdialog');
-    expect(q.querySelector('.finish-ask-title')!.textContent).toBe('You still have 1 free upgrade. Finish without using it?');
+    expect(q.querySelector('.finish-ask-title')!.textContent).toBe('You still have 1 upgrade. Finish without using it?');
     const yes = q.querySelector('[data-finish-ask="yes"]')!;
     const no = q.querySelector('[data-finish-ask="no"]')!;
     expect(yes.textContent).toBe(W.finishUpgradesYes);
@@ -439,12 +439,25 @@ describe('finishing the round end with a free upgrade left', () => {
     view.unmounted?.();
   });
 
-  it('two free upgrades: "them"', async () => {
+  it('says how many upgrades are left, and whether a building may be claimed or why not', async () => {
+    const said = async (s: GameState): Promise<string> => {
+      const { view, el } = await open(roomOf(s), BEA);
+      const t = el.querySelector('[data-upgrades-left]')!.textContent!;
+      view.unmounted?.();
+      return t;
+    };
+    expect(await said(caseClaimNow())).toBe('You have 3 upgrades left for any of your buildings, and you may also claim one building.');
+    expect(await said(caseNotFirst())).toBe(`You have 1 upgrade left for any of your buildings. ${W.noClaimPoint}`);
+    expect(await said(play(caseClaimNow(), by({ type: 'CLAIM_BUILDING', pieceId: 'u', controlModule: 1, fromFreeClaim: true }, BEA))))
+      .toBe(`You have 2 upgrades left for any of your buildings. ${W.noClaimUsed}`);
+  });
+
+  it('two upgrades: "them"', async () => {
     const s = roundEndState(BASE_PIECES(), [{}, { freeUpgrades: 2, inventory: inv(2, 1) }, {}]);
     const { view, el } = await open(roomOf(s), BEA);
     click(el.querySelector('[data-finish="card"]'));
     await flush();
-    expect(question(el)!.querySelector('.finish-ask-title')!.textContent).toBe('You still have 2 free upgrades. Finish without using them?');
+    expect(question(el)!.querySelector('.finish-ask-title')!.textContent).toBe('You still have 2 upgrades. Finish without using them?');
     view.unmounted?.();
   });
 

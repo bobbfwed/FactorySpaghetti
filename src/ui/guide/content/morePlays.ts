@@ -391,7 +391,7 @@ export const MEEPLE_PLAY: PlayExample = {
       moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 1 } }, { act: { type: 'END_TURN' } }],
     },
     {
-      caption: '**Green** puts the meeple on Green\'s own Plate Factory. Green is last in the round, so the round ends: Blue gets 2 Ore, Red 2 Mine credits, and everyone 1 free upgrade.',
+      caption: '**Green** puts the meeple on Green\'s own Plate Factory. Green is last in the round, so the round ends: Blue gets 2 Ore, everyone 1 upgrade, and Red 2 more upgrades and the right to claim a building.',
       turnTo: { seat: 2, phase: 'placeMeeple' },
       moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'gpf' } }, { act: { type: 'END_TURN' } }],
     },
@@ -399,7 +399,7 @@ export const MEEPLE_PLAY: PlayExample = {
 };
 
 export const MEEPLE_PLAY_FIGURE = play(
-  'Three meeples go down at the ends of three turns: Blue\'s on the Mine\'s resource point, Red\'s on its upgrade point, Green\'s on Green\'s Plate Factory. The round ends: Blue receives 2 Ore and Red 2 Mine credits.',
+  'Three meeples go down at the ends of three turns: Blue\'s on the Mine\'s resource point, Red\'s on its upgrade point, Green\'s on Green\'s Plate Factory. The round ends: Blue receives 2 Ore, everyone 1 upgrade, and Red 2 more.',
   'Where a meeple can go, and what each spot gives at the end of the round.',
   MEEPLE_PLAY,
 );
@@ -431,15 +431,15 @@ export const ROUND_END_PLAY: PlayExample = {
       moves: [{ act: { type: 'COLLECT_OUTPUT', pieceId: 'gpf' } }],
     },
     {
-      caption: 'Green spends the free upgrade: Control Module 3 becomes a 4, and the 3 goes back to the tray.',
+      caption: 'Green spends the upgrade everyone gets for the one Mine: Control Module 3 becomes a 4, and the 3 goes back to the tray.',
       moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'gpf', oldModule: 3, newModule: 4, freeCredits: 1 } }],
     },
   ],
 };
 
 export const ROUND_END_PLAY_FIGURE = play(
-  'In Green\'s round-end steps, with the meeple on Green\'s Plate Factory: Green loads an Ore into it, runs it, collects the Plate, and upgrades its Control Module from 3 to 4 with the free upgrade.',
-  'Round-end steps: the meeple\'s building, and the free upgrade.',
+  'In Green\'s round-end steps, with the meeple on Green\'s Plate Factory: Green loads an Ore into it, runs it, collects the Plate, and upgrades its Control Module from 3 to 4.',
+  'Round-end steps: the meeple\'s building, and an upgrade.',
   ROUND_END_PLAY,
 );
 
@@ -621,13 +621,13 @@ export const BONUS_PLAY: PlayExample = {
       ],
     },
     turn: { seat: 0, phase: 'roundEnd', order: [0, 1] },
-    players: [{ credits: 1 }, { credits: 2 }],
+    players: [{ freeUpgrades: 1 }, { freeUpgrades: 1, credits: 1 }],
   },
   aspect: 16 / 10,
   side: { player: 0, tesseracts: [0, 1] },
   steps: [
     {
-      caption: '**Blue** raises a Control Module from 9 to 10 with a Mine credit. Blue now has the highest module in play, at least 10: Blue holds The Investor, which counts as a Tesseract.',
+      caption: '**Blue** raises a Control Module from 9 to 10 with an upgrade. Blue now has the highest module in play, at least 10: Blue holds The Investor, which counts as a Tesseract.',
       moves: [{ act: { type: 'UPGRADE_BUILDING', pieceId: 'bpf', oldModule: 9, newModule: 10, freeCredits: 1 } }],
     },
     {

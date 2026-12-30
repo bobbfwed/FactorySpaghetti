@@ -4,7 +4,7 @@
 
 import type { Action } from '../../engine/actions';
 import type { BoardPiece, GameState, Material, PlayerCount, PlayerId } from '../../engine/state';
-import { applyAction, createGame } from '../../engine';
+import { MINE_UPGRADE_REWARDS, applyAction, createGame } from '../../engine';
 import { recomputeBonuses } from '../../engine/rules/scoring';
 import { withRoundEndRecord } from '../../engine/rules/roundEndTogether';
 
@@ -28,7 +28,11 @@ export function building(id: string, type: BoardPiece['type'], owner: PlayerId |
 }
 
 export interface Seat {
-  hand?: number[]; inventory?: Inv; freeUpgrades?: number; credits?: number; freeUpgradePieceId?: string | null;
+  hand?: number[]; inventory?: Inv;
+  /** The upgrades left (#74). Absent: as the round end starts, 1 per Mine plus the number of the Mine whose upgrade `point` the meeple is on. */
+  freeUpgrades?: number;
+  /** The meeple stands on this Mine's upgrade point (1, 2 or 3): the player may claim. */
+  point?: 1 | 2 | 3;
   meeple?: string | null; power?: number;
 }
 
@@ -67,12 +71,12 @@ export function roundEndState(pieces: BoardPiece[], seats: Seat[], opts: { order
       ...p,
       controlModules: seats[i]!.hand ?? [1, 2, 4, 5, 6, 7, 8],
       inventory: seats[i]!.inventory ?? inv(),
-      freeUpgradesRemaining: seats[i]!.freeUpgrades ?? 1,
-      freeUpgradePieceId: seats[i]!.freeUpgradePieceId ?? null,
-      freeActionCredits: seats[i]!.credits ?? 0,
-      freeClaimUsed: false,
-      meepleOnPieceId: seats[i]!.meeple ?? null,
-      meepleSlotIndex: null,
+      freeUpgradesRemaining: seats[i]!.freeUpgrades ?? 1 + extra.length + (seats[i]!.point ? MINE_UPGRADE_REWARDS[seats[i]!.point! - 1]! : 0),
+      freeUpgradePieceId: null,
+      freeActionCredits: 0,
+      freeClaimUsed: seats[i]!.point === undefined,
+      meepleOnPieceId: seats[i]!.point ? `mine-${seats[i]!.point}` : seats[i]!.meeple ?? null,
+      meepleSlotIndex: seats[i]!.point ? 1 : null,
       ...(seats[i]!.power !== undefined ? { powerTokens: seats[i]!.power } : {}),
     })),
   });
@@ -94,7 +98,7 @@ export const nameOf = (p: PlayerId): string => NAMES[p] ?? `Player ${p + 1}`;
 
 // ── The cases of the browser check (dev/roundend.ts) ─────────────────────────
 
-/** Three players; each owns a Plate Factory (module 3) with a free upgrade and modules 4… in the tray. */
+/** Three players; each owns a Plate Factory (module 3) with an upgrade and modules 4… in the tray. */
 export const BASE_PIECES = (): BoardPiece[] => [
   building('a', 'plateFact', 0, 3, 3, 0), building('b', 'plateFact', 1, 3, 0, 2), building('c', 'plateFact', 2, 3, -2, 2),
 ];
@@ -102,13 +106,13 @@ export const BASE_PIECES = (): BoardPiece[] => [
 /** Player 1 ("Bea") is second in round-end order and can act while Ann (the pointer) is busy. */
 export function caseNotFirst(): GameState {
   return roundEndState([...BASE_PIECES(), building('m', 'powerPlant', 1, 4, -2, 0)],
-    [{ inventory: inv(1, 1) }, { inventory: inv(2, 1, 1), meeple: 'm', freeUpgrades: 1, credits: 2 }, { inventory: inv(1) }]);
+    [{ inventory: inv(1, 1) }, { inventory: inv(2, 1, 1), meeple: 'm' }, { inventory: inv(1) }]);
 }
 
-/** Ann and Bea both hold Mine credits; Bea's free claim waits for Ann; two unclaimed buildings. */
+/** Two Mines, Ann's and Bea's meeples on their upgrade points (5 and 4 upgrades): Bea's claim waits for Ann; two unclaimed buildings. */
 export function caseClaimWaits(): GameState {
   return roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 0, -2), building('v', 'sphereFact', null, 0, 2, -2)],
-    [{ credits: 2 }, { credits: 2 }, {}]);
+    [{ point: 2 }, { point: 1 }, {}], { mines: 2 });
 }
 
 /** Bea holds 4 Tesseracts but Ann is still busy: the win waits. */
@@ -173,10 +177,10 @@ export function fedByBelt(type: BoardPiece['type'], opts: { slots?: (Material | 
 export const caseMineFed = (): GameState => fedByBelt('plateFact');
 export const caseMineFedPlant = (): GameState => fedByBelt('powerPlant', { inventory: inv(2, 1) });
 
-/** Bea holds Mine credits and nobody before her may claim: the unclaimed buildings can be claimed now. */
+/** Bea's meeple is on the Mine's upgrade point (3 upgrades) and nobody before her may claim: the unclaimed buildings can be claimed now. */
 export function caseClaimNow(): GameState {
   return roundEndState([...BASE_PIECES(), building('u', 'plateFact', null, 0, 0, -2), building('v', 'sphereFact', null, 0, 2, -2)],
-    [{}, { credits: 2 }, {}]);
+    [{}, { point: 1 }, {}]);
 }
 
 // Item B: a Control Module that cannot be rolled any more (3 Mines in play: a 2 can no longer be
@@ -187,22 +191,17 @@ const B_PIECES = (): BoardPiece[] => [
 ];
 const B_HAND = [1, 6, 7, 8, 9, 10];
 
-/** The 2 can be upgraded now: a 4 is back in the tray and 3 free upgrades are left. */
+/** The 2 can be upgraded now: a 4 is back in the tray and 3 upgrades are left. */
 export function caseSkippedCanUpgrade(): GameState {
   return roundEndState(B_PIECES(), [{ hand: [1, 4, ...B_HAND.slice(1)], freeUpgrades: 3 }, {}], { mines: 3 });
 }
 
-/** (a) The 3 free upgrades reach a 5 at most; 3, 4 and 5 are on other buildings. */
-export function caseSkippedOutOfReach(credits = 0): GameState {
-  return roundEndState(B_PIECES(), [{ hand: B_HAND, freeUpgrades: 3, credits }, {}], { mines: 3 });
+/** (a) The 3 upgrades reach a 5 at most; 3, 4 and 5 are on other buildings. */
+export function caseSkippedOutOfReach(): GameState {
+  return roundEndState(B_PIECES(), [{ hand: B_HAND, freeUpgrades: 3 }, {}], { mines: 3 });
 }
 
-/** (b) The free upgrades of this round end are tied to another building. */
-export function caseSkippedTied(): GameState {
-  return roundEndState(B_PIECES(), [{ hand: [1, 4, ...B_HAND.slice(1)], freeUpgrades: 2, freeUpgradePieceId: 'f3' }, {}], { mines: 3 });
-}
-
-/** (c) The free upgrades are used. */
+/** (b) The upgrades are used. */
 export function caseSkippedUsed(): GameState {
-  return roundEndState(B_PIECES(), [{ hand: [1, 4, ...B_HAND.slice(1)], freeUpgrades: 0, freeUpgradePieceId: 'f3' }, {}], { mines: 3 });
+  return roundEndState(B_PIECES(), [{ hand: [1, 4, ...B_HAND.slice(1)], freeUpgrades: 0 }, {}], { mines: 3 });
 }

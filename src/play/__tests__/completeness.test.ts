@@ -57,7 +57,7 @@ const SIZE: Size = FULL
   }
   : {
     name: 'default', steps: 1500, minStates: 3, minSub: 4, baseline: 0.002, perKindCap: 20,
-    plan: [{ pc: 2, seeds: [101] }, { pc: 3, seeds: [201] }, { pc: 4, seeds: [301] }],
+    plan: [{ pc: 2, seeds: [101] }, { pc: 3, seeds: [201] }, { pc: 4, seeds: [302] }],
     extraSeeds: [102, 103, 104, 105, 106],
   };
 

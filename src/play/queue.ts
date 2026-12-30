@@ -7,7 +7,7 @@ import { cardDealFacts, claimWaitingFor, roundEndFacts } from './roundEnd';
 
 /**
  * 'busy' and 'waiting' only at a round end taken together (#61): every player who has not
- * finished is busy at once; 'waiting' is a busy player whose free claim waits for an earlier one.
+ * finished is busy at once; 'waiting' is a busy player whose claim waits for an earlier one.
  */
 export type ChipStatus = 'done' | 'active' | 'next' | 'later' | 'busy' | 'waiting';
 

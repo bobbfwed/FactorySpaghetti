@@ -59,7 +59,7 @@ describe('the symbols of each lit tile', () => {
     expect(rows(ran).m!.symbols).toEqual(['collect', 'upgrade', 'load']);
   });
 
-  it('claim on the buildings a free claim is listed for', () => {
+  it('claim on the buildings a claim is listed for', () => {
     const r = rows(caseClaimNow());
     expect(r.u!.symbols).toEqual(['claim']);
     expect(r.v!.symbols).toEqual(['claim']);
@@ -105,7 +105,7 @@ describe('the symbols of each lit tile', () => {
     c.tap({ kind: 'piece', pieceId: 'm' });
     expect(c.view.menu!.items[0]).toMatchObject({ id: 'menu:runCollect', label: 'Run and collect', symbol: 'runCollect' });
     expect(c.view.menu!.items.find(i => i.id === 'menu:run')?.symbol).toBe('run');
-    expect(c.view.menu!.items.find(i => i.id === 'menu:upgrade:endOfRound')?.symbol).toBe('upgrade');
+    expect(c.view.menu!.items.find(i => i.id === 'menu:upgrade:round')?.symbol).toBe('upgrade');
   });
 });
 

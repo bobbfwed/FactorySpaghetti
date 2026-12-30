@@ -2,7 +2,7 @@
 // gives, what a Mine's meeple points give, and how paying with change comes out — checked against the engine.
 
 import { describe, it, expect } from 'vitest';
-import { MINE_UPGRADE_REWARDS, applyAction, createGame, payMaterials } from '../../../engine';
+import { MINE_UPGRADE_REWARDS, applyAction, createGame, mayStillClaim, payMaterials } from '../../../engine';
 import type { BoardPiece, GameState, Material, PlayerId } from '../../../engine';
 import { MATERIALS, MINE_RESOURCE_REWARD, MINE_UPGRADE_REWARD, exchangeDown } from '../content/facts';
 import { BELT_COST, INVENTORY_CAP, cardCost, teleporterCost } from '../../../engine/config';
@@ -66,8 +66,10 @@ describe('numbers the guide states, checked against the engine', () => {
     for (const mines of [1, 2, 3]) {
       for (let m = 0; m < mines; m++) {
         const s = roundEndWith(mines, [{ mine: m, slot: 1 }, { mine: m, slot: 0 }]);
-        expect(s.players[0]!.freeActionCredits, `${mines} Mines, Mine ${m + 1}`).toBe(MINE_UPGRADE_REWARD[m]);
-        expect(s.players[0]!.freeUpgradesRemaining).toBe(mines);
+        // One amount (#74): 1 per Mine for everyone, and the point's own on top, with the right to claim.
+        expect(s.players[0]!.freeUpgradesRemaining, `${mines} Mines, Mine ${m + 1}`).toBe(mines + MINE_UPGRADE_REWARD[m]!);
+        expect(s.players[1]!.freeUpgradesRemaining).toBe(mines);
+        expect([0, 1].map(p => mayStillClaim(s, p as PlayerId))).toEqual([true, false]);
       }
     }
   });

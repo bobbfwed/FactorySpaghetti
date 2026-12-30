@@ -106,7 +106,7 @@ export const W = {
   playOnDrawRule: (names: readonly string[]): string =>
     `Some Leverage cards are played as soon as they are drawn and never go to a hand: ${names.join(', ')}.`,
   pileTopPlace: (what: string): string => `The ${what} on top of this stack is yours to place: tap a glowing space next to the board.`,
-  waitingRoundEnd: (name: string): string => `End of the round: ${name} may use free upgrades and the building their meeple stands on.`,
+  waitingRoundEnd: (name: string): string => `End of the round: ${name} may use their upgrades and the building their meeple stands on.`,
 
   // Setup
   /** While the table shows the setup of the board (src/table/setup.ts). */
@@ -190,7 +190,8 @@ export const W = {
   /** A Mine point: what it gives ("2 Ore", "3 Control Module upgrades") at the end of the round. */
   meepleConfirmGain: (where: string, gain: string): string => `Place your meeple on the ${where} to gain ${gain} at the end of the round?`,
   meepleGainMaterial: (n: number, m: Material): string => amountOf(n, m),
-  meepleGainUpgrades: (n: number): string => plural(n, 'Control Module upgrade', 'Control Module upgrades'),
+  /** A Mine's upgrade point: its upgrades (on top of the 1 per Mine everyone gets) and the claim (#74). */
+  meepleGainUpgrades: (n: number): string => `${plural(n, 'upgrade', 'upgrades')} and the right to claim a building`,
   /** The limit (6 of each material) would cut the Mine's reward, as things stand now. */
   meepleGainCut: (m: Material, have: number, fits: number): string => (fits <= 0
     ? ` You already hold ${INVENTORY_CAP} ${materialPlural(m)}, so it would be lost unless you spend some first.`
@@ -207,25 +208,28 @@ export const W = {
   backToActionsDetail: 'Forgot something? Go back to your actions as they were before Done with actions; the material that moved goes back too.',
 
   // Round end
-  roundEndIdle: "End of the round: you may use your free upgrades (one per Mine, on one building), Mine credits, and your meeple's building. Nothing to do? Finish the round-end turn.",
   roundEndDone: 'Finish round-end turn',
   /**
-   * The round-end instruction, from the state: `parts` are what the player still has to use ("your
-   * 3 free upgrades (one per Mine, all on one building)", "your 2 Mine credits", "your meeple's
-   * building"); `together`: all players take their round-end steps at the same time (#61).
+   * The round-end instruction, from the state: the upgrades left (one amount for all my buildings,
+   * #74), whether I may still claim a building, and whether my meeple stands on a building of mine.
+   * Short, so that the notes under it (a claim that waits, and for whom) are in view too: the step chip
+   * beside it says "End of round", and the turn order that everyone is busy. `together`: all players
+   * take their round-end steps at the same time (#61).
    */
-  roundEndIntro: (together: boolean, parts: readonly string[]): string => {
-    const head = together ? 'End of the round: all players take their round-end steps at the same time.' : 'End of the round:';
+  roundEndIntro: (together: boolean, left: { upgrades: number; claim: boolean; meeple: boolean }): string => {
     const finish = together ? 'Finish your round-end steps' : 'Finish the round-end turn';
-    if (parts.length === 0) return `${head} ${together ? 'You have' : 'you have'} nothing left to use. ${finish}.`;
-    return `${head} ${together ? 'You' : 'you'} may use ${andList(parts)}. Nothing to do? ${finish}.`;
+    const { upgrades: n, claim, meeple } = left;
+    if (n <= 0 && !meeple) return `You have nothing left to use. ${finish}.`;
+    return [...(n > 0 ? [W.upgradesLeft(n, claim)] : []), ...(meeple ? [`You may ${n > 0 ? 'also ' : ''}use your meeple's building.`] : []), `Nothing to do? ${finish}.`].join(' ');
   },
-  /** Free upgrades left, before any is used: "your 3 free upgrades (one per Mine, all on one building)". */
-  freeUpgradesPart: (n: number): string => `your ${plural(n, 'free upgrade', 'free upgrades')} (one per Mine, all on one building)`,
-  /** Free upgrades left once one is used: "your 2 free upgrades left (all on the Plate Factory)". */
-  freeUpgradesTiedPart: (n: number, building: string): string => `your ${plural(n, 'free upgrade', 'free upgrades')} left (all on the ${building})`,
-  mineCreditsPart: (n: number): string => `your ${plural(n, 'Mine credit', 'Mine credits')}`,
-  meepleBuildingPart: "your meeple's building",
+  upgradesLeft: (n: number, claim: boolean): string => (n <= 0 ? 'You have no upgrades left.'
+    : `You have ${plural(n, 'upgrade', 'upgrades')} left for any of your buildings${claim ? ', and you may also claim one building' : ''}.`),
+  // Why I have no claim at this round end (roundEnd.ts noClaimReason), said on a tap on an unclaimed building.
+  noClaimPoint: 'You cannot claim a building this round: only a meeple on a Mine\'s upgrade point lets you claim at the end of a round.',
+  noClaimUsed: 'You have already claimed a building this round.',
+  noClaimUpgrades: 'You have no upgrades left to pay for a claim.',
+  noClaimModule: (left: number, lowest: number | null, cost: number): string => (lowest === null ? 'You have no Control Module left to claim with.'
+    : `Your ${plural(left, 'upgrade', 'upgrades')} ${left === 1 ? 'does' : 'do'} not pay for a claim: the lowest Control Module in your tray that can be rolled is your ${lowest}, and it costs ${cost}.`),
   /** The big button at a round end taken together. */
   roundEndDoneTogether: 'Finish round-end steps',
   // Ore instead of the free Leverage card (#68), when the engine lists the choice for me.
@@ -256,7 +260,7 @@ export const W = {
   waitingRoundEndTogether: (names: string): string => `Waiting for ${names} to finish their round-end steps.`,
   /** The banner when a round end taken together starts (everyone may act). */
   roundEndBanner: 'End of the round',
-  /** The local player's free claim waits for an earlier player who may still claim. */
+  /** The local player's claim waits for an earlier player who may still claim. */
   claimWaits: (name: string): string => `You can claim once ${name} has claimed or finished.`,
   /** Breaking down a Tesseract waits: `names` when they are few, else null. */
   tesseractWaits: (names: string | null): string =>
@@ -265,19 +269,22 @@ export const W = {
   changesWait: (names: string, n: number): string => `Your upgrades count for the bonus Tesseracts once ${names} ${n === 1 ? 'has' : 'have'} finished.`,
   /** The Tesseracts to win, not the first player still busy: the win waits. */
   winWaits: (n: number): string => `You have ${n} Tesseracts. You win when the players before you have finished, unless one of them wins first.`,
-  /** Finishing while the free claim waits. */
-  finishAskTitle: 'Finish without claiming? Your Mine credits are lost at the end of the round.',
+  /**
+   * Finishing with a claim unused and no upgrade to make now (`n`: the upgrades left; `waitsFor`: the
+   * player the claim waits for, null when I could claim now).
+   */
+  finishAskTitle: (n: number, waitsFor: string | null): string =>
+    `${waitsFor === null ? 'You may still claim a building.' : `Your claim waits for ${waitsFor}.`} Finish without claiming? Your ${plural(n, 'upgrade is', 'upgrades are')} lost at the end of the round.`,
   finishAskYes: 'Finish without claiming',
-  finishAskYesDetail: 'Your round-end steps end now',
-  finishAskNo: 'Keep waiting to claim',
+  finishAskNo: (waits: boolean): string => (waits ? 'Keep waiting to claim' : 'Go back and claim'),
   finishAskNoDetail: 'Your other round-end steps stay open meanwhile',
-  /** Finishing with free upgrades left that could be used now (`n`: the free upgrades left). */
-  finishUpgradesTitle: (n: number): string => `You still have ${plural(n, 'free upgrade', 'free upgrades')}. Finish without using ${n === 1 ? 'it' : 'them'}?`,
+  /** Finishing with upgrades left that could be used now (`n`: the upgrades left). */
+  finishUpgradesTitle: (n: number): string => `You still have ${plural(n, 'upgrade', 'upgrades')}. Finish without using ${n === 1 ? 'it' : 'them'}?`,
   finishUpgradesYes: 'Finish without upgrading',
   finishUpgradesNo: 'Go back and upgrade',
-  /** Free upgrades left and the free claim waiting: one question for both. */
-  finishBothTitle: (n: number): string =>
-    `You still have ${plural(n, 'free upgrade', 'free upgrades')}, and your claim is still waiting. Finish without using ${n === 1 ? 'it' : 'them'} or claiming? Your Mine credits are lost at the end of the round.`,
+  /** Upgrades left and a claim unused: one question for both. */
+  finishBothTitle: (n: number, waitsFor: string | null): string =>
+    `You still have ${plural(n, 'upgrade', 'upgrades')}${waitsFor === null ? ' and may still claim a building' : `, and your claim waits for ${waitsFor}`}. Finish without using ${n === 1 ? 'it' : 'them'} or claiming?`,
   finishBothYes: 'Finish without upgrading or claiming',
   finishBothNo: 'Go back',
   /** Loading an Ore into an input a Mine fills by itself (needlessLoad.ts). `last`: no round follows this one. */
@@ -446,12 +453,9 @@ export const W = {
   menuClaim: 'Claim with a Control Module',
   menuUpgrade: 'Upgrade a Control Module',
   payPI: (left: number): string => `Production Increase pays: ${units(left)} left`,
-  payEndOfRound: (left: number): string => `End-of-round upgrades pay: ${left} left, all on one building`,
-  payMineCredit: (left: number): string => `Mine credits pay: ${left} left`,
-  payFreeClaim: (left: number): string => `Free claim from the Mine: ${left} credits`,
-  menuUpgradeEndOfRound: 'Upgrade with end-of-round upgrades',
-  menuUpgradeMineCredit: 'Upgrade with Mine credits',
-  menuClaimFree: 'Claim with your free claim',
+  /** At the end of the round: one amount of upgrades pays for both (#74). */
+  payUpgrades: (left: number): string => `You have ${units(left)} left`,
+  payClaim: (left: number): string => `You have ${units(left)} left; one claim a round`,
   menuLoad: (m: Material): string => `Load 1 ${MATERIAL_NAME[m]} into the input`,
   menuRun: 'Run it',
   /** The round end's one-tap run of the meeple's building followed by collecting its output (owner's item 13). */
@@ -505,21 +509,15 @@ export const W = {
    * Why it cannot be upgraded now: the upgrades at hand reach too little. `source`: what pays;
    * `nums`: the numbers in reach that can be rolled (all out of the tray); `here`: one of them is on this building.
    */
-  skippedOutOfReach: (source: 'free' | 'credits' | 'pi', n: number, max: number, nums: readonly number[], here: boolean, mines: number): string => {
-    const what = source === 'free' ? plural(n, 'free upgrade', 'free upgrades')
-      : source === 'credits' ? plural(n, 'Mine credit', 'Mine credits') : plural(n, 'Production Increase upgrade', 'Production Increase upgrades');
+  skippedOutOfReach: (source: 'round' | 'pi', n: number, max: number, nums: readonly number[], here: boolean, mines: number): string => {
+    const what = source === 'round' ? plural(n, 'upgrade', 'upgrades') : plural(n, 'Production Increase upgrade', 'Production Increase upgrades');
     const reach = `Your ${what} can raise it to a ${max} at most`;
     if (nums.length === 0) return `${reach}, and a ${max} cannot be rolled with ${mines} Mines in play either.`;
     const one = nums.length === 1;
     return `${reach}, and your ${andList(nums.map(String))} ${one ? 'is' : 'are'} ${here ? 'already on your buildings' : one ? 'on another building' : 'on other buildings'}.`;
   },
-  /** The free upgrades of this round end went on another building. */
-  skippedFreeTied: (building: string): string => `Your free upgrades this round are tied to the ${building}.`,
-  skippedFreeUsed: 'You have used your free upgrades this round.',
-  skippedNoSource: 'Upgrades are paid with the free upgrades at the end of the round, Mine credits or Production Increase; you have none right now.',
-  /** What would make it possible: a Mine-credit upgrade elsewhere puts a module back in the tray. */
-  skippedCreditFirst: (module: number, building: string): string =>
-    `Upgrading your ${module} on the ${building} with Mine credits first would put it back in your tray.`,
+  skippedUsed: 'You have used your upgrades this round.',
+  skippedNoSource: 'You get upgrades at the end of each round and from Production Increase; you have none right now.',
 
   // Run / operate
   runDetail: (power: number, consumed: string, product: Material): string =>

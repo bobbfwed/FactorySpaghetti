@@ -195,7 +195,7 @@ export function marksFor(a: Action, g: Readonly<PlayGesture>, v: PlayView, line?
       return idle ? primary(v) : OFF;
 
     case 'END_ACTIONS':
-      // Finish at the round end may ask first (a free upgrade left, a claim that waits): finish
+      // Finish at the round end may ask first (upgrades or a claim left): finish
       // when the button pressed takes what the advice takes (the card or the Ore), else go back.
       if (g.k === 'finishAsk') {
         const ore = g.take?.type === 'END_ACTIONS' && g.take.take === 'ore';
@@ -231,7 +231,7 @@ export function marksFor(a: Action, g: Readonly<PlayGesture>, v: PlayView, line?
       return idle ? target(v, { kind: 'piece', pieceId: a.pieceId }) : OFF;
 
     case 'CLAIM_BUILDING': {
-      const src = a.fromProductionIncrease ? 'pi' : 'free';
+      const src = a.fromProductionIncrease ? 'pi' : 'round';
       if (g.k === 'claim' && g.pieceId === a.pieceId && g.src === src) return module(v, a.controlModule);
       if (g.k === 'menu' && g.pieceId === a.pieceId) return item(v, `menu:claim:${src}`);
       if (!idle && g.k !== 'pi') return OFF;
@@ -239,7 +239,7 @@ export function marksFor(a: Action, g: Readonly<PlayGesture>, v: PlayView, line?
     }
 
     case 'UPGRADE_BUILDING': {
-      const src = a.fromProductionIncrease ? 'pi' : a.fromMineCredit ? 'mineCredit' : 'endOfRound';
+      const src = a.fromProductionIncrease ? 'pi' : 'round';
       if (g.k === 'upgrade' && g.pieceId === a.pieceId && g.src === src && g.old === a.oldModule) return module(v, a.newModule);
       if (g.k === 'upgradeOld' && g.pieceId === a.pieceId && g.src === src) return item(v, `old:${a.oldModule}`);
       if (g.k === 'menu' && g.pieceId === a.pieceId) return item(v, `menu:upgrade:${src}`);

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, PlaceMeepleAction } from '../../engine/actions';
 import type { GameState, Player, PlayerId } from '../../engine/state';
-import { applyAction, legalActions } from '../../engine';
+import { MINE_UPGRADE_REWARDS, applyAction, legalActions } from '../../engine';
 import { cardCost } from '../../engine/config';
 import { planRoute, routeEnds } from '../route';
 import { W } from '../words';
@@ -189,12 +189,12 @@ describe('Meeple on a Mine: the prompt says what it earns', () => {
     expect(c6.view.instruction).toContain('You already hold 6 Ore, so it would be lost');
   });
 
-  it('upgrade point: Mines in play + 1 Control Module upgrades', () => {
+  it('upgrade point: the upgrades printed on the Mine, and the right to claim (#74)', () => {
     const { state, player } = found;
     const mineId = legalActions(state, player).find((a): a is PlaceMeepleAction => a.type === 'PLACE_MEEPLE' && a.slotIndex === 1)!.pieceId;
     const { c } = harness(state, player);
     c.tap({ kind: 'mineSlot', pieceId: mineId, slot: 1 });
-    expect(c.view.instruction).toBe(`Place your meeple on the Mine upgrade point to gain ${state.mineCount + 1} Control Module upgrades at the end of the round?`);
+    expect(c.view.instruction).toBe(`Place your meeple on the Mine upgrade point to gain ${MINE_UPGRADE_REWARDS[Number(mineId.slice(-1)) - 1]} upgrades and the right to claim a building at the end of the round?`);
   });
 
   it('a building keeps the plain question', () => {

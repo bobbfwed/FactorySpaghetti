@@ -1,9 +1,9 @@
-// Finishing the round end with a free upgrade left (owner's request for 0.2.02): either Finish button
-// (the free Leverage card or the Ore instead, #68) first asks "You still have 1 free upgrade. Finish
-// without using it?" when the engine lists at least one upgrade the free upgrades could pay for now.
+// Finishing the round end with something left to use (owner's request for 0.2.02): either Finish button
+// (the free Leverage card or the Ore instead, #68) first asks "You still have 1 upgrade. Finish
+// without using it?" when the engine lists at least one upgrade it could pay for now, and names the
+// claim too when I could still make it, now or once an earlier player has claimed (#74).
 // The answer that finishes keeps the button's choice; the other goes back. No question when nothing
-// could be upgraded or the free upgrades are used; one question when the free claim waits too; a
-// time-out while it is open closes it quietly.
+// could be upgraded or claimed; a time-out while it is open closes it quietly.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';
@@ -13,7 +13,7 @@ import { legalActions, oreChoiceFor } from '../../engine';
 import { PlayController } from '../controller';
 import { W } from '../words';
 import { gesturesFor } from './helpers';
-import { BASE_PIECES, END, building, by, caseClaimWaits, caseNotFirst, inv, nameOf, play, roundEndState } from './roundEndFixtures';
+import { BASE_PIECES, END, building, by, caseClaimNow, caseClaimWaits, caseNotFirst, inv, nameOf, play, roundEndState } from './roundEndFixtures';
 
 const DEFAULT = ROUND_END_PROCEDURE.together;
 beforeEach(() => { ROUND_END_PROCEDURE.together = true; });
@@ -30,16 +30,16 @@ function ctl(s: GameState, me: PlayerId): { c: PlayController; sent: Action[] } 
 }
 
 const freeUps = (s: GameState, p: PlayerId): Action[] =>
-  legalActions(s, p).filter(a => a.type === 'UPGRADE_BUILDING' && a.freeCredits !== undefined && !a.fromProductionIncrease && !a.fromMineCredit);
+  legalActions(s, p).filter(a => a.type === 'UPGRADE_BUILDING' && a.freeCredits !== undefined);
 
 const ids = (c: PlayController): string[] => c.view.choices?.items.map(i => i.id) ?? [];
 
-/** Bea with `n` free upgrades on her Plate Factory (module 3) and modules 4… in her tray. */
+/** Bea with `n` upgrades on her Plate Factory (module 3) and modules 4… in her tray. */
 function withUpgrades(n: number): GameState {
   return roundEndState(BASE_PIECES(), [{}, { freeUpgrades: n, inventory: inv(2, 1) }, {}]);
 }
 
-describe('the big Finish button with a free upgrade left', () => {
+describe('the big Finish button with an upgrade left', () => {
   it('asks first; "go back" sends nothing; "finish" sends the Done of the button (the card)', () => {
     const s = caseNotFirst();
     expect(s.players[BEA]!.freeUpgradesRemaining).toBe(1);
@@ -48,7 +48,7 @@ describe('the big Finish button with a free upgrade left', () => {
     expect(c.view.primary?.label).toBe(W.roundEndDoneCard);
     c.primary();
     expect(sent).toEqual([]);
-    expect(c.view.choices?.title).toBe('You still have 1 free upgrade. Finish without using it?');
+    expect(c.view.choices?.title).toBe('You still have 1 upgrade. Finish without using it?');
     expect(ids(c)).toEqual(['finish:yes', 'finish:no']);
     const yes = c.view.choices!.items[0]!;
     expect(yes).toMatchObject({ label: W.finishUpgradesYes, danger: true });
@@ -72,12 +72,12 @@ describe('the big Finish button with a free upgrade left', () => {
     expect(sent).toEqual([]);
   });
 
-  it('says "2 free upgrades … them" for more than one', () => {
+  it('says "2 upgrades … them" for more than one', () => {
     const s = withUpgrades(2);
     expect(freeUps(s, BEA).length).toBeGreaterThan(0);
     const { c } = ctl(s, BEA);
     c.primary();
-    expect(c.view.choices?.title).toBe('You still have 2 free upgrades. Finish without using them?');
+    expect(c.view.choices?.title).toBe('You still have 2 upgrades. Finish without using them?');
   });
 
   it('one at a time (the toggle off): the active player is asked, and the answer says the turn ends', () => {
@@ -93,7 +93,7 @@ describe('the big Finish button with a free upgrade left', () => {
   });
 });
 
-describe('the Ore button with a free upgrade left', () => {
+describe('the Ore button with an upgrade left', () => {
   it('asks the same question; "finish" sends the Done with the Ore (the choice is kept)', () => {
     const s = caseNotFirst();
     const ore = oreChoiceFor(s, BEA);
@@ -118,7 +118,7 @@ describe('the Ore button with a free upgrade left', () => {
 });
 
 describe('no question', () => {
-  it('when the free upgrades are used', () => {
+  it('when the upgrades are used', () => {
     const s = caseNotFirst();
     const used = { ...s, players: s.players.map((p, i) => (i === BEA ? { ...p, freeUpgradesRemaining: 0 } : p)) };
     const a = ctl(used, BEA);
@@ -129,7 +129,7 @@ describe('no question', () => {
     expect(b.sent).toEqual([{ type: 'END_ACTIONS', take: 'ore', by: BEA }]);
   });
 
-  it('when the engine lists no upgrade the free upgrades could pay for (nothing higher in the tray)', () => {
+  it('when the engine lists no upgrade (nothing higher in the tray)', () => {
     // Bea's only modules left in the tray are 1 and 2: her 3 and 4 cannot go up.
     const s = roundEndState([...BASE_PIECES(), building('m', 'powerPlant', 1, 4, -2, 0)],
       [{}, { hand: [1, 2], freeUpgrades: 1, inventory: inv(2, 1) }, {}]);
@@ -141,7 +141,7 @@ describe('no question', () => {
     expect(sent).toEqual([by(END, BEA)]);
   });
 
-  it('after the last free upgrade is spent', () => {
+  it('after the last upgrade is spent', () => {
     const s = caseNotFirst();
     const up = freeUps(s, BEA)[0]!;
     const t = play(s, up);
@@ -152,20 +152,29 @@ describe('no question', () => {
   });
 });
 
-describe('with the free claim waiting too', () => {
-  it('one question names both; "finish" sends the Done, "go back" sends nothing', () => {
+describe('with a claim left too', () => {
+  it('a claim I could make now: one question names both', () => {
+    const s = caseClaimNow();
+    const { c, sent } = ctl(s, BEA);
+    c.primary();
+    expect(sent).toEqual([]);
+    expect(c.view.choices?.title).toBe('You still have 3 upgrades and may still claim a building. Finish without using them or claiming?');
+    expect(c.view.choices!.items.map(i => i.label)).toEqual(['Finish without upgrading or claiming', 'Go back']);
+    c.choose('finish:yes');
+    expect(sent).toEqual([by(END, BEA)]);
+  });
+
+  it('a claim that waits: one question names both, and for whom; "finish" sends the Done, "go back" sends nothing', () => {
     const s = caseClaimWaits();
     expect(freeUps(s, BEA).length).toBeGreaterThan(0);
     const { c, sent } = ctl(s, BEA);
     c.primary();
-    expect(c.view.choices?.title).toBe(W.finishBothTitle(1));
-    expect(c.view.choices?.title).toContain('claim');
-    expect(c.view.choices?.title).toContain('1 free upgrade');
+    expect(c.view.choices?.title).toBe('You still have 4 upgrades, and your claim waits for Ann. Finish without using them or claiming?');
     expect(c.view.choices!.items.map(i => i.label)).toEqual([W.finishBothYes, W.finishBothNo]);
     c.choose('finish:no');
     expect(sent).toEqual([]);
     c.choose('roundEnd:ore');
-    expect(c.view.choices?.title).toBe(W.finishBothTitle(1));
+    expect(c.view.choices?.title).toBe(W.finishBothTitle(4, 'Ann'));
     c.choose('finish:yes');
     expect(sent).toEqual([{ type: 'END_ACTIONS', take: 'ore', by: BEA }]);
   });

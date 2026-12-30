@@ -163,7 +163,7 @@ export interface PlayMove { readonly act: Action; readonly seat?: number }
 export interface PlayHoldings {
   readonly power?: number;
   readonly materials?: Partial<Readonly<Record<Material, number>>>;
-  /** Mine credits (from a Mine's upgrade point) and free upgrades, as in a round-end turn. */
+  /** The upgrades of a round end, one amount (RULES_CHANGES.md #74): `credits` from a Mine's upgrade point plus `freeUpgrades`, 1 per Mine. */
   readonly credits?: number;
   readonly freeUpgrades?: number;
   /** Leverage cards in hand, belts and Teleporters still in their supply. */
@@ -233,7 +233,7 @@ export interface PlaySide {
   readonly player: number;
   /** The Control Module tray: a module lights, then travels to its building (and back on an upgrade). */
   readonly tray?: boolean;
-  /** Mine credits and free upgrades. */
+  /** The upgrades the player has left. */
   readonly upgrades?: boolean;
   /** These players' Power Tokens and materials (Power Tokens and materials fly to and from them). */
   readonly holdings?: readonly number[];

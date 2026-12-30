@@ -4,6 +4,7 @@
 // Tray · Cards · Log · Rules).
 
 import { MAX_CARDS_PLAYED_PER_TURN, POWER_TOKEN_CAP } from '../../engine/config';
+import { mayStillClaim } from '../../engine';
 import { BUILDING_NAME, MATERIAL_NAME } from '../../session/describe';
 import { W } from '../../play/words';
 import { POWER_TOKEN_LEAD } from '../../play/leadLines';
@@ -30,14 +31,13 @@ function meepleWords(ctx: Ctx): string {
   return `on your ${BUILDING_NAME[piece.type]}`;
 }
 
-/** Upgrade currencies available now, e.g. "2 end-of-round". */
+/** The upgrades I have now: "4 Production Increase" in my turn, "5" at the end of the round, "5 + 1 claim" while I may still claim. */
 function upgrades(ctx: Ctx): string {
   const g = ctx.game;
   const p = g.players[ctx.me!]!;
   const parts: string[] = [];
   if (g.productionIncreaseBudget > 0 && ctx.view.myTurn) parts.push(`${g.productionIncreaseBudget} Production Increase`);
-  if (p.freeUpgradesRemaining > 0) parts.push(`${p.freeUpgradesRemaining} end-of-round`);
-  if (p.freeActionCredits > 0) parts.push(`${p.freeActionCredits} Mine credits`);
+  if (p.freeUpgradesRemaining > 0) parts.push(`${p.freeUpgradesRemaining}${g.phase === 'roundEnd' && mayStillClaim(g, p.id) ? ' + 1 claim' : ''}`);
   return parts.length ? parts.join(' · ') : '0';
 }
 

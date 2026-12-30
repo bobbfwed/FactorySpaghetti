@@ -16,7 +16,7 @@ import { playersOverHandLimit } from '../engine/rules/handLimit';
 import { BELT_COST, CONTROL_MODULE_MAX, INVENTORY_CAP, LEVERAGE_HAND, MAX_CARDS_PLAYED_PER_TURN, MINE_COSTS, POWER_TOKEN_CAP, cardCost, pieceTemplate, teleporterCost, tesseractsToWin } from '../engine/config';
 import { applyAction } from '../engine/reducer';
 import { cappedAmount, mineSlotReward } from '../engine/rules/mineRewards';
-import { claimBudget } from '../engine/rules/roundEndUpgrades';
+import { claimBudget, mayStillClaim } from '../engine/rules/roundEndUpgrades';
 import { coveredByWaitingMine, mineBeforeOverstock, piecesExhausted, revealedStack as revealedStackOf } from '../engine/rules/pieces';
 import { cardsLeftToDraw } from '../engine/rules/cards';
 import { freeCardComing, oreChoiceFor, oreInsteadAmount } from '../engine/rules/cardDeal';
@@ -38,7 +38,7 @@ import {
 import {
   CARD_NAME, CARD_TEXT, MATERIAL_NAME, W, amountOf, materialList, pieceName, playerName, selectionLabel, supplyWords,
 } from './words';
-import { cardDealFacts, claimWaitingFor, roundEndFacts, roundEndNotes, tesseractWaitText, waitingLine, waitingMoves } from './roundEnd';
+import { cardDealFacts, claimWaitingFor, noClaimReason, roundEndFacts, roundEndNotes, tesseractWaitText, waitingLine, waitingMoves } from './roundEnd';
 import { skippedNote, skippedOn, skippedUpgrades } from './skipped';
 import { ABOUT_ITEM, aboutLabel } from './about';
 import { collectAfterRun, tileSymbols, type TileSymbol } from './tileSymbols';
@@ -55,8 +55,9 @@ type PlaceSrc =
   | { kind: 'overstock' }
   | { kind: 'drone'; stack: 0 | 1 | 2; index: number };
 
-type UpSrc = 'pi' | 'endOfRound' | 'mineCredit';
-type ClaimSrc = 'pi' | 'free';
+/** What pays: a Production Increase in my turn, or my upgrades in my round-end steps (one amount, #74). */
+type UpSrc = 'pi' | 'round';
+type ClaimSrc = 'pi' | 'round';
 type Buf = 'input' | 'output';
 
 type Mode =
@@ -82,7 +83,7 @@ type Mode =
   | { k: 'meeple'; pieceId: string; slot: 0 | 1 | null }
   | { k: 'pi' }
   /**
-   * Finish pressed at a round end while the free claim waits (taken together, #61) or with free
+   * Finish pressed at a round end with a claim unused (also one that waits, #61) or with
    * upgrades left that could be used now: asked once. `take`: the Done pressed (the card or the Ore, #68).
    */
   | { k: 'finishAsk'; take?: Action }
@@ -168,14 +169,13 @@ const sameCoord = (a: HexCoord, b: HexCoord): boolean => a.q === b.q && a.r === 
 
 function claimSrc(a: ClaimBuildingAction): ClaimSrc | null {
   if (a.fromProductionIncrease) return 'pi';
-  if (a.fromFreeClaim) return 'free';
+  if (a.fromFreeClaim) return 'round';
   return null;
 }
 
 function upSrc(a: UpgradeBuildingAction): UpSrc | null {
   if (a.fromProductionIncrease) return 'pi';
-  if (a.fromMineCredit) return 'mineCredit';
-  if (a.freeCredits !== undefined) return 'endOfRound';
+  if (a.freeCredits !== undefined) return 'round';
   return null;
 }
 
@@ -1387,35 +1387,34 @@ export class PlayController {
       }
     }
 
-    // Claims, one item per currency. At a round end taken together a free claim that waits for an
+    // Claiming: one item. At a round end taken together a claim that waits for an
     // earlier player is shown, not choosable, with the reason; it becomes choosable by itself.
     const me = player.id;
     const waitFor = g.phase === 'roundEnd' ? claimWaitingFor(g, me) : null;
     if (waitFor !== null && waitingMoves(g, me).claims.some(a => a.pieceId === id)) {
       items.push(b.item({
-        id: 'menu:claim:free', label: W.menuClaimFree, detail: W.payFreeClaim(claimBudget(player)),
+        id: 'menu:claim:round', label: W.menuClaim, detail: W.payClaim(claimBudget(player)),
         enabled: false, reason: W.claimWaits(this.nameOf(waitFor)),
       }));
     }
-    for (const src of ['pi', 'free'] as const) {
+    for (const src of ['pi', 'round'] as const) {
       if (!claims.some(a => claimSrc(a) === src)) continue;
       items.push(b.item({
         id: `menu:claim:${src}`,
-        label: src === 'pi' ? W.menuClaim : W.menuClaimFree,
-        detail: src === 'pi' ? W.payPI(g.productionIncreaseBudget) : W.payFreeClaim(claimBudget(player)),
+        label: W.menuClaim,
+        detail: src === 'pi' ? W.payPI(g.productionIncreaseBudget) : W.payClaim(claimBudget(player)),
         enabled: true,
       }, () => this.setMode({ k: 'claim', src, pieceId: id })));
     }
-    // Upgrades, one item per currency.
-    for (const src of ['pi', 'endOfRound', 'mineCredit'] as const) {
+    // Upgrading: one item (Production Increase pays in my turn, my upgrades at the end of the round).
+    for (const src of ['pi', 'round'] as const) {
       const mine = ups.filter(a => upSrc(a) === src);
       if (mine.length === 0) continue;
       const olds = [...new Set(mine.map(a => a.oldModule))];
       items.push(b.item({
         id: `menu:upgrade:${src}`,
-        label: src === 'pi' ? W.menuUpgrade : src === 'endOfRound' ? W.menuUpgradeEndOfRound : W.menuUpgradeMineCredit,
-        detail: src === 'pi' ? W.payPI(g.productionIncreaseBudget)
-          : src === 'endOfRound' ? W.payEndOfRound(player.freeUpgradesRemaining) : W.payMineCredit(player.freeActionCredits),
+        label: W.menuUpgrade,
+        detail: src === 'pi' ? W.payPI(g.productionIncreaseBudget) : W.payUpgrades(player.freeUpgradesRemaining),
         enabled: true,
       }, () => this.setMode(olds.length === 1
         ? { k: 'upgrade', src, pieceId: id, old: olds[0]! }
@@ -2075,9 +2074,8 @@ export class PlayController {
     const card = oreEnd !== undefined && freeCardComing(g);
     v.primary = { label: card ? W.roundEndDoneCard : together ? W.roundEndDoneTogether : W.roundEndDone, enabled: !!end, ends: true };
     if (card && ore > 0) v.notes = [...v.notes, W.roundEndChoiceNote(ore, oreInsteadAmount(g))];
-    // Finishing while the free claim still waits for an earlier player, or with free upgrades left
-    // that the engine lets me use now, gives them up: ask first (finishQuestion.ts).
-    const finish = (a: Action): void => { if (finishQuestion(g, me, legal, a)) this.setMode({ k: 'finishAsk', take: a }); else this.send(a); };
+    // Finishing with upgrades or a claim left to use gives them up: ask first (finishQuestion.ts).
+    const finish = (a: Action): void => { if (finishQuestion(g, me, legal, a, this.nameOf)) this.setMode({ k: 'finishAsk', take: a }); else this.send(a); };
     if (end) b.onPrimary = (): void => finish(end);
     if (oreEnd && ore > 0) {
       v.oreInstead = { ...b.item({ id: 'roundEnd:ore', label: W.roundEndDoneOreLabel(ore), enabled: true }, () => finish(oreEnd)), ore };
@@ -2146,7 +2144,7 @@ export class PlayController {
         // The Done chosen (the card, or the Ore), if the engine still lists it.
         const take = cur.take && legal.some(a => sameMove(a, cur.take!)) ? cur.take : end;
         // The question goes once nothing would be given up any more.
-        const q = take ? finishQuestion(g, me, legal, take) : null;
+        const q = take ? finishQuestion(g, me, legal, take, this.nameOf) : null;
         if (!take || !q) return false;
         // The answer that finishes keeps the choice made with the button pressed: the card or the Ore.
         v.choices = {
@@ -2178,20 +2176,15 @@ export class PlayController {
   }
 
   /**
-   * The round-end instruction from the state (what is left to use): the free upgrades left and,
-   * once one is used, the building the rest are tied to; Mine credits; the meeple's building.
+   * The round-end instruction from the state (what is left to use): the upgrades left, whether I may
+   * still claim, the meeple's building.
    */
   private roundEndIntro(g: GameState, player: Player, together: boolean): string {
-    const parts: string[] = [];
-    const n = player.freeUpgradesRemaining;
-    if (n > 0) {
-      const tied = player.freeUpgradePieceId === null ? undefined : pieceById(g, player.freeUpgradePieceId);
-      parts.push(tied ? W.freeUpgradesTiedPart(n, pieceName(tied.type)) : W.freeUpgradesPart(n));
-    }
-    if (player.freeActionCredits > 0) parts.push(W.mineCreditsPart(player.freeActionCredits));
     const meeple = player.meepleOnPieceId === null || player.meepleSlotIndex !== null ? undefined : pieceById(g, player.meepleOnPieceId);
-    if (meeple && isBuilding(meeple) && meeple.claims.some(c => c.ownerId === player.id)) parts.push(W.meepleBuildingPart);
-    return W.roundEndIntro(together, parts);
+    return W.roundEndIntro(together, {
+      upgrades: player.freeUpgradesRemaining, claim: mayStillClaim(g, player.id),
+      meeple: !!meeple && isBuilding(meeple) && meeple.claims.some(c => c.ownerId === player.id),
+    });
   }
 
   /** My buildings whose Control Module cannot be rolled but can be upgraded now: one line each. */
@@ -2400,6 +2393,8 @@ export class PlayController {
         if (greyed) return greyed;
         const piece = pieceById(g, t.pieceId);
         if (piece && piece.claims.length > 0 && !piece.claims.some(c => c.ownerId === me)) return W.notYourBuilding;
+        // An unclaimed building at the end of the round: why I cannot claim it.
+        if (piece && isBuilding(piece) && piece.claims.length === 0) { const why = noClaimReason(g, me); if (why) return why; }
         // My building with a Control Module that cannot be rolled: say so.
         const skipped = piece ? skippedNote(g, me, piece, legalFor(g, me), true) : null;
         if (skipped) return skipped;

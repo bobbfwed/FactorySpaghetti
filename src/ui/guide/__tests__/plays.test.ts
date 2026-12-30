@@ -5,10 +5,12 @@
 // left running after it stops). The player is driven by a fake clock and a fake stage.
 
 import { describe, it, expect, vi } from 'vitest';
+import { mayStillClaim } from '../../../engine';
 import { FACTORY_POWER_COST, POWER_PLANT_MATERIAL_YIELD } from '../../../engine/config';
 import { isListedMove } from '../../../engine/rules/legalActions';
 import type { GameState, PlayerId } from '../../../engine/state';
 import { GUIDE } from '../content';
+import { MINE_UPGRADE_REWARD } from '../content/facts';
 import { CLAIM_PLAY, FIRST_CLAIMS_PLAY, PLACE_PLAY, ROLL_PLAY } from '../content/plays';
 import { FigureCache, type FigureRenderer, type PlayView } from '../figures/jobs';
 import { activeSeat, buildTimeline, playLayout, stepTiming, PlayError, type Timeline } from '../figures/play';
@@ -204,9 +206,13 @@ describe('Claiming and upgrading', () => {
       const s = tl.steps[i]!;
       expect(s.after.phase).toBe('roundEnd');
       expect(activeSeat(s.after)).toBe(me);
-      expect(s.caption).toContain(`${pl(s.after).freeActionCredits} Mine credits`);
-      expect(s.caption).toContain(`${pl(s.after).freeUpgradesRemaining} free upgrade`);
-      expect(pl(s.after).freeUpgradesRemaining).toBe(s.after.mineCount);
+      // One amount (#74): 1 per Mine for everyone, and the Mine's own number.
+      const point = MINE_UPGRADE_REWARD[Number(pl(s.after).meepleOnPieceId!.slice(-1)) - 1]!;
+      expect(pl(s.after).freeUpgradesRemaining).toBe(s.after.mineCount + point);
+      expect(s.caption).toContain(`**${pl(s.after).freeUpgradesRemaining} upgrades**`);
+      expect(s.caption).toContain(`${point} more`);
+      expect(s.after.players[1]!.freeUpgradesRemaining).toBe(s.after.mineCount);
+      expect(mayStillClaim(s.after, me)).toBe(true);
     }
   });
   it('claims at M - Mines + 1 and upgrades at the difference, as the captions say', () => {
@@ -214,7 +220,7 @@ describe('Claiming and upgrading', () => {
       const s = tl.steps[i]!;
       const a = s.moves[0]!.action as { controlModule: number };
       const cost = a.controlModule - s.from.mineCount + 1;
-      expect(pl(s.from).freeActionCredits - pl(s.after).freeActionCredits).toBe(cost);
+      expect(pl(s.from).freeUpgradesRemaining - pl(s.after).freeUpgradesRemaining).toBe(cost);
       expect(s.caption).toContain(`${a.controlModule} − ${s.from.mineCount} Mine${s.from.mineCount === 1 ? '' : 's'} + 1 = **${cost}**`);
     }
     for (const i of [2, 5]) {

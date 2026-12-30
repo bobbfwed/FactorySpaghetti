@@ -5,7 +5,8 @@
 import type { Action, ClaimBuildingAction } from '../engine/actions';
 import type { GameState, PlayerId } from '../engine/state';
 import { tesseractsToWin } from '../engine/config';
-import { mayStillClaim, mineBeforeOverstock, roundEndStatus, type RoundEndPlayerStatus, type RoundEndStatus } from '../engine';
+import { claimBudget, mayStillClaim, mineBeforeOverstock, onUpgradePoint, roundEndStatus, type RoundEndPlayerStatus, type RoundEndStatus } from '../engine';
+import { moduleBelowFloor } from '../engine/rules/modules';
 import { tesseractCount } from '../engine/rules/scoring';
 import { playersOverHandLimit } from '../engine/rules/handLimit';
 import { waitingMineLabel } from '../session/mineDrop';
@@ -70,9 +71,9 @@ export function waitingLine(g: GameState, me: number | null, nameOf: (id: Player
   return others.length === 0 ? null : W.waitingRoundEndTogether(namesOf(others, nameOf));
 }
 
-/** Moves of mine that wait for earlier players: the free claims and the Tesseract break-down. */
+/** Moves of mine that wait for earlier players: the claims and the Tesseract break-down. */
 export interface WaitingMoves {
-  /** Free claims the engine would list once the earlier players have finished (not listed now). */
+  /** Claims the engine would list once the earlier players have finished (not listed now). */
   readonly claims: ClaimBuildingAction[];
   /** Breaking down a Tesseract would be listed once the earlier players have finished. */
   readonly tesseract: boolean;
@@ -110,11 +111,49 @@ export function waitingMoves(g: GameState, me: number): WaitingMoves {
   return out;
 }
 
-/** The free claim of `me` waits for an earlier player (and there is something to claim then): that player, or null. */
+/** The claim of `me` waits for an earlier player (and there is something to claim then): that player, or null. */
 export function claimWaitingFor(g: GameState, me: number): PlayerId | null {
   const f = roundEndFacts(g, me);
   if (!f?.mine || f.mine.finished || f.mine.claimWaitsFor === null || !mayStillClaim(g, me as PlayerId)) return null;
   return waitingMoves(g, me).claims.length > 0 ? f.mine.claimWaitsFor : null;
+}
+
+/** Whether the engine lists a claim for `me` now, paid from the upgrades of the round end. */
+export function claimListed(legal: readonly Action[]): boolean {
+  return legal.some(a => a.type === 'CLAIM_BUILDING' && !!a.fromFreeClaim);
+}
+
+/**
+ * Why `me` cannot claim a building at this round end, in one sentence; null when they can (now, or
+ * once an earlier player has claimed or finished: roundEndNotes says that), outside the round end,
+ * and when nothing is left to claim. Whether a claim is possible is the engine's answer; the sentence
+ * says which of its conditions fails (#74).
+ */
+export function noClaimReason(g: GameState, me: number): string | null {
+  const p = g.players[me];
+  if (!p || g.gameOver || g.phase !== 'roundEnd') return null;
+  if (!mayStillClaim(g, me as PlayerId)) {
+    return !onUpgradePoint(p) ? W.noClaimPoint : p.freeClaimUsed ? W.noClaimUsed : W.noClaimUpgrades;
+  }
+  if (claimListed(legalFor(g, me as PlayerId)) || claimWaitingFor(g, me) !== null) return null;
+  const left = claimBudget(p);
+  const lowest = p.controlModules.filter(m => !moduleBelowFloor(m, g.mineCount)).sort((x, y) => x - y)[0] ?? null;
+  const cost = lowest === null ? 0 : lowest - g.mineCount + 1;
+  return lowest !== null && cost <= left ? null : W.noClaimModule(left, lowest, cost);
+}
+
+/**
+ * The upgrades `me` has left in their round-end steps and whether they may claim, with the reason
+ * when they cannot (the text view, where no building can be tapped to ask); null when it is not
+ * theirs to act.
+ */
+export function upgradesLeftText(g: GameState, me: number): string | null {
+  const p = g.players[me];
+  if (!p || g.phase !== 'roundEnd' || !legalFor(g, me as PlayerId).some(a => a.type === 'END_ACTIONS')) return null;
+  const why = noClaimReason(g, me);
+  const left = W.upgradesLeft(p.freeUpgradesRemaining, why === null && mayStillClaim(g, me as PlayerId));
+  // With no upgrades left the reason would only say it again.
+  return why === null || why === W.noClaimUpgrades ? left : `${left} ${why}`;
 }
 
 /** "Ann and Bea" for the players before me when they are few; null when there are more than two. */

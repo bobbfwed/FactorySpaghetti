@@ -88,7 +88,7 @@ describe('the dice odds the tutor states', () => {
   }, 120_000);
 });
 
-/** A round-end turn with a free claim to make, from a seeded random game. */
+/** A round-end turn with a claim to make, from a seeded random game. */
 function roundEndClaim(): { state: GameState; me: PlayerId } {
   const f = findState((s, p) => s.phase === 'roundEnd' && active(s) === p && s.mineCount === 1
     && s.board.filter(b => isBuilding(b) && b.claims.length === 0).length >= 8
@@ -147,8 +147,8 @@ describe('Bonus Tesseracts', () => {
     for (const b of state.board) for (const c of b.claims) if (c.ownerId !== me) otherMax = Math.max(otherMax, c.controlModule);
     const myTop = Math.max(...state.board.flatMap(b => b.claims.filter(c => c.ownerId === me).map(c => c.controlModule)));
     const want = Math.max(10, otherMax + 1);
-    const rich = recomputeBonuses({ ...state, players: state.players.map(p => (p.id === me ? { ...p, freeActionCredits: 18 } : p)) });
-    const up = legalActions(rich, me).find(a => a.type === 'UPGRADE_BUILDING' && a.fromMineCredit === true && a.oldModule === myTop && a.newModule === want)!;
+    const rich = recomputeBonuses({ ...state, players: state.players.map(p => (p.id === me ? { ...p, freeUpgradesRemaining: 18 } : p)) });
+    const up = legalActions(rich, me).find(a => a.type === 'UPGRADE_BUILDING' && a.freeCredits !== undefined && a.oldModule === myTop && a.newModule === want)!;
     expect(up).toBeTruthy();
     const adv = adviceFor(rich, me, up)!;
     const after = applyAction(rich, up);
@@ -157,7 +157,7 @@ describe('Bonus Tesseracts', () => {
     checkDice(text(adv), rich.mineCount);
     // One step short of 10 (when that is still above everyone else): no such sentence.
     if (otherMax < 9 && myTop < 9) {
-      const nine = legalActions(rich, me).find(a => a.type === 'UPGRADE_BUILDING' && a.fromMineCredit === true && a.oldModule === myTop && a.newModule === 9)!;
+      const nine = legalActions(rich, me).find(a => a.type === 'UPGRADE_BUILDING' && a.freeCredits !== undefined && a.oldModule === myTop && a.newModule === 9)!;
       expect(text(adviceFor(rich, me, nine)!)).not.toMatch(/you take The Investor/);
     }
   });
@@ -257,7 +257,7 @@ describe('drawing, the meeple, running a factory, collecting', () => {
         if (r.kind === 'material') {
           expect(t).toContain(`it gives you ${cappedAmount(s.players[p]!.inventory, r.material, r.amount)} `);
         } else {
-          expect(t).toContain(`it gives ${r.amount} Mine credits`);
+          expect(t).toContain(`it adds ${r.amount} upgrades to the ${s.mineCount} everyone gets, ${r.amount + s.mineCount} in all, and lets you claim one building`);
           const m = /Unclaimed buildings on the table: ([^.]+)\./.exec(t);
           const free = s.board.filter(b => isBuilding(b) && b.claims.length === 0).length;
           if (free === 0) expect(m).toBeNull();
@@ -346,7 +346,7 @@ describe('an upgrade that does not raise the odds with the Mines in play', () =>
         }
         const free = adv.reasons.find(r => r.startsWith('It costs nothing: '));
         if (free) {
-          expect(free, t).toMatch(a.fromMineCredit ? /Mine credits not spent now are lost/ : a.fromProductionIncrease ? /Production Increase upgrades not spent this turn are lost/ : /end-of-round upgrades not spent now are lost/);
+          expect(free, t).toMatch(a.fromProductionIncrease ? /Production Increase upgrades not spent this turn are lost/ : /: upgrades not spent this round are lost/);
           costsNothing++;
         }
         n++;

@@ -13,7 +13,7 @@ import {
 import type { Block, RulesVersionLog, Topic } from '../types';
 import {
   BUILDING_NAME, CARD_NAME, CARD_TYPES, PLAYER_COUNTS, PRINTED_PLAYER_COUNTS, USUAL_TESSERACTS_TO_WIN, bonusNotUsedCounts, bonusesNotUsedWords,
-  listWords, minePriceWords, piecePoints, recipeWords, stackSize, toWinWords,
+  listWords, minePriceWords, piecePoints, recipeWords, stackSize, toWinWords, upgradePointWords,
 } from './facts';
 
 const onDrawNames = listWords(CARD_TYPES.filter(c => PLAY_ON_DRAW_CARDS.has(c)).map(c => CARD_NAME[c]));
@@ -59,6 +59,31 @@ const decided = (rule: string): string => `In v0.70 ${rule}`;
 export const RULES_LOG: readonly RulesVersionLog[] = [
   {
     version: RULES_VERSION,
+    comparedWith: '0.71',
+    summary: 'All your upgrades at the end of a round are one amount to spend as you like, and a meeple on a Mine\'s upgrade point also lets you claim one building.',
+    themes: [
+      {
+        id: 'claiming',
+        subject: 'Claiming and Control Modules',
+        entries: [
+          {
+            title: 'One amount of upgrades at the end of a round',
+            before: 'Two separate amounts. Everyone got 1 upgrade per Mine in play, all for one building and never for a claim. A meeple on a Mine\'s upgrade point earned that Mine\'s 2, 3 or 4 as well, for upgrades of any building and for one claim. An upgrade or a claim was paid from one of the two, never from both.',
+            now: `One amount: 1 upgrade per Mine in play, plus, with your meeple on a Mine's upgrade point, the number shown on that Mine (${upgradePointWords()}). You spend it on any of your buildings, in any order: with 3 Mines and your meeple on the first Mine's upgrade point, 3 + 2 = 5 upgrades. What you do not spend is lost, as before.`,
+            see: 'claiming#upgrades',
+          },
+          {
+            title: 'Who may claim at the end of a round',
+            before: 'A claim was paid with the upgrades from a Mine\'s upgrade point only. Once they were spent on upgrades, no claim was possible, even with other upgrades left.',
+            now: 'A player whose meeple is on a Mine\'s upgrade point may claim one building, and any of their upgrades pay for it, also after they have upgraded first. Everyone else can only upgrade. What a claim costs is unchanged.',
+            see: 'claiming#claim',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.71',
     comparedWith: '0.70',
     summary: 'A free Leverage card (or Ore instead) at the end of each round, a hand of at most 5 cards, up to 6 players (with 5 or 6: 3 Tesseracts win, no Belt Weaver) and new stacks.',
     themes: [

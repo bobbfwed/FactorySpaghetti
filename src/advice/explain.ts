@@ -74,8 +74,8 @@ export function explain(s: GameState, me: PlayerId, a: Action, after: GameState 
     case 'END_ACTIONS': return s.phase === 'roundEnd' ? endRoundEnd(x, a.take === 'ore') : endActions(x);
     case 'END_TURN': return endTurn(x);
     case 'PLACE_MEEPLE': return meeple(x, a.pieceId, a.slotIndex);
-    case 'CLAIM_BUILDING': return claim(x, a.pieceId, a.controlModule, a.fromFreeClaim ? 'free' : a.fromProductionIncrease ? 'pi' : null);
-    case 'UPGRADE_BUILDING': return upgrade(x, a.pieceId, a.oldModule, a.newModule, a.fromMineCredit ? 'mine' : a.fromProductionIncrease ? 'pi' : 'round');
+    case 'CLAIM_BUILDING': return claim(x, a.pieceId, a.controlModule, a.fromFreeClaim ? 'round' : a.fromProductionIncrease ? 'pi' : null);
+    case 'UPGRADE_BUILDING': return upgrade(x, a.pieceId, a.oldModule, a.newModule, a.fromProductionIncrease ? 'pi' : 'round');
     case 'LOAD_BUILDING_INPUT': return load(x, a.pieceId, a.material);
     case 'COLLECT_OUTPUT': return collect(x, a.pieceId);
     case 'PLACE_BELT': return belt(x, a);
@@ -301,7 +301,7 @@ function placePiece(x: X, type: PieceType, coord: { q: number; r: number }, rot:
     if (d !== null) reasons.push(d <= 1 ? 'It stands right next to one of your buildings.' : `It stands ${d} spaces from your nearest building.`);
   }
   if (isBuilding(hypotheticalPiece(type, coord, rot, me)) && reasons.length < 3) {
-    reasons.push('It starts unclaimed: a claim makes it yours (paid with the Mine credits of a Mine\'s upgrade point or with Production Increase, or free with Short Sale).');
+    reasons.push('It starts unclaimed: a claim makes it yours (at the end of a round with your meeple on a Mine\'s upgrade point, with Production Increase, or free with Short Sale).');
     tags.push('claim-later');
   }
   return out(headline, reasons, tags);
@@ -522,9 +522,9 @@ function endRoundEnd(x: X, takeOre: boolean): Explained {
   const reasons: string[] = [];
   const tags: string[] = ['end'];
   const spend = legal.some(a => a.type === 'CLAIM_BUILDING' || a.type === 'UPGRADE_BUILDING');
-  const credits = p.freeActionCredits + p.freeUpgradesRemaining;
-  if (spend) reasons.push(`You still have upgrades to spend (${credits}), but the tutor sees no claim or upgrade that helps you now.`);
-  else if (credits > 0) reasons.push('Nothing you could claim or upgrade is left for your upgrades.');
+  const left = p.freeUpgradesRemaining;
+  if (spend) reasons.push(`You still have upgrades to spend (${left}), but the tutor sees no claim or upgrade that helps you now.`);
+  else if (left > 0) reasons.push('Nothing you could claim or upgrade is left for your upgrades.');
   else reasons.push('You have nothing left to claim, upgrade or run this round.');
   // Ore instead of the free Leverage card (#68): the Hard Bot's own choice, in words.
   // Said only when finishing leads to a card (freeCardComing) or the Ore was chosen.
@@ -558,11 +558,13 @@ function meeple(x: X, pieceId: string, slot: 0 | 1 | undefined): Explained {
   if (piece.type === 'mine' && slot !== undefined) {
     const r = mineSlotReward(s, pieceId, slot);
     if (r?.kind === 'credits') {
+      // One amount at the round end (#74): 1 per Mine for everyone, and this point's own on top.
       const floor = s.mineCount;
-      const usable = [...p.controlModules].filter(m => m >= floor && m - floor + 1 <= r.amount).sort((a, b) => a - b);
+      const all = r.amount + s.mineCount;
+      const usable = [...p.controlModules].filter(m => m >= floor && m - floor + 1 <= all).sort((a, b) => a - b);
       const free = s.board.filter(b => isBuilding(b) && b.claims.length === 0);
       const with_ = usable.length === 0 ? '' : usable.length === 1 ? `your Control Module ${usable[0]}` : usable.length <= 4 ? `your Control Module ${andList(usable.map(String)).replace(/ and /, ' or ')}` : `a Control Module up to ${usable[usable.length - 1]}`;
-      reasons.push(`At the round end it gives ${r.amount} Mine credits: ${with_ ? `enough to claim a building with ${with_}, ` : ''}or to raise your Control Modules by ${r.amount} in all.`);
+      reasons.push(`At the round end it adds ${r.amount} upgrades to the ${s.mineCount} everyone gets, ${all} in all, and lets you claim one building${with_ ? `: enough for ${with_}` : ''}. Or they raise your Control Modules by ${all} in all.`);
       if (free.length > 0) {
         const kinds = KIND_ORDER.filter(t => free.some(b => b.type === t)).map(t => plural(t, free.filter(b => b.type === t).length));
         reasons.push(`Unclaimed buildings on the table: ${andList(kinds)}.`);
@@ -575,7 +577,7 @@ function meeple(x: X, pieceId: string, slot: 0 | 1 | undefined): Explained {
       }
       const inv = investorTarget(s, me);
       const top = topModule(s, me);
-      if (inv !== null && top > 0 && inv - top <= r.amount && p.controlModules.some(m => m >= inv)) {
+      if (inv !== null && top > 0 && inv - top <= all && inv - top > s.mineCount && p.controlModules.some(m => m >= inv)) {
         const holder = (s.players.find(o => o.bonusTesseracts.investor)?.id ?? null);
         reasons.push(`It can also raise your ${top} to ${inv}, which takes ${BONUS_NAME.investor}${holder !== null && holder !== me ? ` from ${names(holder)}` : ''}.`);
         tags.push('bonus:investor:reach');
@@ -624,7 +626,7 @@ function recipeReach(x: X, piece: BoardPiece): string {
   return `Nothing reaches the ${name}'s input${ins.length === 1 ? '' : 's'} yet: belts, a teleporter or your meeple can supply it.`;
 }
 
-function claim(x: X, pieceId: string, module: number, src: 'free' | 'pi' | null): Explained {
+function claim(x: X, pieceId: string, module: number, src: 'round' | 'pi' | null): Explained {
   const { s, me, p } = x;
   const piece = pieceOf(s, pieceId);
   if (!piece) return out('Claim the marked building');
@@ -632,7 +634,7 @@ function claim(x: X, pieceId: string, module: number, src: 'free' | 'pi' | null)
   const reasons: string[] = [];
   const tags: string[] = ['claim', 'odds'];
   const cost = module - s.mineCount + 1;
-  const pay = src === 'free' ? ` (${uses(cost, claimBudget(p), 'upgrade', 'upgrades')})` : src === 'pi' ? ` (${uses(cost, s.productionIncreaseBudget, 'Production Increase upgrade', 'Production Increase upgrades')})` : '';
+  const pay = src === 'round' ? ` (${uses(cost, claimBudget(p), 'upgrade', 'upgrades')})` : src === 'pi' ? ` (${uses(cost, s.productionIncreaseBudget, 'Production Increase upgrade', 'Production Increase upgrades')})` : '';
   reasons.push(`${moduleOdds(module, s.mineCount)}${pay}.`);
   if (piece.type === 'tesseractFact' && !buildingsOf(s, me).some(b => b.type === 'tesseractFact')) {
     reasons.push('It is your first Tesseract Factory: the only way to make real Tesseracts.');
@@ -643,7 +645,7 @@ function claim(x: X, pieceId: string, module: number, src: 'free' | 'pi' | null)
   return out(already ? `Add Control Module ${module} to your ${name}` : `Claim the ${name} with Control Module ${module}`, reasons, tags);
 }
 
-function upgrade(x: X, pieceId: string, oldM: number, newM: number, src: 'mine' | 'pi' | 'round'): Explained {
+function upgrade(x: X, pieceId: string, oldM: number, newM: number, src: 'pi' | 'round'): Explained {
   const { s, p, me, names } = x;
   const piece = pieceOf(s, pieceId);
   if (!piece) return out('Upgrade the Control Module');
@@ -668,14 +670,13 @@ function upgrade(x: X, pieceId: string, oldM: number, newM: number, src: 'mine' 
     if (inv !== null && newM < inv && raisesTop) { reasons.push(`It climbs toward ${BONUS_NAME.investor}: a ${inv} or higher on a building takes it${holder !== null && holder !== me ? ` from ${names(holder)}` : ''}.`); tags.push('bonus:investor:reach'); }
     else if (holder === me && raisesTop) { reasons.push(`It keeps your highest Control Module ahead for ${BONUS_NAME.investor}.`); tags.push('bonus:investor:keep'); }
     else {
-      const lost = src === 'mine' ? 'Mine credits not spent now are lost' : src === 'pi' ? 'Production Increase upgrades not spent this turn are lost'
-        : 'end-of-round upgrades not spent now are lost';
+      const lost = src === 'pi' ? 'Production Increase upgrades not spent this turn are lost' : 'upgrades not spent this round are lost';
       reasons.push(`It costs nothing: ${lost}.`);
       tags.push('upgrade:free');
     }
   }
-  const budget = src === 'mine' ? p.freeActionCredits : src === 'pi' ? s.productionIncreaseBudget : p.freeUpgradesRemaining;
-  const what: [string, string] = src === 'mine' ? ['Mine credit', 'Mine credits'] : src === 'pi' ? ['Production Increase upgrade', 'Production Increase upgrades'] : ['end-of-round upgrade', 'end-of-round upgrades'];
+  const budget = src === 'pi' ? s.productionIncreaseBudget : p.freeUpgradesRemaining;
+  const what: [string, string] = src === 'pi' ? ['Production Increase upgrade', 'Production Increase upgrades'] : ['upgrade', 'upgrades'];
   reasons.push(`It ${uses(newM - oldM, budget, what[0], what[1])}.`);
   return out(`Raise Control Module ${oldM} to ${newM} on your ${nameOf(piece.type)}`, reasons, tags);
 }
@@ -1058,7 +1059,7 @@ function exchange(x: X, give: Material): Explained {
 
 // ── Small helpers ─────────────────────────────────────────────────────────────
 
-/** "uses 2 of your 3 Mine credits", "uses your 1 Mine credit", "uses all 4 of your ...". */
+/** "uses 2 of your 3 upgrades", "uses your 1 upgrade", "uses all 4 of your ...". */
 function uses(cost: number, budget: number, one: string, many: string): string {
   if (budget === 1 && cost === 1) return `uses your 1 ${one}`;
   if (budget === 2 && cost === 2) return `uses both your ${many}`;

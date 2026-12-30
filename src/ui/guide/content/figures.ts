@@ -72,7 +72,7 @@ export const MINE_REWARDS_FIGURE: FigureBlock = {
     kind: 'lineup', items: (['mine-1', 'mine-2', 'mine-3'] as const).map((model, i): LineupItem => ({
       pic: { model }, wide: true, big: true,
       label: ['First Mine', 'Second Mine', 'Third Mine'][i]!,
-      value: `Resource point: ${amount(MINE_RESOURCE_REWARD[i]!.n, MINE_RESOURCE_REWARD[i]!.material)} · Upgrade point: ${MINE_UPGRADE_REWARD[i]} Mine credits`,
+      value: `Resource point: ${amount(MINE_RESOURCE_REWARD[i]!.n, MINE_RESOURCE_REWARD[i]!.material)} · Upgrade point: ${MINE_UPGRADE_REWARD[i]} upgrades and a claim`,
     })),
   },
 };

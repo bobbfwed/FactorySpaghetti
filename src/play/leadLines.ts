@@ -60,8 +60,8 @@ export function teleporterLead(buffer: 'input' | 'output'): string {
 
 /** A meeple point of a Mine (0 = resource point, 1 = upgrade point), with what it gives. */
 export function minePointLead(reward: MineSlotReward | null): string {
+  if (reward?.kind === 'credits') return `Gives ${cnt(reward.amount, 'upgrade', 'upgrades')} and a claim at the end of the round.`;
   const what = !reward ? 'nothing'
-    : reward.kind === 'credits' ? cnt(reward.amount, 'Mine credit', 'Mine credits')
     : reward.material === 'ore' ? `${reward.amount} Ore` : cnt(reward.amount, MATERIAL_NAME[reward.material], plural(reward.material));
   return `A meeple here gets ${what} at the end of the round.`;
 }

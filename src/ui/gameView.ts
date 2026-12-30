@@ -35,7 +35,7 @@ import { textFeelItems } from './reminder/textMenu';
 import { cardPlaysBlock } from './game/cardPlaysPanel';
 import { pauseMenuItem, pausePanel } from './game/pausePanel';
 import { PAUSED_TITLE } from './game/lockedView';
-import { busyAtRoundEnd, cardDealFacts, claimWaitingFor, namesOf, roundEndFacts, roundEndNotes, seatDeadline, waitingLine } from '../play/roundEnd';
+import { busyAtRoundEnd, cardDealFacts, claimWaitingFor, namesOf, roundEndFacts, roundEndNotes, seatDeadline, upgradesLeftText, waitingLine } from '../play/roundEnd';
 import type { Action } from '../engine/actions';
 import { AutoContinue, type AutoFacts } from '../play/autoContinue';
 import { autoOption, autoOptionButton, autoStepOfOption, askFor, finishAskBlock, finishKind, textAutoFacts } from './textAuto';
@@ -87,7 +87,7 @@ export function gameView(ctrl: AppController): View {
     if (!room || !room.game) { el.replaceChildren(); auto.sync(); return; }
     const groups = optionGroups(room, ctrl.mySeat);
     // The finish question closes by itself once it no longer applies (the Finish is no longer
-    // offered, the free upgrade was used, the round moved on).
+    // offered, the upgrades were used, the round moved on).
     if (ui.finishAsk && !askFor(room, ctrl.mySeat, groups, ui.finishAsk)) ui.finishAsk = null;
     auto.sync();
     const fresh = h('main', { class: 'screen game' });
@@ -349,7 +349,7 @@ function optionButton(ctrl: AppController, room: Room, o: GameOption, cls: strin
     return autoOptionButton(o, cls, busy, running, () => ctrl.act(o.action), () => x.auto.wait(),
       again ? { option: again, act: () => ctrl.act(again.action) } : null);
   }
-  // A Finish of the round end asks first when it would give up a free upgrade or the free claim.
+  // A Finish of the round end asks first when it would give up upgrades or a claim.
   const kind = big ? finishKind(o, room) : null;
   const load = o.action.type === 'LOAD_BUILDING_INPUT';
   const btn = actionButton(o.label, cls, () => {
@@ -420,6 +420,9 @@ function optionsBlock(ctrl: AppController, room: Room, ui: UiState, redraw: () =
     // A round end taken together: the same remarks as on the table (a claim that waits, upgrades that
     // do not count yet, a win that waits).
     const nameOf = (p: number): string => room.seats[p]?.name ?? `Player ${p + 1}`;
+    // The upgrades left and the claim, and why there is none (the table says that on a tap).
+    const left = upgradesLeftText(g, me);
+    if (left !== null) body.push(h('p', { class: 'note round-end-note', attrs: { role: 'note', 'data-upgrades-left': '1' }, text: left }));
     for (const note of roundEndNotes(g, me, nameOf)) body.push(h('p', { class: 'note round-end-note', attrs: { role: 'note' }, text: note }));
     if (groups.length === 0) {
       const turn = activeSeat(g);

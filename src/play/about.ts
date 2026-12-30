@@ -342,7 +342,7 @@ const POINT_NAME = ['resource point', 'upgrade point'] as const;
 function rewardWords(g: GameState, mine: BoardPiece, slot: 0 | 1): string {
   const r = mineSlotReward(g, mine.id, slot);
   if (!r) return 'nothing';
-  return r.kind === 'material' ? matCount(r.material, r.amount) : cnt(r.amount, 'Mine credit', 'Mine credits');
+  return r.kind === 'material' ? matCount(r.material, r.amount) : cnt(r.amount, 'upgrade', 'upgrades');
 }
 
 function meepleOn(g: GameState, mine: BoardPiece, slot: 0 | 1): PlayerId | null {
@@ -377,8 +377,8 @@ function minePointCard(g: GameState, mine: BoardPiece, slot: 0 | 1, opts: AboutO
   const when = 'at the end of the round, when the last player\'s turn ends';
   const how = r?.kind === 'credits'
     ? [
-      `A meeple here gives its owner ${cnt(r.amount, 'Mine credit', 'Mine credits')} ${when}.`,
-      'They pay for a claim and upgrades in that round end\'s steps; unused credits are lost.',
+      `A meeple here gives its owner ${cnt(r.amount, 'upgrade', 'upgrades')} ${when}, on top of the 1 per Mine everyone gets.`,
+      'It also lets them claim one building in their round-end steps, paid with any of their upgrades. Upgrades not used are lost.',
     ]
     : [`A meeple here gives its owner ${r ? matCount(r.material, r.amount) : 'nothing'} ${when} (up to ${INVENTORY_CAP} of each material).`];
   how.push('Each point holds one meeple; it goes back to its owner after the round.');

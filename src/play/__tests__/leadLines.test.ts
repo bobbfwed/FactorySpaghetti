@@ -67,7 +67,7 @@ describe('the numbers come from the config', () => {
     expect(POWER_TOKEN_LEAD).toContain(`up to ${POWER_TOKEN_CAP}`);
     for (const n of [1, 2, 3]) expect(deckLead(n)).toContain(`(now ${cardCost(n)})`);
     MINE_RESOURCE_REWARDS.forEach((r, i) => expect(minePointLeads()[i]).toContain(`gets ${r.amount} `));
-    MINE_UPGRADE_REWARDS.forEach((n, i) => expect(minePointLeads()[MINE_RESOURCE_REWARDS.length + i]).toContain(`gets ${n} Mine credit`));
+    MINE_UPGRADE_REWARDS.forEach((n, i) => expect(minePointLeads()[MINE_RESOURCE_REWARDS.length + i]).toBe(`Gives ${n} upgrades and a claim at the end of the round.`));
   });
 
   describe('with other numbers in the config', () => {
