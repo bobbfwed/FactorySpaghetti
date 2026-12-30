@@ -18,7 +18,7 @@ import { applyAction, legalActions } from '../../engine/reducer';
 import { actingAs } from '../../engine/rules/roundEndTogether';
 import { botMay, botMoves } from '../botInterface';
 import { leastWorthDiscard, withRoundEndTake } from '../handLimit';
-import { nextOfPlan, roundEndPlans, upgradePointWorth } from '../roundEndPlan';
+import { nextOfPlan, roundEndPlans } from '../roundEndPlan';
 import { cardSenseFor } from '../smart/smartBot';
 import { overHandLimit } from '../../engine/rules/handLimit';
 import {
@@ -624,8 +624,7 @@ function decideMeeple(ctx: Ctx): Action | null {
         // Each Mine's upgrade point pays the credits printed on it (2 / 3 / 4).
         const r = mineSlotReward(state, piece.id, 1);
         const credits = r && r.kind === 'credits' ? r.amount : state.mineCount + 1;
-        // With one amount of upgrades (#74), what the point adds to the best plan of the round end.
-        if (!creditCache.has(credits)) creditCache.set(credits, ROUND_END_UPGRADES.oneBucket ? upgradePointWorth(state, ctx.me, credits, plannedWorth(ctx)) : creditsWorth(ctx, credits));
+        if (!creditCache.has(credits)) creditCache.set(credits, creditsWorth(ctx, credits));
         return creditCache.get(credits)! + ctx.style.meepleUpgrade;
       }
       const r = mineSlotReward(state, piece.id, 0);

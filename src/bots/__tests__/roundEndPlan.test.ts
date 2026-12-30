@@ -1,8 +1,7 @@
 // The round-end upgrades as one plan (roundEndPlan.ts; one amount of upgrades, RULES_CHANGES.md #74):
 // the plan found is the best there is (checked against every order of every step), an upgrade that
 // frees the Control Module a claim needs is made first, nothing a better claim needs is spent on
-// something else, and the bots follow it at the round end and in what the upgrade point is worth to
-// their meeple.
+// something else, and the bots follow it at the round end.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Action } from '../../engine/actions';

@@ -47,7 +47,11 @@ export interface SmartConfig extends Style {
    * the best claim first, then the best upgrade, one at a time.
    */
   readonly roundEndUpgrades: 'plan' | 'steps';
-  /** What a Mine's upgrade point is worth to the meeple. 'plan': what it adds to the best plan; 'single': the best single claim or upgrade its 2, 3 or 4 pay for. */
+  /**
+   * What a Mine's upgrade point is worth to the meeple. 'single': the best single claim or upgrade its
+   * 2, 3 or 4 pay for; 'plan': what it adds to the best plan of the round end (measured a little
+   * weaker, docs/SMART_BOT_LOG.md "One amount of upgrades at the round end"; no bot uses it).
+   */
   readonly upgradePoint: 'plan' | 'single';
 
   // ── Level switches (Medium and Easy Bots; docs/SMART_BOT_LOG.md "Hard, Medium and Easy"). With
@@ -127,7 +131,7 @@ export const SMART_STYLE: SmartConfig = {
   weaveBudget: 1500, // attempt 5e (kept for speed: no measurable loss, worst decision far lower)
   cardValuation: 'position',
   roundEndUpgrades: 'plan',
-  upgradePoint: 'plan',
+  upgradePoint: 'single',
   ...HARD_LEVEL,
 };
 

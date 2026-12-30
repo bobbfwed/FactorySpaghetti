@@ -195,12 +195,12 @@ describe('the bots play their fixed games under rules v0.71 move for move (Ore i
  * docs/SMART_BOT_LOG.md, "One amount of upgrades at the round end").
  */
 const TODAY_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
-  { seed: 15, seats: ['greedy', 'greedy'], hash: '3a7eab41cfd9aa81' },
-  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: '236862a7432adb89' },
-  { seed: 14, seats: ['greedy', 'medium', 'easy', 'greedy'], hash: 'ac6f02d7ee0dd522' },
-  { seed: 13, seats: ['cardShark', 'hoarder', 'mineRusher', 'greedy'], hash: 'a7a50bca4acdd80f' },
-  { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: '360dc828aa70d4c7' },
-  { seed: 18, seats: ['greedy', 'medium', 'easy', 'greedy', 'medium', 'easy'], hash: 'cb8b07632f0d4c4e' },
+  { seed: 15, seats: ['greedy', 'greedy'], hash: 'e0ba0bf6a9dc09a0' },
+  { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: 'cd3b2c778e741507' },
+  { seed: 14, seats: ['greedy', 'medium', 'easy', 'greedy'], hash: 'd969e5a25ea4ce43' },
+  { seed: 13, seats: ['cardShark', 'hoarder', 'mineRusher', 'greedy'], hash: '05c4e6f87a8e419d' },
+  { seed: 17, seats: ['greedy', 'greedy', 'greedy', 'greedy', 'greedy'], hash: 'b9d36d6c56bac9c5' },
+  { seed: 18, seats: ['greedy', 'medium', 'easy', 'greedy', 'medium', 'easy'], hash: '25fb2b4432f2536e' },
 ];
 
 describe('the bots play their fixed games under today\'s rules move for move (one amount of round-end upgrades, #74)', () => {

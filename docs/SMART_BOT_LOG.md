@@ -6,12 +6,12 @@ Started 2026-11-27 on branch `wp/bots`. The Smart Bot is the bot with id `greedy
 
 ## Where I am / what is next
 
-Finished 2026-11-28. Kept: attempts 1, 3e, 4d, 5a, 5e, 6d, 7b, 8f, 9c, 10c, 11e. The final tables on fresh seeds are at the end of this file and in `docs/BOT_FINDINGS.md` (dated section). Improvements had levelled off (the last two rounds gained +0.04 and +0.03 x share), so I stopped. Open ideas not tried: a real search over the round-end combination of claims and upgrades (the simple version, 3g, was worse), opponent modelling for The Investor race, and a separate "easy" bot.
+Finished 2026-11-28. Kept: attempts 1, 3e, 4d, 5a, 5e, 6d, 7b, 8f, 9c, 10c, 11e. The final tables on fresh seeds are at the end of this file and in `docs/BOT_FINDINGS.md` (dated section). Improvements had levelled off (the last two rounds gained +0.04 and +0.03 x share), so I stopped. Open ideas not tried: a real search over the round-end combination of claims and upgrades (the simple version, 3g, was worse; done on 2026-12-30 for rules v0.72, a clear gain), opponent modelling for The Investor race, and a separate "easy" bot.
 
 ## What the Smart Bot does now
 
 - **Draw and placement.** It draws from the stack whose remaining kinds it wants most (a Tesseract Factory while it has none, a Sphere Factory, a Power Plant when short of power), and puts the piece where its inputs face a Mine ore exit or a fitting output of its own buildings and its output faces one of its own inputs. A touching building of another player counts as neutral, since nothing crosses between players.
-- **Claims and Control Modules.** At the round end it claims and upgrades by the change in what its modules are worth: expected runs over the remaining rounds (dice odds for each module with the current and, as the next Mine nears, the next number of Mines; numbers below the number of Mines never fire) × what a run is worth × how much of the recipe actually reaches the building (a Mine, its own building or belts, its own teleporter) × whether the output is carried away; plus the Bonus Tesseracts: The Investor (highest module, 10+; it climbs one module towards 18), Factory Empire (six or more buildings; one more building is worth extra), and its first Tesseract Factory.
+- **Claims and Control Modules.** At the round end it chooses its claim and its upgrades together as one plan (since 2026-12-30, rules v0.72, see "One amount of upgrades at the round end" at the end; before, the best claim first and then the best upgrades), by the change in what its modules are worth: expected runs over the remaining rounds (dice odds for each module with the current and, as the next Mine nears, the next number of Mines; numbers below the number of Mines never fire) × what a run is worth × how much of the recipe actually reaches the building (a Mine, its own building or belts, its own teleporter) × whether the output is carried away; plus the Bonus Tesseracts: The Investor (highest module, 10+; it climbs one module towards 18), Factory Empire (six or more buildings; one more building is worth extra), and its first Tesseract Factory.
 - **Belts.** It lays a planned shortest route (from any Mine ore exit, any output of its own without a teleporter, or the open end of its own chain) to the most valuable input nothing feeds yet, at most 4 belts, continuing the same chain over several turns; and, for Belt Weaver, a deliberately long chain when it has the belts for one (search capped at 1,500 steps).
 - **Meeple.** It goes where the round end pays most: collecting and running one of its own buildings (it completes a recipe from the inventory when the product is worth more than what goes in), a Mine's resource point, or a Mine's upgrade point (valued by the best claim or upgrade the credits buy).
 - **Teleporters** (one per input): only where they add something — an input its belts and Mines do not reach, or the output of a building whose output nothing carries away — and reluctantly (appetite 0.2).
@@ -442,3 +442,106 @@ The seconds per game include the simulator's new valuation of every held card at
 - All four decisions use the new valuation; none was shown to be weaker (the brief allowed keeping the old behaviour per decision).
 - The Easy Bot keeps the fixed table; the Medium Bot uses the new valuation with its usual forgetting.
 - The simulator's card table gained a column "worth held" and is sorted by it, because discards are rare (about 0.2 per player and game), so the worth at a discard rests on few cases.
+
+## One amount of upgrades at the round end (2026-12-30, rules v0.72, app 0.2.07)
+
+### Why
+Rules v0.72 (RULES_CHANGES.md #74) add the 1 upgrade per Mine and the 2, 3 or 4 of a Mine's upgrade point up to one amount. A player spends it on any of their buildings, and one claim may be paid from it when the meeple stood on an upgrade point. The bots took the best claim first and then the best upgrade, one at a time. With one amount that can waste it: a claim with a 5 costs as much as moving a 4 up to 5 and claiming with the 4 it frees, but the 5 may be worth more on the building that already runs.
+
+### What changed
+- **The round end as one plan** (`src/bots/roundEndPlan.ts`, switch `roundEndUpgrades: 'plan'`). The bot compares whole plans, a claim and any upgrades in any order, by what its Control Modules are worth at the end (the valuation of claims and upgrades is the same as before). It follows every first step and the 10 best positions after each later one. The best plan's claim is made as soon as its Control Module is free. If the claim has to wait for an earlier player, the bot does not spend what the claim needs. The test `roundEndPlan.test.ts` checks the plan against every legal order of steps, tried through the engine.
+- The Hard, Medium and Easy Bots and the six play styles use it. The Medium and Easy Bots choose among the plans with their usual mistakes. The classic bot only reads the new amount when it asks whether an upgrade point lets it claim a first Tesseract Factory.
+- **The meeple** values a Mine's upgrade point as before: the best single claim or upgrade its 2, 3 or 4 pay for (`upgradePoint: 'single'`). Valuing it by what it adds to the best plan was measured and is weaker (below).
+- With the switch off (`ROUND_END_UPGRADES.oneBucket`, rules v0.71) every bot plays exactly as before: all 18 recorded games keep their hashes. Six games under v0.72 are recorded beside them.
+- The simulator counts the round-end claims, the upgrades spent and the upgrades lost per seat. `--import src/sim/variant-two-amounts.ts` plays a run under the two amounts of v0.71.
+
+### Strength
+Head-to-head with seat rotation (`--mode h2h`), one amount on. "Adapted" is the Hard Bot as it was, only reading the new amount (`roundEndUpgrades: 'steps'`). Shares are games won by the first bot's seats; the intervals are 95% and count each seed once, because the games of a seed are alike. The pooled figure weighs the player counts by their precision. No game was unfinished and no move was refused in any run of this section.
+
+| Pair (first seed) | 2 players | 3 players | 4 players | Pooled |
+|---|---|---|---|---|
+| Plan at the round end, meeple as before, against adapted (5100000) | 66.8% of 400 | 58.8% of 240 | 53.8% of 240 | 60.6% ± 2.8 |
+| Plan at the round end and for the meeple, against adapted (5100000) | 59.8% of 400 | 57.5% of 240 | 55.8% of 240 | 58.0% ± 3.1 |
+| Plan for the meeple only, against adapted (5100000) | 52.5% of 200 | 43.3% of 120 | 46.7% of 120 | 48.4% ± 3.8 |
+| Plan for the meeple too, against meeple as before; both plan the round end (5800000) | 50.0% of 800 | 47.6% of 672 | 47.0% of 704 | **48.0% ± 1.8** |
+| **Final, fresh seeds: the Hard Bot against adapted (5900000)** | 60.0% (56.3 to 63.7) of 640 | 59.9% (56.3 to 63.6) of 624 | 54.2% (50.9 to 57.5) of 640 | **57.8% ± 2.1 of 1,904 games (1,105 won)** |
+
+The plan at the round end is a clear gain. The plan for the meeple was dropped because it lost to the simpler valuation by about 2 points (with two smaller blocks from seeds 5200000 and 5300000, where it won 49.0% ± 4.8 of 360 games and 49.6% ± 3.4 of 544, 48.4% ± 1.5 together). Other biases for the upgrade point (`meepleUpgrade`, 1 today) were no better against the meeple as before, at 2 and 4 players (seeds from 5200000 and 5300000): with the plan valuation +4 won 43.2% ± 4.8 of 360 games, +8 26.4% ± 4.7 of 360, -2 45.6% ± 3.4 of 544 and -5 42.8% ± 3.7 of 544; with the simple valuation +4 won 42.7% ± 5.5 of 280 and -2 48.2% ± 3.9 of 408 (an earlier block of 180 games had -2 at 53.5% ± 6.2).
+
+**Levels**, fresh seeds 5930000 to 5970200, 2 players: Hard against Medium 75.5% (71.2 to 79.8) of 400 games, Medium against Easy 70.5% (66.0 to 75.0) of 400, Hard against Easy 94.0% (89.5 to 98.5) of 100, Easy against Random Bot 100 of 100. (Hard against Easy on seeds 5001 to 5150, the block of `levelBots.test.ts`: 92.0% ± 3.2 of 300 games, and 93.3% ± 2.7 of the same games under v0.71.) One of each at 3 players (180 games, every seat: Hard 60.6%, Medium 31.7%, Easy 7.8%). The order holds, and both neighboring pairs are inside the 70 to 80% target.
+
+**Speed** (one process, the machine in use, `--mode mirror --players 2,4,6 --seeds 6 --start 5700000 --timing`), median / 95th percentile / worst decision in ms:
+
+| Players | Hard Bot | Adapted |
+|---|---|---|
+| 2 | 0.55 / 6.0 / 40 | 0.47 / 6.0 / 34 |
+| 4 | 0.96 / 15.7 / 73 | 0.79 / 12.4 / 45 |
+| 6 | 0.67 / 12.4 / 92 | 0.57 / 10.6 / 43 |
+
+What reaches each building and leaves it is now worked out once per decision, which makes both faster and changes no move.
+
+### What the new rule does to the game
+The Hard Bot in every seat, the same seeds with two amounts (v0.71) and one amount (v0.72): `--mode mirror --bots greedy --players <n> --seeds 50 --start <5600000 + 10000 n + 50 k>`, with and without `--import src/sim/variant-two-amounts.ts`. 1,000 seeds per player count under each rule, 10,000 games. Each cell gives v0.71 to v0.72, then the difference with its 95% interval (paired by seed). **Bold: the interval does not include 0.** With 90 comparisons in the table, a handful of bold ones are expected by chance alone, so only the differences that repeat across player counts are taken as real.
+
+| | 2 players | 3 players | 4 players | 5 players | 6 players |
+|---|---|---|---|---|---|
+| Rounds (mean) | 15.23 to 15.18 (-0.05 ± 0.14) | **16.35 to 16.17 (-0.19 ± 0.16)** | 15.89 to 15.96 (+0.07 ± 0.14) | **11.81 to 11.97 (+0.16 ± 0.12)** | 11.80 to 11.91 (+0.11 ± 0.11) |
+| Games ended by the board running out (%) | 13.0 to 13.6 (+0.6 ± 2.7) | 9.2 to 8.1 (-1.1 ± 2.3) | 16.1 to 17.9 (+1.8 ± 3.2) | 8.6 to 8.4 (-0.2 ± 2.4) | 10.3 to 9.4 (-0.9 ± 2.5) |
+| Games won with a Bonus Tesseract among the Tesseracts (%) | 86.6 to 85.9 (-0.7 ± 2.7) | 84.3 to 86.6 (+2.3 ± 2.9) | 73.2 to 72.6 (-0.6 ± 3.7) | 73.7 to 74.3 (+0.6 ± 3.7) | 66.6 to 64.8 (-1.8 ± 4.1) |
+| The same, of the games won by Tesseracts (%) | 99.5 to 99.4 (-0.1 ± 0.7) | 92.8 to 94.2 (+1.4 ± 2.3) | 87.2 to 88.4 (+1.2 ± 3.1) | 80.6 to 81.1 (+0.5 ± 3.6) | 74.2 to 71.5 (-2.7 ± 4.1) |
+| The Investor's holder at the end won (%) | 76.9 to 74.4 (-2.5 ± 3.6) | 63.3 to 62.7 (-0.6 ± 4.2) | 48.8 to 47.0 (-1.8 ± 4.3) | **54.6 to 49.1 (-5.5 ± 4.3)** | 47.9 to 43.6 (-4.3 ± 4.4) |
+| Factory Empire's holder at the end won (%) | 72.2 to 69.9 (-2.3 ± 3.9) | **54.9 to 60.7 (+5.8 ± 4.2)** | 44.8 to 44.9 (+0.1 ± 4.3) | 45.7 to 45.4 (-0.3 ± 4.3) | 38.5 to 36.7 (-1.8 ± 4.2) |
+| One player holds both at the end (%) | 58.7 to 55.1 (-3.6 ± 4.3) | 42.1 to 42.2 (+0.1 ± 4.3) | 32.4 to 31.3 (-1.1 ± 4.1) | **31.3 to 24.5 (-6.8 ± 3.9)** | **25.6 to 20.7 (-4.9 ± 3.7)** |
+| The starting player holds The Investor at the end (%) | 50.0 to 47.2 (-2.8 ± 4.1) | 29.5 to 32.9 (+3.4 ± 3.7) | 24.9 to 27.7 (+2.8 ± 3.5) | 17.3 to 18.6 (+1.3 ± 3.1) | 12.7 to 12.1 (-0.6 ± 2.7) |
+| The starting player holds Factory Empire at the end (%) | 47.9 to 48.9 (+1.0 ± 4.2) | 34.6 to 33.9 (-0.7 ± 4.1) | 31.0 to 29.1 (-1.9 ± 3.9) | 31.9 to 29.2 (-2.7 ± 3.8) | **27.3 to 21.7 (-5.6 ± 3.7)** |
+| The Investor changes hands (times a game) | **1.15 to 1.92 (+0.78 ± 0.12)** | **1.49 to 3.14 (+1.65 ± 0.14)** | **2.44 to 4.09 (+1.66 ± 0.16)** | **3.38 to 4.89 (+1.52 ± 0.18)** | **3.88 to 5.43 (+1.55 ± 0.17)** |
+| Claims at the round end, per player | **4.22 to 4.31 (+0.09 ± 0.06)** | 4.58 to 4.60 (+0.02 ± 0.06) | 4.38 to 4.33 (-0.05 ± 0.05) | **3.34 to 3.26 (-0.08 ± 0.05)** | **3.17 to 3.08 (-0.10 ± 0.04)** |
+| Buildings at the end, per player | 7.56 to 7.52 (-0.04 ± 0.07) | **7.80 to 7.64 (-0.16 ± 0.07)** | **7.43 to 7.30 (-0.14 ± 0.06)** | **6.28 to 6.09 (-0.19 ± 0.06)** | **6.09 to 5.90 (-0.18 ± 0.06)** |
+| Meeple on an upgrade point, per player | **5.64 to 5.53 (-0.11 ± 0.08)** | **5.47 to 5.59 (+0.12 ± 0.07)** | **4.96 to 5.10 (+0.14 ± 0.05)** | **3.69 to 3.84 (+0.14 ± 0.05)** | **3.47 to 3.57 (+0.10 ± 0.04)** |
+| Round-end upgrades spent, per player | **41.6 to 43.2 (+1.7 ± 0.5)** | **42.6 to 45.0 (+2.3 ± 0.5)** | **41.5 to 44.3 (+2.8 ± 0.4)** | **31.8 to 33.9 (+2.1 ± 0.5)** | **31.7 to 33.4 (+1.7 ± 0.4)** |
+| Round-end upgrades lost unspent, per player | **3.0 to 1.3 (-1.7 ± 0.2)** | **4.8 to 2.3 (-2.5 ± 0.2)** | **5.0 to 2.8 (-2.2 ± 0.2)** | **1.6 to 0.5 (-1.1 ± 0.1)** | **1.7 to 0.6 (-1.2 ± 0.1)** |
+| Real Tesseracts at the end, per player | 1.80 to 1.78 (-0.02 ± 0.04) | 1.86 to 1.82 (-0.04 ± 0.04) | 1.82 to 1.80 (-0.02 ± 0.04) | 1.11 to 1.13 (+0.02 ± 0.03) | 1.08 to 1.09 (+0.01 ± 0.03) |
+| Starting player won (%) | 49.9 to 47.4 (-2.5 ± 4.2) | 33.8 to 33.7 (-0.1 ± 3.9) | **31.9 to 27.7 (-4.2 ± 3.8)** | 27.3 to 25.2 (-2.1 ± 3.7) | 20.8 to 18.0 (-2.8 ± 3.3) |
+| Last player won (%) | 50.1 to 52.6 (+2.5 ± 4.2) | 30.8 to 30.1 (-0.7 ± 3.7) | 18.9 to 18.5 (-0.4 ± 3.3) | 17.4 to 18.5 (+1.1 ± 3.4) | 10.8 to 11.3 (+0.5 ± 2.7) |
+
+At the end of every game someone held The Investor, and someone held Factory Empire in all but two games (with 5 players, v0.72).
+
+**Real differences** (they repeat at most player counts):
+- Hardly any upgrades are lost: 1.1 to 2.5 fewer per player and game, and 1.7 to 2.8 more are spent. This is the purpose of the rule.
+- The Investor changes hands more often, by 0.8 (2 players) to 1.7 times a game. With 5 and 6 players the same player holds both bonuses at the end less often, and the holder of The Investor wins a little less often: 2.9 points ± 1.9 over all player counts together.
+- Buildings per player at the end: 0.14 to 0.19 fewer with 3 to 6 players. Claims at the round end move by 0.1 at most.
+- The starting player's share of wins falls a little: 2.4 points ± 1.7 over all player counts together, towards the even share. On its own it is clear only with 4 players (31.9% to 27.7%; the even share is 25%).
+
+**No difference found:**
+- The board runs out as often as before: the largest change is +1.8 points (± 3.2) with 4 players. The aim is 10 to 20% of the games: 2 and 4 players are inside it; 3 players (8.1%), 5 (8.4%) and 6 (9.4%) are just below it; under v0.71 they were at 9.2%, 8.6% and 10.3%.
+- The games are as long as before: between 0.19 rounds shorter (3 players) and 0.16 longer (5 players).
+- Wins with a Bonus Tesseract, and real Tesseracts per player.
+
+**How much depends on the bot.** Two other Hard Bots played the new rule on the same seeds, against the two amounts of v0.71:
+
+The bot that only reads the new amount (300 seeds per player count):
+
+| | 2 players | 3 players | 4 players | 5 players | 6 players |
+|---|---|---|---|---|---|
+| Rounds (mean) | 15.41 to 15.26 (-0.14 ± 0.27) | 16.29 to 16.02 (-0.27 ± 0.30) | **15.92 to 15.57 (-0.34 ± 0.27)** | **11.92 to 11.34 (-0.57 ± 0.25)** | **11.79 to 11.31 (-0.48 ± 0.22)** |
+| Games ended by the board running out (%) | 13.7 to 13.0 (-0.7 ± 4.7) | 8.3 to 9.3 (+1.0 ± 4.1) | 14.3 to 16.0 (+1.7 ± 5.4) | 8.7 to 8.3 (-0.3 ± 4.1) | 9.7 to 7.0 (-2.7 ± 4.1) |
+| Games won with a Bonus Tesseract among the Tesseracts (%) | 86.3 to 85.3 (-1.0 ± 4.9) | 86.3 to 85.0 (-1.3 ± 5.3) | 74.0 to 76.3 (+2.3 ± 6.9) | **75.0 to 83.3 (+8.3 ± 6.2)** | **67.0 to 78.3 (+11.3 ± 6.7)** |
+| Claims at the round end, per player | **4.20 to 4.89 (+0.69 ± 0.12)** | **4.57 to 4.90 (+0.33 ± 0.12)** | **4.43 to 4.76 (+0.33 ± 0.10)** | **3.40 to 3.52 (+0.12 ± 0.10)** | **3.16 to 3.26 (+0.10 ± 0.08)** |
+| Starting player won (%) | 53.3 to 52.7 (-0.7 ± 7.8) | **34.0 to 45.0 (+11.0 ± 7.4)** | 31.3 to 26.3 (-5.0 ± 6.7) | 23.3 to 26.0 (+2.7 ± 6.7) | 22.7 to 19.7 (-3.0 ± 6.6) |
+
+The bot that also plans for the meeple, not used because it is weaker; it goes to the upgrade points more often (500 to 600 seeds per player count):
+
+| | 2 players | 3 players | 4 players | 5 players | 6 players |
+|---|---|---|---|---|---|
+| Rounds (mean) | **15.26 to 15.54 (+0.28 ± 0.19)** | **16.35 to 16.59 (+0.23 ± 0.21)** | **15.85 to 16.22 (+0.37 ± 0.19)** | **11.83 to 12.06 (+0.23 ± 0.16)** | **11.76 to 12.00 (+0.23 ± 0.16)** |
+| Games ended by the board running out (%) | 12.7 to 14.7 (+2.0 ± 3.8) | **9.7 to 14.5 (+4.8 ± 3.3)** | **14.0 to 24.2 (+10.2 ± 4.5)** | 9.1 to 9.8 (+0.7 ± 3.3) | 10.7 to 11.8 (+1.1 ± 3.7) |
+| Games won with a Bonus Tesseract among the Tesseracts (%) | 87.0 to 84.2 (-2.8 ± 3.9) | 83.3 to 79.7 (-3.7 ± 4.1) | **74.7 to 67.8 (-6.9 ± 5.2)** | 74.4 to 72.0 (-2.4 ± 5.0) | 67.3 to 63.1 (-4.2 ± 5.5) |
+| Claims at the round end, per player | **4.20 to 5.34 (+1.14 ± 0.09)** | **4.58 to 5.46 (+0.88 ± 0.08)** | **4.38 to 4.95 (+0.57 ± 0.08)** | **3.34 to 3.52 (+0.18 ± 0.07)** | **3.16 to 3.28 (+0.13 ± 0.06)** |
+| Meeple on an upgrade point, per player | **5.63 to 7.00 (+1.37 ± 0.11)** | **5.48 to 6.56 (+1.08 ± 0.08)** | **4.96 to 5.72 (+0.76 ± 0.07)** | **3.70 to 4.12 (+0.41 ± 0.06)** | **3.45 to 3.78 (+0.33 ± 0.06)** |
+| Starting player won (%) | 49.2 to 48.8 (-0.3 ± 5.5) | 34.5 to 36.7 (+2.2 ± 5.3) | **32.2 to 26.2 (-6.0 ± 5.2)** | 27.8 to 23.3 (-4.5 ± 4.9) | 22.0 to 19.6 (-2.4 ± 4.8) |
+
+So the rule by itself does not make games longer or end them on points more often. Players who go for the upgrade points much more than the Hard Bot does would: with 4 players about a quarter of the games then end by the board running out.
+
+### Choices made without the owner
+- The meeple's valuation of the upgrade point stays the simple one, by strength.
+- All levels and styles use the same plan. An Easy Bot without it was no weaker or stronger (50.6% ± 7.9 of 160 games), so it has no switch of its own.

@@ -817,7 +817,7 @@ function creditsWorth(ctx: Ctx, credits: number): number {
   return best;
 }
 
-/** Worth of a Mine's upgrade point paying `credits`: with one amount of upgrades (#74), what it adds to the best plan of the round end. */
+/** Worth of a Mine's upgrade point paying `credits` more upgrades and the right to claim (config.ts upgradePoint). */
 function pointWorth(ctx: Ctx, credits: number): number {
   const how = ROUND_END_UPGRADES.oneBucket ? ctx.style.upgradePoint : 'single';
   return how === 'plan' ? upgradePointWorth(ctx.state, ctx.me, credits, changes => claimSetWorth(ctx, changes)) : creditsWorth(ctx, credits);
