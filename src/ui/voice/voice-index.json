@@ -1,5 +1,5 @@
 {
-  "version": "072891f6df6f",
+  "version": "0d55f70765ac",
   "voice": "am_fenrir",
   "speed": 1.15,
   "clips": {
@@ -214,20 +214,20 @@
       "said": "3c630883"
     },
     "intro.27": {
-      "file": "intro.27-fea6f723.mp3",
-      "text": "To claim it, place your meeple on a Mine's upgrade point and use the Mine credits at the end of the round, or play a Leverage card that lets you claim a building.",
-      "ms": 9290,
-      "said": "8753c7f2",
+      "file": "intro.27-b9b86516.mp3",
+      "text": "To claim it, place your meeple on a Mine's upgrade point and use your upgrades at the end of the round, or play a Leverage card that lets you claim a building.",
+      "ms": 9040,
+      "said": "838c36a0",
       "cues": {
-        "place your meeple": 1010,
-        "use the Mine credits": 3960
+        "place your meeple": 990,
+        "use your upgrades": 3930
       }
     },
     "intro.28": {
-      "file": "intro.28-e2420466.mp3",
-      "text": "At the end of every round each player gets free Control Module upgrades: one for each Mine on the board, all on one building.",
-      "ms": 7760,
-      "said": "9ea68701"
+      "file": "intro.28-8b509008.mp3",
+      "text": "At the end of every round each player gets Control Module upgrades: one for each Mine on the board, for any of their buildings.",
+      "ms": 7680,
+      "said": "c33be143"
     },
     "intro.29": {
       "file": "intro.29-1c9209fd.mp3",
@@ -248,20 +248,20 @@
       "said": "94f80573"
     },
     "intro.32": {
-      "file": "intro.32-fa5156b0.mp3",
-      "text": "The upgrade point gives Mine credits: upgrades for the end of the round. 2 upgrades on the first Mine, 3 on the second and 4 on the third Mine. Apart from Leverage cards, they are the only way to claim another building.",
-      "ms": 14240,
-      "said": "c3971974"
+      "file": "intro.32-b0d3fed7.mp3",
+      "text": "The upgrade point adds upgrades at the end of the round: 2 on the first Mine, 3 on the second and 4 on the third Mine. It also lets you claim one building. Apart from Leverage cards, this is the only way to claim another building.",
+      "ms": 14860,
+      "said": "8f6e8c98"
     },
     "intro.33": {
-      "file": "intro.33-3844e60a.mp3",
-      "text": "Mine credits can also add a Control Module to a building you have already claimed, up to 3 on one building. The building may run when any of its numbers is rolled, so it runs more often.",
-      "ms": 11200,
-      "said": "f819bdc7",
+      "file": "intro.33-4ad78748.mp3",
+      "text": "Your claim can also add a Control Module to a building that is already yours, up to 3 on one building. The building may run when any of its numbers is rolled, so it runs more often.",
+      "ms": 11190,
+      "said": "fb96f5c2",
       "cues": {
-        "add a Control Module": 1460,
-        "up to": 4920,
-        "any of its numbers": 7960
+        "add a Control Module": 1270,
+        "up to": 4850,
+        "any of its numbers": 7950
       }
     },
     "intro.34": {

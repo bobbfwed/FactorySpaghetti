@@ -5,6 +5,7 @@
 // Bonus Tesseract (__tests__/bonusBoards.test.ts). Each starts when the voice names it.
 
 import { BONUS_THRESHOLDS, type BonusKind } from '../../engine/config';
+import { MINE_UPGRADE_REWARDS } from '../../engine/rules/mineRewards';
 import type { Callout, PlayStart, SceneBelt, ScenePiece } from '../guide/figures/types';
 import type { BoardPart, IntroGroup } from './types';
 import { BRIEF, LONG } from './pauses';
@@ -32,7 +33,7 @@ export function investorBoard(group: IntroGroup): PlayStart {
   return {
     scene: { pieces: [MINE, ...LATER_MINES.slice(0, INVESTOR_MINES - 1), { id: 'ipf', type: 'plateFact', q: 0, r: 1, rot: 2, claims: [[0, BONUS_THRESHOLDS.investor - 1]], input: ['ore'] }] },
     turn: { seat: 0, phase: 'roundEnd' },
-    players: seats(group, { credits: 1, freeUpgrades: 0 }),
+    players: seats(group, { freeUpgrades: INVESTOR_MINES }),
   };
 }
 
@@ -68,16 +69,19 @@ export function weaverBoard(group: IntroGroup, belts: number): PlayStart {
 // ── Factory Empire: buildings all round the Mine ──
 
 const EMPIRE: readonly (readonly [type: ScenePiece['type'], q: number, r: number, rot: number, module: number])[] = [
-  ['plateFact', -1, 0, 3, 3], ['powerPlant', 0, -1, 4, 2], ['sphereFact', 1, -1, 0, 6],
-  ['tesseractFact', 1, 1, 2, 7], ['plateFact', 0, 1, 2, 4], ['powerPlant', -1, 1, 1, 5],
+  ['plateFact', -1, 0, 3, 5], ['powerPlant', 0, -1, 4, 2], ['sphereFact', 1, -1, 0, 6],
+  ['tesseractFact', 1, 1, 2, 7], ['plateFact', 0, 1, 2, 4], ['powerPlant', -1, 1, 1, 3],
 ];
 
-/** The board with the first `claimed` buildings Blue's. */
+/**
+ * The board with the first `claimed` buildings Blue's. Blue's meeple is on the first Mine's upgrade
+ * point, which allows the claim of the last one and pays for it (with the upgrade for the one Mine).
+ */
 export function empireBoard(group: IntroGroup, claimed: number): PlayStart {
   return {
-    scene: { pieces: [MINE, ...EMPIRE.map(([type, q, r, rot, m], i): ScenePiece => ({ id: `e${i + 1}`, type, q, r, rot, ...(i < claimed ? { claims: [[0, m] as const] } : {}) }))] },
+    scene: { pieces: [MINE, ...EMPIRE.map(([type, q, r, rot, m], i): ScenePiece => ({ id: `e${i + 1}`, type, q, r, rot, ...(i < claimed ? { claims: [[0, m] as const] } : {}) }))], meeples: [{ player: 0, piece: 'mine-1', slot: 1 }] },
     turn: { seat: 0, phase: 'roundEnd' },
-    players: seats(group, { credits: EMPIRE[EMPIRE.length - 1]![4], freeUpgrades: 0 }),
+    players: seats(group, { freeUpgrades: 1 + MINE_UPGRADE_REWARDS[0]! }),
   };
 }
 

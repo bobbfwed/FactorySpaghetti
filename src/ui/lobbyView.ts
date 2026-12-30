@@ -102,9 +102,9 @@ function introButton(place: 'lobby' | 'solo'): HTMLElement {
 }
 
 /** The note under the host's switch in an online room. */
-export const INTRO_SWITCH_NOTE = 'Every player watches a short introduction before the first move. The game waits until all have finished or skipped it.';
+export const INTRO_SWITCH_NOTE = `Every player watches the introduction (${INTRO_TIME_TEXT}) before the first move. The game waits until all have finished or skipped it.`;
 /** The same note in a solo set-up (nobody else to wait for). */
-export const INTRO_SWITCH_NOTE_SOLO = 'A short introduction plays before the first move.';
+export const INTRO_SWITCH_NOTE_SOLO = `The introduction (${INTRO_TIME_TEXT}) plays before the first move.`;
 
 /**
  * The value the host just chose, by room code, until the room says the same: the switch shows the

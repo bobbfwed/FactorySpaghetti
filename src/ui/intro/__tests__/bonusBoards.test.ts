@@ -2,6 +2,8 @@
 // Tesseract after the last move, and not before; only the ones of the game's kind are shown.
 
 import { describe, expect, it } from 'vitest';
+import { MINE_UPGRADE_REWARDS } from '../../../engine/rules/mineRewards';
+import { onUpgradePoint } from '../../../engine/rules/roundEndUpgrades';
 import { BONUS_KINDS, BONUS_THRESHOLDS, PLAYER_COUNTS, bonusInPlay } from '../../../engine/config';
 import { applyAction } from '../../../engine/reducer';
 import { longestBeltChain } from '../../../engine/rules/beltWeaver';
@@ -81,6 +83,11 @@ describe('taking each Bonus Tesseract', () => {
     expect((INVESTOR_MINES - 1) * DIE_FACES).toBeLessThan(BONUS_THRESHOLDS.investor);
     const s0 = startState(investorBoard('few'));
     expect(s0.mineCount).toBe(INVESTOR_MINES);
+    // The upgrades are what a round end gives there: one per Mine; the last claim of Factory Empire is made from the upgrade point.
+    expect(s0.players[0]!.freeUpgradesRemaining).toBe(s0.mineCount);
+    const e0 = startState(empireBoard('few', 5));
+    expect(onUpgradePoint(e0.players[0]!)).toBe(true);
+    expect(e0.players[0]!.freeUpgradesRemaining).toBe(e0.mineCount + MINE_UPGRADE_REWARDS[0]!);
     const without: GameState = { ...s0, board: s0.board.filter(p => p.id !== 'mine-2') };
     for (const m of LATER_MINES.slice(0, INVESTOR_MINES - 1)) {
       expect(minePlacementError({ ...without, pendingMineIds: [m.id], phase: 'placePiece' }, { q: m.q, r: m.r }, m.rot ?? 0)).toBeNull();

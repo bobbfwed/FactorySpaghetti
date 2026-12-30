@@ -104,7 +104,7 @@ describe('the host\'s switch', () => {
     // The chosen value shows at once, before the setting comes back from the host; the solo note.
     const fsw = (first.el as unknown as FakeEl).querySelector('[data-intro-switch]')!;
     expect(fsw.getAttribute('aria-checked')).toBe('true');
-    expect((first.el as unknown as FakeEl).textContent).toContain('A short introduction plays before the first move.');
+    expect((first.el as unknown as FakeEl).textContent).toContain('The introduction (about 9 minutes) plays before the first move.');
     expect((first.el as unknown as FakeEl).textContent).not.toContain('Every player watches');
     await pump(wd.hub, wd.clock, () => a.room!.settings.intro === true);
     expect(a.room!.settings.intro).toBe(true);

@@ -34,7 +34,7 @@ describe('the thrown die', () => {
       'When the dice show the number ',
       'When its number is rolled, the',
       'A Power Plant makes the Power ',
-      'Mine credits can also add a Co',
+      'Your claim can also add a Cont',
       'A Teleporter on a building\'s o',
       'A Teleporter on an input lets ',
       'Each factory runs when its num',

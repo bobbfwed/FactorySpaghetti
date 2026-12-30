@@ -13,19 +13,20 @@ import { MINE_RESOURCE_REWARDS, MINE_UPGRADE_REWARDS } from '../../../engine/rul
 import type { GameState } from '../../../engine/state';
 import { passTurn, startState } from '../../guide/figures/play';
 import { legalActions } from '../../../engine/rules/legalActions';
+import { mayStillClaim, onUpgradePoint } from '../../../engine/rules/roundEndUpgrades';
 import turnBarSource from '../../game/turnBar.ts?raw';
 import { diceOdds, likeliest } from '../../guide/content/facts';
 import { shown } from '../pauses';
 import { buildIntro, introExamples, type BuiltIntro } from '../build';
 import { TURN_STEPS } from '../flat';
-import { CARD_EXAMPLES, CLAIM_MODULE, INTRO, MORE_MODULES, OWN_BUILDING_CAPTION as OWN_BUILDING_SAID, RIVAL_TRIAL, RIVAL_UNCLAIMED, TIGHT, mineExitOrder } from '../content';
+import { CARD_EXAMPLES, CLAIM_MODULE, FIRST_MINE_UPGRADES, INTRO, MORE_MODULES, OWN_BUILDING_CAPTION as OWN_BUILDING_SAID, RIVAL_TRIAL, RIVAL_UNCLAIMED, TIGHT, mineExitOrder } from '../content';
 
 const OWN_BUILDING_CAPTION = shown(OWN_BUILDING_SAID);
 const intro: BuiltIntro = buildIntro(INTRO);
 /** The pages that need more than two sentences (the owner's words, 2026-12-28 and 29). */
 const LONGER: readonly (readonly [string, number])[] = [
   ['You build a factory', 3], ['The side of the board piece', 3], ['A Sphere Factory needs', 4], [OWN_BUILDING_CAPTION, 3], ['The Investor needs', 3],
-  ['A Tesseract is worth', 3], ['The upgrade point gives', 3], ['In your actions step, you can buy a Teleporter', 3],
+  ['A Tesseract is worth', 3], ['The upgrade point adds', 3], ['In your actions step, you can buy a Teleporter', 3],
 ];
 
 /** The state a step rests on (board steps only). */
@@ -71,6 +72,10 @@ describe('the introduction builds', () => {
       expect(s.caption).not.toMatch(bad);
       expect(s.sceneTitle).not.toMatch(bad);
     }
+  });
+
+  it('speaks of one amount of upgrades (rules v0.72), never of Mine credits or free upgrades', () => {
+    for (const g of ['any', 'few', 'many'] as const) for (const s of buildIntro(INTRO, g).steps) expect(`${s.caption} ${s.alt}`).not.toMatch(/credit|free (Control Module )?upgrade|free claim(?!s)|end-of-round/i);
   });
 
   it('a step that changes nothing on the board still changes the picture (moves, a glow, markers, a jump or a board that grows)', () => {
@@ -230,34 +235,37 @@ describe('what the captions say is what the engine does', () => {
     expect(pages.map(s => s.caption)).toEqual([
       'Every turn has four steps. First you place a piece, then you roll the dice, then you take your actions, and last you place your meeple.',
       'Placing a building does not make it yours. Until someone\'s Control Module is on it, it belongs to nobody, and any player may claim it.',
-      'To claim it, place your meeple on a Mine\'s upgrade point and use the Mine credits at the end of the round, or play a Leverage card that lets you claim a building.',
+      'To claim it, place your meeple on a Mine\'s upgrade point and use your upgrades at the end of the round, or play a Leverage card that lets you claim a building.',
     ]);
     expect(turnBarSource).toContain(`const STEPS = [${TURN_STEPS.map(s => `'${s.name}'`).join(', ')}]`);
   });
 
-  it('a building just placed belongs to nobody and any player may claim it; Blue claims it with the Mine credits of the upgrade point', () => {
+  it('a building just placed belongs to nobody and any player may claim it; Blue claims it from the upgrade point, with the one amount of upgrades', () => {
     const placed = after('turn-claim', 0);
     expect(piece(placed, 'st-plateFact-a').claims).toEqual([]);
     expect(piece(placed, 'pf').claims).toEqual([{ ownerId: 0, controlModule: 3 }]);
     const claim = { type: 'CLAIM_BUILDING', pieceId: 'st-plateFact-a', controlModule: CLAIM_MODULE, fromFreeClaim: true } as const;
-    // Any player, Red as well as Blue, with Mine credits at the round end; nobody without them.
+    // Any player, Red as well as Blue, whose meeple stood on an upgrade point; nobody else, whatever upgrades they have.
     for (const seat of [0, 1]) {
       const s = passTurn(placed, seat, 'roundEnd', [seat, 1 - seat]);
-      const none = applyAction(s, claim);
-      expect(none.ok ? 'ok' : 'refused').toBe('refused');
-      const paid = applyAction({ ...s, players: s.players.map(p => (p.id === seat ? { ...p, freeActionCredits: MINE_UPGRADE_REWARDS[0]! } : p)) }, claim);
+      const having = (freeClaimUsed: boolean): GameState => ({ ...s, players: s.players.map(p => (p.id === seat ? { ...p, freeUpgradesRemaining: FIRST_MINE_UPGRADES, freeClaimUsed } : p)) });
+      const none = applyAction(having(true), claim);
+      expect(none.ok ? 'ok' : none.error.code).toBe('NO_CLAIM_THIS_ROUND');
+      const paid = applyAction(having(false), claim);
       expect(paid.ok && piece(paid.state, 'st-plateFact-a').claims).toEqual([{ ownerId: seat, controlModule: CLAIM_MODULE }]);
     }
     const pic = intro.steps.filter(s => s.sceneId === 'turn-claim')[1]!.picture as { board: number; first: number; last: number };
     const [round, claimed] = intro.boards[pic.board]!.timeline.steps.slice(pic.first, pic.last + 1);
     expect(round!.moves.map(m => m.action.type)).toEqual(['PLACE_MEEPLE', 'END_TURN']);
     expect(round!.after.phase).toBe('roundEnd');
-    expect(round!.after.players[0]!.freeActionCredits).toBe(MINE_UPGRADE_REWARDS[0]);
+    expect(round!.after.players[0]!.freeUpgradesRemaining).toBe(FIRST_MINE_UPGRADES);
+    expect(mayStillClaim(round!.after, 0)).toBe(true);
     expect(piece(claimed!.after, 'st-plateFact-a').claims).toEqual([{ ownerId: 0, controlModule: CLAIM_MODULE }]);
-    expect(claimed!.after.players[0]!.freeActionCredits).toBe(0);
+    expect(claimed!.after.players[0]!.freeUpgradesRemaining).toBe(FIRST_MINE_UPGRADES - CLAIM_MODULE);
+    expect(mayStillClaim(claimed!.after, 0)).toBe(false);
   });
 
-  it('a Leverage card can claim a building: Short Sale puts a Control Module on it with no credits', () => {
+  it('a Leverage card can claim a building: Short Sale puts a Control Module on it without upgrades', () => {
     const s0 = passTurn(after('turn-claim', 0), 0, 'actions');
     const s = { ...s0, players: s0.players.map(p => (p.id === 0 ? { ...p, hand: ['shortSale' as const] } : p)) };
     const plays = legalActions(s, 0).filter(a => a.type === 'PLAY_CARD' && JSON.stringify(a).includes('st-plateFact-a'));
@@ -266,16 +274,18 @@ describe('what the captions say is what the engine does', () => {
     expect(r.ok && piece(r.state, 'st-plateFact-a').claims.map(c => c.ownerId)).toEqual([0]);
   });
 
-  it('scene 8: the round end gives one free upgrade per Mine; the upgrade swaps the module for a higher one from the tray', () => {
+  it('scene 8: the round end gives one upgrade per Mine, for any building; the upgrade swaps the module for a higher one from the tray', () => {
     const a = after('round-end', 0);
     expect(a.phase).toBe('roundEnd');
     expect(a.players[0]!.freeUpgradesRemaining).toBe(a.mineCount);
+    // Blue's meeple is on Blue's building: upgrades, but no claim.
+    expect(mayStillClaim(a, 0)).toBe(false);
     const b = after('round-end', 1);
     expect(piece(b, 'pf').claims).toEqual([{ ownerId: 0, controlModule: 4 }]);
     expect(b.players[0]!.controlModules).toContain(3);
     expect(b.players[0]!.controlModules).not.toContain(4);
-    expect(intro.steps.filter(x => x.sceneId === 'round-end')[0]!.caption).toContain('one for each Mine on the board, all on one building');
-    // "all on one building": with two Mines (two free upgrades) a second building is refused.
+    expect(intro.steps.filter(x => x.sceneId === 'round-end')[0]!.caption).toBe('At the end of every round each player gets Control Module upgrades: one for each Mine on the board, for any of their buildings.');
+    // "for any of their buildings": with two Mines, one upgrade on each of two buildings, or both on one.
     const two = startState({
       scene: { pieces: [
         { id: 'mine-1', type: 'mine', q: 0, r: 0 }, { id: 'mine-2', type: 'mine', q: 2, r: -1, rot: 3 },
@@ -288,12 +298,12 @@ describe('what the captions say is what the engine does', () => {
     expect(up1.ok).toBe(true);
     if (!up1.ok) throw new Error(up1.error.code);
     const up2 = applyAction(up1.state, { type: 'UPGRADE_BUILDING', pieceId: 'p2', oldModule: 7, newModule: 8, freeCredits: 1 });
-    expect(up2.ok ? 'ok' : up2.error.code).toBe('WRONG_FREE_UPGRADE_TARGET');
+    expect(up2.ok ? 'ok' : up2.error.code).toBe('ok');
     // The same building may take the second one.
     expect(applyAction(up1.state, { type: 'UPGRADE_BUILDING', pieceId: 'p1', oldModule: 4, newModule: 5, freeCredits: 1 }).ok).toBe(true);
   });
 
-  it('scene 9: the resource point gives the first Mine\'s material, the upgrade point its Mine credits', () => {
+  it('scene 9: the resource point gives the first Mine\'s material, the upgrade point its upgrades on top of the one per Mine, and a claim', () => {
     // Step 1 lights the two meeple points; step 2 puts the meeple on the resource point.
     expect(intro.steps.filter(x => x.sceneId === 'meeple')[0]!.caption).toBe('Your turn ends by placing your meeple. Every Mine has two meeple points.');
     const s0 = before('meeple', 1);
@@ -301,34 +311,40 @@ describe('what the captions say is what the engine does', () => {
     const r = MINE_RESOURCE_REWARDS[0]!;
     expect(a.players[0]!.inventory[r.material] - s0.players[0]!.inventory[r.material]).toBe(r.amount);
     const b = after('meeple', 2);
-    expect(b.players[0]!.freeActionCredits).toBe(MINE_UPGRADE_REWARDS[0]);
+    expect(b.players[0]!.freeUpgradesRemaining).toBe(b.mineCount + MINE_UPGRADE_REWARDS[0]!);
+    expect(b.players[0]!.freeActionCredits).toBe(0);
+    expect(mayStillClaim(b, 0)).toBe(true);
+    expect(a.players[0]!.freeUpgradesRemaining).toBe(a.mineCount);
+    expect(mayStillClaim(a, 0)).toBe(false);
     const caps = intro.steps.filter(s => s.sceneId === 'meeple').map(s => s.caption);
     expect(MINE_RESOURCE_REWARDS.map(x => x.amount)).toEqual([2, 1, 1]);
     expect(caps[1]).toBe('The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third Mine.');
     expect(MINE_UPGRADE_REWARDS).toEqual([2, 3, 4]);
-    expect(caps[2]).toBe('The upgrade point gives Mine credits: upgrades for the end of the round. 2 upgrades on the first Mine, 3 on the second and 4 on the third Mine. Apart from Leverage cards, they are the only way to claim another building.');
+    expect(caps[2]).toBe('The upgrade point adds upgrades at the end of the round: 2 on the first Mine, 3 on the second and 4 on the third Mine. It also lets you claim one building. Apart from Leverage cards, this is the only way to claim another building.');
   });
 
-  it('up to 3 Control Modules on one building, right after the Mine credits: each is paid with them, any of the numbers runs it, a fourth is refused', () => {
+  it('up to 3 Control Modules on one building, right after the upgrade point: each is the claim of a round, any of the numbers runs it, a fourth is refused', () => {
     const ids = INTRO.map(s => s.id);
     expect(ids.slice(ids.indexOf('meeple'), ids.indexOf('meeple') + 3)).toEqual(['meeple', 'more-modules', 'meeple-own']);
     const step = intro.steps.find(s => s.sceneId === 'more-modules')!;
-    expect(step.caption).toBe('Mine credits can also add a Control Module to a building you have already claimed, up to 3 on one building. The building may run when any of its numbers is rolled, so it runs more often.');
+    expect(step.caption).toBe('Your claim can also add a Control Module to a building that is already yours, up to 3 on one building. The building may run when any of its numbers is rolled, so it runs more often.');
     expect(MORE_MODULES).toHaveLength(MAX_CLAIMS_PER_BUILDING);
     const pic = step.picture as { board: number; first: number; last: number };
     const runs = intro.boards[pic.board]!.timeline.steps.slice(pic.first, pic.last + 1);
     expect(runs.map(r => piece(r.after, 'pf').claims.map(c => c.controlModule))).toEqual([[3, 2], [3, 2, 1], [3, 2, 1], [3, 2, 1]]);
-    // The credits are the first Mine's, and each claim takes its price from them.
+    // Blue's meeple is on the first Mine's upgrade point; each claim takes its price from the upgrades and is the round's only one.
     for (const [i, m] of [2, 1].entries()) {
-      expect(runs[i]!.from.players[0]!.freeActionCredits).toBe(MINE_UPGRADE_REWARDS[0]);
-      expect(runs[i]!.after.players[0]!.freeActionCredits).toBe(MINE_UPGRADE_REWARDS[0]! - m);
+      expect(onUpgradePoint(runs[i]!.from.players[0]!)).toBe(true);
+      expect(runs[i]!.from.players[0]!.freeUpgradesRemaining).toBe(FIRST_MINE_UPGRADES);
+      expect(runs[i]!.after.players[0]!.freeUpgradesRemaining).toBe(FIRST_MINE_UPGRADES - m);
+      expect(mayStillClaim(runs[i]!.after, 0)).toBe(false);
     }
     expect(piece(runs[3]!.after, 'pf').output!.slots).toEqual(['plate']);
     for (const m of MORE_MODULES) {
       const rolled = applyAction(runs[2]!.from, { type: 'ROLL_DICE', rolls: [m] });
       expect(rolled.ok && rolled.state.pendingFactoryOps.length).toBe(1);
     }
-    const more = { ...runs[1]!.after, players: runs[1]!.after.players.map(p => ({ ...p, freeActionCredits: 9, freeClaimUsed: false })) };
+    const more = { ...runs[1]!.after, players: runs[1]!.after.players.map(p => ({ ...p, freeUpgradesRemaining: 9, freeClaimUsed: false })) };
     const fourth = applyAction(more, { type: 'CLAIM_BUILDING', pieceId: 'pf', controlModule: 5, fromFreeClaim: true });
     expect(fourth.ok ? 'ok' : fourth.error.code).toBe('TOO_MANY_CLAIMS');
   });

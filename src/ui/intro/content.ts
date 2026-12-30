@@ -147,18 +147,21 @@ const OWN_BUILDING_START: PlayStart = {
   scene: { pieces: [MINE, { id: 'pf', type: 'plateFact', q: -1, r: 0, rot: 3, claims: [[0, 3]], input: ['ore'], output: ['plate'] }] },
   turn: { seat: 0, phase: 'placeMeeple', order: [1, 0] },
 };
+/** What a player on the first Mine's upgrade point has at the round end with one Mine in play: 1 for the Mine, and the point's own (RULES_CHANGES.md #74: one amount). */
+export const FIRST_MINE_UPGRADES = 1 + MINE_UPGRADE_REWARDS[0]!;
 /**
  * Several Control Modules on one building (the owner, 2026-12-29; RULES.md "One owner per building":
  * up to 3, all of one player). Blue's Plate Factory gets a second and, in another round, a third, each
- * paid with the first Mine's credits (one claim a round); then Red's roll of the second one runs it.
+ * a claim of its own, with the meeple on the first Mine's upgrade point (one claim a round); then Red's
+ * roll of the second one runs it.
  */
 export const MORE_MODULES = [3, 2, 1] as const;
 const moreModulesStart = (n: number): PlayStart => ({
-  scene: { pieces: [MINE, { id: 'pf', type: 'plateFact', q: PF_AT.q, r: PF_AT.r, rot: PF_AT.rot, claims: MORE_MODULES.slice(0, n).map(m => [0, m] as const), input: ['ore'] }] },
+  scene: { pieces: [MINE, { id: 'pf', type: 'plateFact', q: PF_AT.q, r: PF_AT.r, rot: PF_AT.rot, claims: MORE_MODULES.slice(0, n).map(m => [0, m] as const), input: ['ore'] }], meeples: [{ player: 0, piece: 'mine-1', slot: 1 }] },
   turn: { seat: 0, phase: 'roundEnd', order: [1, 0] },
-  players: [{ credits: MINE_UPGRADE_REWARDS[0]! }],
+  players: [{ freeUpgrades: FIRST_MINE_UPGRADES }],
 });
-export const MORE_MODULES_CAPTION = `Mine credits can also add a Control Module to a building you have already claimed, ${ITEM}up to ${MAX_CLAIMS_PER_BUILDING} on one building. The building may run when any of its numbers is rolled, ${BRIEF}so it runs more often.`;
+export const MORE_MODULES_CAPTION = `Your claim can also add a Control Module to a building that is already yours, ${ITEM}up to ${MAX_CLAIMS_PER_BUILDING} on one building. The building may run when any of its numbers is rolled, ${BRIEF}so it runs more often.`;
 /** The meeple on your own building (RULES.md: production stays in the output; round-end collect and run). */
 export const OWN_BUILDING_CAPTION = `What a building manufactures stays on its output, ${BRIEF}unless a connection or a Teleporter has taken it away. To collect material manually, ${BRIEF}your meeple can go on a building you have claimed. At the end of the round, ${BRIEF}you may collect the material ${BRIEF}and run the building once yourself, ${BRIEF}without a roll, ${BRIEF}paying its Power Tokens as usual.`;
 /** What a building makes waits on its output (the owner, 2026-12-28; RULES.md: uncollected output remains in the buffer). */
@@ -167,15 +170,15 @@ export const STAYS_CAPTION = `Material moves one way: ${ITEM}in at the input arr
 export const TURN_STEPS_CAPTION = `Every turn has four steps. First you place a piece, ${ITEM}then you roll the dice, ${ITEM}then you take your actions, ${ITEM}and last you place your meeple.`;
 /** Placing a building claims nothing (RULES.md "Buildings: claiming & upgrading"). */
 export const UNCLAIMED_CAPTION = `Placing a building does not make it yours. Until someone's Control Module is on it, ${BRIEF}it belongs to nobody, ${BRIEF}and any player may claim it.`;
-/** The ways to claim it: Mine credits, or a Leverage card (Short Sale, Production Increase, Changing Priorities). */
-export const CLAIM_CAPTION = `To claim it, ${BRIEF}place your meeple on a Mine's upgrade point ${BRIEF}and use the Mine credits at the end of the round, ${ITEM}or play a Leverage card that lets you claim a building.`;
-/** The Control Module Blue claims the new building with: it costs exactly the first Mine's credits. */
+/** The ways to claim it: at the round end from a Mine's upgrade point, or a Leverage card (Short Sale, Production Increase, Changing Priorities). */
+export const CLAIM_CAPTION = `To claim it, ${BRIEF}place your meeple on a Mine's upgrade point ${BRIEF}and use your upgrades at the end of the round, ${ITEM}or play a Leverage card that lets you claim a building.`;
+/** The Control Module Blue claims the new building with: it costs 2 of Blue's upgrades. */
 export const CLAIM_MODULE = 2;
 const amountWords = (r: { readonly material: Material; readonly amount: number }): string => amount(r.amount, r.material);
 /** "first Mine", "second", "third Mine": the word Mine at both ends of the list. */
 const onMine = (i: number, of: number): string => `on the ${ORDINAL[i]}${i === 0 || i === of - 1 ? ' Mine' : ''}`;
 const RESOURCE_WORDS = spokenList(MINE_RESOURCE_REWARDS.map((r, i, all) => `${amountWords(r)} ${onMine(i, all.length)}`), ITEM);
-const UPGRADE_WORDS = spokenList(MINE_UPGRADE_REWARDS.map((n, i, all) => `${n}${i === 0 ? ' upgrades' : ''} ${onMine(i, all.length)}`), ITEM);
+const UPGRADE_WORDS = spokenList(MINE_UPGRADE_REWARDS.map((n, i, all) => `${n} ${onMine(i, all.length)}`), ITEM);
 
 /** The chain from Ore to Tesseract (RULES.md "Factories (recipes)": each factory's first recipe). */
 export const CHAIN_CAPTION = `Each factory needs one of every lower material: ${LONG}a Plate Factory takes Ore; ${LONG}a Sphere Factory takes Ore ${BRIEF}and a Plate; ${LONG}and a Tesseract Factory takes Ore, ${BRIEF}a Plate ${BRIEF}and a Sphere.`;
@@ -553,10 +556,10 @@ const SCENES: readonly IntroScene[] = [
       },
       {
         caption: CLAIM_CAPTION,
-        alt: `Blue's meeple goes on the Mine's upgrade point and the round ends. Blue uses the ${MINE_UPGRADE_REWARDS[0]} Mine credits: Control Module ${CLAIM_MODULE} travels from the tray onto the new Plate Factory.`,
+        alt: `Blue's meeple goes on the Mine's upgrade point and the round ends with ${FIRST_MINE_UPGRADES} upgrades for Blue. Blue uses ${CLAIM_MODULE} of them: Control Module ${CLAIM_MODULE} travels from the tray onto the new Plate Factory.`,
         parts: [
           { turnTo: { seat: 0, phase: 'placeMeeple' }, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 1 } }, { act: { type: 'END_TURN' } }], cue: 'place your meeple' },
-          { moves: [{ act: { type: 'CLAIM_BUILDING', pieceId: 'st-plateFact-a', controlModule: CLAIM_MODULE, fromFreeClaim: true } }], cue: 'use the Mine credits' },
+          { moves: [{ act: { type: 'CLAIM_BUILDING', pieceId: 'st-plateFact-a', controlModule: CLAIM_MODULE, fromFreeClaim: true } }], cue: 'use your upgrades' },
         ],
       },
     ],
@@ -576,8 +579,8 @@ const SCENES: readonly IntroScene[] = [
     },
     steps: [
       {
-        caption: `At the end of every round ${BRIEF}each player gets free Control Module upgrades: ${ITEM}one for each Mine on the board, ${BRIEF}all on one building.`,
-        alt: 'Blue, last in the round, places the meeple and ends the turn; the round ends and Blue has 1 free upgrade.',
+        caption: `At the end of every round ${BRIEF}each player gets Control Module upgrades: ${ITEM}one for each Mine on the board, ${BRIEF}for any of their buildings.`,
+        alt: 'Blue, last in the round, places the meeple and ends the turn; the round ends and Blue has 1 upgrade.',
         parts: [{ moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'pf' } }, { act: { type: 'END_TURN' } }] }],
       },
       {
@@ -609,14 +612,14 @@ const SCENES: readonly IntroScene[] = [
         parts: [{ moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 0 } }, { act: { type: 'END_TURN' } }] }],
       },
       {
-        caption: `The upgrade point gives Mine credits: ${LONG}upgrades for the end of the round. ${UPGRADE_WORDS}. Apart from Leverage cards, ${BRIEF}they are the only way to claim another building.`,
-        alt: `Another round: Blue's meeple goes on the upgrade point, the round ends and Blue has ${MINE_UPGRADE_REWARDS[0]} Mine credits.`,
+        caption: `The upgrade point adds upgrades at the end of the round: ${ITEM}${UPGRADE_WORDS}. It also lets you claim one building. Apart from Leverage cards, ${BRIEF}this is the only way to claim another building.`,
+        alt: `Another round: Blue's meeple goes on the upgrade point, the round ends and Blue has ${FIRST_MINE_UPGRADES} upgrades: 1 for the Mine on the board and ${MINE_UPGRADE_REWARDS[0]} from the upgrade point.`,
         parts: [{ jump: MEEPLE_START, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 1 } }, { act: { type: 'END_TURN' } }] }],
       },
     ],
   },
   {
-    // Right after the page on Mine credits, which pay for it.
+    // Right after the page on the upgrade point, which gives the claim.
     id: 'more-modules',
     title: 'More Control Modules',
     board: {
