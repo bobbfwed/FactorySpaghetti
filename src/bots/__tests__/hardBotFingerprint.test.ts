@@ -19,10 +19,13 @@
 // play and stack 1 (nearly) empty, where the old rule dropped Mine 3 or the bot expected it. Before:
 // d2637a5cee649cde, a1db2dacf015119d, d33b69a4f96812a2, fc5414282a332fdf,
 // e77f4394bb0c3a9c, 7f54bc2db783b80e, 504dc12bdfa585b0, c712afa45f73b3a6.
+// Since rules v0.72 (one amount of upgrades at the round end, RULES_CHANGES.md #74) every game above is
+// played with the two amounts of v0.71 (ROUND_END_UPGRADES.oneBucket off), and all of these hashes
+// stayed as they were; the games under the new rule are the last group.
 
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ROUND_END_CARD } from '../../engine/config';
+import { ROUND_END_CARD, ROUND_END_UPGRADES } from '../../engine/config';
 import { useV070Stacks } from '../../engine/__tests__/v070Stacks';
 import type { BotFn } from '../botInterface';
 import { botById } from '../registry';
@@ -86,7 +89,15 @@ const TABLE_GAMES: ReadonlyArray<{ seed: number; seats: string[]; freeCard: bool
   { seed: 16, seats: ['greedy-table', 'greedy-table', 'greedy-table'], freeCard: true, hash: 'ab0e81be6afc1f74' },
 ];
 
+/** The games of a group are played with the two amounts of upgrades of rules v0.71 (#74 off). */
+function underV071(): void {
+  const was = ROUND_END_UPGRADES.oneBucket;
+  beforeAll(() => { ROUND_END_UPGRADES.oneBucket = false; });
+  afterAll(() => { ROUND_END_UPGRADES.oneBucket = was; });
+}
+
 describe('the Hard Bot plays its fixed games move for move', () => {
+  underV071();
   // Under the rules the hashes were taken with: no free Leverage card at the round end (#63), and the
   // stacks of v0.70 for 2 and 4 players (before #67; 3 players kept theirs). The Hard Bot plays 2 to 4
   // players as before the rules of 5 and 6 players (#66) were followed.
@@ -104,6 +115,7 @@ describe('the Hard Bot plays its fixed games move for move', () => {
 });
 
 describe("'greedy-table' plays exactly as the Hard Bot did before its card valuation from the position", () => {
+  underV071();
   // With the stacks of v0.70 for 2 and 4 players, as the hashes were taken (before #67), and the
   // free card without the choice of Ore instead (before #68).
   const was = { ...ROUND_END_CARD };
@@ -131,6 +143,7 @@ const FIVE_SIX_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: strin
 ];
 
 describe('the Hard Bot plays its fixed 5- and 6-player games move for move', () => {
+  underV071();
   const was = { ...ROUND_END_CARD };
   beforeAll(() => { ROUND_END_CARD.enabled = true; ROUND_END_CARD.oreInstead = 'none'; });
   afterAll(() => { Object.assign(ROUND_END_CARD, was); });
@@ -144,7 +157,7 @@ describe('the Hard Bot plays its fixed 5- and 6-player games move for move', () 
 });
 
 /**
- * Games under today's rules, Ore instead of the free card included (#68, the shipped config): hashes
+ * Games under the rules of v0.71 as shipped, Ore instead of the free card included (#68): hashes
  * taken when the choice became a rule of the live game (2026-12-17). Each game has Ore taken.
  * Seed 18 re-pinned once (was ca52989a560e9845) when the choice stopped being offered at the last
  * round end (the pieces run out): its move 807, a Done with Ore there, became the plain Done; every
@@ -155,7 +168,7 @@ describe('the Hard Bot plays its fixed 5- and 6-player games move for move', () 
  * Seed 16 re-pinned on 2026-12-23 (was 4271882abc002b63) when Scouting Drone stopped taking pieces from
  * under a waiting Mine (#70): the first different move is its move 132, such a Drone play.
  */
-const TODAY_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
+const V071_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }> = [
   { seed: 15, seats: ['greedy', 'greedy'], hash: '006af2a913a2ddc0' },
   { seed: 16, seats: ['greedy', 'greedy', 'greedy'], hash: 'b33e1e413b80da33' },
   { seed: 14, seats: ['greedy', 'medium', 'easy', 'greedy'], hash: 'a69599fc32527dff' },
@@ -163,8 +176,9 @@ const TODAY_GAMES: ReadonlyArray<{ seed: number; seats: string[]; hash: string }
   { seed: 18, seats: ['greedy', 'medium', 'easy', 'greedy', 'medium', 'easy'], hash: '84e130abccada215' },
 ];
 
-describe('the bots play their fixed games under today\'s rules move for move (Ore instead of the free card, #68)', () => {
-  for (const g of TODAY_GAMES) {
+describe('the bots play their fixed games under rules v0.71 move for move (Ore instead of the free card, #68)', () => {
+  underV071();
+  for (const g of V071_GAMES) {
     it(`seed ${g.seed} [${g.seats.join(', ')}]`, () => {
       expect(ROUND_END_CARD).toEqual({ enabled: true, oreInstead: 'minesPlusOne' });
       const f = gameFingerprint(g.seed, g.seats);

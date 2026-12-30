@@ -32,7 +32,8 @@
 // docs/bot-study/scripts/variant-roundend-one-at-a-time.ts switches it off. So are LEVERAGE_HAND.limit
 // (#62) and ROUND_END_CARD.enabled / .oreInstead (#63, #68): variant-no-free-card.ts,
 // variant-no-ore-choice.ts (the free card without Ore instead), variant-ore-instead-one.ts and
-// variant-ore-instead-per-mine.ts; bots-ore-or-card.ts adds Hard Bots that always take the Ore or the card.
+// variant-ore-instead-per-mine.ts; and ROUND_END_UPGRADES.oneBucket (#74): src/sim/variant-two-amounts.ts
+// plays with the two amounts of round-end upgrades of rules v0.71. bots-ore-or-card.ts adds Hard Bots that always take the Ore or the card.
 
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

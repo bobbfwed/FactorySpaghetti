@@ -179,6 +179,10 @@ describe('playing a game', () => {
       expect(x.cardsPlayed[seat]).toBeGreaterThanOrEqual(0);
       expect(x.buildings[seat]).toBeGreaterThanOrEqual(1); // the two setup claims (unless lost)
       expect(x.topModule[seat]).toBeGreaterThanOrEqual(2);
+      // At most one claim for each meeple on an upgrade point; every claim takes at least one upgrade.
+      expect(x.roundEndClaims![seat]).toBeLessThanOrEqual(x.meeple[seat]!.mineUpgrade);
+      expect(x.roundEndSpent![seat]).toBeGreaterThanOrEqual(x.roundEndClaims![seat]!);
+      expect(x.roundEndLost![seat]).toBeGreaterThanOrEqual(0);
     }
     // The Teleporter Bot places teleporters.
     expect(x.teleportersPlaced[1]).toBeGreaterThan(0);

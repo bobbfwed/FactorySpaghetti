@@ -18,10 +18,11 @@ import { applyAction, legalActions } from '../../engine/reducer';
 import { actingAs } from '../../engine/rules/roundEndTogether';
 import { botMay, botMoves } from '../botInterface';
 import { leastWorthDiscard, withRoundEndTake } from '../handLimit';
+import { nextOfPlan, roundEndPlans, upgradePointWorth } from '../roundEndPlan';
 import { cardSenseFor } from '../smart/smartBot';
 import { overHandLimit } from '../../engine/rules/handLimit';
 import {
-  BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, MATERIAL_VALUES, MINE_COSTS, POWER_TOKEN_CAP,
+  BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, MATERIAL_VALUES, MINE_COSTS, POWER_TOKEN_CAP, ROUND_END_UPGRADES,
   pieceTemplate, teleporterCost,
 } from '../../engine/config';
 import { payMaterials } from '../../engine/rules/flow';
@@ -450,7 +451,7 @@ const TOP_MODULE = 18;
  * (discounted: plans slip) plus the Bonus Tesseracts they hold or move towards — so a claim or
  * upgrade is judged by the difference it makes.
  */
-function claimSetWorth(ctx: Ctx, changes: Map<string, number[]>): number {
+function claimSetWorth(ctx: Ctx, changes: Map<string, number[]>, known?: Map<string, number>): number {
   const { state, me } = ctx;
   let v = 0;
   let myMax = 0;
@@ -463,7 +464,13 @@ function claimSetWorth(ctx: Ctx, changes: Map<string, number[]>): number {
     distinct++;
     if (b.type === 'tesseractFact') tessFactories++;
     for (const m of mods) myMax = Math.max(myMax, m);
-    v += buildingValue(state, b, me, ctx.pv, mods, ctx.fw) * ctx.horizon * 0.6;
+    const key = known && `${b.id}|${mods.join()}`;
+    let bv = key === undefined ? undefined : known!.get(key);
+    if (bv === undefined) {
+      bv = buildingValue(state, b, me, ctx.pv, mods, ctx.fw);
+      if (key !== undefined) known!.set(key, bv);
+    }
+    v += bv * ctx.horizon * 0.6;
   }
   // A Tesseract Factory is the gateway to real Tesseracts: the first one is worth a lot.
   if (tessFactories > 0 && !ctx.style.hoard) v += 14;
@@ -485,6 +492,12 @@ function claimSetWorth(ctx: Ctx, changes: Map<string, number[]>): number {
   v += TESS_WIN_WORTH * w.factoryEmpire * (empire ? 1 : 0.4 * Math.min(1, distinct / BONUS_THRESHOLDS.factoryEmpire));
   v += distinct * ctx.style.breadth;
   return v;
+}
+
+/** claimSetWorth for a search over many changes: each building's value with the same modules is worked out once (speed only). */
+function plannedWorth(ctx: Ctx): (changes: Map<string, number[]>) => number {
+  const known = new Map<string, number>();
+  return changes => claimSetWorth(ctx, changes, known);
 }
 
 function claimChangeGain(ctx: Ctx, a: Action, base: number): number {
@@ -611,7 +624,8 @@ function decideMeeple(ctx: Ctx): Action | null {
         // Each Mine's upgrade point pays the credits printed on it (2 / 3 / 4).
         const r = mineSlotReward(state, piece.id, 1);
         const credits = r && r.kind === 'credits' ? r.amount : state.mineCount + 1;
-        if (!creditCache.has(credits)) creditCache.set(credits, creditsWorth(ctx, credits));
+        // With one amount of upgrades (#74), what the point adds to the best plan of the round end.
+        if (!creditCache.has(credits)) creditCache.set(credits, ROUND_END_UPGRADES.oneBucket ? upgradePointWorth(state, ctx.me, credits, plannedWorth(ctx)) : creditsWorth(ctx, credits));
         return creditCache.get(credits)! + ctx.style.meepleUpgrade;
       }
       const r = mineSlotReward(state, piece.id, 0);
@@ -628,6 +642,12 @@ function decideMeeple(ctx: Ctx): Action | null {
 function decideRoundEnd(ctx: Ctx): Action | null {
   const { state, me } = ctx;
   const acts = botMoves(state, me);
+  // One amount of upgrades (#74): the claim and the upgrades as one plan.
+  if (ROUND_END_UPGRADES.oneBucket) {
+    const plan = roundEndPlans(state, me, plannedWorth(ctx))[0];
+    const step = plan && nextOfPlan(plan, acts);
+    return step ?? roundEndRun(ctx, acts) ?? acts.find(a => a.type === 'END_ACTIONS') ?? null;
+  }
   const base = claimSetWorth(ctx, new Map());
 
   // 1. Claims (the Mine's free claim), then upgrades (Mine credits, then the free upgrades).

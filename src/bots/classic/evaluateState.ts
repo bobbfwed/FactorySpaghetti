@@ -12,7 +12,8 @@
 // `inventoryValue`; their weights live in `config.BOT_WEIGHTS`.
 
 import type { GameState, PlayerId, PieceType } from '../../engine/state';
-import { BOT_WEIGHTS, MATERIAL_VALUES, MINE_COUNT, POWER_PLANT_BASE_YIELD, tesseractsToWin } from '../../engine/config';
+import { BOT_WEIGHTS, MATERIAL_VALUES, MINE_COUNT, POWER_PLANT_BASE_YIELD, ROUND_END_UPGRADES, tesseractsToWin } from '../../engine/config';
+import { mineSlotReward } from '../../engine/rules/mineRewards';
 import { tesseractCount, resourcePoints } from '../../engine/rules/scoring';
 import { factoryExpectedProduct, findInputCompletion } from '../../engine/rules/production';
 import type { Material } from '../../engine/config';
@@ -113,8 +114,14 @@ function bestUnlockableClaimValue(state: GameState, me: PlayerId): number {
   let cheapestCost = Infinity;
   for (const m of player.controlModules) if (m >= floor) cheapestCost = Math.min(cheapestCost, m - floor + 1);
   if (cheapestCost === Infinity) return 0; // no usable module — credits would be wasted
-  const future = player.freeActionCredits + state.mineCount + 1; // credits after the upgrade-slot grant
-  if (cheapestCost <= player.freeActionCredits || cheapestCost > future) return 0; // doesn't unlock anything new
+  if (ROUND_END_UPGRADES.oneBucket) {
+    // One amount of upgrades (#74): the claim itself needs the upgrade point, and is paid from all of them.
+    const r = state.phase !== 'roundEnd' && player.meepleOnPieceId !== null ? mineSlotReward(state, player.meepleOnPieceId, 1) : null;
+    if (r?.kind !== 'credits' || cheapestCost > state.mineCount + r.amount) return 0;
+  } else {
+    const future = player.freeActionCredits + state.mineCount + 1; // credits after the upgrade-slot grant
+    if (cheapestCost <= player.freeActionCredits || cheapestCost > future) return 0; // doesn't unlock anything new
+  }
   const tessClaimable = state.board.some(p =>
     p.type === 'tesseractFact' && !p.claims.some(c => c.ownerId !== me));
   return tessClaimable ? (PRODUCTION_OUTPUT_VALUE.tesseractFact ?? 0) : 0;

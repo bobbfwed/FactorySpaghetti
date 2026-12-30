@@ -127,6 +127,11 @@ export interface ExtraStats {
   readonly buildingKinds?: ReadonlyArray<Readonly<Record<'plateFact' | 'sphereFact' | 'tesseractFact' | 'powerPlant', number>>>;
   /** The highest Control Module the seat has on a building at the end (0 = none). */
   readonly topModule: readonly number[];
+  /** Claims made at the round end (with the meeple on a Mine's upgrade point), per seat. */
+  readonly roundEndClaims?: readonly number[];
+  /** Round-end upgrades spent on upgrades and claims, and those lost unspent at Done, per seat. */
+  readonly roundEndSpent?: readonly number[];
+  readonly roundEndLost?: readonly number[];
 }
 
 // ── Schedules ─────────────────────────────────────────────────────────────────
@@ -247,6 +252,9 @@ export function playGame(
   const beltsBought = spec.seats.map(() => 0);
   const powerAtTurnStart = spec.seats.map(() => 0);
   const turnsAtPowerCap = spec.seats.map(() => 0);
+  const roundEndClaims = spec.seats.map(() => 0);
+  const roundEndSpent = spec.seats.map(() => 0);
+  const roundEndLost = spec.seats.map(() => 0);
   // Leverage cards (#62, #63): per seat and per card kind (cardStats.ts).
   const cards = newCardRecord(spec.seats.length);
 
@@ -299,6 +307,12 @@ export function playGame(
       teleportersPlaced[who]!++;
     } else if (action.type === 'BUY_BELT') {
       beltsBought[who]!++;
+    }
+    if (state.phase === 'roundEnd') {
+      const left = (s: GameState): number => s.players[who]!.freeUpgradesRemaining + s.players[who]!.freeActionCredits;
+      if (action.type === 'CLAIM_BUILDING') roundEndClaims[who]!++;
+      if (action.type === 'CLAIM_BUILDING' || action.type === 'UPGRADE_BUILDING') roundEndSpent[who]! += left(state) - left(res.state);
+      else if (action.type === 'END_ACTIONS') roundEndLost[who]! += left(state);
     }
     const next = res.state;
     noteCardMove(cards, state, action, next, who);
@@ -361,6 +375,9 @@ export function playGame(
         for (const b of state.board) if (b.type in k && b.claims.some(c => c.ownerId === p.id)) k[b.type as keyof typeof k]++;
         return k;
       }),
+      roundEndClaims,
+      roundEndSpent,
+      roundEndLost,
       topModule: state.players.map(p => Math.max(0, ...state.board.flatMap(b => b.claims.filter(c => c.ownerId === p.id).map(c => c.controlModule)))),
     },
     ...(times ? { timing: times.map(t => t.map(x => Math.round(x * 1000) / 1000)) } : {}),

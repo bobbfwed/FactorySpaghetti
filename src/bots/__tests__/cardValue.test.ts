@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { BoardPiece, GameState, Material, PieceType, Player, PlayerId } from '../../engine/state';
 import type { CardType } from '../../engine/config';
-import { ROUND_END_CARD } from '../../engine/config';
+import { ROUND_END_CARD, ROUND_END_UPGRADES } from '../../engine/config';
 import { createGame } from '../../engine/rules/setup';
 import { applyAction } from '../../engine/reducer';
 import { playersOverHandLimit } from '../../engine/rules/handLimit';
@@ -52,6 +52,8 @@ const MINE_F = building('F', 'plateFact', 6, 0, me, [3]);
 const RIVAL_G = building('G', 'plateFact', 6, 4, rival, [4]);
 
 describe('each card kind: high where the position offers a use, low where it offers none', () => {
+  afterEach(() => { ROUND_END_UPGRADES.oneBucket = true; });
+
   it('Embezzlement: a Sphere, unless the inventory is full of them', () => {
     const s = position([MINE_F, RIVAL_G]);
     const room = withPlayer(s, me, { inventory: inv({ sphere: 0 }) });
@@ -139,7 +141,9 @@ describe('each card kind: high where the position offers a use, low where it off
 
   it('Sink Hole: worth something only in some positions of a real game (a rival\'s route, a building that would feed them)', () => {
     // A seeded game of two Hard Bots: the worth of Sink Hole to the first player at each of their actions steps
-    // (seed 30; seed 25 until the 2-player stacks of RULES_CHANGES.md #67).
+    // (seed 30; seed 25 until the 2-player stacks of RULES_CHANGES.md #67; played with the two amounts of
+    // round-end upgrades of rules v0.71, #74, under which the seed was chosen).
+    ROUND_END_UPGRADES.oneBucket = false;
     let s = createGame(30, 2);
     let dice = diceStream(30);
     const seen: number[] = [];

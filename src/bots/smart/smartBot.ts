@@ -20,10 +20,11 @@ import { applyAction, legalActions } from '../../engine/reducer';
 import { actingAs } from '../../engine/rules/roundEndTogether';
 import { botMay, botMoves } from '../botInterface';
 import { cardGain, leastWorthDiscard, withRoundEndTake } from '../handLimit';
+import { nextOfPlan, roundEndPlans, upgradePointWorth } from '../roundEndPlan';
 import { overHandLimit } from '../../engine/rules/handLimit';
 import {
   BELT_COST, BONUS_THRESHOLDS, INVENTORY_CAP, LEVERAGE_HAND, MATERIAL_VALUES, MAX_CARDS_PLAYED_PER_TURN,
-  MAX_CLAIMS_PER_BUILDING, MINE_COSTS, PLAY_ON_DRAW_CARDS, POWER_TOKEN_CAP, ROUND_END_CARD,
+  MAX_CLAIMS_PER_BUILDING, MINE_COSTS, PLAY_ON_DRAW_CARDS, POWER_TOKEN_CAP, ROUND_END_CARD, ROUND_END_UPGRADES,
   cardCost, pieceTemplate, teleporterCost, tesseractsToWin,
 } from '../../engine/config';
 import { tessNearness, withBonusesInPlay } from '../winTarget';
@@ -39,7 +40,7 @@ import { hexNeighbours, coveredByWaitingMine, isCoordsOccupied, mineBeforeOverst
 import { longestBeltChain } from '../../engine/rules/beltWeaver';
 import { tesseractCount, resourcePoints } from '../../engine/rules/scoring';
 import {
-  MATS, PRODUCT, POWER_COST, across, bufferedValue, buildingValue, cardsABuyMayBring, fedFraction, feedAt,
+  MATS, PRODUCT, POWER_COST, across, bufferedValue, cardsABuyMayBring, fedFraction, feedAt,
   hexDistance,
   isBuilding, myBuildings, myModules, outputFeedsMine, owns, pointsWithRole, powerYield, runWorth,
   runsPerRound, unfedInputs, withoutLesserMineUpgrades,
@@ -74,6 +75,8 @@ interface Ctx {
   readonly thrifty: boolean;
   /** Worth of each building with my modules as they stand (filled on first use; speed only). */
   readonly valueCache: Map<string, number>;
+  /** How much of each building's recipe arrives by itself, and whether its output is carried away (filled on first use; speed only). */
+  readonly siteCache: Map<string, { readonly fed: number; readonly carriesAway: boolean }>;
   /** Where its home group is centred (its starting buildings), when the level has a narrow view; else null. */
   readonly anchors: readonly HexCoord[] | null;
   /** What each Leverage card kind is worth in this position (filled on first use; speed only). */
@@ -157,7 +160,7 @@ function makeCtx(state: GameState, me: PlayerId, styleIn: Style): Ctx {
   const thrifty = style.endgameThrift && roundsLeft <= 1.5 && state.pendingMineIds.length === 0;
   const anchors = style.home ? homeAnchors(state, me) : null;
   return {
-    state, me, style, p, pv, need, horizon, fw, ownsTess, reserve, lead: mePts - best, thrifty, valueCache: new Map(), anchors,
+    state, me, style, p, pv, need, horizon, fw, ownsTess, reserve, lead: mePts - best, thrifty, valueCache: new Map(), siteCache: new Map(), anchors,
     cards: new Map(), memo: {},
   };
 }
@@ -249,12 +252,18 @@ function runsOf(ctx: Ctx, state: GameState, mods: readonly number[]): number {
 }
 
 /** A building's worth per round to me (as analysis.buildingValue, through the switches above). */
-function valueOf(ctx: Ctx, state: GameState, b: BoardPiece, mods: readonly number[]): number {
-  if (!ctx.style.ablate && ctx.style.diceSharpness >= 1) return buildingValue(state, b, ctx.me, ctx.pv, mods, ctx.fw);
+function valueOf(ctx: Ctx, b: BoardPiece, mods: readonly number[]): number {
   if (mods.length === 0) return 0;
-  const fed = fedOf(ctx, state, b);
-  const carriesAway = teleporterOn(b.output) === ctx.me || b.type === 'powerPlant' || outputFeedsMine(state, b, ctx.me);
-  return runsOf(ctx, state, mods) * runWorth(b.type, ctx.pv) * (0.35 + 0.65 * fed) * (carriesAway ? 1 : 0.25);
+  // What reaches the building and leaves it does not depend on its modules: worked out once per decision (speed only).
+  let site = ctx.siteCache.get(b.id);
+  if (!site) {
+    site = {
+      fed: fedOf(ctx, ctx.state, b),
+      carriesAway: teleporterOn(b.output) === ctx.me || b.type === 'powerPlant' || outputFeedsMine(ctx.state, b, ctx.me),
+    };
+    ctx.siteCache.set(b.id, site);
+  }
+  return runsOf(ctx, ctx.state, mods) * runWorth(b.type, ctx.pv) * (0.35 + 0.65 * site.fed) * (site.carriesAway ? 1 : 0.25);
 }
 
 function worth(ctx: Ctx, m: Material): number {
@@ -684,7 +693,7 @@ function claimSetWorth(ctx: Ctx, changes: Map<string, number[]>): number {
     for (const m of mods) myMax = Math.max(myMax, m);
     let bv = changed ? undefined : ctx.valueCache.get(b.id);
     if (bv === undefined) {
-      bv = valueOf(ctx, state, b, mods);
+      bv = valueOf(ctx, b, mods);
       if (!changed) ctx.valueCache.set(b.id, bv);
     }
     if (narrow) {
@@ -808,6 +817,12 @@ function creditsWorth(ctx: Ctx, credits: number): number {
   return best;
 }
 
+/** Worth of a Mine's upgrade point paying `credits`: with one amount of upgrades (#74), what it adds to the best plan of the round end. */
+function pointWorth(ctx: Ctx, credits: number): number {
+  const how = ROUND_END_UPGRADES.oneBucket ? ctx.style.upgradePoint : 'single';
+  return how === 'plan' ? upgradePointWorth(ctx.state, ctx.me, credits, changes => claimSetWorth(ctx, changes)) : creditsWorth(ctx, credits);
+}
+
 /** What the meeple on one of my buildings yields at the round end: collect + one run. */
 function harvestWorth(ctx: Ctx, b: BoardPiece): number {
   let v = 0;
@@ -864,7 +879,7 @@ function decideMeeple(ctx: Ctx): Action | null {
         // Each Mine's upgrade point pays the credits printed on it (2 / 3 / 4).
         const r = mineSlotReward(state, piece.id, 1);
         const credits = r && r.kind === 'credits' ? r.amount : state.mineCount + 1;
-        if (!creditCache.has(credits)) creditCache.set(credits, creditsWorth(ctx, credits));
+        if (!creditCache.has(credits)) creditCache.set(credits, pointWorth(ctx, credits));
         return creditCache.get(credits)! + ctx.style.meepleUpgrade;
       }
       const r = mineSlotReward(state, piece.id, 0);
@@ -881,6 +896,12 @@ function decideMeeple(ctx: Ctx): Action | null {
 function decideRoundEnd(ctx: Ctx): Action | null {
   const { state, me } = ctx;
   const acts = botMoves(state, me);
+  // One amount of upgrades (#74): the claim and the upgrades as one plan.
+  if (ROUND_END_UPGRADES.oneBucket && ctx.style.roundEndUpgrades === 'plan') {
+    const plan = choose(ctx, roundEndPlans(state, me, changes => claimSetWorth(ctx, changes)), x => x.gain, 6, 1, 0.01);
+    const step = plan && nextOfPlan(plan.item, acts);
+    return step ?? roundEndRun(ctx, acts) ?? acts.find(a => a.type === 'END_ACTIONS') ?? null;
+  }
   const base = claimSetWorth(ctx, new Map());
 
   // 1. Claims (the Mine's free claim), then upgrades (Mine credits, then the free upgrades).
@@ -1123,7 +1144,7 @@ function layBelts(ctx: Ctx): Action | null {
   }
 
   const buildings = myBuildings(state, me)
-    .map(b => ({ b, v: valueOf(ctx, state, b, myModules(b, me)) * (ctx.anchors ? homeFactor(ctx, b) : 1) }))
+    .map(b => ({ b, v: valueOf(ctx, b, myModules(b, me)) * (ctx.anchors ? homeFactor(ctx, b) : 1) }))
     .sort((x, y) => y.v - x.v);
   for (const { b, v } of buildings) {
     if (v <= 0.05) continue;

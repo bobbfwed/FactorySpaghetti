@@ -41,6 +41,15 @@ export interface SmartConfig extends Style {
   /** Measurement only: with 'position', take these card decisions the 'table' way (never set in play). */
   readonly tableFor?: { readonly play?: boolean; readonly buy?: boolean; readonly discard?: boolean; readonly ore?: boolean; readonly preRoll?: boolean };
 
+  /**
+   * One amount of upgrades at the round end (RULES_CHANGES.md #74; without it neither switch does
+   * anything). 'plan': the claim and the upgrades are chosen together (../roundEndPlan.ts); 'steps':
+   * the best claim first, then the best upgrade, one at a time.
+   */
+  readonly roundEndUpgrades: 'plan' | 'steps';
+  /** What a Mine's upgrade point is worth to the meeple. 'plan': what it adds to the best plan; 'single': the best single claim or upgrade its 2, 3 or 4 pay for. */
+  readonly upgradePoint: 'plan' | 'single';
+
   // ── Level switches (Medium and Easy Bots; docs/SMART_BOT_LOG.md "Hard, Medium and Easy"). With
   // the Hard Bot's values (HARD_LEVEL below) they change nothing.
 
@@ -117,6 +126,8 @@ export const SMART_STYLE: SmartConfig = {
   lockBonus: 0,
   weaveBudget: 1500, // attempt 5e (kept for speed: no measurable loss, worst decision far lower)
   cardValuation: 'position',
+  roundEndUpgrades: 'plan',
+  upgradePoint: 'plan',
   ...HARD_LEVEL,
 };
 
@@ -181,4 +192,7 @@ export const EASY_STYLE: SmartConfig = {
   missRunRate: 0.3,
   // A casual player does not read the position for its Leverage cards: the fixed table (2026-12-16).
   cardValuation: 'table',
+  // Nor does it plan its round-end upgrades: the claim first, then the best upgrade left (2026-12-30).
+  roundEndUpgrades: 'steps',
+  upgradePoint: 'single',
 };
