@@ -14,6 +14,7 @@ import { whereLabel, whereWords } from '../session/where';
 import { W, supplyWords } from '../play/words';
 import type { Room } from '../session/room';
 import { activeSeat, introPending, isPaused } from '../session/room';
+import { listWords } from '../text/listWords';
 
 /** The current step, worded as in the rulebook. */
 export function phaseWords(game: GameState): string {
@@ -350,9 +351,9 @@ export function gameOverWords(room: Room): string {
   if (!g || !g.gameOver) return '';
   const name = (i: number): string => room.seats[i]?.name || `Seat ${i + 1}`;
   const how = g.gameOverReason === 'tesseracts' ? `with ${tesseractsToWin(g.playerCount)} Tesseracts` : g.gameOverReason === 'boardExhausted'
-    ? 'on points (the pieces ran out, the last round was finished and material value was counted)' : '';
+    ? 'on points (the pieces ran out, the last round was finished, and material value was counted)' : '';
   if (g.winner !== null) return `${name(g.winner)} wins ${how}.`.replace(' .', '.');
-  if (g.tiedWinners.length > 0) return `${g.tiedWinners.map(name).join(' and ')} share the win ${how}.`.replace(' .', '.');
+  if (g.tiedWinners.length > 0) return `${listWords(g.tiedWinners.map(name))} share the win ${how}.`.replace(' .', '.');
   return 'The game is over.';
 }
 
@@ -420,7 +421,7 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   CANNOT_AFFORD: 'You cannot afford that.',
   INSUFFICIENT_MATERIAL: 'You do not have that material.',
   CANNOT_EXCHANGE: 'Ore cannot be broken down any further.',
-  CANNOT_OPERATE: 'That building cannot run: it needs a full recipe in its input, an empty output and enough Power Tokens.',
+  CANNOT_OPERATE: 'That building cannot run: it needs a full recipe in its input, an empty output, and enough Power Tokens.',
   INVALID_RECIPE: 'That material does not fit any recipe of this building.',
   INPUT_FULL: 'That building\'s input is already full.',
   NOTHING_TO_COLLECT: 'There is nothing to collect there, or you hold the most of that material you may.',

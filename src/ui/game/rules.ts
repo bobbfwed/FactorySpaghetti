@@ -23,12 +23,13 @@ import { MATERIAL_ICON } from './pieces';
 import { BONUS_KEYS, BONUS_NAME, bonusEarns, bonusUsed, notUsedWords, type BonusKey } from './bonusInfo';
 import { SYMBOL_ORDER, SYMBOL_WORDS } from '../../play/tileSymbols';
 import { symbolIcon } from './symbolPills';
+import { listWords } from '../../text/listWords';
 // The bonus names and their wording live in bonusInfo.ts (the pips, labels and strip use them too).
 export { BONUS_NAME, type BonusKey } from './bonusInfo';
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 /** "a", "a or b", "a, b or c". */
-const listOr = (items: readonly string[]): string => (items.length <= 1 ? items[0] ?? '' : `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`);
+const listOr = (items: readonly string[]): string => listWords(items, 'or');
 
 export function logList(ctx: Ctx, limit = 60): HTMLElement {
   const lines = ctx.room.log.slice(-limit);
@@ -75,8 +76,8 @@ export function rulesSheet(ctx: Ctx): HTMLElement {
     h('p', { class: 'muted', text: `Leverage cards: play up to ${MAX_CARDS_PLAYED_PER_TURN} per turn, in any of the four steps of your own turn (before or after your meeple is down), never in another player's turn or the round-end steps. Buy them in step 3. Scouting Drone in step 1 only before you draw. ${W.handLimitRule(LEVERAGE_HAND.limit, Math.round(ctx.room.settings.roundEndTimeoutMs / 1000))}` }),
     h('p', { class: 'muted', text: ROUND_END_PROCEDURE.together
       // The round end taken together (#61): everyone at once, settled in turn order.
-      ? `End of the round (after everyone has had a turn): all players take their round-end steps at the same time. Each gets ${plural(mines, 'upgrade', 'upgrades')} (1 per Mine), and with their meeple on a Mine's upgrade point that Mine's number as well: one amount for any of their buildings. A meeple on an upgrade point also lets them claim one building with it. They may exchange materials, and load, run and collect the building their meeple stands on. Doing nothing is fine. Claims, bonus Tesseracts and the win are settled in turn order.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` Each player's round-end steps end by themselves when their time runs out: ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s to start with, and at least ${Math.round(roundEndFollowUpMs(ctx.room.settings.roundEndTimeoutMs) / 1000)} s after each move.` : ''}`
-      : `End of the round (after everyone has had a turn): each player in turn gets ${plural(mines, 'upgrade', 'upgrades')} (1 per Mine), and with their meeple on a Mine's upgrade point that Mine's number as well: one amount for any of their buildings. A meeple on an upgrade point also lets them claim one building with it. They may exchange materials, and load, run and collect the building their meeple stands on. Doing nothing is fine.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` A round-end turn ends by itself when its player's time runs out: ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s to start with, and at least ${Math.round(roundEndFollowUpMs(ctx.room.settings.roundEndTimeoutMs) / 1000)} s after each move.` : ''}` }),
+      ? `End of the round (after everyone has had a turn): all players take their round-end steps at the same time. Each gets ${plural(mines, 'upgrade', 'upgrades')} (1 per Mine), and with their meeple on a Mine's upgrade point that Mine's number as well: one amount for any of their buildings. A meeple on an upgrade point also lets them claim one building with it. They may exchange materials, and load, run, and collect the building their meeple stands on. Doing nothing is fine. Claims, bonus Tesseracts, and the win are settled in turn order.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` Each player's round-end steps end by themselves when their time runs out: ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s to start with, and at least ${Math.round(roundEndFollowUpMs(ctx.room.settings.roundEndTimeoutMs) / 1000)} s after each move.` : ''}`
+      : `End of the round (after everyone has had a turn): each player in turn gets ${plural(mines, 'upgrade', 'upgrades')} (1 per Mine), and with their meeple on a Mine's upgrade point that Mine's number as well: one amount for any of their buildings. A meeple on an upgrade point also lets them claim one building with it. They may exchange materials, and load, run, and collect the building their meeple stands on. Doing nothing is fine.${ctx.room.settings.roundEndTimeoutMs > 0 ? ` A round-end turn ends by itself when its player's time runs out: ${Math.round(ctx.room.settings.roundEndTimeoutMs / 1000)} s to start with, and at least ${Math.round(roundEndFollowUpMs(ctx.room.settings.roundEndTimeoutMs) / 1000)} s after each move.` : ''}` }),
     // The free Leverage card, or Ore instead (#63, #68).
     ROUND_END_CARD.enabled ? h('p', { class: 'muted', attrs: { 'data-free-card': '1' }, text: W.freeCardRule(oreChoiceOffered(), oreChoiceOffered() ? oreInsteadAmount(g) : null) }) : null,
     // The symbols above the lit buildings in your round-end steps (owner's item 13), with their words.

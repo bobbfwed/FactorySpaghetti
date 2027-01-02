@@ -20,21 +20,21 @@
     },
     "intro.01": {
       "file": "intro.01-90528408.mp3",
-      "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts on their own turn wins. With 5 or more players, 3 Tesseracts are needed to win.",
+      "text": "You build a factory that turns Ore into Plates, Spheres, and Tesseracts. The first player to show 4 Tesseracts on their own turn wins. With 5 or more players, 3 Tesseracts are needed to win.",
       "ms": 12560,
-      "said": "30d8873d"
+      "said": "34915b51"
     },
     "intro.01.few": {
       "file": "intro.01.few-23af8b4e.mp3",
-      "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts on their own turn wins.",
+      "text": "You build a factory that turns Ore into Plates, Spheres, and Tesseracts. The first player to show 4 Tesseracts on their own turn wins.",
       "ms": 8680,
-      "said": "4a4263ea"
+      "said": "af1a983d"
     },
     "intro.01.many": {
       "file": "intro.01.many-742727ac.mp3",
-      "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 3 Tesseracts on their own turn wins.",
+      "text": "You build a factory that turns Ore into Plates, Spheres, and Tesseracts. The first player to show 3 Tesseracts on their own turn wins.",
       "ms": 8710,
-      "said": "6927132b"
+      "said": "263bc4bb"
     },
     "intro.02": {
       "file": "intro.02-de6ea811.mp3",
@@ -116,9 +116,9 @@
     },
     "intro.13": {
       "file": "intro.13-1be98644.mp3",
-      "text": "Each factory needs one of every lower material: a Plate Factory takes Ore; a Sphere Factory takes Ore and a Plate; and a Tesseract Factory takes Ore, a Plate and a Sphere.",
+      "text": "Each factory needs one of every lower material: a Plate Factory takes Ore; a Sphere Factory takes Ore and a Plate; and a Tesseract Factory takes Ore, a Plate, and a Sphere.",
       "ms": 12880,
-      "said": "2943d19d",
+      "said": "a4bc0c27",
       "cues": {
         "a Plate Factory takes": 3390,
         "a Sphere Factory takes": 5750,
@@ -175,9 +175,9 @@
     },
     "intro.21": {
       "file": "intro.21-ad8cefa3.mp3",
-      "text": "Materials are also what you pay with: their value buys belts, Teleporters, Mines and Leverage cards. Ore is worth 1.",
+      "text": "Materials are also what you pay with: their value buys belts, Teleporters, Mines, and Leverage cards. Ore is worth 1.",
       "ms": 8860,
-      "said": "c60a17c7"
+      "said": "ed5ac304"
     },
     "intro.22": {
       "file": "intro.22-47e92144.mp3",
@@ -243,15 +243,15 @@
     },
     "intro.31": {
       "file": "intro.31-d1f98961.mp3",
-      "text": "The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third Mine.",
+      "text": "The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second, and 1 Sphere on the third Mine.",
       "ms": 8780,
-      "said": "94f80573"
+      "said": "1e35538b"
     },
     "intro.32": {
       "file": "intro.32-b0d3fed7.mp3",
-      "text": "The upgrade point adds upgrades at the end of the round: 2 on the first Mine, 3 on the second and 4 on the third Mine. It also lets you claim one building. Apart from Leverage cards, this is the only way to claim another building.",
+      "text": "The upgrade point adds upgrades at the end of the round: 2 on the first Mine, 3 on the second, and 4 on the third Mine. It also lets you claim one building. Apart from Leverage cards, this is the only way to claim another building.",
       "ms": 14860,
-      "said": "8f6e8c98"
+      "said": "dccc69b2"
     },
     "intro.33": {
       "file": "intro.33-4ad78748.mp3",
@@ -320,9 +320,9 @@
     },
     "intro.42": {
       "file": "intro.42-aebfa5eb.mp3",
-      "text": "The simplest way to manufacture Tesseracts: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.",
+      "text": "The simplest way to manufacture Tesseracts: two Plate Factories, a Sphere Factory, and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.",
       "ms": 12410,
-      "said": "dd0057b5",
+      "said": "d4720ae9",
       "cues": {
         "two Plate Factories": 2950,
         "a Sphere Factory": 4600,
@@ -338,9 +338,9 @@
     },
     "intro.44": {
       "file": "intro.44-239e1917.mp3",
-      "text": "With Ore, a Plate and a Sphere in its inputs, the Tesseract Factory runs for 3 Power Tokens and makes a Tesseract.",
+      "text": "With Ore, a Plate, and a Sphere in its inputs, the Tesseract Factory runs for 3 Power Tokens and makes a Tesseract.",
       "ms": 8010,
-      "said": "b1dcd384"
+      "said": "b4083d83"
     },
     "intro.45": {
       "file": "intro.45-e989d1aa.mp3",

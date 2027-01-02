@@ -10,6 +10,7 @@ import { whereWords } from './where';
 import { cardHow, playedWords } from './cardPlays';
 import { roundLabel } from './rounds';
 import { LOG_TEXT_MAX, NAME_MAX } from './room';
+import { listWords } from '../text/listWords';
 
 export const BUILDING_NAME: Record<PieceType, string> = {
   mine: 'Mine',
@@ -286,8 +287,7 @@ function describeVerb(s: GameState, a: Action, after: GameState | null | undefin
       const counts = new Map<Material, number>();
       for (const m of supply) counts.set(m, (counts.get(m) ?? 0) + 1);
       const words = [...counts].map(([m, n]) => `${n} ${MATERIAL_NAME[m]}`);
-      const list = words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]!}` : words[0]!;
-      return `ran ${pieceName(s, a.pieceId)}, supplying ${list} through its teleporter`;
+      return `ran ${pieceName(s, a.pieceId)}, supplying ${listWords(words)} through its teleporter`;
     }
     case 'COLLECT_OUTPUT': return `collected the output of ${pieceName(s, a.pieceId)}`;
     case 'SKIP_FACTORY_ROLL': return `chose not to run ${pieceName(s, a.pieceId)}`;

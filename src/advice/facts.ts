@@ -109,8 +109,8 @@ export function recipeWords(type: PieceType): string {
   switch (type) {
     case 'plateFact': return 'Ore → Plate';
     case 'sphereFact': return 'Ore + Plate, or 2 Plates → Sphere';
-    case 'tesseractFact': return 'three of Ore, Plate and Sphere with at least one Sphere → Tesseract';
-    case 'powerPlant': return 'Power Tokens (more with an Ore, Plate or Sphere in its input)';
+    case 'tesseractFact': return 'three of Ore, Plate, and Sphere with at least one Sphere → Tesseract';
+    case 'powerPlant': return 'Power Tokens (more with an Ore, Plate, or Sphere in its input)';
     default: return '';
   }
 }

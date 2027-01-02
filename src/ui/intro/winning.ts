@@ -15,6 +15,7 @@ import {
 } from '../../engine/config';
 import { BRIEF, LONG, spokenList } from './pauses';
 import type { IntroGroup } from './types';
+import { listWords } from '../../text/listWords';
 
 export const BONUS_TITLE: Readonly<Record<BonusKind, string>> = { investor: 'The Investor', beltWeaver: 'Belt Weaver', factoryEmpire: 'Factory Empire' };
 
@@ -53,8 +54,7 @@ export function countsWords(counts: readonly number[]): string {
   if (counts.length === 0) return '';
   const run = counts.every((n, i) => i === 0 || n === counts[i - 1]! + 1);
   if (run && counts.length >= 3) return `${counts[0]} to ${counts[counts.length - 1]}`;
-  if (counts.length === 1) return String(counts[0]);
-  return `${counts.slice(0, -1).join(', ')} or ${counts[counts.length - 1]}`;
+  return listWords(counts.map(String), 'or');
 }
 
 const NUMBER_WORD = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];

@@ -68,7 +68,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
         entries: [
           {
             title: 'One amount of upgrades at the end of a round',
-            before: 'Two separate amounts. Everyone got 1 upgrade per Mine in play, all for one building and never for a claim. A meeple on a Mine\'s upgrade point earned that Mine\'s 2, 3 or 4 as well, for upgrades of any building and for one claim. An upgrade or a claim was paid from one of the two, never from both.',
+            before: 'Two separate amounts. Everyone got 1 upgrade per Mine in play, all for one building and never for a claim. A meeple on a Mine\'s upgrade point earned that Mine\'s 2, 3, or 4 as well, for upgrades of any building and for one claim. An upgrade or a claim was paid from one of the two, never from both.',
             now: `One amount: 1 upgrade per Mine in play, plus, with your meeple on a Mine's upgrade point, the number shown on that Mine (${upgradePointWords()}). You spend it on any of your buildings, in any order: with 3 Mines and your meeple on the first Mine's upgrade point, 3 + 2 = 5 upgrades. What you do not spend is lost, as before.`,
             see: 'claiming#upgrades',
           },
@@ -85,7 +85,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
   {
     version: '0.71',
     comparedWith: '0.70',
-    summary: 'A free Leverage card (or Ore instead) at the end of each round, a hand of at most 5 cards, up to 6 players (with 5 or 6: 3 Tesseracts win, no Belt Weaver) and new stacks.',
+    summary: 'A free Leverage card (or Ore instead) at the end of each round, a hand of at most 5 cards, up to 6 players (with 5 or 6: 3 Tesseracts win, no Belt Weaver), and new stacks.',
     themes: [
       {
         id: 'cards',
@@ -100,7 +100,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           {
             title: 'A free Leverage card, or Ore instead, at the end of each round',
             before: 'Leverage cards came only from buying them in the actions step.',
-            now: `When every player has finished the round-end steps, each player in the next round's turn order takes the top card of the deck, before the next round begins. Or Ore instead: as they finish their round-end steps, each player chooses between the card and 1 Ore plus 1 per Mine in play from the bank (2, 3 or 4 Ore, the price of a card; up to the limit of ${INVENTORY_CAP}), before the card is drawn. A player who takes the Ore draws nothing, and the top card stays for the next player. A card played as soon as it is drawn takes effect at once; a free Overstock Supplies is placed by its player before the next round. If the game ends with the round, no card and no Ore is handed out, and at the last round end, when the pieces have run out, the choice is not offered.`,
+            now: `When every player has finished the round-end steps, each player in the next round's turn order takes the top card of the deck, before the next round begins. Or Ore instead: as they finish their round-end steps, each player chooses between the card and 1 Ore plus 1 per Mine in play from the bank (2, 3, or 4 Ore, the price of a card; up to the limit of ${INVENTORY_CAP}), before the card is drawn. A player who takes the Ore draws nothing, and the top card stays for the next player. A card played as soon as it is drawn takes effect at once; a free Overstock Supplies is placed by its player before the next round. If the game ends with the round, no card and no Ore is handed out, and at the last round end, when the pieces have run out, the choice is not offered.`,
             see: 'cards#free-card',
           },
         ],
@@ -111,7 +111,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
         entries: [
           {
             title: 'Up to 6 players',
-            before: 'A game has 2, 3 or 4 players.',
+            before: 'A game has 2, 3, or 4 players.',
             now: `A game has ${listWords(PLAYER_COUNTS.map(String), 'or')} players. Every player has the same components as before, the setup is the same (4 starting pieces per player round the first Mine), and there are still 3 Mines.`,
             see: 'starting',
           },
@@ -185,7 +185,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           {
             title: 'Your meeple\'s building is used in your round-end turn',
             before: 'For the rest of the round you can supply its inputs from your inventory and collect what it makes, and at the end of the round you may run it once.',
-            now: 'Loading its inputs from your inventory, running it once and collecting its output all happen in your round-end turn.',
+            now: 'Loading its inputs from your inventory, running it once, and collecting its output all happen in your round-end turn.',
             see: 'round-end',
           },
         ],
@@ -209,7 +209,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           {
             title: 'A building that loses its owner loses its material',
             before: 'When Changing Priorities leaves a building without a Number Tile, any player may claim it on a later turn.',
-            now: 'Anyone may still claim it later, but first every material in its inputs and output goes to the bank, and the teleporters on it go back to the player who placed them. A building without an owner holds, receives and feeds nothing.',
+            now: 'Anyone may still claim it later, but first every material in its inputs and output goes to the bank, and the teleporters on it go back to the player who placed them. A building without an owner holds, receives, and feeds nothing.',
             see: 'cards#changingPriorities',
           },
         ],
@@ -275,13 +275,13 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           {
             title: 'What a teleporter does',
             before: 'Without your meeple on a building, you cannot collect what it makes or supply its inputs from your inventory.',
-            now: `On an output, what the building makes goes straight to your inventory, while you are under your limit of ${INVENTORY_CAP}. On an input, you choose, each time the building runs, a material from your inventory for that empty input, or nothing: nothing is ever taken by itself. A Power Plant with your teleporter on its empty input takes one Ore, Plate or Sphere if you supply it, and always runs.`,
+            now: `On an output, what the building makes goes straight to your inventory, while you are under your limit of ${INVENTORY_CAP}. On an input, you choose, each time the building runs, a material from your inventory for that empty input, or nothing: nothing is ever taken by itself. A Power Plant with your teleporter on its empty input takes one Ore, Plate, or Sphere if you supply it, and always runs.`,
             see: 'teleporters#supply',
           },
           {
             title: 'A teleporter cuts its input or output off',
-            before: 'There are no teleporters: belts, touching buildings and Mines fill every input.',
-            now: 'Nothing arrives at an input with a teleporter by belt, from a touching building or from a Mine, and nothing leaves an output with a teleporter except into your inventory. The other inputs of a Sphere or Tesseract Factory keep receiving. Belts there stay but carry nothing.',
+            before: 'There are no teleporters: belts, touching buildings, and Mines fill every input.',
+            now: 'Nothing arrives at an input with a teleporter by belt, from a touching building, or from a Mine, and nothing leaves an output with a teleporter except into your inventory. The other inputs of a Sphere or Tesseract Factory keep receiving. Belts there stay but carry nothing.',
             see: 'teleporters',
           },
         ],
@@ -358,7 +358,7 @@ export const RULES_LOG: readonly RulesVersionLog[] = [
           {
             title: 'When the pieces run out',
             before: 'The final round is completed by all players, and the most resource points in inventory wins. It does not say whether the round-end turns are played or how a tie is broken.',
-            now: decided(`every remaining player takes their turn (with nothing to draw, they start at the roll), the round-end turns are played, and then the most resource points wins. A tie goes to the most Tesseracts, then Spheres, Plates and Ore, then the player earliest in turn order. Holding ${V070_TESSERACTS_TO_WIN} Tesseracts on your own turn still wins in those last turns.`),
+            now: decided(`every remaining player takes their turn (with nothing to draw, they start at the roll), the round-end turns are played, and then the most resource points wins. A tie goes to the most Tesseracts, then Spheres, Plates, and Ore, then the player earliest in turn order. Holding ${V070_TESSERACTS_TO_WIN} Tesseracts on your own turn still wins in those last turns.`),
             see: 'winning#exhausted',
           },
         ],

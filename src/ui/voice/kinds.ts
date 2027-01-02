@@ -10,7 +10,7 @@ export type VoiceKind = typeof VOICE_KINDS[number];
 export const VOICE_KIND_LABEL: Readonly<Record<VoiceKind, string>> = {
   intro: 'The introduction',
   turn: 'Your turn',
-  round: 'End of round, last round and game over',
+  round: 'End of round, last round, and game over',
   waiting: 'The other players are waiting for you',
   time: 'Ten seconds left',
   card: 'A Leverage card played on you',

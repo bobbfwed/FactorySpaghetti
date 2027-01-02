@@ -337,7 +337,7 @@ describe('the dice of the turn\'s roll', () => {
     const at = (roll: number[]): ReturnType<typeof diceInfo> => diceInfo({ ...state, lastRoll: roll }, desk(player));
     expect(at([4])).toMatchObject({ dice: [4], total: 4, label: 'Dice rolled: 4, total 4' });
     expect(at([3, 5])).toMatchObject({ dice: [3, 5], total: 8, label: 'Dice rolled: 3 and 5, total 8' });
-    expect(at([6, 6, 6])).toMatchObject({ dice: [6, 6, 6], total: 18, label: 'Dice rolled: 6, 6 and 6, total 18' });
+    expect(at([6, 6, 6])).toMatchObject({ dice: [6, 6, 6], total: 18, label: 'Dice rolled: 6, 6, and 6, total 18' });
   });
 
   it('not on a phone (the "Rolled" chip shows it there), nor while the dice still tumble, nor at the end of the game', () => {

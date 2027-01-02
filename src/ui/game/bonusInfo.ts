@@ -10,6 +10,7 @@ import { longestBeltChain } from '../../engine/rules/beltWeaver';
 import { buildingOwner } from '../../engine/rules/ownership';
 import { tesseractCount } from '../../engine/rules/scoring';
 import type { GameState, PlayerId } from '../../engine/state';
+import { listWords } from '../../text/listWords';
 
 export type BonusKey = 'investor' | 'beltWeaver' | 'factoryEmpire';
 
@@ -27,8 +28,7 @@ export function bonusUsed(g: Pick<GameState, 'playerCount'>, k: BonusKey): boole
 /** "5 or 6": the player counts a bonus is not used with (from the engine's config), or null when it is always used. */
 export function notUsedCounts(k: BonusKey): string | null {
   const counts = PLAYER_COUNTS.filter(n => !bonusInPlay(n, k)).map(String);
-  if (counts.length === 0) return null;
-  return counts.length === 1 ? counts[0]! : `${counts.slice(0, -1).join(', ')} or ${counts[counts.length - 1]}`;
+  return counts.length === 0 ? null : listWords(counts, 'or');
 }
 
 /** "Not used with 5 or 6 players", for a bonus that is not used in some games. */

@@ -17,6 +17,7 @@ This release plays rules v0.72: see RULES_CHANGES.md, #74.
 - The introduction explains the four steps of a turn, and that placing a building does not make it yours: you claim it with a Mine's upgrade point or a Leverage card.
 
 **Fixed**
+- The installed app is now called "Factory Spaghetti" under its icon, not "Spaghetti". An app you already installed takes the new name by itself, usually within a few days of opening it.
 - At the end of a round, a move no longer shortens your time. Before, only 20 seconds were left after each move, even when the host had set several minutes, so a free upgrade could be lost while you were still choosing it. Now you keep the time you have left, and always have at least 20 seconds after a move.
 - The third Mine now comes into play when stack 2 runs out. Before, it also dropped when stack 1 ran out after someone had bought the second Mine. See RULES_CHANGES.md, #73.
 
@@ -25,7 +26,7 @@ This release plays rules v0.72: see RULES_CHANGES.md, #74.
 **Better**
 - In Regolith Colony and Frost Moon, a barrier now also stands between two buildings that line up but cannot use each other's material, such as a Sphere Factory's output against a Plate Factory's input. A barrier always means: these ends don't connect.
 - In Regolith Colony and Frost Moon, a claimed building shows its owner's color on the building itself, and a Power Plant is now a field of solar panels.
-- The introduction explains several things more clearly: what a building does and where its input is, how a Sphere is made, that what a building makes stays on its output until a connection, a Teleporter or your meeple takes it away, that materials are what you pay with, and what a Teleporter costs and looks like. A new page shows that a building can carry up to 3 of your Control Modules, and the simple strategy now comes before the Bonus Tesseracts.
+- The introduction explains several things more clearly: what a building does and where its input is, how a Sphere is made, that what a building makes stays on its output until a connection, a Teleporter, or your meeple takes it away, that materials are what you pay with, and what a Teleporter costs and looks like. A new page shows that a building can carry up to 3 of your Control Modules, and the simple strategy now comes before the Bonus Tesseracts.
 - The voice of the introduction pauses after every sentence and between the parts of a list, so there is time to take in each idea.
 - The network check page shows how fast each helper server is and which one the game uses.
 
@@ -34,15 +35,15 @@ This release plays rules v0.72: see RULES_CHANGES.md, #74.
 **New**
 - Three new looks of the board, beside the 3D-printed one. The host chooses "Look of the board" for everyone in the lobby, and can change it during the game in the game menu:
   - **Orbital Survey**: printed board pieces, like those of a boxed game, with the asteroid photographed from above.
-  - **Regolith Colony** and **Frost Moon**: 3D worlds with their own belts, Control Modules, meeples and materials. A moon base with real conveyors, and an ice moon at night with belts of light.
+  - **Regolith Colony** and **Frost Moon**: 3D worlds with their own belts, Control Modules, meeples, and materials. A moon base with real conveyors, and an ice moon at night with belts of light.
 - New games start with Regolith Colony, or with the look you chose last as a host. Saved games keep their look: games saved before this version stay 3D-printed.
 - The board behind the start menu shows the looks in turn, starting with Regolith Colony. In the lobby and the solo set-up it shows the look chosen for the game.
 
 **Better**
 - The introduction shows Regolith Colony, and the game guide shows the look of the game you are in.
 - In Regolith Colony and Frost Moon, a belt that crosses a building's piece runs under the ground, so it no longer looks as if it goes into the building. Its path shows faintly through the ground.
-- In the new looks, belts, buildings and Mines join in one smooth curve.
-- In Regolith Colony and Frost Moon, a barrier stands at every belt end, input and output that connects to nothing. You see it while you try a board piece, before you place it: turn the piece, and the barriers show at once what would connect and what would not.
+- In the new looks, belts, buildings, and Mines join in one smooth curve.
+- In Regolith Colony and Frost Moon, a barrier stands at every belt end, input, and output that connects to nothing. You see it while you try a board piece, before you place it: turn the piece, and the barriers show at once what would connect and what would not.
 - In the same two looks, a building's conveyor ends in the Teleporter that stands on it, so you can see that nothing arrives there from the next piece any more.
 - Laying a belt on a crowded board is smoother.
 
@@ -61,7 +62,7 @@ This release plays rules v0.72: see RULES_CHANGES.md, #74.
 
 **Fixed**
 - A Plate or Sphere waiting in a building's output no longer disappears while the dice are thrown. It stays there until it moves on.
-- A quick second tap on "Roll", "Place belts" or "Back to actions" no longer ends your actions. "Done with actions" waits a moment before it can be pressed.
+- A quick second tap on "Roll", "Place belts", or "Back to actions" no longer ends your actions. "Done with actions" waits a moment before it can be pressed.
 - On a phone, one tap on a building could also press an entry of the menu it opened.
 - A dropped Mine is now placed before Overstock Supplies pieces from the stack under it, and Scouting Drone cannot take a piece from under it. A message says when a Mine has dropped. This corrects the rules of the digital game: see `RULES_CHANGES.md`.
 - Drawing a second Overstock Supplies while pieces of the first were still waiting no longer loses those pieces.
@@ -73,7 +74,7 @@ This release plays rules v0.72: see RULES_CHANGES.md, #74.
 **New**
 - A voice. It reads the introduction aloud and calls out a few moments of the game: "Your turn.", "End of the round.", "Last round.", "Game over.", "The other players are waiting for you.", "Ten seconds left." on a longer time limit, and a Leverage card played on you. Two calls never talk over each other.
 - You choose what is spoken: a Voice switch beside Sound in the game menu, with a switch for each kind of call. The small notice that shows a spoken call has "Don't say this again", and the introduction has its own speaker button.
-- The introduction has four new pages: how Ore becomes Plates, Spheres and Tesseracts and which material may stand in for another, and how a Power Plant makes the Power Tokens that pay for running factories.
+- The introduction has four new pages: how Ore becomes Plates, Spheres, and Tesseracts and which material may stand in for another, and how a Power Plant makes the Power Tokens that pay for running factories.
 
 **Better**
 - Online games hold together better on phones. A host whose phone locks no longer drops everyone, and the others wait up to a minute for it to come back. A lobby seat is kept for 30 seconds when you switch to another app.
@@ -82,7 +83,7 @@ This release plays rules v0.72: see RULES_CHANGES.md, #74.
 - A press that does not reach the host says "Sending…", then the game reconnects by itself and sends it again.
 - Everyone in a game must be on the same version. If not, joining says which versions differ and offers a Refresh button.
 - Every information card now starts with one line saying what the part does and what it costs or gives. On a phone the card no longer covers the part you tapped.
-- Easier on a phone's battery while you wait, on the menu and with a game paused. A board with a Teleporter no longer redraws all the time: the portals come to rest after 15 seconds and swirl again at the next touch. Long names on small chips scroll three times and then rest, and the glow at the edge of the board pulses a few times and then stays lit.
+- Easier on a phone's battery while you wait, on the menu, and with a game paused. A board with a Teleporter no longer redraws all the time: the portals come to rest after 15 seconds and swirl again at the next touch. Long names on small chips scroll three times and then rest, and the glow at the edge of the board pulses a few times and then stays lit.
 - The game playing behind the start menu now fades in smoothly once it is ready, together with the menu's glass look, instead of popping in.
 
 **Fixed**
@@ -99,7 +100,7 @@ This release plays rules v0.72: see RULES_CHANGES.md, #74.
 **Better**
 - Laying a belt: a tap near a glowing connection point now picks the nearest one, and no information card opens while you lay belts.
 - On a phone, a planned belt route is cancelled with the round ✕, as with other placements. When part of the route is already down, it says the laid belts stay.
-- A new solo game starts with no timers at all. You can switch on the operate, round-end and step timers in the solo set-up.
+- A new solo game starts with no timers at all. You can switch on the operate, round-end, and step timers in the solo set-up.
 
 **Fixed**
 - On a phone, the question before finishing the end of a round no longer hides behind the pulled-up bar.
@@ -114,7 +115,7 @@ This release plays rules v0.72: see RULES_CHANGES.md, #74.
 
 **Better**
 - Belts that cross now arch over each other on the table: the belt laid later lies on top, so busy crossings are easy to follow.
-- On a phone, the bottom bar follows your finger. A short swipe on its handle, the turn line or the tabs opens or closes it. At rest it is only as tall as what it shows, and the board stays put when your turn starts or ends.
+- On a phone, the bottom bar follows your finger. A short swipe on its handle, the turn line, or the tabs opens or closes it. At rest it is only as tall as what it shows, and the board stays put when your turn starts or ends.
 - On a phone, "Run it or skip it" and the supply choice now pop up above the bar, in full, so they cannot be missed. The countdown at the end of a round is always in view.
 - Holding a phone sideways, the side panel is narrower and the Control Modules fit in one row that you swipe sideways.
 - On a phone, the Control Module tray scrolls by itself to a Control Module you can choose, and its edge glows when more of them are out of view (tap the arrow to see them).
@@ -135,7 +136,7 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 - A hand holds at most 5 Leverage cards. With a sixth you see the new card and choose one to discard, while the table waits. The time for this is the host's round-end time limit; when it runs out, a card is discarded at random.
 - Games of up to 6 players. The lobby has six seats, and the fifth and sixth players are purple and teal.
 - With 5 or 6 players, 3 Tesseracts win the game and the Belt Weaver Bonus Tesseract is not used. The game shows the number that applies to your game.
-- The stacks of board pieces have new sizes for 2, 4, 5 and 6 players, so that the board runs out in about the same share of games at every table size.
+- The stacks of board pieces have new sizes for 2, 4, 5, and 6 players, so that the board runs out in about the same share of games at every table size.
 - The Hard Bot and the Medium Bot now judge each Leverage card by the position on the board. They buy and play far more cards than before.
 
 **Better**
@@ -162,7 +163,7 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 
 **New**
 - An introduction for new players: about 30 short animated steps with the real 3D pieces. It explains the Mine, how Ore enters a building, how a building runs when its number is rolled, belts, what the materials are worth, upgrades at the end of a round, the two meeple points of a Mine, Teleporters, why more Mines mean more dice, and Leverage cards.
-- You can open the introduction from the start menu, from the lobby and from the game guide.
+- You can open the introduction from the start menu, from the lobby, and from the game guide.
 - The host can switch on "Start with the introduction" in the lobby. Then every player watches it before the first move, and the game waits until all have finished or skipped it. The host can start without waiting.
 - When a game starts, the setup of the board is shown: the starting pieces lift off the first stack onto a small pile and are placed around the first Mine one by one, in the order the rules give. A tap skips it.
 
@@ -173,7 +174,7 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 
 **Fixed**
 - The bottom of the game screen no longer jumps a little with every move.
-- A menu entry, a choice or a Control Module that has just appeared now reacts to a firm tap straight away instead of ignoring it.
+- A menu entry, a choice, or a Control Module that has just appeared now reacts to a firm tap straight away instead of ignoring it.
 - The instruction text in the turn bar always fits its box: short text is centered, long text scrolls.
 - On a phone, the panels over the table no longer cover the buttons at the top.
 - When all players take their round-end steps at the same time, every tap now acts at once on the newest state of the game, even while an earlier move is still animating.
@@ -199,7 +200,7 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 ## 0.1.10 · 29 November 2026
 
 **New**
-- Chat: everyone at the table can send short text messages in the lobby, during the game and at game over. A button shows how many messages you have not read, and you can mute chat.
+- Chat: everyone at the table can send short text messages in the lobby, during the game, and at game over. A button shows how many messages you have not read, and you can mute chat.
 
 **Better**
 - If a message is refused (for example because you are sending too many), you are told, and your text stays in the box.
@@ -224,8 +225,8 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 ## 0.1.06 · 28 November 2026
 
 **New**
-- Tutorial mode: on each of your decisions the game suggests a move and gives its reasons. It can be switched on from the start menu, the lobby or the game screen.
-- Hard, Medium and Easy bots in the lobby. The host can change a bot's level during the game.
+- Tutorial mode: on each of your decisions the game suggests a move and gives its reasons. It can be switched on from the start menu, the lobby, or the game screen.
+- Hard, Medium, and Easy bots in the lobby. The host can change a bot's level during the game.
 - Back to actions: after "Done with actions" you can go back one step from the meeple step. This changed the rules: see `RULES_CHANGES.md`.
 - The piece you are about to place and the dice that were rolled stay on the screen.
 - Bonus Tesseract cards, green Tesseract markers, and a fanfare for Tesseracts and for the last round.
@@ -269,7 +270,7 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 - The log says what paid for each claim and upgrade, and marks the end and start of each round.
 - The game guide has pictures drawn from the game's own pieces.
 - A Control Module that can never be rolled (its number is below the number of Mines) is grayed out.
-- The rules version (0.70) is shown on the start menu, in the game menu and in the guide.
+- The rules version (0.70) is shown on the start menu, in the game menu, and in the guide.
 
 **Better**
 - Several rule answers from the designer are built in: one owner per building, a Teleporter sits on one input, a removed belt goes back to the bank, and more. See `RULES_CHANGES.md`.
@@ -287,7 +288,7 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 
 **Better**
 - The game says what a purchase leaves you, for example "Paid 3. You keep 1 Plate and 2 Ore." You can pay with change.
-- The last round, the reason a game ended and a reshuffle of the Leverage deck are now shown clearly.
+- The last round, the reason a game ended, and a reshuffle of the Leverage deck are now shown clearly.
 - The table's camera is calmer, starts on your side, and belts point along the flow.
 - The designer's second set of rule answers is built in: see `RULES_CHANGES.md`.
 
@@ -295,7 +296,7 @@ This release changes how the game is played: it follows rules v0.71. The rule ch
 
 **New**
 - The first online version of Factory Spaghetti, replacing the earlier flat 2D prototype.
-- A 3D table with isometric view, hex tiles, belts, Control Modules and materials modelled on the printed game.
+- A 3D table with isometric view, hex tiles, belts, Control Modules, and materials modelled on the printed game.
 - Play online with a 5-letter room code or an invite link, with no game server.
 - Play against bots on your own.
 - Save a game as a link or a file, send it to another device, and continue another day.

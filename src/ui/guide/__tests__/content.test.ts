@@ -166,7 +166,7 @@ describe('guide content', () => {
     expect(all).toMatch(/Scouting Drone can be played in step 1 only before you draw/);
     // The reshuffle, the upgrade point, finishing the round.
     expect(all).toContain('the discard pile is shuffled into a new deck');
-    expect(all).toContain('2 on the first Mine, 3 on the second and 4 on the third');
+    expect(all).toContain('2 on the first Mine, 3 on the second, and 4 on the third');
     expect(all).toContain('The pieces have run out: this is the final round');
     // Old rules that no longer hold.
     expect(all).not.toMatch(/cheapest materials|missing inputs are taken|teleporter on a Power Plant's input does nothing/i);
@@ -197,7 +197,7 @@ describe('the win, the bonuses and the stacks by the number of players', () => {
     }
   });
 
-  it('shows the stacks of every player count (17, 27, 34, 34 and 40 a stack)', () => {
+  it('shows the stacks of every player count (17, 27, 34, 34, and 40 a stack)', () => {
     const t = findTopic('table')!;
     const table = t.blocks.find(b => b.k === 'table' && b.caption === 'Pieces in each stack (Mines not included)');
     expect(table && table.k === 'table' && table.rows).toEqual([

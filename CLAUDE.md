@@ -53,6 +53,7 @@ factory-spaghetti/
     bots/              # greedyBot ("Hard Bot"), levelBots (Medium, Easy), smart/ (their procedure), styles/, classic/, randomBot (the fuzzer)
     sim/               # headless N-game runner -> stats
     session/           # NEW host + client sessions, lobby, protocol, dice, save format
+    text/              # listWords: a list in words, with the Oxford comma
     net/               # NEW transports (PeerJS, same-browser tabs, in-memory), chunking, room codes
     table/             # NEW Three.js scene: board, pieces, camera, picking, animation
     ui/                # NEW menu, lobby, player tray, turn bar, prompts, log, reference sheets
@@ -62,7 +63,7 @@ factory-spaghetti/
 ```
 
 ## Build order
-The engine milestones M0–M7 and bot milestones B0–B3 of the prototype are complete (245 engine, bot and simulator tests; the prototype's 19 LAN-server tests left with the server). The new work follows milestones **N0–N11 in `docs/PLAN.md` §6**. Each milestone ends runnable and tested before the next starts. N1–N3 (online) and N4–N5 (3D) do not depend on each other and may be built in parallel; N6 needs both.
+The engine milestones M0–M7 and bot milestones B0–B3 of the prototype are complete (245 engine, bot, and simulator tests; the prototype's 19 LAN-server tests left with the server). The new work follows milestones **N0–N11 in `docs/PLAN.md` §6**. Each milestone ends runnable and tested before the next starts. N1–N3 (online) and N4–N5 (3D) do not depend on each other and may be built in parallel; N6 needs both.
 
 | # | Milestone |
 |---|---|
@@ -116,8 +117,9 @@ The printed game is the visual reference. The designer's files are outside the r
 - Use the seeded RNG for *everything* random. A game is fully described by `(seed, action[])`.
 - Session and network code is tested through the in-memory transport in Vitest; a feature that only works over real WebRTC is not done.
 - Interface text uses the rulebook's words (Control Module, Power Token, Leverage card), never internal names such as `placePiece`.
-- Interface text, the guide, the introduction and the release notes use American spelling (color, center, toward; the owner, 2026-12-29); `src/ui/__tests__/spelling.test.ts` checks it.
-- In the introduction, pauses for the voice are written in the captions as `{0.4}` (seconds; `src/ui/intro/pauses.ts`): after every sentence, around words set off by commas and between the parts of a list. After changing a caption, write `lines.json` and render the clips again (`tools/voice/README.md`).
+- Interface text, the guide, the introduction, and the release notes use American spelling (color, center, toward; the owner, 2026-12-29); `src/ui/__tests__/spelling.test.ts` checks it.
+- **Oxford comma everywhere** (the owner, 2027-01-01): "red, white, and blue", in the game's texts, the guide, the introduction, the documents, code comments, and commit messages. A list the code puts together goes through `listWords` in `src/text/listWords.ts`; never join one by hand with " and ". Words quoted from the owner or the designer and the license texts in `LICENSES/` stay as they are.
+- In the introduction, pauses for the voice are written in the captions as `{0.4}` (seconds; `src/ui/intro/pauses.ts`): after every sentence, around words set off by commas, and between the parts of a list. After changing a caption, write `lines.json` and render the clips again (`tools/voice/README.md`).
 - Design for a phone first: every touch target at least 44 px, no hover-only information.
 - **Always commit after each round of code changes.** When a piece of work is finished and its checks pass, commit it before starting the next; do not leave finished work uncommitted in the working tree.
 - **Version number:** see the section "Version number" below, and "Release tags" after it. The owner usually pushes by hand, so before saying whether something has been pushed, run `git fetch origin` and compare `main` with `origin/main` instead of assuming.
@@ -154,9 +156,9 @@ the owner pushes by hand. Ask git instead, before every commit:
      pushed number plus one.
 
 Rules that follow from this:
-- Never bump twice between two pushes. Never bump because a new session, task or day started.
+- Never bump twice between two pushes. Never bump because a new session, task, or day started.
 - Everything done between two pushes belongs to one release: the pushed number plus one. Comments,
-  plans and commit messages name that number, not a number per commit.
+  plans, and commit messages name that number, not a number per commit.
 - Every commit message ends with that number in brackets, written as the start menu shows it, for
   example `(0.1.04)`. This includes commits that change no product code and commits made before the
   one that bumps the number.
@@ -188,14 +190,14 @@ Rules that follow from this:
   without a bump. The tag `v0.2.01` stays on the first of the two commits. From then on the steps
   above apply with no exception: the next release is 0.2.2.
 - A fifth exception, decided by the owner on 2026-12-24: after 0.2.4 was pushed (commit 24f46a7) the
-  owner had three changes to the introduction (its pages 38, 39 and 41) included "in 0.2.04", pushed as
+  owner had three changes to the introduction (its pages 38, 39, and 41) included "in 0.2.04", pushed as
   b1ea8c3 without a bump. Later that day a third push followed "as part of 0.2.04": the numbered belts
   of the Belt Weaver example and clearer words about 5 or more players in the introduction. The tag `v0.2.04` stays on the first commit. From
   then on the steps above apply with no exception: the next release is 0.2.5.
 - A sixth exception, decided by the owner on 2026-12-25: after 0.2.5 was pushed (commit eb6a6f0; 9de1221
   with only a test helper and the README) the owner had more changes made "part of the previous (already
   released version)": Regolith Colony as the default look and the first behind the start menu, smooth joins
-  between belts, buildings and Mines in the new looks, and barriers only at belt ends that connect to
+  between belts, buildings, and Mines in the new looks, and barriers only at belt ends that connect to
   nothing; and then, in a second round, belts that run under buildings in the 3D looks, clearer belt
   connection points in Regolith Colony, the look of the game in the guide and Regolith Colony in the
   introduction, and the look Mainboard taken out; and on 2026-12-26, in a third round ("include all of
@@ -216,6 +218,11 @@ Rules that follow from this:
   solar fields (a local commit that had raised the number to 0.2.7 was taken back before it was pushed). Later that day came new README pictures (no product code) and, again "keep in 0.2.06", an introduction page on up to 3 Control Modules on a building, with the strategy pages before the Bonus Tesseracts. These pushes have
   product code without a bump. The tag `v0.2.06` stays on the first commit. From then on the steps above apply with no exception:
   the next release is 0.2.7.
+- An eighth exception, decided by the owner on 2027-01-01: after 0.2.7 was pushed (commit 2f3ac6a) the owner
+  asked for two changes "in the same version as the current release": the Oxford comma in all texts and
+  documents, and the installed app named "Factory Spaghetti" instead of "Spaghetti". They have product code
+  without a bump. The tag `v0.2.07` stays on the first commit. From then on the steps above apply with no
+  exception: the next release is 0.2.8.
 
 ## Release tags
 
@@ -236,9 +243,9 @@ Every release has an entry in `CHANGELOG.md` and one line in the "Release histor
 - Everything between two pushes is one release and has one entry. A push with no product code adds
   no entry.
 - Write for players, not developers: plain words, the game's own terms (Control Module, Mine, belt,
-  Teleporter, Leverage card), what a player notices. No file names, function names or technical terms.
+  Teleporter, Leverage card), what a player notices. No file names, function names, or technical terms.
 - The README line names only one or two key features. The changelog stays short: a few bullets under
-  New, Better and Fixed, newest release first, with no details.
+  New, Better, and Fixed, newest release first, with no details.
 - A release that changed how the game is played says so in one line and points to
   `RULES_CHANGES.md`; the rule details are not repeated.
 
@@ -249,11 +256,11 @@ rule).
 - Push only when the owner asks for it in the conversation, for example "push when this round is
   done". The request covers the push it names, not later ones. Without a request, commit locally and
   say that nothing was pushed.
-- Before pushing: every change is committed; `npm run typecheck`, `npm run lint`, `npm test` and
+- Before pushing: every change is committed; `npm run typecheck`, `npm run lint`, `npm test`, and
   `npm run build` pass on `main`; the version follows the section "Version number"; the release notes are up to date (see
   "Release notes"); `git fetch origin`
   shows `origin/main` is an ancestor of `main` (if it is not, stop and tell the owner; never pull,
-  merge or rebase to make a push fit).
+  merge, or rebase to make a push fit).
 - Push with `git push --follow-tags origin main`. Never force-push and never push any other branch.
 - Afterwards, tag the pushed commit as described under "Release tags" if its tag is missing, say
   which commit and version went out, and remember that every push redeploys the live site.
@@ -271,7 +278,7 @@ step in between. One ding per occasion, not a series.
 
 How (PowerShell tool): `[console]::beep(880,400)`. This plain beep is the only method the owner could
 hear when it was tested on 2026-12-18: playing a `.wav` file (`System.Media.SoundPlayer`), the Windows
-system sounds (`System.Media.SystemSounds`) and `System.Windows.Media.MediaPlayer` all ran without an
+system sounds (`System.Media.SystemSounds`), and `System.Windows.Media.MediaPlayer` all ran without an
 error but stayed silent on this PC, so do not use them.
 
 ## To-do:

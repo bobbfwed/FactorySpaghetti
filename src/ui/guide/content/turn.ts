@@ -41,7 +41,7 @@ export const turn: Topic = {
       k: 'steps', items: [
         '**Place a piece**: draw a board piece and add it to the board. [[step-place|More…]]',
         '**Roll**: roll one die per Mine. Every building whose Control Module matches the total may run. [[step-roll|More…]]',
-        '**Actions**: buy and lay belts, buy Leverage cards and Mines, place teleporters and exchange materials. Press **Done with actions** when finished. [[step-actions|More…]]',
+        '**Actions**: buy and lay belts, buy Leverage cards and Mines, place teleporters, and exchange materials. Press **Done with actions** when finished. [[step-actions|More…]]',
         '**Place meeple** on one of your buildings or on a Mine point, then end your turn. [[step-meeple|More…]]',
       ],
     },
@@ -65,7 +65,7 @@ export const stepPlace: Topic = {
     { k: 'p', t: 'Tap a glowing space next to the board, turn the piece until it faces the way you want, and confirm. Any free space that touches the board will do, in any of the six directions.' },
     PLACE_PLAY_FIGURE,
     { k: 'note', tone: 'tip', t: 'Placing a building does not make it yours. It belongs to nobody until a Control Module is on it, and any player may claim it: at the end of a round with their meeple on a Mine\'s upgrade point, or with a Leverage card. See [[claiming|Claiming and upgrading]].' },
-    { k: 'p', t: `With the looks ${looks3D()}, a white barrier stands at every input, output and belt end that connects to nothing. While you turn the piece, before you confirm, the barriers already show what it would connect to there, on the piece and on its neighbors.` },
+    { k: 'p', t: `With the looks ${looks3D()}, a white barrier stands at every input, output, and belt end that connects to nothing. While you turn the piece, before you confirm, the barriers already show what it would connect to there, on the piece and on its neighbors.` },
     ...(GO_BACK_TO_PLACEMENT ? [{ k: 'p' as const, t: 'Not happy with it? Until you roll, **Move the piece** (or **Move the Mine**) gives you the same piece back to place again; it is a convenience of this digital version, not a rule of the printed game.' }] : []),
     { k: 'note', tone: 'tip', t: 'Turn a building so its input faces something useful: a Mine\'s ore exit, another building\'s output, or a spot where your belts can reach it.' },
     { k: 'h', t: 'When a stack runs out' },
@@ -128,7 +128,7 @@ export const stepRoll: Topic = {
 export const stepActions: Topic = {
   id: 'step-actions',
   title: 'Step 3: Actions',
-  summary: 'Belts, cards, Mines, teleporters and exchanges, in any order, as often as you can pay.',
+  summary: 'Belts, cards, Mines, teleporters, and exchanges, in any order, as often as you can pay.',
   blocks: [
     { k: 'p', t: 'This is the main part of your turn. Do any of these, in any order, as many times as you can pay for:' },
     {
@@ -140,7 +140,7 @@ export const stepActions: Topic = {
         ['Play a Leverage card', 'Tap it in your hand, then **Play** (also in the other steps of your turn). [[cards|Leverage cards]]', `Free; at most ${MAX_CARDS_PLAYED_PER_TURN} per turn${PLAY_ON_DRAW_COUNTS_TOWARD_LIMIT ? ', cards played as soon as they are drawn included' : ''}`],
         ['Buy a Mine', 'Bank: **Mine**, then place it like a piece; either half may touch the board. [[mines|Mines]]', minePriceWords()],
         ['Place a teleporter', 'Press the **Teleporters** tile (it reads **Place a teleporter** when you can), then tap an input or the output of one of your buildings (each input of a Sphere or Tesseract Factory is its own spot). [[teleporters|Teleporters]]', 'Teleporters on the board + 1'],
-        ['Exchange materials', 'Press a Plate, Sphere or Tesseract, or the bank\'s **Exchange**, then **Exchange** to confirm. [[bank#exchange|Exchanging]]', 'Free'],
+        ['Exchange materials', 'Press a Plate, Sphere, or Tesseract, or the bank\'s **Exchange**, then **Exchange** to confirm. [[bank#exchange|Exchanging]]', 'Free'],
       ],
     },
     ACTIONS_PLAY_FIGURE,
@@ -148,8 +148,8 @@ export const stepActions: Topic = {
     { k: 'h', t: 'Decisions on your buildings come first' },
     { k: 'p', t: 'If your roll activated one of your own buildings and the game asks you about it, decide how to run it (or **Skip**) before anything else. Factories of other players are decided by their owners on their own devices: you can carry on meanwhile, but **Done with actions** waits until they have answered.' },
     { k: 'h', t: 'Finishing' },
-    { k: 'p', t: 'Press **Done with actions**. Only then does material move along the belts you laid this turn, so until then you can lay, remove and re-lay belts as you like. **Take back this turn\'s belts** returns every belt you laid this turn to your supply.' },
-    { k: 'note', t: 'You cannot claim buildings in this step except with a Leverage card (Short Sale, Production Increase or Changing Priorities). Claims normally happen at the end of the round, by players whose meeple is on a Mine\'s upgrade point. See [[claiming|Claiming and upgrading]].' },
+    { k: 'p', t: 'Press **Done with actions**. Only then does material move along the belts you laid this turn, so until then you can lay, remove, and re-lay belts as you like. **Take back this turn\'s belts** returns every belt you laid this turn to your supply.' },
+    { k: 'note', t: 'You cannot claim buildings in this step except with a Leverage card (Short Sale, Production Increase, or Changing Priorities). Claims normally happen at the end of the round, by players whose meeple is on a Mine\'s upgrade point. See [[claiming|Claiming and upgrading]].' },
     {
       k: 'details', blocks: [
         { k: 'p', t: 'If you bought Overstock Supplies, place all its pieces (and first a dropped Mine that lies on them) before **Done with actions**.' },
@@ -193,7 +193,7 @@ export const stepMeeple: Topic = {
 export const roundEnd: Topic = {
   id: 'round-end',
   title: 'The end of a round',
-  summary: 'Upgrades, a claim and your meeple\'s building, all players at the same time.',
+  summary: 'Upgrades, a claim, and your meeple\'s building, all players at the same time.',
   blocks: [
     { k: 'p', t: 'When the last player of the round has placed their meeple, the round ends:' },
     {
@@ -228,10 +228,10 @@ export const roundEnd: Topic = {
       ],
     },
     { k: 'p', t: '**Run and collect** is offered when the product would wait in the building\'s output; with your teleporter on its output it comes to you anyway, so only **Run it** is offered. The separate **Run it** and **Collect the output** stay in the menu too.' },
-    { k: 'p', t: 'An upgrade costs the difference of the two numbers (from a 2 to a 5 costs 3). The module you upgrade to must be in your tray. So with 3 upgrades a 2 can become a 5 at most; if your 3, 4 and 5 are on other buildings, it cannot be upgraded this round. Tapping a building with a Control Module that cannot be rolled says whether it can be upgraded now, and if not, why.' },
+    { k: 'p', t: 'An upgrade costs the difference of the two numbers (from a 2 to a 5 costs 3). The module you upgrade to must be in your tray. So with 3 upgrades a 2 can become a 5 at most; if your 3, 4, and 5 are on other buildings, it cannot be upgraded this round. Tapping a building with a Control Module that cannot be rolled says whether it can be upgraded now, and if not, why.' },
     ROUND_END_PLAY_FIGURE,
     UPGRADE_FIGURE,
-    { k: 'p', t: `Press **Finish** when you are done; then you wait for the others. Finishing is also where you choose what you get at the end of the round: **${W.roundEndDoneCard}** gives you the top card of the deck, which you see only once it is yours, and **Finish · 3 Ore instead** (the number is 1 plus 1 per Mine in play: 2, 3 or 4) gives you that much Ore from the bank and no card, up to your limit of ${INVENTORY_CAP}. Holding ${INVENTORY_CAP} Ore already, you are not offered the Ore; at the last round end, when the pieces have run out and the game ends, nothing is handed out and the button is just **${W.roundEndDoneTogether}**. Whatever you do not use is lost: upgrades and the claim do not carry over to the next round. If you could still use some, or your claim is still waiting, Finish asks first. See [[claiming|Claiming and upgrading]] for the costs.` },
+    { k: 'p', t: `Press **Finish** when you are done; then you wait for the others. Finishing is also where you choose what you get at the end of the round: **${W.roundEndDoneCard}** gives you the top card of the deck, which you see only once it is yours, and **Finish · 3 Ore instead** (the number is 1 plus 1 per Mine in play: 2, 3, or 4) gives you that much Ore from the bank and no card, up to your limit of ${INVENTORY_CAP}. Holding ${INVENTORY_CAP} Ore already, you are not offered the Ore; at the last round end, when the pieces have run out and the game ends, nothing is handed out and the button is just **${W.roundEndDoneTogether}**. Whatever you do not use is lost: upgrades and the claim do not carry over to the next round. If you could still use some, or your claim is still waiting, Finish asks first. See [[claiming|Claiming and upgrading]] for the costs.` },
     { k: 'p', t: `Online, a player's round-end steps end by themselves when their time runs out: ${seconds(ROUND_END_TIMEOUT_MS)} to start with, and always at least ${seconds(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after a move (the host can change this). They then take the Leverage card, not the Ore. Each player has their own countdown, and a move never takes time away.` },
     { k: 'p', t: 'When the last player has finished, the meeples come back and the next round begins.' },
     {

@@ -102,7 +102,7 @@ describe('game text', () => {
     const room = playingRoom({ ...g, gameOver: true, winner: 1, gameOverReason: 'tesseracts' });
     expect(gameOverWords(room)).toBe('Bea wins with 4 Tesseracts.');
     const tie = playingRoom({ ...g, gameOver: true, winner: null, tiedWinners: [0, 1], gameOverReason: 'boardExhausted' });
-    expect(gameOverWords(tie)).toBe('Ann and Bea share the win on points (the pieces ran out, the last round was finished and material value was counted).');
+    expect(gameOverWords(tie)).toBe('Ann and Bea share the win on points (the pieces ran out, the last round was finished, and material value was counted).');
   });
 
   it('orders the final standings: winners first, then by the measure the game was won on', () => {
@@ -129,7 +129,7 @@ describe('lobby helpers', () => {
     expect(durationWords(8000)).toBe('8 s');
     expect(durationWords(120_000)).toBe('2 min');
     expect(durationWords(90_000)).toBe('1 min 30 s');
-    expect(listNames(['A', 'B', 'C'])).toBe('A, B and C');
+    expect(listNames(['A', 'B', 'C'])).toBe('A, B, and C');
   });
 
   it('offers each timer\'s default (16 s, 40 s) and the old ones (8 s, 20 s) on its stepper', () => {

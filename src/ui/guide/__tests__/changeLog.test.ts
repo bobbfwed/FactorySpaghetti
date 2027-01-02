@@ -142,7 +142,7 @@ describe('What changed: the rules by rules version', () => {
   it('takes its numbers from the engine\'s config, and keeps the numbers of v0.70 that v0.71 changed', () => {
     const all = entries().map(e => plainText(e.now)).join(' ');
     // v0.70 (history): the stacks of the printed rulebook, and 4 Tesseracts to win.
-    expect(all).toContain('21 pieces per stack with 2 players, 27 pieces per stack with 3 players and 32 pieces per stack with 4 players');
+    expect(all).toContain('21 pieces per stack with 2 players, 27 pieces per stack with 3 players, and 32 pieces per stack with 4 players');
     expect(all).toContain('You win by holding 4 Tesseracts, bonus cards included, during your own turn.');
     // v0.71 (history): up to 6 players, the stacks of every player count (#67), the Tesseracts
     // to win and Belt Weaver with 5 or 6 players (#66).
@@ -150,12 +150,12 @@ describe('What changed: the rules by rules version', () => {
     const v071 = entries(V071).map(e => plainText(e.now)).join(' ');
     expect(v071).toContain(`${listWords(PLAYER_COUNTS.map(String), 'or')} players`);
     expect(v071).toContain(`Each stack has ${listWords(PLAYER_COUNTS.map(n => `${stackSize(n, 0)} pieces with ${n} players`))} (with 3 players as before).`);
-    expect(v071).toContain('17 pieces with 2 players, 27 pieces with 3 players, 34 pieces with 4 players, 34 pieces with 5 players and 40 pieces with 6 players');
+    expect(v071).toContain('17 pieces with 2 players, 27 pieces with 3 players, 34 pieces with 4 players, 34 pieces with 5 players, and 40 pieces with 6 players');
     expect(v071).toContain('the printed game\'s 96 board pieces plus 4 Power Plants and 20 blank tiles');
     expect(v071).toContain('4 Tesseracts (3 with 5 or 6 players) win the game');
     expect(v071).toContain('Belt Weaver is not used with 5 or 6 players.');
     // Ore instead of the free Leverage card (#68).
-    expect(v071).toContain('1 Ore plus 1 per Mine in play from the bank (2, 3 or 4 Ore, the price of a card');
+    expect(v071).toContain('1 Ore plus 1 per Mine in play from the bank (2, 3, or 4 Ore, the price of a card');
     expect(entries(V071).map(e => e.title)).toContain('A free Leverage card, or Ore instead, at the end of each round');
     expect(entries(V071).map(e => e.title)).toEqual(expect.arrayContaining(['New stacks', '3 Tesseracts win with 5 or 6 players', 'No Belt Weaver with 5 or 6 players']));
     expect(v071).not.toContain('may still change');
@@ -165,7 +165,7 @@ describe('What changed: the rules by rules version', () => {
   it('the newest section is about the rules version played now: one amount of upgrades and who may claim (v0.72)', () => {
     expect([RULES_LOG[0]!.version, RULES_LOG[0]!.comparedWith]).toEqual([RULES_VERSION, '0.71']);
     expect(entries(0).map(e => e.title)).toEqual(['One amount of upgrades at the end of a round', 'Who may claim at the end of a round']);
-    expect(plainText(entries(0)[0]!.now)).toContain('1 upgrade per Mine in play, plus, with your meeple on a Mine\'s upgrade point, the number shown on that Mine (2 on the first Mine, 3 on the second and 4 on the third)');
+    expect(plainText(entries(0)[0]!.now)).toContain('1 upgrade per Mine in play, plus, with your meeple on a Mine\'s upgrade point, the number shown on that Mine (2 on the first Mine, 3 on the second, and 4 on the third)');
     expect(plainText(entries(0)[0]!.now)).toContain('3 + 2 = 5 upgrades');
   });
 

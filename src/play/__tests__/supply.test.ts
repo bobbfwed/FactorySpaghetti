@@ -79,7 +79,7 @@ describe('supply chooser: a factory with my teleporter on its empty input', () =
     expect(pr.supply!.have).toEqual(inv);
     expect(pr.supply!.missing).toBeNull();
     const labels = pr.options.map(o => o.label);
-    expect(labels).toContain('Provide a Sphere, a Plate and an Ore');
+    expect(labels).toContain('Provide a Sphere, a Plate, and an Ore');
     expect(labels).toContain('Provide 2 Spheres and a Plate');
     expect(labels).toContain('Provide 2 Spheres and an Ore');
     expect(labels[labels.length - 1]).toBe(W.promptSkip);
@@ -188,7 +188,7 @@ describe('text view: supplied runs are told apart', () => {
     const room = { game: s, phase: 'playing', seats: s.players.map((_, i) => ({ name: `P${i + 1}` })) } as unknown as Room;
     const pr = operatePrompts(room).find(x => x.pieceId === pieceId)!;
     expect(pr.options.map(o => o.label)).toEqual([
-      'Run the Tesseract Factory, providing a Sphere, a Plate and an Ore',
+      'Run the Tesseract Factory, providing a Sphere, a Plate, and an Ore',
       'Run the Tesseract Factory, providing 2 Spheres and an Ore',
       'Run the Tesseract Factory, providing 2 Spheres and a Plate',
       'Skip the Tesseract Factory',

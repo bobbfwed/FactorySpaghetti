@@ -302,7 +302,7 @@ function timerSteppers(ctrl: AppController, st: RoomSettings): HTMLElement[] {
 
 /** "Time limit for each step" (the lobby, a saved game before it continues, and the solo set-up). */
 function stepTimerStepper(ctrl: AppController, st: RoomSettings): HTMLElement {
-  return stepper(STEP_TIMER_NAME, 'Setup, the dice, placing a piece and each action. When it runs out, the game makes the simplest move for you',
+  return stepper(STEP_TIMER_NAME, 'Setup, the dice, placing a piece, and each action. When it runs out, the game makes the simplest move for you',
     st.stepTimeoutMs, STEP_STEPS, v => ctrl.configure({ stepTimeoutMs: v }));
 }
 

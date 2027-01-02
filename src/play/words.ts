@@ -6,6 +6,7 @@ import type { CardType, Material, PieceType } from '../engine/config';
 import { INVENTORY_CAP, MAX_CARDS_PLAYED_PER_TURN, POWER_TOKEN_CAP } from '../engine/config';
 import { moduleBelowFloor } from '../engine';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME } from '../session/describe';
+import { listWords } from '../text/listWords';
 
 export { CARD_NAME, MATERIAL_NAME };
 
@@ -34,11 +35,8 @@ export function someOf(n: number, m: Material): string {
   return m === 'ore' ? 'an Ore' : `a ${MATERIAL_NAME[m]}`;
 }
 
-/** "a, b and c". */
-export function andList(items: readonly string[]): string {
-  if (items.length <= 1) return items[0] ?? '';
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]!}`;
-}
+/** "a, b, and c". */
+export const andList = (items: readonly string[]): string => listWords(items);
 
 /** A handful of materials in words, largest first: "a Sphere and a Plate", "2 Spheres", "an Ore". */
 export function supplyWords(mats: readonly Material[]): string {
@@ -50,7 +48,7 @@ export function supplyWords(mats: readonly Material[]): string {
 // ── Card rules text (from RULES.md; matches what the engine does) ─────────────
 
 export const CARD_TEXT: Record<CardType, string> = {
-  scoutingDrone: 'Look through the stacks, choose a piece and place it on the board now.',
+  scoutingDrone: 'Look through the stacks, choose a piece, and place it on the board now.',
   shortSale: 'Claim an unclaimed building (or add to one you hold a claim on) with your lowest Control Module that is not below the number of Mines.',
   embezzlement: 'Take 1 Sphere from the bank.',
   sinkHole: 'Remove an unclaimed board piece (not a Mine). Belts on it go back to the bank.',
@@ -75,7 +73,7 @@ export const W = {
   gameOverTie: (names: string, how: string): string => `The game is over. Shared win${how}: ${names}.`,
   /** How the game ended, after the winner's name; `toWin` is the game's Tesseracts to win (4, or 3 with 5 or 6 players). */
   gameOverHow: (reason: 'tesseracts' | 'boardExhausted' | null, toWin: number): string => (reason === 'tesseracts' ? ` with ${toWin} Tesseracts`
-    : reason === 'boardExhausted' ? ' on points (the pieces ran out, the last round was finished and material value was counted)' : ''),
+    : reason === 'boardExhausted' ? ' on points (the pieces ran out, the last round was finished, and material value was counted)' : ''),
   /** Shown all through the last round, once no piece is left to draw. */
   finalRound: 'The pieces have run out: this is the final round.',
   noPiecesLeft: 'none left',
@@ -355,7 +353,7 @@ export const W = {
   mineDropPending: 'A dropped Mine must be placed first.',
   noTeleporters: 'You have placed all your teleporters.',
   noFreeBuffer: 'Every input and output of your buildings already has a teleporter.',
-  nothingToExchange: 'You have no Plate, Sphere or Tesseract to break down.',
+  nothingToExchange: 'You have no Plate, Sphere, or Tesseract to break down.',
   noBeltsThisTurn: 'You have not placed a belt this turn.',
 
   // Exchange
@@ -380,7 +378,7 @@ export const W = {
   /** "Place a teleporter on input 2 of this Tesseract Factory? …" — `spot` from spotName. */
   teleporterConfirm: (spot: string, building: string, oneOfSeveral: boolean): string =>
     `Place a teleporter on ${spot} of this ${building}?${oneOfSeveral ? ` ${W.teleporterOneInput}` : ''} You cannot take it back; it returns to you only if you lose your last claim on this building.`,
-  teleporterOneInput: 'It cuts off only this input (belts, a touching building and a Mine no longer fill it) and you supply only this input from your materials; the other inputs keep their belts.',
+  teleporterOneInput: 'It cuts off only this input (belts, a touching building, and a Mine no longer fill it) and you supply only this input from your materials; the other inputs keep their belts.',
   teleporterWhich: 'Where does the teleporter go?',
   bufferName: (b: 'input' | 'output'): string => (b === 'input' ? 'input' : 'output'),
   /**
@@ -481,7 +479,7 @@ export const W = {
   teleporterMark: ' (teleporter)',
   /** The inputs of a building with several inputs that carry a teleporter: " (teleporter on input 2)". */
   teleporterMarkInputs: (inputs: readonly number[]): string =>
-    ` (teleporter${inputs.length > 1 ? 's' : ''} on input${inputs.length > 1 ? 's' : ''} ${inputs.map(i => i + 1).join(' and ')})`,
+    ` (teleporter${inputs.length > 1 ? 's' : ''} on input${inputs.length > 1 ? 's' : ''} ${andList(inputs.map(i => String(i + 1)))})`,
   modulesOf: (name: string, mods: string): string => `${name}: ${mods}`,
   // Control Modules below the number of Mines in play (they can never be rolled).
   /** "4", or "1 (cannot be rolled)" for a module below the number of Mines in play. */
@@ -495,7 +493,7 @@ export const W = {
     `Control Module ${n} is skipped: a ${n} cannot be rolled with ${mines} Mines in play, so it can no longer be placed or chosen as an upgrade.`,
   /** "Control Module 2 cannot be rolled with 3 Mines in play." */
   moduleSkippedHead: (ns: readonly number[], mines: number): string => {
-    const which = ns.length === 1 ? `Control Module ${ns[0]}` : `Control Modules ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`;
+    const which = ns.length === 1 ? `Control Module ${ns[0]}` : `Control Modules ${andList(ns.map(String))}`;
     return `${which} cannot be rolled with ${mines} Mines in play.`;
   },
   /** It can be upgraded now: which menu entry to tap. */
@@ -563,8 +561,8 @@ export const W = {
   supplyInput: 'Its input',
   supplyLacking: 'You do not hold the materials for any of these.',
   /** An empty input without the player's teleporter (#55): nothing they hand over fills it. */
-  supplyWaitsForFeed: 'An input without your teleporter is still empty: it fills only by belt, from a touching building or from a Mine.',
-  supplyPlantNothing: 'You hold no Ore, Plate or Sphere to provide, so it runs as it is.',
+  supplyWaitsForFeed: 'An input without your teleporter is still empty: it fills only by belt, from a touching building, or from a Mine.',
+  supplyPlantNothing: 'You hold no Ore, Plate, or Sphere to provide, so it runs as it is.',
   supplyPlantFull: `You already have ${POWER_TOKEN_CAP} Power Tokens, so it cannot run: skip it.`,
   supplyNoPower: (need: number, have: number): string => `It needs ${tokens(need)} to run; you have ${have}. Skip it.`,
   supplyHowTo: 'Your teleporter is on its input: choose what to hand over from your materials. Nothing is taken unless you choose it.',
@@ -572,7 +570,7 @@ export const W = {
   // Cards
   playCard: (name: string): string => `Play ${name}?`,
   cardsMaxed: `You have already played ${MAX_CARDS_PLAYED_PER_TURN} Leverage cards this turn.`,
-  cardOwnTurnOnly: 'Leverage cards are played in the four steps of your own turn, not in the setup, the round-end steps or between the rounds.',
+  cardOwnTurnOnly: 'Leverage cards are played in the four steps of your own turn, not in the setup, the round-end steps, or between the rounds.',
   droneBeforeDraw: 'In step 1, Scouting Drone can be played only before you draw a piece.',
   /** The only pieces left lie under a dropped Mine (#70). */
   droneMineFirst: (mine: string): string => `${mine} must be placed first.`,

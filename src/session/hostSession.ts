@@ -44,6 +44,7 @@ import {
   capJournal, copyJournal, fullJournal, journalEnd, journalFrom, journalMatches, journalSeed, movesAfter, partialJournal,
   replayedGoBack,
 } from './journal';
+import { listWords } from '../text/listWords';
 
 export interface HostOptions {
   code: string;
@@ -1655,7 +1656,7 @@ export class HostSession {
   private gameOverText(winner: number | null, tied: readonly number[], reason: string | null, playerCount: number): string {
     const how = reason === 'tesseracts' ? `with ${tesseractsToWin(playerCount)} Tesseracts` : 'on points';
     if (winner !== null) return `Game over: ${this.seatName(winner)} wins ${how}.`;
-    if (tied.length > 0) return `Game over: ${tied.map(t => this.seatName(t)).join(' and ')} share the win ${how}.`;
+    if (tied.length > 0) return `Game over: ${listWords(tied.map(t => this.seatName(t)))} share the win ${how}.`;
     return 'Game over.';
   }
 

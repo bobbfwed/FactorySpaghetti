@@ -42,7 +42,7 @@ describe('the last round', () => {
     expect(c.view.instruction).toBe(W.gameOverWinner('Player 1', W.gameOverHow('boardExhausted', 4)));
     expect(c.view.instruction).toMatch(/the pieces ran out, the last round was finished/);
     const room = { game: over, seats: over.players.map((_, i) => ({ name: `P${i + 1}` })) } as unknown as Room;
-    expect(gameOverWords(room)).toBe('P1 wins on points (the pieces ran out, the last round was finished and material value was counted).');
+    expect(gameOverWords(room)).toBe('P1 wins on points (the pieces ran out, the last round was finished, and material value was counted).');
     const t = harness({ ...over, gameOverReason: 'tesseracts' }, 0).c.view.instruction;
     expect(t).toBe('The game is over. Player 1 wins with 4 Tesseracts.');
   });

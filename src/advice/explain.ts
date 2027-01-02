@@ -292,7 +292,7 @@ function placePiece(x: X, type: PieceType, coord: { q: number; r: number }, rot:
     if (!anywhere) {
       reasons.push(type === 'blank'
         ? 'On no space would this blank tile open a way for your belts to an input nothing feeds, so where it goes matters little.'
-        : `On no space would this ${name} take in material from a Mine's ore exit, your belts or your buildings, or pass what it makes to one of yours, so where it goes matters little.`);
+        : `On no space would this ${name} take in material from a Mine's ore exit, your belts, or your buildings, or pass what it makes to one of yours, so where it goes matters little.`);
       tags.push('nothing-special');
     } else {
       reasons.push(`Nothing reaches it here yet; the tutor weighs where your belts can still go.`);
@@ -525,7 +525,7 @@ function endRoundEnd(x: X, takeOre: boolean): Explained {
   const left = p.freeUpgradesRemaining;
   if (spend) reasons.push(`You still have upgrades to spend (${left}), but the tutor sees no claim or upgrade that helps you now.`);
   else if (left > 0) reasons.push('Nothing you could claim or upgrade is left for your upgrades.');
-  else reasons.push('You have nothing left to claim, upgrade or run this round.');
+  else reasons.push('You have nothing left to claim, upgrade, or run this round.');
   // Ore instead of the free Leverage card (#68): the Hard Bot's own choice, in words.
   // Said only when finishing leads to a card (freeCardComing) or the Ore was chosen.
   const ore = oreChoiceFor(s, me);
@@ -598,7 +598,7 @@ function meeple(x: X, pieceId: string, slot: 0 | 1 | undefined): Explained {
   if (got.length > 0) reasons.push(`At the round end you can collect the ${andList(got.map(m => MATERIAL_NAME[m]))} waiting in its output.`);
   if (piece.type === 'powerPlant') {
     const room = POWER_TOKEN_CAP - p.powerTokens;
-    reasons.push(`You can ${got.length > 0 ? 'also ' : ''}run it once for Power Tokens, loading an Ore, Plate or Sphere for more (you have ${p.powerTokens}, room for ${room}).`);
+    reasons.push(`You can ${got.length > 0 ? 'also ' : ''}run it once for Power Tokens, loading an Ore, Plate, or Sphere for more (you have ${p.powerTokens}, room for ${room}).`);
   } else if (piece.input) {
     const comp = findInputCompletion(piece.type, piece.input.slots, p.inventory);
     const product = comp ? factoryProduct(piece.type, comp.newSlots) : null;
@@ -623,7 +623,7 @@ function recipeReach(x: X, piece: BoardPiece): string {
   }
   if (ins.length > 0 && fed.length === ins.length) return `Everything its recipe needs already reaches it: ${andList(fed.map(f => feedWords(s, f.feed!, me)))}.`;
   if (fed.length > 0) return `${capital(andList(fed.map(f => feedWords(s, f.feed!, me))))} already reach${fed.length === 1 && fed[0]!.feed!.material === 'ore' ? 'es' : ''} it; its other input${ins.length - fed.length === 1 ? '' : 's'} still need${ins.length - fed.length === 1 ? 's' : ''} a belt or your meeple.`;
-  return `Nothing reaches the ${name}'s input${ins.length === 1 ? '' : 's'} yet: belts, a teleporter or your meeple can supply it.`;
+  return `Nothing reaches the ${name}'s input${ins.length === 1 ? '' : 's'} yet: belts, a teleporter, or your meeple can supply it.`;
 }
 
 function claim(x: X, pieceId: string, module: number, src: 'round' | 'pi' | null): Explained {
@@ -975,7 +975,7 @@ function teleporter(x: X, pieceId: string, buffer: 'input' | 'output', inputInde
   } else {
     const fed = inputsOf(s, piece, me)[inputIndex]?.feed ?? null;
     reasons.push(`With a teleporter on ${(piece.input?.slots.length ?? 0) > 1 ? `input ${inputIndex + 1}` : 'its input'} you choose what goes in from your materials whenever it runs.`);
-    if (!fed) reasons.push('Nothing reaches that input now (no Mine, belt or building of yours).');
+    if (!fed) reasons.push('Nothing reaches that input now (no Mine, belt, or building of yours).');
   }
   if (!free) reasons.push(`It costs ${teleporterCost(s.globalTeleporterCount)}: one more than the teleporters on the table.`);
   return out(`Place a teleporter on the ${buffer === 'output' ? 'output' : 'input'} of your ${name}`, reasons, ['teleporter']);

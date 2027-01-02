@@ -16,12 +16,10 @@ import { h } from '../dom';
 import { askConfirm } from '../confirmDialog';
 import { pageVoice } from '../voice/voice';
 import { closeIntro, isIntroLoading, isIntroOpen, onIntroOpen, openIntro, refreshIntro, setIntroPlayers, type IntroGameStatus } from './open';
+import { listWords } from '../../text/listWords';
 
-/** "Bea", "Bea and Cal", "Bea, Cal and Dan". */
-export function nameList(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
+/** "Bea", "Bea and Cal", "Bea, Cal, and Dan". */
+export const nameList = (names: readonly string[]): string => listWords(names);
 
 /** "Waiting for Bea and Cal to finish the introduction". */
 export function introWaitText(names: readonly string[]): string {

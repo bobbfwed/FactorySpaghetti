@@ -22,7 +22,7 @@ export const BOT_TYPES: readonly BotType[] = [
   { id: 'easy', label: 'Easy Bot', description: 'Plays a small corner of the board and misses things', fn: easyBot },
   { id: 'medium', label: 'Medium Bot', description: 'A steady all-round player', fn: mediumBot },
   // The Smart Bot of 2026-11-28 under a new name; id kept as 'greedy' (saved games store it).
-  { id: 'greedy', label: 'Hard Bot', description: 'Plans ahead, plays the whole board and goes for the Bonus Tesseracts', fn: greedyBot },
+  { id: 'greedy', label: 'Hard Bot', description: 'Plans ahead, plays the whole board, and goes for the Bonus Tesseracts', fn: greedyBot },
 ];
 
 /**

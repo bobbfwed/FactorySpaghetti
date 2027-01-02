@@ -7,7 +7,7 @@
 //   BRIEF  around words set off by commas, and before the second half of a sentence;
 //   ITEM   between the parts of a list;
 //   LONG   between the parts of a list that have pauses of their own.
-// Where the caption has no punctuation before a mark ("Plates {0.4}and Spheres"), the voice reads a
+// Where the caption has no punctuation before a mark ("a Plate {0.4}and an Ore"), the voice reads a
 // comma there.
 
 /** Silence after a sentence, in seconds, where the caption does not give it. */
@@ -27,8 +27,8 @@ export function said(caption: string): string | null {
   return all === shown(caption) ? null : all;
 }
 
-/** "a, {p}b {p}and c": a list with a pause between its parts; shown() gives what listWords gives. */
+/** "a, {p}b, {p}and c" (two: "a {p}and b"): a list with a pause between its parts; shown() gives what listWords gives. */
 export function spokenList(items: readonly string[], pause: string = BRIEF): string {
   if (items.length <= 1) return items[0] ?? '';
-  return `${items.slice(0, -1).join(`, ${pause}`)} ${pause}and ${items[items.length - 1]}`;
+  return `${items.slice(0, -1).join(`, ${pause}`)}${items.length > 2 ? ',' : ''} ${pause}and ${items[items.length - 1]}`;
 }

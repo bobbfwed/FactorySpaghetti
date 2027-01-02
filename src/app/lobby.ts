@@ -7,6 +7,7 @@ import type { BotSpeed } from '../session/pacing';
 import { botSpeedOf } from '../session/pacing';
 import type { Room, RoomSettings, Seat, SeatColor } from '../session/room';
 import { SEAT_COLORS } from '../session/room';
+import { listWords } from '../text/listWords';
 
 export interface LobbyInfo {
   isHost: boolean;
@@ -20,10 +21,7 @@ export interface LobbyInfo {
   humanCount: number;
 }
 
-export function listNames(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
+export const listNames = (names: readonly string[]): string => listWords(names);
 
 export function lobbyInfo(room: Room, mySeat: number | null): LobbyInfo {
   const isHost = mySeat !== null && mySeat === room.hostSeat;

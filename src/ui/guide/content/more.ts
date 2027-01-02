@@ -88,7 +88,7 @@ export const bonuses: Topic = {
       ],
     },
     { k: 'p', t: 'The game checks after every move and hands a card over the moment someone beats its holder — even in the middle of another player\'s turn. The **Bonuses** tab shows who holds each one.' },
-    { k: 'p', t: 'On the screen, every player\'s Tesseracts are green stars with a gold edge: first the ones they made, then one per bonus card, with the card\'s first letter under it (I, B or F). The bonus cards a player holds also hang under their name at the top of the screen (on a computer, the three cards at the top left show every holder). Tap one to see what earns it and where each player stands.' },
+    { k: 'p', t: 'On the screen, every player\'s Tesseracts are green stars with a gold edge: first the ones they made, then one per bonus card, with the card\'s first letter under it (I, B, or F). The bonus cards a player holds also hang under their name at the top of the screen (on a computer, the three cards at the top left show every holder). Tap one to see what earns it and where each player stands.' },
     BONUS_PLAY_FIGURE,
     {
       k: 'details', blocks: [
@@ -141,8 +141,8 @@ const st = defaultSettings();
 
 export const online: Topic = {
   id: 'online',
-  title: 'Playing online, saving and resuming',
-  summary: 'Room codes, saves, away players, the host, timers, bots and the look of the board.',
+  title: 'Playing online, saving, and resuming',
+  summary: 'Room codes, saves, away players, the host, timers, bots, and the look of the board.',
   blocks: [
     { k: 'h', t: 'Room codes and invite links', id: 'codes' },
     { k: 'p', t: 'The host\'s browser runs the game. The others connect to it directly over the internet, using the 5-letter room code to find it. **Copy invite link** in the lobby gives a link that opens the game with the code already filled in.' },
@@ -151,10 +151,10 @@ export const online: Topic = {
     { k: 'p', t: 'If you open the game again in another tab or on another device, that one takes over your seat, and the first one says so and offers **Play here instead**. The host\'s own device does not get a second seat.' },
     { k: 'h', t: 'Saving and resuming', id: 'saving' },
     { k: 'p', t: 'The game saves itself on your device after every move. The start menu lists your saved games: press **Resume**.' },
-    { k: 'p', t: 'To carry a game to another device, or to a friend, use the game menu: **Copy save link**, **Download save file** or **Share save…**. On the other device, open the link, or choose **Load a save (link or file)** on the start menu.' },
+    { k: 'p', t: 'To carry a game to another device, or to a friend, use the game menu: **Copy save link**, **Download save file**, or **Share save…**. On the other device, open the link, or choose **Load a save (link or file)** on the start menu.' },
     { k: 'p', t: 'A resumed online game opens in the lobby. Players get their seat back by joining with the same name as before; the host can also hand an empty seat to someone waiting, or to a bot. The host presses **Continue game** when ready.' },
     { k: 'h', t: 'If someone drops out', id: 'away' },
-    { k: 'p', t: `In the lobby, a player whose connection drops keeps their seat, name and **Ready** for ${secs(LOBBY_HOLD_MS)}, shown as not connected; coming back in time gives the same seat. After that the seat opens again.` },
+    { k: 'p', t: `In the lobby, a player whose connection drops keeps their seat, name, and **Ready** for ${secs(LOBBY_HOLD_MS)}, shown as not connected; coming back in time gives the same seat. After that the seat opens again.` },
     { k: 'p', t: 'If the host stops answering, a button you pressed says **Sending…**; a few seconds later the screen says **Not connected**, and your device joins again by itself, keeping your seat and sending your press again. Nobody else is told.' },
     { k: 'p', t: `If a player loses their connection, their seat keeps everything. The host chooses what happens: a bot plays the seat until the player comes back (by default after ${secs(st.awayGraceMs)}), or the game waits for them.` },
     { k: 'p', t: 'The host does not have to wait: **Remove player** on an away player\'s seat lets a bot play it at once. The host can remove any other player at any time the same way (tap their seat to find the button). A removed player is not banned: if they join again with the room code, they get their seat back.' },
@@ -167,7 +167,7 @@ export const online: Topic = {
       k: 'table', head: ['Timer', 'Normally', 'What it does'], rows: [
         ['Operate timer', secs(FACTORY_OP_TIMEOUT_MS), 'Time to answer for a building of yours activated on someone else\'s turn. When it runs out, the building runs only if it can without your materials, and is skipped otherwise; nothing is taken from your inventory. In a solo game it is off unless you switch it on in the set-up.'],
         ['Round-end timer', `${secs(ROUND_END_TIMEOUT_MS)}, and at least ${secs(roundEndFollowUpMs(ROUND_END_TIMEOUT_MS))} after each move`, `Your round-end steps end by themselves when your time runs out (each player has their own countdown), and upgrades you have not used are lost. A move never takes time away: you keep what is left, and have at least the shorter time after each move. The full time is also how long you have to choose a card to discard when you hold more than ${LEVERAGE_HAND.limit} Leverage cards; then one is discarded at random. In a solo game it is off unless you switch it on in the set-up.`],
-        ['Time limit for each step', `${secs(STEP_TIMEOUT_MS)} for each step; ${secs(stepFollowUpMs(STEP_TIMEOUT_MS))} after one of yours has run out, until you move again (your actions always start with the full time)`, 'Everything else you do on your own turn: the setup claims, the roll, placing a piece, each of your actions and the meeple. Each move you make starts it again. When it runs out, the game makes the simplest move for you: it rolls the dice, ends your actions (nothing is bought or built for you), or makes the claim or places the piece or meeple as a bot would. The rest of that turn is still yours: the full time for your actions, the shorter time for the other steps. In a solo game it is off unless you switch it on in the set-up.'],
+        ['Time limit for each step', `${secs(STEP_TIMEOUT_MS)} for each step; ${secs(stepFollowUpMs(STEP_TIMEOUT_MS))} after one of yours has run out, until you move again (your actions always start with the full time)`, 'Everything else you do on your own turn: the setup claims, the roll, placing a piece, each of your actions, and the meeple. Each move you make starts it again. When it runs out, the game makes the simplest move for you: it rolls the dice, ends your actions (nothing is bought or built for you), or makes the claim or places the piece or meeple as a bot would. The rest of that turn is still yours: the full time for your actions, the shorter time for the other steps. In a solo game it is off unless you switch it on in the set-up.'],
         ['If a player drops', `A bot takes over after ${secs(st.awayGraceMs)}`, 'Or the game waits for the player to come back: their steps are not timed, but the operate and round-end timers still apply to their seat.'],
       ],
     },
@@ -175,11 +175,11 @@ export const online: Topic = {
     { k: 'note', tone: 'warn', t: 'Timers keep counting while this guide is open, and the game carries on underneath it. If the game is waiting for you, close the guide to answer.' },
     { k: 'p', t: 'A solo game can wait for you: **Pause game** in the game menu stops the bots and every timer until you press **Resume**. A solo game also pauses by itself when you switch to another app or tab or the screen turns off.' },
     { k: 'h', t: 'Bots', id: 'bots' },
-    { k: 'p', t: 'Bots follow the same rules and choose from the same legal moves as you. In the lobby (and on the solo **Game set-up** screen) the host chooses the level of each bot seat with the **Easy**, **Medium** and **Hard** buttons on the seat:' },
+    { k: 'p', t: 'Bots follow the same rules and choose from the same legal moves as you. In the lobby (and on the solo **Game set-up** screen) the host chooses the level of each bot seat with the **Easy**, **Medium**, and **Hard** buttons on the seat:' },
     { k: 'list', items: BOT_TYPES.map(b => `**${b.label}**: ${b.description ?? ''}.`) },
-    { k: 'p', t: 'During the game the host can change a bot\'s level at any time: tap the bot\'s seat and choose **Easy**, **Medium** or **Hard**. The bot plays its next move at the new level.' },
+    { k: 'p', t: 'During the game the host can change a bot\'s level at any time: tap the bot\'s seat and choose **Easy**, **Medium**, or **Hard**. The bot plays its next move at the new level.' },
     { k: 'p', t: 'A new bot seat gets a **Medium Bot**, and a Medium Bot also plays for a player who drops out or is removed by the host. The host can give that seat an easier or harder bot the same way, by tapping the player\'s seat; when the player comes back, the seat is theirs again. A saved game from an earlier version keeps the bots it was saved with.' },
-    { k: 'p', t: 'A bot seat is named after its level ("Hard Bot", "Hard Bot 2"), numbered when there are several of a level. **Bot speed** (Instant, Fast or Normal) sets how quickly bots move; on Normal you see each of their moves on the table.' },
+    { k: 'p', t: 'A bot seat is named after its level ("Hard Bot", "Hard Bot 2"), numbered when there are several of a level. **Bot speed** (Instant, Fast, or Normal) sets how quickly bots move; on Normal you see each of their moves on the table.' },
     { k: 'h', t: 'Look of the board', id: 'look' },
     { k: 'p', t: `The host chooses the **Look of the board** for everyone in the lobby (in a solo game, on the **Game set-up** screen), and can change it at any time in the game menu. It changes only how the pieces are drawn, never the rules. The pictures in this guide have the look of your game; the introduction always shows **${themeInfo(INTRO_LOOK).name}**. New games start with **${themeInfo(NEW_GAME_THEME).name}**, or with the look you chose last as a host. A saved game keeps its look; one saved before there were looks keeps the 3D-printed pieces.` },
     { k: 'list', items: THEMES.map(t => `**${t.name}**: ${t.blurb}`) },

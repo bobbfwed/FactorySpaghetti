@@ -295,7 +295,7 @@ function operatePowerPlant(state: GameState, piece: BoardPiece, ownerId: PlayerI
   const refused = supplyError(piece, owner, supply);
   if (refused) return refused;
   if (supply.some(m => !POWER_PLANT_INPUTS.includes(m))) {
-    return err('INVALID_RECIPE', 'A Power Plant burns only Ore, a Plate or a Sphere');
+    return err('INVALID_RECIPE', 'A Power Plant burns only Ore, a Plate, or a Sphere');
   }
   if (owner.powerTokens >= POWER_TOKEN_CAP) {
     return err('CANNOT_OPERATE', 'You already hold the most Power Tokens you may');

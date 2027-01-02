@@ -40,7 +40,7 @@ describe('the thrown die', () => {
       'Each factory runs when its num',
       'Each factory runs when its num',
       'Each factory runs when its num',
-      'With Ore, a Plate and a Sphere',
+      'With Ore, a Plate, and a Spher',
     ]);
     for (const r of rollSteps) {
       expect(r.board.example.throwDice).toMatchObject({ ms: INTRO_DIE.ms, pauseMs: INTRO_DIE.pauseMs });

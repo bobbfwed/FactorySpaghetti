@@ -139,7 +139,7 @@ export function menuView(ctrl: AppController, version: string): View {
     },
   });
   const replayPanel = h('div', { class: 'load-panel tray', hidden: true },
-    h('p', { class: 'hint first', text: 'Open a replay (.fsreplay), a rules-problem report (.fsreport) or a save file (.fsgame) to step through the game move by move.' }),
+    h('p', { class: 'hint first', text: 'Open a replay (.fsreplay), a rules-problem report (.fsreport), or a save file (.fsgame) to step through the game move by move.' }),
     replayPaste,
     h('div', { class: 'row' },
       h('button', { class: 'btn btn-gold', onclick: () => { void ctrl.openReplayText(replayPaste.value, 'paste'); } }, 'Open pasted replay'),

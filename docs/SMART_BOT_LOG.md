@@ -1,6 +1,6 @@
 # Smart Bot improvement log
 
-**Since 2026-11-28 the Smart Bot is the Hard Bot**, and the lobby offers three levels built on its procedure: Hard, Medium and Easy. See the section "Hard, Medium and Easy" at the end of this file.
+**Since 2026-11-28 the Smart Bot is the Hard Bot**, and the lobby offers three levels built on its procedure: Hard, Medium, and Easy. See the section "Hard, Medium, and Easy" at the end of this file.
 
 Started 2026-11-27 on branch `wp/bots`. The Smart Bot is the bot with id `greedy` (`src/bots/greedyBot.ts`, procedure in `src/bots/smart/`). The bot as it was before this work is kept in the simulator as `greedy-classic` (`src/bots/classic/`); the lobby does not offer it.
 
@@ -15,7 +15,7 @@ Finished 2026-11-28. Kept: attempts 1, 3e, 4d, 5a, 5e, 6d, 7b, 8f, 9c, 10c, 11e.
 - **Belts.** It lays a planned shortest route (from any Mine ore exit, any output of its own without a teleporter, or the open end of its own chain) to the most valuable input nothing feeds yet, at most 4 belts, continuing the same chain over several turns; and, for Belt Weaver, a deliberately long chain when it has the belts for one (search capped at 1,500 steps).
 - **Meeple.** It goes where the round end pays most: collecting and running one of its own buildings (it completes a recipe from the inventory when the product is worth more than what goes in), a Mine's resource point, or a Mine's upgrade point (valued by the best claim or upgrade the credits buy).
 - **Teleporters** (one per input): only where they add something — an input its belts and Mines do not reach, or the output of a building whose output nothing carries away — and reluctantly (appetite 0.2).
-- **Leverage cards** (since 2026-12-16, see "Leverage cards from the position" at the end). It judges every card by what it does in the current position, now and over its next turn or two, and uses that one worth to play, buy, discard and (simulator variant) choose between the free card and Ore. Until then: it rarely bought them (only when the cards left were worth well over the price on average); a card in hand was played when its exact effect was worth it (a claim by Short Sale, an upgrade with Production Increase, a teleporter by R&D Tax Write-Off, a Sphere, and so on).
+- **Leverage cards** (since 2026-12-16, see "Leverage cards from the position" at the end). It judges every card by what it does in the current position, now and over its next turn or two, and uses that one worth to play, buy, discard, and (simulator variant) choose between the free card and Ore. Until then: it rarely bought them (only when the cards left were worth well over the price on average); a card in hand was played when its exact effect was worth it (a claim by Short Sale, an upgrade with Production Increase, a teleporter by R&D Tax Write-Off, a Sphere, and so on).
 - **Mines.** It buys the next Mine when the change of dice favours its modules over its opponents', it wants the stacks the Mine opens, and it can pay while keeping the materials for its next recipe.
 - **Activated factories.** On a roll it runs a factory only when the product is worth more than the inputs and Power Tokens it uses, and chooses what a teleporter supplies.
 - **One Tesseract from the win** it values Power Tokens and the last run's inputs much more.
@@ -26,7 +26,7 @@ Finished 2026-11-28. Kept: attempts 1, 3e, 4d, 5a, 5e, 6d, 7b, 8f, 9c, 10c, 11e.
 
 **The test (`--mode gauntlet`).** The bot under test sits alone at a table of play-style bots: at 2 players against one style, at 3 against two, at 4 against three. Each seed uses one table of distinct styles (the tables are cycled in order, so every combination comes up equally often) and the bot under test sits in every seat of it. So one seed is 2 + 3 + 4 = 9 games.
 
-**Paired.** The candidate and the current Smart Bot play exactly the same games: same seed (board, stacks and dice), same opponents in the same seats, same seat for the bot under test. The difference is measured game by game.
+**Paired.** The candidate and the current Smart Bot play exactly the same games: same seed (board, stacks, and dice), same opponents in the same seats, same seat for the bot under test. The difference is measured game by game.
 
 **The score.** A win counts as "times the even share": a win at 2 players is worth 2, at 3 players 3, at 4 players 4 (a shared win is split), so a bot exactly as good as its table scores 1.0 at every player count and every game weighs alike. The pooled score over all three player counts is the main number; the per-player-count rates are reported too.
 
@@ -55,7 +55,7 @@ The unchanged bot (attempt 1's version, which plays like the Planner) in the gau
 | 203000–203099 | 54.0% | 35.0% | 27.5% | 1.079 ± 0.100 |
 | 300000–300099 (attempt 2 run) | 51.5% | 32.3% | 23.8% | 0.974 ± 0.096 |
 
-The same bot moves by 5.5 points at 2 players, 7.3 points at 3 players and 3.7 points at 4 players between seed blocks of this size (pooled 0.964 to 1.079), purely on the seeds. One block of 100 seeds cannot tell apart changes smaller than about 0.1 x share.
+The same bot moves by 5.5 points at 2 players, 7.3 points at 3 players, and 3.7 points at 4 players between seed blocks of this size (pooled 0.964 to 1.079), purely on the seeds. One block of 100 seeds cannot tell apart changes smaller than about 0.1 x share.
 
 The paired test removes part of that: in attempt 2 (900 pairs) the 95% interval of the paired pooled difference was about ± 0.12 x share; the unpaired intervals of the two bots were each ± 0.10, so an unpaired comparison would have had about ± 0.14. The gain from pairing is modest because a changed decision soon makes the two games different; most of the noise is in the play itself, not in the seed.
 
@@ -85,7 +85,7 @@ Also from the note: the classic bot's `!claims.some(c => c.ownerId !== me)` (its
 | 2a | Ablation: expected production without the dice odds (every reachable sum equally likely) | `--mode gauntlet --bots greedy,no-dice,no-supply,no-power --seeds 100 --start 300000` (900 pairs each) | with 0.974 → without 0.730 x share; the dice odds are worth +0.244 (95% +0.122 to +0.367) | the feature stays |
 | 2b | Ablation: supply connectivity off (every building counted as half fed) | same run | with 0.974 → without 0.847; worth +0.128 (95% +0.007 to +0.249) | the feature stays |
 | 2c | Ablation: power balance off (a flat Power Token value) | same run | with 0.974 → without 1.042; worth −0.068 (95% −0.184 to +0.049) | not shown to help, not shown to hurt; left as it is (removing it would itself be a change that must clear the rule) |
-| 3a | End-game thrift: in the last 1.5 rounds buy no belts, teleporters, cards or Mines | batch 1: `--mode gauntlet --bots greedy,thrift,epower,bonus,bonusfull,deny --import cand/batch1.ts --seeds 120 --start 400000 --jobs 6` (1,080 pairs each) | 0.988 → 0.975; candidate − current −0.013 (95% −0.037 to +0.011) | dropped (not better) |
+| 3a | End-game thrift: in the last 1.5 rounds buy no belts, teleporters, cards, or Mines | batch 1: `--mode gauntlet --bots greedy,thrift,epower,bonus,bonusfull,deny --import cand/batch1.ts --seeds 120 --start 400000 --jobs 6` (1,080 pairs each) | 0.988 → 0.975; candidate − current −0.013 (95% −0.037 to +0.011) | dropped (not better) |
 | 3b | End-game power value: Power Tokens worth less as the board runs out (they score no points) | batch 1 | 0.988 → 1.019; +0.031 (95% +0.001 to +0.062) | qualified, but a smaller gain than 3e; measured again on top of 3e (attempt 4) |
 | 3c | Bonus weights of the Bonus Hunter without Belt Weaver (Investor 1.5, Factory Empire 1.3, one more building worth 4, meeple upgrade point +3) | batch 1 | 0.988 → 1.331; +0.344 (95% +0.222 to +0.465) | superseded by 3e |
 | 3d | Take a Bonus Tesseract away from another player: extra worth 0.5 × a Tesseract × (0.5 + 0.25 × their count) | batch 1 | 0.988 → 1.010; +0.022 (95% −0.035 to +0.079) | inconclusive; measured again on top of 3e |
@@ -234,7 +234,7 @@ One process on an otherwise idle machine, the gauntlet on seeds 940000–940005 
 | new | 4 | 3,751 | 0.18 | 3.14 | 29.4 | 8.9 |
 | classic | 4 | 2,818 | 0.09 | 16.95 | 133.7 | 6.7 |
 
-Twenty more 4-player games (the new bot against three styles) gave a median of 0.20 ms, a 95th percentile of 3.1 ms and a worst decision of 22.6 ms. On a machine running 12 simulator processes at once the worst decisions were several times slower (before attempt 5e and the memoised long-route search, failed Belt Weaver searches took up to about 560 ms there; after them the worst seen under that load was about 75 ms). The bot makes about 2 more decisions per turn than the classic bot: it takes more of the round-end steps (claims, Mine-credit upgrades, free upgrades, collect, run) one by one; it never repeats a move pair (no game stalled).
+Twenty more 4-player games (the new bot against three styles) gave a median of 0.20 ms, a 95th percentile of 3.1 ms, and a worst decision of 22.6 ms. On a machine running 12 simulator processes at once the worst decisions were several times slower (before attempt 5e and the memoised long-route search, failed Belt Weaver searches took up to about 560 ms there; after them the worst seen under that load was about 75 ms). The bot makes about 2 more decisions per turn than the classic bot: it takes more of the round-end steps (claims, Mine-credit upgrades, free upgrades, collect, run) one by one; it never repeats a move pair (no game stalled).
 
 ## After the review (2026-11-28): card purchases judged on public knowledge only
 
@@ -249,11 +249,11 @@ The final gauntlet replayed on the same seeds (`npm run sim -- --mode gauntlet -
 
 No measurable change. The other tables above were not rerun.
 
-## Hard, Medium and Easy (2026-11-28, branch `wp/levels`)
+## Hard, Medium, and Easy (2026-11-28, branch `wp/levels`)
 
 ### Progress
 
-Done. The lobby offers exactly three bots: **Easy Bot** (`easy`), **Medium Bot** (`medium`) and **Hard Bot** (`greedy`, the Smart Bot above under a new name, move for move unchanged). The six play styles, Random Bot and the classic bot stay in the simulator and keep playing in older rooms and saves. Two strength targets are not met (Hard against Medium, and the 3-player split); the reason and the owner's choice are under "What the targets need" below.
+Done. The lobby offers exactly three bots: **Easy Bot** (`easy`), **Medium Bot** (`medium`), and **Hard Bot** (`greedy`, the Smart Bot above under a new name, move for move unchanged). The six play styles, Random Bot, and the classic bot stay in the simulator and keep playing in older rooms and saves. Two strength targets are not met (Hard against Medium, and the 3-player split); the reason and the owner's choice are under "What the targets need" below.
 
 ### What the levels do differently
 
@@ -267,7 +267,7 @@ All three run the same procedure (`src/bots/smart/smartBot.ts`). The differences
 | `breadth` | worth of one more building | 5 | 5 | 1.5 |
 | `home` | a narrow view: buildings farther than `radius` from its two starting buildings count `outside` × their worth (claims, belts, Teleporters, and where it puts a new building) | whole board | radius 6, × 0.8 | radius 2, × 0.25 |
 | `mistakeRate`, `mistakeMargin` | a good-but-not-best choice (placement, draw, claim or upgrade, the meeple, the Mine's place, setup claim): at this rate, one of the options within the margin × the best score | 0 | 10%, 15% | 65%, 70% |
-| `forgetRate` | overlooks a card play, the next Mine, a Teleporter or a belt for now (may notice it after its next move) | 0 | 5% | 20% |
+| `forgetRate` | overlooks a card play, the next Mine, a Teleporter, or a belt for now (may notice it after its next move) | 0 | 5% | 20% |
 | `missRunRate` | lets a roll of its Plate or Sphere Factory or Power Plant pass on another player's turn (never a Tesseract run) | 0 | 0 | 30% |
 | `saveForRecipes` | keeps the materials of the next recipe back and values its inputs fully | yes | yes | no (keeps nothing back; inputs at half their premium) |
 | `diceSharpness` | Control Modules judged by the true dice odds (1) or a blend with "every reachable sum equally likely" | 1 | 0.9 | 0.4 |
@@ -275,12 +275,12 @@ All three run the same procedure (`src/bots/smart/smartBot.ts`). The differences
 | `lookAheadDice` | how much the next Mine's dice weigh | 0.5 | 0.5 | 0 |
 | `closer` | one Tesseract from the win: saves Power Tokens and inputs for the last run | yes | yes | no |
 
-Every imperfect choice is deterministic: it comes from a hash of the public state, the player and the kind of choice (`chance` in `smartBot.ts`), never from `Math.random` or the clock. A mistake picks only among scored, listed options; a claim or upgrade picked by mistake must still gain something; a Production Increase already played is always spent; a Tesseract run is never missed. The levels read nothing a player at the table cannot see (the same reading as the Hard Bot: no stack order, no deck order, no other hands).
+Every imperfect choice is deterministic: it comes from a hash of the public state, the player, and the kind of choice (`chance` in `smartBot.ts`), never from `Math.random` or the clock. A mistake picks only among scored, listed options; a claim or upgrade picked by mistake must still gain something; a Production Increase already played is always spent; a Tesseract run is never missed. The levels read nothing a player at the table cannot see (the same reading as the Hard Bot: no stack order, no deck order, no other hands).
 
 How they play (from the tables below):
 - **Hard Bot**: plays the whole board, climbs to Control Module 18 for The Investor (holds it at the end in 98–100% of games), lays long belt chains for Belt Weaver, and claims about 8 buildings; wins mostly with 2 real Tesseracts and 2 bonuses.
-- **Medium Bot**: a broad economy like the Hard Bot's (about 8 buildings of every kind, the most real Tesseracts of the three, 1.8–2.0 a game), but it lays few belts (0.4–0.8 bought), never builds a Belt Weaver chain and races for The Investor only while it can lead; its bonus is mostly Factory Empire.
-- **Easy Bot**: works a small cluster around its start (about 6 buildings, rarely more than one Sphere Factory), almost never holds a Bonus Tesseract, keeps nothing back for its recipes and often takes a weaker move; it still makes Tesseracts (1.1–1.4 a game; 70–80% of its games include at least one) and buys a Mine more often than the others.
+- **Medium Bot**: a broad economy like the Hard Bot's (about 8 buildings of every kind, the most real Tesseracts of the three, 1.8–2.0 a game), but it lays few belts (0.4–0.8 bought), never builds a Belt Weaver chain, and races for The Investor only while it can lead; its bonus is mostly Factory Empire.
+- **Easy Bot**: works a small cluster around its start (about 6 buildings, rarely more than one Sphere Factory), almost never holds a Bonus Tesseract, keeps nothing back for its recipes, and often takes a weaker move; it still makes Tesseracts (1.1–1.4 a game; 70–80% of its games include at least one) and buys a Mine more often than the others.
 
 ### Method
 
@@ -299,7 +299,7 @@ Win rates are the first bot's share of the games at 2 players, both seat orders.
 | 5 | 2005000–2005149 | 300 | The strongest Medium the design allows: the Hard Bot without the climb and without the Belt Weaver chain (m0), and m0 with small shortcomings (m1). Easy without recipe planning (`saveForRecipes` off), with missed runs (`missRunRate` 30%), both | Hard–m0 85.7%, Hard–m1 83.3%; m1–Easy 63.7%, m1–no planning 69.3%, m1–missed runs 63.3%, m1–both 69.7% | Recipe planning is the Easy lever that matters; both kept for Easy |
 | 6 | 2006000–2006149 | 300 | Medium as finally chosen (bonus 1.5 / 0.6 / 1.4, the rest above); Easy with bonus 0.1 and breadth 1; also mistakes 50%/50% and missed runs 50%; also home radius 1 | Hard–Medium 84.7%; Medium–those Easy variants 65.0%, 63.7%, 57.3% | Narrower Easy is not weaker (it focuses on real Tesseracts) |
 | 7 | 2010000–2010399 | 800 | One Easy lever at a time against the chosen Medium: `--mode h2h --bots mF,<easy> --players 2 --seeds 400 --start 2010000 --import <cand>` | Medium's win rate against: Easy with planning off and missed runs 69.6%; + dice 0 99.8% (not human: it stops judging modules at all); + mistakes 70% within 80% 84.3%; + home 1 × 0 68.0%; + forget 50% 67.0%; + mistakes 50% within 60% 67.9%; + mistakes 60% within 60% 73.1%; + mistakes 50%/50%, dice 0.3 68.6% | Mistakes 65% within 70% chosen (between 73% and 84%) |
-| 8 | 2020000–2020399; 2030000–2030199; 2040000–2040149 | 800; 600; 600 | The levels as committed, at 2, 3 and 4 players | Hard–Medium 83.8% (81–86), Medium–Easy 76.9% (74–80), Hard–Easy 98.9%; 3 players 76.0 / 22.8 / 1.2; 4 players (H, M, M, E) 58.5 / 18.7 + 20.0 / 2.8 | Medium–Easy on target; Hard–Medium and the 3-player split not |
+| 8 | 2020000–2020399; 2030000–2030199; 2040000–2040149 | 800; 600; 600 | The levels as committed, at 2, 3, and 4 players | Hard–Medium 83.8% (81–86), Medium–Easy 76.9% (74–80), Hard–Easy 98.9%; 3 players 76.0 / 22.8 / 1.2; 4 players (H, M, M, E) 58.5 / 18.7 + 20.0 / 2.8 | Medium–Easy on target; Hard–Medium and the 3-player split not |
 | 9 | 2020000–2020399 | 800 | Can a Medium that does not climb come closer to Hard? Factory Empire 2.0 and breadth 6; no shortcomings at all (only no climb and no Belt Weaver chain); Investor weight 3 | Hard wins 82.0%, 81.0%, 83.8% | No: about 81% is the floor while Medium does not climb |
 | 10 | 2020000–2020399; 2030000–2030199 | 800; 600 | What-if for the owner: Medium that climbs for The Investor fully (`investorClimb` 1) or partly (0.3, 0.5) | Climb 1: Hard–Medium 62.4%, Medium–Easy 97.9%, 3 players 59.0 / 39.0 / 2.0. Climb 0.3: Hard 80.6%; 0.5: 81.1% | The climb works only whole (the race is to 18); not adopted, see below |
 
@@ -383,7 +383,7 @@ One valuation (`cardView` in `src/bots/smart/smartBot.ts`) gives every card kind
 - **Buy**: the expected worth of the card drawn (over the cards a purchase may bring, as before) against what the price takes from the inventory; a card kept is still in the hand when the free card comes, so with a hand that would then be over the limit a card counts only for what it adds over the least valued one.
 - **Card or Ore** (simulator variant): the same expected worth against the Ore's worth to the bot.
 
-Per card: Short Sale and Changing Priorities by the change in what its Control Modules are worth (the claim valuation); Production Increase by the best claim or upgrade it pays for; R&D Tax Write-Off by the best Teleporter spot plus the price saved; Embezzlement a Sphere (nothing with the Spheres at the limit, but kept for later); Net Surplus Sell Off the tokens taken plus the rivals' loss; Personal Jet Pack the material in its output buffers plus the runs a freed factory makes; Asset Forfeiture the Plates taken plus the rivals' loss; Sink Hole the belts and routes cut and the open building denied (a rival's loss counted at (0.5 + 0.25 × their Tesseracts) / (players − 1), its own loss fully); Scouting Drone the most wanted piece kind left in an open stack; Mine Inspection, Solar Flare and Overstock Supplies by their effect when drawn. Keeping a card: the same with a discount, or for Personal Jet Pack and Asset Forfeiture what the next turn is expected to find in the output buffers; near the end of the game (two rounds of pieces left, or a player one Tesseract from the win) keeping is worth half.
+Per card: Short Sale and Changing Priorities by the change in what its Control Modules are worth (the claim valuation); Production Increase by the best claim or upgrade it pays for; R&D Tax Write-Off by the best Teleporter spot plus the price saved; Embezzlement a Sphere (nothing with the Spheres at the limit, but kept for later); Net Surplus Sell Off the tokens taken plus the rivals' loss; Personal Jet Pack the material in its output buffers plus the runs a freed factory makes; Asset Forfeiture the Plates taken plus the rivals' loss; Sink Hole the belts and routes cut and the open building denied (a rival's loss counted at (0.5 + 0.25 × their Tesseracts) / (players − 1), its own loss fully); Scouting Drone the most wanted piece kind left in an open stack; Mine Inspection, Solar Flare, and Overstock Supplies by their effect when drawn. Keeping a card: the same with a discount, or for Personal Jet Pack and Asset Forfeiture what the next turn is expected to find in the output buffers; near the end of the game (two rounds of pieces left, or a player one Tesseract from the win) keeping is worth half.
 
 The play-style bots take all their card decisions from the same valuation with their own priorities (`cardSenseFor`). The Easy Bot keeps the fixed table (`cardValuation: 'table'`): a casual player does not read the position for its cards. The Hard Bot as it was is kept in the simulator as `greedy-table` (Hard Bot (card table)); `src/bots/__tests__/hardBotFingerprint.test.ts` pins its games to the Hard Bot's earlier hashes.
 
@@ -436,7 +436,7 @@ Least valued on average (the worth the bot gave each card it held, valued at eve
 | 4 | 0.43 / 8.1 / 56.0 | 0.32 / 4.5 / 32.2 | 1.30 / 0.73 |
 | 6 | 0.56 / 12.4 / 90.9 | 0.42 / 8.8 / 97.5 | 2.51 / 1.82 |
 
-The seconds per game include the simulator's new valuation of every held card at each hand-out. Two speed changes that leave every move the same (the fixed games' hashes did not change) lowered the 6-player median (0.69 to 1.11 ms in runs before them, with the load varying; 0.56 ms after): the gains of the listed Short Sale, Changing Priorities and Sink Hole plays are computed once, and the other players' highest Control Module and building count once per decision.
+The seconds per game include the simulator's new valuation of every held card at each hand-out. Two speed changes that leave every move the same (the fixed games' hashes did not change) lowered the 6-player median (0.69 to 1.11 ms in runs before them, with the load varying; 0.56 ms after): the gains of the listed Short Sale, Changing Priorities, and Sink Hole plays are computed once, and the other players' highest Control Module and building count once per decision.
 
 ### Choices made without the owner
 - All four decisions use the new valuation; none was shown to be weaker (the brief allowed keeping the old behaviour per decision).
@@ -446,14 +446,14 @@ The seconds per game include the simulator's new valuation of every held card at
 ## One amount of upgrades at the round end (2026-12-30, rules v0.72, app 0.2.07)
 
 ### Why
-Rules v0.72 (RULES_CHANGES.md #74) add the 1 upgrade per Mine and the 2, 3 or 4 of a Mine's upgrade point up to one amount. A player spends it on any of their buildings, and one claim may be paid from it when the meeple stood on an upgrade point. The bots took the best claim first and then the best upgrade, one at a time. With one amount that can waste it: a claim with a 5 costs as much as moving a 4 up to 5 and claiming with the 4 it frees, but the 5 may be worth more on the building that already runs.
+Rules v0.72 (RULES_CHANGES.md #74) add the 1 upgrade per Mine and the 2, 3, or 4 of a Mine's upgrade point up to one amount. A player spends it on any of their buildings, and one claim may be paid from it when the meeple stood on an upgrade point. The bots took the best claim first and then the best upgrade, one at a time. With one amount that can waste it: a claim with a 5 costs as much as moving a 4 up to 5 and claiming with the 4 it frees, but the 5 may be worth more on the building that already runs.
 
 ### What changed
 - **The round end as one plan** (`src/bots/roundEndPlan.ts`, switch `roundEndUpgrades: 'plan'`). The bot compares whole plans, a claim and any upgrades in any order, by what its Control Modules are worth at the end (the valuation of claims and upgrades is the same as before). It follows every first step and the 10 best positions after each later one. The best plan's claim is made as soon as its Control Module is free. If the claim has to wait for an earlier player, the bot does not spend what the claim needs. The test `roundEndPlan.test.ts` checks the plan against every legal order of steps, tried through the engine.
-- The Hard, Medium and Easy Bots and the six play styles use it. The Medium and Easy Bots choose among the plans with their usual mistakes. The classic bot only reads the new amount when it asks whether an upgrade point lets it claim a first Tesseract Factory.
-- **The meeple** values a Mine's upgrade point as before: the best single claim or upgrade its 2, 3 or 4 pay for (`upgradePoint: 'single'`). Valuing it by what it adds to the best plan was measured and is weaker (below).
+- The Hard, Medium, and Easy Bots and the six play styles use it. The Medium and Easy Bots choose among the plans with their usual mistakes. The classic bot only reads the new amount when it asks whether an upgrade point lets it claim a first Tesseract Factory.
+- **The meeple** values a Mine's upgrade point as before: the best single claim or upgrade its 2, 3, or 4 pay for (`upgradePoint: 'single'`). Valuing it by what it adds to the best plan was measured and is weaker (below).
 - With the switch off (`ROUND_END_UPGRADES.oneBucket`, rules v0.71) every bot plays exactly as before: all 18 recorded games keep their hashes. Six games under v0.72 are recorded beside them.
-- The simulator counts the round-end claims, the upgrades spent and the upgrades lost per seat. `--import src/sim/variant-two-amounts.ts` plays a run under the two amounts of v0.71.
+- The simulator counts the round-end claims, the upgrades spent, and the upgrades lost per seat. `--import src/sim/variant-two-amounts.ts` plays a run under the two amounts of v0.71.
 
 ### Strength
 Head-to-head with seat rotation (`--mode h2h`), one amount on. "Adapted" is the Hard Bot as it was, only reading the new amount (`roundEndUpgrades: 'steps'`). Shares are games won by the first bot's seats; the intervals are 95% and count each seed once, because the games of a seed are alike. The pooled figure weighs the player counts by their precision. No game was unfinished and no move was refused in any run of this section.
@@ -466,7 +466,7 @@ Head-to-head with seat rotation (`--mode h2h`), one amount on. "Adapted" is the 
 | Plan for the meeple too, against meeple as before; both plan the round end (5800000) | 50.0% of 800 | 47.6% of 672 | 47.0% of 704 | **48.0% ± 1.8** |
 | **Final, fresh seeds: the Hard Bot against adapted (5900000)** | 60.0% (56.3 to 63.7) of 640 | 59.9% (56.3 to 63.6) of 624 | 54.2% (50.9 to 57.5) of 640 | **57.8% ± 2.1 of 1,904 games (1,105 won)** |
 
-The plan at the round end is a clear gain. The plan for the meeple was dropped because it lost to the simpler valuation by about 2 points (with two smaller blocks from seeds 5200000 and 5300000, where it won 49.0% ± 4.8 of 360 games and 49.6% ± 3.4 of 544, 48.4% ± 1.5 together). Other biases for the upgrade point (`meepleUpgrade`, 1 today) were no better against the meeple as before, at 2 and 4 players (seeds from 5200000 and 5300000): with the plan valuation +4 won 43.2% ± 4.8 of 360 games, +8 26.4% ± 4.7 of 360, -2 45.6% ± 3.4 of 544 and -5 42.8% ± 3.7 of 544; with the simple valuation +4 won 42.7% ± 5.5 of 280 and -2 48.2% ± 3.9 of 408 (an earlier block of 180 games had -2 at 53.5% ± 6.2).
+The plan at the round end is a clear gain. The plan for the meeple was dropped because it lost to the simpler valuation by about 2 points (with two smaller blocks from seeds 5200000 and 5300000, where it won 49.0% ± 4.8 of 360 games and 49.6% ± 3.4 of 544, 48.4% ± 1.5 together). Other biases for the upgrade point (`meepleUpgrade`, 1 today) were no better against the meeple as before, at 2 and 4 players (seeds from 5200000 and 5300000): with the plan valuation +4 won 43.2% ± 4.8 of 360 games, +8 26.4% ± 4.7 of 360, -2 45.6% ± 3.4 of 544, and -5 42.8% ± 3.7 of 544; with the simple valuation +4 won 42.7% ± 5.5 of 280 and -2 48.2% ± 3.9 of 408 (an earlier block of 180 games had -2 at 53.5% ± 6.2).
 
 **Levels**, fresh seeds 5930000 to 5970200, 2 players: Hard against Medium 75.5% (71.2 to 79.8) of 400 games, Medium against Easy 70.5% (66.0 to 75.0) of 400, Hard against Easy 94.0% (89.5 to 98.5) of 100, Easy against Random Bot 100 of 100. (Hard against Easy on seeds 5001 to 5150, the block of `levelBots.test.ts`: 92.0% ± 3.2 of 300 games, and 93.3% ± 2.7 of the same games under v0.71.) One of each at 3 players (180 games, every seat: Hard 60.6%, Medium 31.7%, Easy 7.8%). The order holds, and both neighboring pairs are inside the 70 to 80% target.
 
@@ -513,7 +513,7 @@ At the end of every game someone held The Investor, and someone held Factory Emp
 - The starting player's share of wins falls a little: 2.4 points ± 1.7 over all player counts together, towards the even share. On its own it is clear only with 4 players (31.9% to 27.7%; the even share is 25%).
 
 **No difference found:**
-- The board runs out as often as before: the largest change is +1.8 points (± 3.2) with 4 players. The aim is 10 to 20% of the games: 2 and 4 players are inside it; 3 players (8.1%), 5 (8.4%) and 6 (9.4%) are just below it; under v0.71 they were at 9.2%, 8.6% and 10.3%.
+- The board runs out as often as before: the largest change is +1.8 points (± 3.2) with 4 players. The aim is 10 to 20% of the games: 2 and 4 players are inside it; 3 players (8.1%), 5 (8.4%), and 6 (9.4%) are just below it; under v0.71 they were at 9.2%, 8.6%, and 10.3%.
 - The games are as long as before: between 0.19 rounds shorter (3 players) and 0.16 longer (5 players).
 - Wins with a Bonus Tesseract, and real Tesseracts per player.
 

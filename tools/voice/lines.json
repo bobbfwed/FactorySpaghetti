@@ -1,18 +1,18 @@
 [
   {
     "id": "intro.01",
-    "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts on their own turn wins. With 5 or more players, 3 Tesseracts are needed to win.",
-    "say": "You build a factory that turns Ore into Plates, {0.4}Spheres {0.4}and Tesseracts. {0.6}The first player to show 4 Tesseracts on their own turn wins. {0.6}With 5 or more players, {0.4}3 Tesseracts are needed to win."
+    "text": "You build a factory that turns Ore into Plates, Spheres, and Tesseracts. The first player to show 4 Tesseracts on their own turn wins. With 5 or more players, 3 Tesseracts are needed to win.",
+    "say": "You build a factory that turns Ore into Plates, {0.4}Spheres, {0.4}and Tesseracts. {0.6}The first player to show 4 Tesseracts on their own turn wins. {0.6}With 5 or more players, {0.4}3 Tesseracts are needed to win."
   },
   {
     "id": "intro.01.few",
-    "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 4 Tesseracts on their own turn wins.",
-    "say": "You build a factory that turns Ore into Plates, {0.4}Spheres {0.4}and Tesseracts. {0.6}The first player to show 4 Tesseracts on their own turn wins."
+    "text": "You build a factory that turns Ore into Plates, Spheres, and Tesseracts. The first player to show 4 Tesseracts on their own turn wins.",
+    "say": "You build a factory that turns Ore into Plates, {0.4}Spheres, {0.4}and Tesseracts. {0.6}The first player to show 4 Tesseracts on their own turn wins."
   },
   {
     "id": "intro.01.many",
-    "text": "You build a factory that turns Ore into Plates, Spheres and Tesseracts. The first player to show 3 Tesseracts on their own turn wins.",
-    "say": "You build a factory that turns Ore into Plates, {0.4}Spheres {0.4}and Tesseracts. {0.6}The first player to show 3 Tesseracts on their own turn wins."
+    "text": "You build a factory that turns Ore into Plates, Spheres, and Tesseracts. The first player to show 3 Tesseracts on their own turn wins.",
+    "say": "You build a factory that turns Ore into Plates, {0.4}Spheres, {0.4}and Tesseracts. {0.6}The first player to show 3 Tesseracts on their own turn wins."
   },
   {
     "id": "intro.02",
@@ -83,8 +83,8 @@
   },
   {
     "id": "intro.13",
-    "text": "Each factory needs one of every lower material: a Plate Factory takes Ore; a Sphere Factory takes Ore and a Plate; and a Tesseract Factory takes Ore, a Plate and a Sphere.",
-    "say": "Each factory needs one of every lower material: {0.7}a Plate Factory takes Ore; {0.7}a Sphere Factory takes Ore {0.4}and a Plate; {0.7}and a Tesseract Factory takes Ore, {0.4}a Plate {0.4}and a Sphere.",
+    "text": "Each factory needs one of every lower material: a Plate Factory takes Ore; a Sphere Factory takes Ore and a Plate; and a Tesseract Factory takes Ore, a Plate, and a Sphere.",
+    "say": "Each factory needs one of every lower material: {0.7}a Plate Factory takes Ore; {0.7}a Sphere Factory takes Ore {0.4}and a Plate; {0.7}and a Tesseract Factory takes Ore, {0.4}a Plate, {0.4}and a Sphere.",
     "cues": [
       "a Plate Factory takes",
       "a Sphere Factory takes",
@@ -134,8 +134,8 @@
   },
   {
     "id": "intro.21",
-    "text": "Materials are also what you pay with: their value buys belts, Teleporters, Mines and Leverage cards. Ore is worth 1.",
-    "say": "Materials are also what you pay with: {0.5}their value buys belts, {0.4}Teleporters, {0.4}Mines {0.4}and Leverage cards. {0.7}Ore is worth 1."
+    "text": "Materials are also what you pay with: their value buys belts, Teleporters, Mines, and Leverage cards. Ore is worth 1.",
+    "say": "Materials are also what you pay with: {0.5}their value buys belts, {0.4}Teleporters, {0.4}Mines, {0.4}and Leverage cards. {0.7}Ore is worth 1."
   },
   {
     "id": "intro.22",
@@ -192,13 +192,13 @@
   },
   {
     "id": "intro.31",
-    "text": "The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third Mine.",
-    "say": "The resource point gives material at the end of the round: {0.5}2 Ore on the first Mine, {0.5}1 Plate on the second {0.5}and 1 Sphere on the third Mine."
+    "text": "The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second, and 1 Sphere on the third Mine.",
+    "say": "The resource point gives material at the end of the round: {0.5}2 Ore on the first Mine, {0.5}1 Plate on the second, {0.5}and 1 Sphere on the third Mine."
   },
   {
     "id": "intro.32",
-    "text": "The upgrade point adds upgrades at the end of the round: 2 on the first Mine, 3 on the second and 4 on the third Mine. It also lets you claim one building. Apart from Leverage cards, this is the only way to claim another building.",
-    "say": "The upgrade point adds upgrades at the end of the round: {0.5}2 on the first Mine, {0.5}3 on the second {0.5}and 4 on the third Mine. {0.6}It also lets you claim one building. {0.6}Apart from Leverage cards, {0.4}this is the only way to claim another building."
+    "text": "The upgrade point adds upgrades at the end of the round: 2 on the first Mine, 3 on the second, and 4 on the third Mine. It also lets you claim one building. Apart from Leverage cards, this is the only way to claim another building.",
+    "say": "The upgrade point adds upgrades at the end of the round: {0.5}2 on the first Mine, {0.5}3 on the second, {0.5}and 4 on the third Mine. {0.6}It also lets you claim one building. {0.6}Apart from Leverage cards, {0.4}this is the only way to claim another building."
   },
   {
     "id": "intro.33",
@@ -258,8 +258,8 @@
   },
   {
     "id": "intro.42",
-    "text": "The simplest way to manufacture Tesseracts: two Plate Factories, a Sphere Factory and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.",
-    "say": "The simplest way to manufacture Tesseracts: {0.5}two Plate Factories, {0.5}a Sphere Factory {0.5}and a Tesseract Factory, {0.4}each feeding the next. {0.6}Belts bring Ore from the Mine where no exit touches.",
+    "text": "The simplest way to manufacture Tesseracts: two Plate Factories, a Sphere Factory, and a Tesseract Factory, each feeding the next. Belts bring Ore from the Mine where no exit touches.",
+    "say": "The simplest way to manufacture Tesseracts: {0.5}two Plate Factories, {0.5}a Sphere Factory, {0.5}and a Tesseract Factory, {0.4}each feeding the next. {0.6}Belts bring Ore from the Mine where no exit touches.",
     "cues": [
       "two Plate Factories",
       "a Sphere Factory",
@@ -274,8 +274,8 @@
   },
   {
     "id": "intro.44",
-    "text": "With Ore, a Plate and a Sphere in its inputs, the Tesseract Factory runs for 3 Power Tokens and makes a Tesseract.",
-    "say": "With Ore, {0.4}a Plate {0.4}and a Sphere in its inputs, {0.4}the Tesseract Factory runs for 3 Power Tokens {0.4}and makes a Tesseract."
+    "text": "With Ore, a Plate, and a Sphere in its inputs, the Tesseract Factory runs for 3 Power Tokens and makes a Tesseract.",
+    "say": "With Ore, {0.4}a Plate, {0.4}and a Sphere in its inputs, {0.4}the Tesseract Factory runs for 3 Power Tokens {0.4}and makes a Tesseract."
   },
   {
     "id": "intro.45",

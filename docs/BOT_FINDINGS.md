@@ -1,6 +1,6 @@
 # Bot findings: play styles, a tournament, and exploits
 
-> **2026-11-28, later: the lobby now offers three levels.** The Smart Bot studied below is now the **Hard Bot** (same id `greedy`, the same moves). The **Medium Bot** and **Easy Bot** are built on its procedure with human shortcomings; the play styles, Random Bot and the classic bot remain for the simulator and for older saves. How the levels differ and how strong each is (Hard beats Medium in 84% of 2-player games, Medium beats Easy in 78%, Hard beats Easy in 98%): [`SMART_BOT_LOG.md`, "Hard, Medium and Easy"](SMART_BOT_LOG.md#hard-medium-and-easy-2026-11-28-branch-wplevels).
+> **2026-11-28, later: the lobby now offers three levels.** The Smart Bot studied below is now the **Hard Bot** (same id `greedy`, the same moves). The **Medium Bot** and **Easy Bot** are built on its procedure with human shortcomings; the play styles, Random Bot, and the classic bot remain for the simulator and for older saves. How the levels differ and how strong each is (Hard beats Medium in 84% of 2-player games, Medium beats Easy in 78%, Hard beats Easy in 98%): [`SMART_BOT_LOG.md`, "Hard, Medium, and Easy"](SMART_BOT_LOG.md#hard-medium-and-easy-2026-11-28-branch-wplevels).
 
 This is for the designer. It holds three studies, newest first:
 
@@ -11,7 +11,7 @@ This is for the designer. It holds three studies, newest first:
 Words used in every section:
 
 - "95% CI" is the range the true rate very likely lies in (a 95% confidence interval, Wilson's method).
-- An even share is 50% at 2 players, 33% at 3 and 25% at 4. "x share" is a win rate divided by the even share, so 1.0 is exactly fair.
+- An even share is 50% at 2 players, 33% at 3, and 25% at 4. "x share" is a win rate divided by the even share, so 1.0 is exactly fair.
 - A **round** is every player's turn plus the round-end turns. A **turn** is one player's own turn (from the dice roll to the meeple); round-end turns are not counted.
 - A **mirror game** has the same bot in every seat, so only the seat differs.
 
@@ -19,18 +19,18 @@ The reports behind every table are in [`docs/bot-study/`](bot-study/). The first
 
 ## 2026-11-28: the game under rules v0.70
 
-Rules v0.70 (`RULES_CHANGES.md` #51–#58): a building's output feeds only its owner's buildings, a building has one owner, a building that loses its owner is emptied to the bank, Teleporters sit on one input each and cut belts off, and removed belts go back to the bank. The Smart Bot was rebuilt the night before and is now the strongest bot. Everything in this section was measured on 2026-11-28 on these rules; no rule, setting or bot was changed for it.
+Rules v0.70 (`RULES_CHANGES.md` #51–#58): a building's output feeds only its owner's buildings, a building has one owner, a building that loses its owner is emptied to the bank, Teleporters sit on one input each and cut belts off, and removed belts go back to the bank. The Smart Bot was rebuilt the night before and is now the strongest bot. Everything in this section was measured on 2026-11-28 on these rules; no rule, setting, or bot was changed for it.
 
 The runs were made with the bots as of commit cedb934. While they ran, `main` gained 7be48a2 (bots judge a Leverage card purchase on public knowledge only). Replaying R2 and R5 with that change: 1,199 of the 1,200 Smart Bot mirror games and 1,288 of the 1,500 play-style games came out identical, the styles bought 3% fewer cards, and every bot's win count moved by at most 6 games of 100–400. The findings below hold for the current bots.
 
 ### Summary
 
-1. **Game length has not changed.** A game takes a median of **22 rounds at 2 players, 21 at 3 and 20 at 4** (10th–90th percentile 16–26), that is about **42 / 60 / 76 turns** in all, or 19–22 turns per player. That holds whether Smart Bots, play-style bots or a mix sit at the table, and matches the old study (23 / 21 / 20 rounds). What the Smart Bot changes is *how* games end: among Smart Bots, **100% / 98% / 85%** of games end by four Tesseracts (2,400 games), against **94% / 80% / 57%** among play-style bots (2,700 games); the rest end on points when the stacks run out.
+1. **Game length has not changed.** A game takes a median of **22 rounds at 2 players, 21 at 3, and 20 at 4** (10th–90th percentile 16–26), that is about **42 / 60 / 76 turns** in all, or 19–22 turns per player. That holds whether Smart Bots, play-style bots, or a mix sit at the table, and matches the old study (23 / 21 / 20 rounds). What the Smart Bot changes is *how* games end: among Smart Bots, **100% / 98% / 85%** of games end by four Tesseracts (2,400 games), against **94% / 80% / 57%** among play-style bots (2,700 games); the rest end on points when the stacks run out.
 2. **Bonus Tesseracts make up 1.3–2.2 of the winner's 4 Tesseracts on average** (1.7–1.8 in the everyone-against-everyone run of 3,024 games; most with Smart Bots, fewest among play-style bots). The usual winning hand is **2 real Tesseracts + The Investor + Factory Empire** (44–61% of four-Tesseract wins). Among Smart Bots, **one game in four at 2 players (25%) and one in five at 3 players (19%) is won with a single real Tesseract plus all three bonuses.**
-3. **No single Bonus Tesseract is far out of line in strength.** In Smart Bot mirror games (the fairest comparison: same bot everywhere), the winner holds The Investor in 70 / 61 / 46% of games, Factory Empire in 79 / 60 / 44% and Belt Weaver in 53 / 61 / 50% (2 / 3 / 4 players). Holding any one of them goes with a win rate 2.2–3.9 times that of players without it (correlation, not cause). The strongest is **Factory Empire at 2 players** (winner holds it 79%, 95% CI 76–82).
+3. **No single Bonus Tesseract is far out of line in strength.** In Smart Bot mirror games (the fairest comparison: same bot everywhere), the winner holds The Investor in 70 / 61 / 46% of games, Factory Empire in 79 / 60 / 44%, and Belt Weaver in 53 / 61 / 50% (2 / 3 / 4 players). Holding any one of them goes with a win rate 2.2–3.9 times that of players without it (correlation, not cause). The strongest is **Factory Empire at 2 players** (winner holds it 79%, 95% CI 76–82).
 4. **Belt Weaver is the odd one out in how it is won.** Play-style bots, which do not plan for it, end with it in only 7–15% of games. Smart Bots, which plan for it, end with it in **67% / 89% / 91%** of games and take it early (round 10 / 7 / 6, earlier than Factory Empire at 3–4 players). Once taken it almost never changes hands (0.1–0.4 times a game, against 1.6–3.0 for The Investor and 1.1–2.2 for Factory Empire). It is the bonus that makes the one-real-Tesseract wins possible. Raising its chain from 8 to 10 belts (what-if, below) cuts how often it is held to 45 / 64 / 72% and makes games 0.3–0.7 rounds longer on average.
 5. **The Investor and Factory Empire are taken in practically every game** (95–100%), The Investor by round 5–6 and Factory Empire by round 8–10. The Investor is a race: it changes hands 1.5–5.7 times a game.
-6. **Seat order: no effect among play-style bots; a second-seat edge among Smart Bots.** In 900 mirror games per player count of the six styles the seats are within a few points of even. In 800 Smart Bot mirror games per player count the second player wins **55.3% at 2 players (95% CI 52–59), 40.5% at 3 (37–44) and 31.8% at 4 (29–35)**, and the fourth player at 4 only 18.9% (16–22). The edge runs through The Investor: identical bots reach Control Module 10 in the same round, and whoever has the first round-end turn in that round takes it (at 4 players the second seat is first to take it in 82% of games). A tie keeps it with its holder.
+6. **Seat order: no effect among play-style bots; a second-seat edge among Smart Bots.** In 900 mirror games per player count of the six styles the seats are within a few points of even. In 800 Smart Bot mirror games per player count the second player wins **55.3% at 2 players (95% CI 52–59), 40.5% at 3 (37–44), and 31.8% at 4 (29–35)**, and the fourth player at 4 only 18.9% (16–22). The edge runs through The Investor: identical bots reach Control Module 10 in the same round, and whoever has the first round-end turn in that round takes it (at 4 players the second seat is first to take it in 82% of games). A tie keeps it with its holder.
 7. **The new Smart Bot is the strongest bot by far**: in the everyone-against-everyone run it wins 85.7% / 74.9% / 56.2% (1.7 / 2.2 / 2.2 times its share). Of the six styles only the Bonus Hunter keeps up (85.7% / 61.4% / 31.9%); among the styles alone it still wins 1.6–1.9 times its share, as in the old study. The classic Smart Bot wins 4–7%.
 8. **The other levers.** Buying **Leverage cards** does not pay for any bot (the Smart Bot buys almost none; in mirror games card buyers win no more than the rest). **Buying a Mine** does not pay either: the buyer of Mine 2 or 3 wins at or below its share in every mirror set. Mine 2 enters play around round 4–7, Mine 3 around round 9–18, mostly dropped in when a stack runs out (bought in 17–50% of games). **Teleporters**: players who place none win more often; a Teleporter seems to be a repair for a poor layout, not a way to win. **Belts**: players who buy 4 or more belts win clearly more (they are the long-chain and Belt Weaver players). **The meeple** goes to a Mine's upgrade point (29–41%) or resource point (20–39%) in most turns; Sphere Factories get only 3–6%. **Power Tokens** are neither scarce nor piling up: a player starts a turn with about 5–6, 10–15% of turns start at the cap of 10, and at the end players hold 3–4 on average (a sixth to a third hold 0–1).
 9. **Nothing broken.** 10,974 games (13,374 with the what-ifs): no unfinished game, no refused move, no bot error, no claim onto another player's building. No strategy wins far above its share by doing something degenerate; the strongest lines are the bonus lines, which are intended (OQ-10).
@@ -98,7 +98,7 @@ Wins on points: the winner has a median of 62–78 resource points, the runner-u
 
 ### 3. Each Bonus Tesseract
 
-`src/engine/config.ts` lists three: **The Investor** (highest Control Module on a building, at least 10), **Belt Weaver** (longest belt chain, at least 8 belts) and **Factory Empire** (most buildings claimed, at least 6).
+`src/engine/config.ts` lists three: **The Investor** (highest Control Module on a building, at least 10), **Belt Weaver** (longest belt chain, at least 8 belts), and **Factory Empire** (most buildings claimed, at least 6).
 
 Measures, per Bonus Tesseract:
 - **Held at end**: share of games in which someone holds it when the game ends.
@@ -135,7 +135,7 @@ Measures, per Bonus Tesseract:
 | 4 | Factory Empire | 99.8% (99–100) | 38.3% (35–42) | 8 (7–10) | 0.95 | 38.4% (35–42) | 20.5% | 1.9 |
 | 4 | Belt Weaver | 14.6% (12–17) | 6.6% (5–8) | 6 (3–12) | 0.04 | 45.0% (37–54) | 24.2% | 1.9 |
 
-In the mixed tables (R1, R4, R5) the pattern is the same, with Belt Weaver held at the end of 12–21% (R1), 35–39% (R4, where one Smart Bot plays) and 7–14% (R5) of games. Holder win rates there are inflated by the stronger bots taking the bonuses (in R4 the holder of The Investor wins 95% of 2-player games), so the mirror tables above are the ones to compare.
+In the mixed tables (R1, R4, R5) the pattern is the same, with Belt Weaver held at the end of 12–21% (R1), 35–39% (R4, where one Smart Bot plays), and 7–14% (R5) of games. Holder win rates there are inflated by the stronger bots taking the bonuses (in R4 the holder of The Investor wins 95% of 2-player games), so the mirror tables above are the ones to compare.
 
 **Ranking and judgement.**
 - *Most decisive:* **Factory Empire**, mainly at 2 players (winner holds it 79%, lift 3.9 among Smart Bots; 75% and 3.2 among styles). At 3–4 players it is level with The Investor.
@@ -165,7 +165,7 @@ Compared with the old study: the Planner's 2-player second-seat edge (58.7%) is 
 
 ### 5. Who wins among the bots
 
-Everyone against everyone (R1): every table of distinct bots among the new Smart Bot, the six styles and the classic Smart Bot, every seat; 84 / 378 / 840 games per bot at 2 / 3 / 4 players.
+Everyone against everyone (R1): every table of distinct bots among the new Smart Bot, the six styles, and the classic Smart Bot, every seat; 84 / 378 / 840 games per bot at 2 / 3 / 4 players.
 
 | Bot | 2 players | 3 players | 4 players | x share (2 / 3 / 4) |
 |---|---|---|---|---|
@@ -266,7 +266,7 @@ Smart Bot mirror games on the same 400 seeds per player count as R2, with one bo
 
 `npm run sim -- …` with the command at the top of each report in `docs/bot-study/2026-11-28/`, then `npx vite-node docs/bot-study/2026-11-28/analyze.ts -- Label=file.json …` on the saved games for the tables.
 
-- New statistics collected for this study (`src/sim/tournament.ts`, `GameRecord.extra`): where each meeple went, Teleporters placed, belts bought, Power Tokens at each turn start and at the end, turns begun at the Power Token cap, Leverage cards played, belts on the board, buildings claimed and highest Control Module at the end. They only read the game. A before/after fingerprint of six seeded games (`fingerprint.ts`; `fingerprint-before.txt` and `fingerprint-after.txt`) is identical, so no game changed.
+- New statistics collected for this study (`src/sim/tournament.ts`, `GameRecord.extra`): where each meeple went, Teleporters placed, belts bought, Power Tokens at each turn start and at the end, turns begun at the Power Token cap, Leverage cards played, belts on the board, buildings claimed, and highest Control Module at the end. They only read the game. A before/after fingerprint of six seeded games (`fingerprint.ts`; `fingerprint-before.txt` and `fingerprint-after.txt`) is identical, so no game changed.
 - `--import` now loads the file by its plain path; before, a path with a space (this repo's folder) could not be loaded.
 - About 30 minutes of wall-clock time on 8 processes for all 13,374 games.
 
@@ -461,7 +461,7 @@ Games per cell: 24 / 36 / 48 for the challengers, 72 / 216 / 432 for the Planner
 | `--jobs 4` | Four processes. |
 | `--import file.ts` | Loads scripted lines or a variant. A variant changes an object or array tunable in place, for that run only. |
 
-- Each seating of a table replays the same seed: the same board, stacks and dice, which the runner rolls itself.
+- Each seating of a table replays the same seed: the same board, stacks, and dice, which the runner rolls itself.
 - The whole study took about 25 minutes of wall-clock time on four processes.
 - The scripted lines and variants are in `docs/bot-study/scripts/`. Each report in `docs/bot-study/` starts with its exact command.
 
@@ -489,7 +489,7 @@ Games per cell: 24 / 36 / 48 for the challengers, 72 / 216 / 432 for the Planner
 
 # 2026-11-28: the Smart Bot rebuilt
 
-The Smart Bot (lobby label "Smart Bot", id `greedy`, also the stand-in for a player who drops out) was rebuilt overnight. The full record of every attempt, with its command, numbers and decision, is in [`SMART_BOT_LOG.md`](SMART_BOT_LOG.md). The bot as it was is kept in the simulator only, as `greedy-classic`.
+The Smart Bot (lobby label "Smart Bot", id `greedy`, also the stand-in for a player who drops out) was rebuilt overnight. The full record of every attempt, with its command, numbers, and decision, is in [`SMART_BOT_LOG.md`](SMART_BOT_LOG.md). The bot as it was is kept in the simulator only, as `greedy-classic`.
 
 **How it was measured.** The bot under test sits alone at tables of the six play styles (one table per seed, cycled through every combination, every seat), and a candidate and the current bot play exactly the same games, so their difference is measured game by game. A change was kept only if the 95% interval of that paired difference lay wholly above zero over 1,080 game pairs. Four disjoint blocks of 100 seeds showed how noisy a single run is: the unchanged bot's 3-player win rate moved between 28.7% and 36.0% on seeds alone.
 

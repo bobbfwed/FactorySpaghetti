@@ -1,12 +1,12 @@
 # Trying Factory Spaghetti on your own devices
 
-About 30 minutes. You need an Android phone with Chrome, and a second device (another phone, a tablet or a computer). Open the game at its web address (the one ending in `/FactorySpaghetti/`). Button names below are the ones on screen.
+About 30 minutes. You need an Android phone with Chrome, and a second device (another phone, a tablet, or a computer). Open the game at its web address (the one ending in `/FactorySpaghetti/`). Button names below are the ones on screen.
 
-For every step: **do** it, check that the **expected** thing happens, and if it does not, **write down** the step number, which device, what you saw (a screenshot helps) and the version number shown at the bottom of the start menu.
+For every step: **do** it, check that the **expected** thing happens, and if it does not, **write down** the step number, which device, what you saw (a screenshot helps), and the version number shown at the bottom of the start menu.
 
 ## 1. Install and play offline (Android phone)
 
-1. Open the game in Chrome. *Expected:* the start menu shows **Install app** near the bottom. Tap it. *Expected:* the app installs and opens full screen, without an address bar, and the install hint is gone.
+1. Open the game in Chrome. *Expected:* the start menu shows **Install app** near the bottom. Tap it. *Expected:* the app installs under the name "Factory Spaghetti" (the phone may shorten a long name), opens full screen, without an address bar, and the install hint is gone.
 2. Leave the app open on the start menu for about 10 seconds, while online.
 3. Turn on airplane mode. Close the app completely, then open it from the home screen. *Expected:* the start menu appears.
 4. Tap **Host a game**. *Expected:* at once, a message that hosting needs an internet connection.
@@ -30,11 +30,11 @@ Use the phone on mobile data (wifi off) and the second device on home wifi.
 
 5. Leverage cards played: when device A plays a Leverage card from the hand, *expected:* device B shows a short notice on the table, "A's name played <card>: …" saying how it was used; device A shows none. On either device tap the discard pile beside the Leverage deck (its top card lies face up): a panel shows that card large, "Played by …" and how it was used, and below it the earlier plays of the game; tap one to see it large. **Close** goes back to the table exactly as it was. The Rules tab has the same panel under **Leverage cards played**.
 
-   Information cards: on device B, while it is A's turn, tap a building, a Mine, one of a Mine's two meeple points, a belt and the stacks. *Expected:* each opens a short card (on a phone just above the bottom sheet) saying what it is doing right now and how it works, with a small picture for buildings and a "Game guide: …" link that opens the guide at that part; a second tap on the same part closes it. Press **Don't show these again** on one: taps then only give the short notice, and **Information cards** in the game menu turns the cards back on.
+   Information cards: on device B, while it is A's turn, tap a building, a Mine, one of a Mine's two meeple points, a belt, and the stacks. *Expected:* each opens a short card (on a phone just above the bottom sheet) saying what it is doing right now and how it works, with a small picture for buildings and a "Game guide: …" link that opens the guide at that part; a second tap on the same part closes it. Press **Don't show these again** on one: taps then only give the short notice, and **Information cards** in the game menu turns the cards back on.
 
 6. Turn reminder: when it is device A's turn, put A down and do not touch it for 45 seconds. *Expected:* the edges of A's screen glow twice in A's colour, a soft three-note chime plays (if **Sound** is on in the game menu), the phone vibrates (if **Vibration** is on), "It's your turn" shows briefly at the top, and the browser tab's title starts with "Your turn". It comes again every 45 seconds until A touches the screen; device B shows nothing. Then switch A to another app or tab while it is A's turn: after 45 seconds the chime still plays. Turn **Turn reminder** off in A's game menu. *Expected:* no more glow or chime.
 
-7. The round end, taken together: play until the last turn of a round ends. *Expected:* both devices can make their round-end moves straight away (upgrade, run the meeple building, break materials down, **Done**) without waiting for each other; each device counts down its own time limit, and a move restarts only that device's countdown. If both players have a meeple on a Mine's upgrade point, the second player in the round-end order cannot claim a building until the first has claimed, spent those credits or pressed **Done**, and has no countdown while waiting. Let one device's countdown run out: only that player's round-end steps end. The next round starts when both have finished.
+7. The round end, taken together: play until the last turn of a round ends. *Expected:* both devices can make their round-end moves straight away (upgrade, run the meeple building, break materials down, **Done**) without waiting for each other; each device counts down its own time limit, and a move restarts only that device's countdown. If both players have a meeple on a Mine's upgrade point, the second player in the round-end order cannot claim a building until the first has claimed, spent those credits, or pressed **Done**, and has no countdown while waiting. Let one device's countdown run out: only that player's round-end steps end. The next round starts when both have finished.
 
 Write down: whether the chat button covers anything on either device, whether the reminder's glow or chime was too strong or too faint, how long joining took, and any error message word for word (it says whether the room was not found, the matchmaking service could not be reached, or the room was found but the devices could not connect).
 

@@ -36,7 +36,7 @@ import {
   legalFor, neededSets, nextMinePrice, paymentWithChange, pieceById, runBlock, runPreview, teleporterSpotFree,
 } from './info';
 import {
-  CARD_NAME, CARD_TEXT, MATERIAL_NAME, W, amountOf, materialList, pieceName, playerName, selectionLabel, supplyWords,
+  CARD_NAME, CARD_TEXT, MATERIAL_NAME, W, amountOf, andList, materialList, pieceName, playerName, selectionLabel, supplyWords,
 } from './words';
 import { cardDealFacts, claimWaitingFor, noClaimReason, roundEndFacts, roundEndNotes, tesseractWaitText, waitingLine, waitingMoves } from './roundEnd';
 import { skippedNote, skippedOn, skippedUpgrades } from './skipped';
@@ -2472,8 +2472,7 @@ function keptAfter(player: Player, prices: readonly number[]): { kept: string; l
   const pay = paymentWithChange(player.inventory, prices);
   if (!pay) return null;
   const held = [...MATERIALS].reverse().filter(m => pay.kept[m] > 0).map(m => amountOf(pay.kept[m], m));
-  const kept = held.length === 0 ? 'nothing'
-    : held.length === 1 ? held[0]! : `${held.slice(0, -1).join(', ')} and ${held[held.length - 1]!}`;
+  const kept = held.length === 0 ? 'nothing' : andList(held);
   return { kept, lost: pay.lost };
 }
 

@@ -194,7 +194,7 @@ export function joinErrorMessage(kind: JoinErrorKind, code: string | null, detai
     case 'broker-unreachable':
       return 'Could not reach the matchmaking service. Check your internet connection and try again.';
     case 'no-route':
-      return 'Found the room, but could not connect to the host. A router, firewall or VPN is usually in the way. '
+      return 'Found the room, but could not connect to the host. A router, firewall, or VPN is usually in the way. '
         + 'Try a different network (a phone on mobile data, for example), or open the network check page.';
     case 'timeout':
       return 'The connection timed out. Try again; if it keeps happening, open the network check page.';

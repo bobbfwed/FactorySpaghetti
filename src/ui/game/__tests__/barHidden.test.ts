@@ -76,7 +76,7 @@ describe('one flag for both ways of holding the phone', () => {
     expect(fk(phoneSheet(ctxFor(ui, true))).querySelector('.tg-sidegrab')!.getAttribute('aria-label')).toBe('Hide your tray');
     const up = fk(phoneSheet(ctxFor(ui, false)));
     expect(up.className).not.toContain('hidden');
-    expect(up.querySelector('.tg-grab')!.getAttribute('aria-label')).toBe('Open your tray, cards, log and rules');
+    expect(up.querySelector('.tg-grab')!.getAttribute('aria-label')).toBe('Open your tray, cards, log, and rules');
     expect(up.querySelector('.tg-sidegrab')).toBeNull();
   });
 

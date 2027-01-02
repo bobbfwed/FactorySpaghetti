@@ -20,6 +20,7 @@ import { buildingOwner, lossIfModuleLeaves } from '../engine/rules/ownership';
 import { BUILDING_NAME, MATERIAL_NAME, STACK_ORDINAL, pieceName, teleporterSpot } from './describe';
 import { mineDropText, waitingMineLabel } from './mineDrop';
 import { whereWords } from './where';
+import { listWords } from '../text/listWords';
 
 /** One Leverage card that went onto the discard pile. */
 export interface CardPlay {
@@ -62,10 +63,6 @@ function matCount(m: Material, n: number): string {
   return m === 'ore' ? `${n} Ore` : cnt(n, MATERIAL_NAME[m], `${MATERIAL_NAME[m]}s`);
 }
 
-/** "a, b and c". */
-function listWords(items: readonly string[]): string {
-  return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]!}`;
-}
 
 /** A text cut to CARD_HOW_MAX characters (code points), ending in "…" when cut. */
 export function clipHow(text: string): string {

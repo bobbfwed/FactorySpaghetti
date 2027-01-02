@@ -333,8 +333,8 @@ export function phoneSheet(ctx: Ctx): HTMLElement {
       }, h('span', { class: 'bar' })));
   }
   const grab = ctx.landscape ? null : h('button', {
-    class: 'tg-grab', title: open ? 'Pull down' : 'Pull up for your tray, cards, log and rules',
-    attrs: { 'aria-expanded': String(open), 'aria-label': open ? 'Close your tray' : 'Open your tray, cards, log and rules', 'data-grab': '1', 'data-sheetdrag': 'handle' },
+    class: 'tg-grab', title: open ? 'Pull down' : 'Pull up for your tray, cards, log, and rules',
+    attrs: { 'aria-expanded': String(open), 'aria-label': open ? 'Close your tray' : 'Open your tray, cards, log, and rules', 'data-grab': '1', 'data-sheetdrag': 'handle' },
     onclick: toggle,
   }, h('span', { class: 'bar' }));
   // Sideways: a handle on the panel's left edge hides the panel to a strip at the right edge, and

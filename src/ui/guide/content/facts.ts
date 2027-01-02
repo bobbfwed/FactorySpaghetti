@@ -10,6 +10,7 @@ import {
 } from '../../../engine/config';
 import { BUILDING_NAME, CARD_NAME, MATERIAL_NAME } from '../../../session/describe';
 import { THEMES } from '../../../themes';
+import { listWords } from '../../../text/listWords';
 
 export { CARD_NAME, MATERIAL_NAME, BUILDING_NAME };
 
@@ -33,11 +34,7 @@ export function count(n: number, one: string, many = `${one}s`): string {
 /** The names of the 3D looks, which close off what connects to nothing: "**A** and **B**". */
 export const looks3D = (): string => listWords(THEMES.filter(t => t.kind === 'solid').map(t => `**${t.name}**`));
 
-/** "a, b and c" (or "a, b or c"). */
-export function listWords(items: readonly string[], conj: 'and' | 'or' = 'and'): string {
-  if (items.length <= 1) return items[0] ?? '';
-  return `${items.slice(0, -1).join(', ')} ${conj} ${items[items.length - 1]}`;
-}
+export { listWords };
 
 /** Ordinal words for Mines and stacks: "first", "second", "third". */
 export const ORDINAL = ['first', 'second', 'third', 'fourth'] as const;

@@ -39,7 +39,7 @@ describe('the words', () => {
     const { introWaitText, startNowQuestion, START_ALONE_QUESTION } = await import('../gameStart');
     expect(introWaitText(['Bea'])).toBe('Waiting for Bea to finish the introduction');
     expect(introWaitText(['Bea', 'Cal'])).toBe('Waiting for Bea and Cal to finish the introduction');
-    expect(introWaitText(['Bea', 'Cal', 'Dan'])).toBe('Waiting for Bea, Cal and Dan to finish the introduction');
+    expect(introWaitText(['Bea', 'Cal', 'Dan'])).toBe('Waiting for Bea, Cal, and Dan to finish the introduction');
     expect(startNowQuestion(['Bea', 'Cal'])).toBe('Start the game now? Bea and Cal are still watching the introduction.');
     expect(startNowQuestion(['Bea'])).toBe('Start the game now? Bea is still watching the introduction.');
     expect(startNowQuestion([])).toBe(START_ALONE_QUESTION);

@@ -181,7 +181,7 @@ const RESOURCE_WORDS = spokenList(MINE_RESOURCE_REWARDS.map((r, i, all) => `${am
 const UPGRADE_WORDS = spokenList(MINE_UPGRADE_REWARDS.map((n, i, all) => `${n} ${onMine(i, all.length)}`), ITEM);
 
 /** The chain from Ore to Tesseract (RULES.md "Factories (recipes)": each factory's first recipe). */
-export const CHAIN_CAPTION = `Each factory needs one of every lower material: ${LONG}a Plate Factory takes Ore; ${LONG}a Sphere Factory takes Ore ${BRIEF}and a Plate; ${LONG}and a Tesseract Factory takes Ore, ${BRIEF}a Plate ${BRIEF}and a Sphere.`;
+export const CHAIN_CAPTION = `Each factory needs one of every lower material: ${LONG}a Plate Factory takes Ore; ${LONG}a Sphere Factory takes Ore ${BRIEF}and a Plate; ${LONG}and a Tesseract Factory takes Ore, ${BRIEF}a Plate, ${BRIEF}and a Sphere.`;
 /**
  * A higher-value material in a lower one's place: only materials below what the factory makes
  * (so no factory takes its own product and a Tesseract is never an input). The two examples are
@@ -230,12 +230,12 @@ const SCENES: readonly IntroScene[] = [
     title: 'The goal',
     steps: [{
       caption: goalCaption('any'),
-      alt: `Ore, a Plate, a Sphere and a Tesseract in a row, and ${USUAL_TESSERACTS_TO_WIN} Tesseract marks.`,
+      alt: `Ore, a Plate, a Sphere, and a Tesseract in a row, and ${USUAL_TESSERACTS_TO_WIN} Tesseract marks.`,
       flat: { k: 'goal' },
       // In a game of known size, only its own number of Tesseracts (winning.ts).
       variants: {
-        few: { caption: goalCaption('few'), alt: `Ore, a Plate, a Sphere and a Tesseract in a row, and ${toWinOf('few')} Tesseract marks.` },
-        many: { caption: goalCaption('many'), alt: `Ore, a Plate, a Sphere and a Tesseract in a row, and ${toWinOf('many')} Tesseract marks.` },
+        few: { caption: goalCaption('few'), alt: `Ore, a Plate, a Sphere, and a Tesseract in a row, and ${toWinOf('few')} Tesseract marks.` },
+        many: { caption: goalCaption('many'), alt: `Ore, a Plate, a Sphere, and a Tesseract in a row, and ${toWinOf('many')} Tesseract marks.` },
       },
     }],
   },
@@ -608,12 +608,12 @@ const SCENES: readonly IntroScene[] = [
       },
       {
         caption: `The resource point gives material at the end of the round: ${ITEM}${RESOURCE_WORDS}.`,
-        alt: `Blue's meeple goes on the resource point, the round ends and ${amountWords(MINE_RESOURCE_REWARDS[0]!)} fly to Blue.`,
+        alt: `Blue's meeple goes on the resource point, the round ends, and ${amountWords(MINE_RESOURCE_REWARDS[0]!)} fly to Blue.`,
         parts: [{ moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 0 } }, { act: { type: 'END_TURN' } }] }],
       },
       {
         caption: `The upgrade point adds upgrades at the end of the round: ${ITEM}${UPGRADE_WORDS}. It also lets you claim one building. Apart from Leverage cards, ${BRIEF}this is the only way to claim another building.`,
-        alt: `Another round: Blue's meeple goes on the upgrade point, the round ends and Blue has ${FIRST_MINE_UPGRADES} upgrades: 1 for the Mine on the board and ${MINE_UPGRADE_REWARDS[0]} from the upgrade point.`,
+        alt: `Another round: Blue's meeple goes on the upgrade point, the round ends, and Blue has ${FIRST_MINE_UPGRADES} upgrades: 1 for the Mine on the board and ${MINE_UPGRADE_REWARDS[0]} from the upgrade point.`,
         parts: [{ jump: MEEPLE_START, moves: [{ act: { type: 'PLACE_MEEPLE', pieceId: 'mine-1', slotIndex: 1 } }, { act: { type: 'END_TURN' } }] }],
       },
     ],
@@ -756,12 +756,12 @@ const SCENES: readonly IntroScene[] = [
     steps: [
       {
         caption: STRATEGY_LINE_CAPTION,
-        alt: 'Beside the Mine two Plate Factories, a Sphere Factory and a Tesseract Factory of Blue\'s are placed one after another, then five belts; Ore flows into every input that needs it.',
+        alt: 'Beside the Mine two Plate Factories, a Sphere Factory, and a Tesseract Factory of Blue\'s are placed one after another, then five belts; Ore flows into every input that needs it.',
         parts: STRATEGY_BUILD,
       },
       {
         caption: STRATEGY_RUN_CAPTION,
-        alt: `Red rolls a ${STRATEGY_MODULES.pfa}, a ${STRATEGY_MODULES.pfb} and a ${STRATEGY_MODULES.sf}: Blue runs each Plate Factory and the Sphere Factory in turn, and the Plates and the Sphere move on into the next inputs.`,
+        alt: `Red rolls a ${STRATEGY_MODULES.pfa}, a ${STRATEGY_MODULES.pfb}, and a ${STRATEGY_MODULES.sf}: Blue runs each Plate Factory and the Sphere Factory in turn, and the Plates and the Sphere move on into the next inputs.`,
         parts: [
           { turnTo: { seat: 1, phase: 'roll' }, moves: [{ act: { type: 'ROLL_DICE', rolls: [STRATEGY_MODULES.pfa] } }] },
           { moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pfa', ownerId: 0 }, seat: 0 }] },

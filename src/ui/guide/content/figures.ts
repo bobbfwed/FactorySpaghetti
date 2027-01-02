@@ -37,7 +37,7 @@ export const MATERIALS_FIGURE: FigureBlock = {
 
 export const BOARD_PIECES_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: 'The five kinds of six-sided board piece: Plate Factory, Sphere Factory, Tesseract Factory, Power Plant and blank tile.',
+  alt: 'The five kinds of six-sided board piece: Plate Factory, Sphere Factory, Tesseract Factory, Power Plant, and blank tile.',
   caption: 'The six-sided board pieces. Factories and Power Plants are buildings.',
   show: {
     kind: 'lineup', items: [
@@ -254,7 +254,7 @@ export function freeSpaces(pieces: readonly ScenePiece[]): { q: number; r: numbe
 
 export const MINE_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: 'The first Mine, with markers on an ore exit of its larger half, an ore exit of its smaller half, its resource point and its upgrade point.',
+  alt: 'The first Mine, with markers on an ore exit of its larger half, an ore exit of its smaller half, its resource point, and its upgrade point.',
   caption: 'The first Mine. Ore leaves it where the ways out reach its edge.',
   show: {
     kind: 'scene',
@@ -271,7 +271,7 @@ export const MINE_FIGURE: FigureBlock = {
 
 export const FACTORY_TILE_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: 'A Sphere Factory claimed with Control Module 6, holding Ore and a Plate in its input and a Sphere in its output, with markers on the input, the output, a connection point for belts and the Control Module.',
+  alt: 'A Sphere Factory claimed with Control Module 6, holding Ore and a Plate in its input and a Sphere in its output, with markers on the input, the output, a connection point for belts, and the Control Module.',
   caption: 'A Sphere Factory, claimed by Blue, with a full input and a finished Sphere in its output.',
   show: {
     kind: 'scene',
@@ -397,7 +397,7 @@ export const TELEPORTER_FIGURE: FigureBlock = {
     },
     callouts: [
       { mark: '1', at: { piece: 'sf', teleporter: 'output' }, text: 'On the output: whatever the Sphere Factory makes goes straight into your materials.' },
-      { mark: '2', at: { piece: 'sf', teleporter: 'input', slot: 0 }, text: 'On input 1: when the Sphere Factory runs, you may hand over a material of yours for this input. Belts, touching pieces and Mines no longer fill it.' },
+      { mark: '2', at: { piece: 'sf', teleporter: 'input', slot: 0 }, text: 'On input 1: when the Sphere Factory runs, you may hand over a material of yours for this input. Belts, touching pieces, and Mines no longer fill it.' },
       { mark: '3', at: { piece: 'bl', point: 7 }, text: 'Input 2 has no teleporter: the belt still brings it Plates from the Plate Factory.' },
     ],
     icon: 'teleporter',

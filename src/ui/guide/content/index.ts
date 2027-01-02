@@ -23,7 +23,7 @@ export const GUIDE: Guide = {
     { title: 'Start here', topics: ['goal', 'table', 'screen', 'starting'] },
     { title: 'Your turn', topics: ['turn', 'step-place', 'step-roll', 'step-actions', 'step-meeple', 'round-end'] },
     { title: 'Running your factory', topics: ['claiming', 'production', 'factories', 'moving', 'belts', 'teleporters', 'bank'] },
-    { title: 'Cards, Mines and winning', topics: ['cards', 'mines', 'bonuses', 'winning'] },
+    { title: 'Cards, Mines, and winning', topics: ['cards', 'mines', 'bonuses', 'winning'] },
     { title: 'Playing online', topics: ['online'] },
     { title: 'Changes', topics: ['changes'] },
   ],

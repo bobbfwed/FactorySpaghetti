@@ -87,7 +87,7 @@ export const JOIN_ERROR_TEXT: Record<JoinErrorKind, string> = {
   'no-room': 'No game with that room code is open.',
   'broker-unreachable': 'Could not reach the matchmaking service. Check the internet connection and try again.',
   'no-route': 'Found the room, but the two browsers could not reach each other. This usually means a router, '
-    + 'firewall or VPN is in the way, or both players are on the same wifi without a relay. Try another network '
+    + 'firewall, or VPN is in the way, or both players are on the same wifi without a relay. Try another network '
     + '(a phone on mobile data, for example).',
   'code-taken': 'That room code is already in use.',
   timeout: 'The connection timed out.',

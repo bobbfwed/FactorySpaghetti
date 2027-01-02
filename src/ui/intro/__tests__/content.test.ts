@@ -207,7 +207,7 @@ describe('what the captions say is what the engine does', () => {
     expect(MATERIAL_VALUES).toEqual({ ore: 1, plate: 3, sphere: 7, tesseract: 23 });
     const caps = intro.steps.filter(s => s.sceneId === 'values').map(s => s.caption);
     expect(caps[0]).toContain(`worth ${MATERIAL_VALUES.ore}`);
-    expect(caps[0]).toContain('their value buys belts, Teleporters, Mines and Leverage cards');
+    expect(caps[0]).toContain('their value buys belts, Teleporters, Mines, and Leverage cards');
     expect(caps[1]).toContain(`worth ${MATERIAL_VALUES.plate}`);
     expect(caps[2]).toContain(`worth ${MATERIAL_VALUES.sphere}`);
     expect(caps[3]).toContain(`worth ${MATERIAL_VALUES.tesseract}`);
@@ -318,9 +318,9 @@ describe('what the captions say is what the engine does', () => {
     expect(mayStillClaim(a, 0)).toBe(false);
     const caps = intro.steps.filter(s => s.sceneId === 'meeple').map(s => s.caption);
     expect(MINE_RESOURCE_REWARDS.map(x => x.amount)).toEqual([2, 1, 1]);
-    expect(caps[1]).toBe('The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second and 1 Sphere on the third Mine.');
+    expect(caps[1]).toBe('The resource point gives material at the end of the round: 2 Ore on the first Mine, 1 Plate on the second, and 1 Sphere on the third Mine.');
     expect(MINE_UPGRADE_REWARDS).toEqual([2, 3, 4]);
-    expect(caps[2]).toBe('The upgrade point adds upgrades at the end of the round: 2 on the first Mine, 3 on the second and 4 on the third Mine. It also lets you claim one building. Apart from Leverage cards, this is the only way to claim another building.');
+    expect(caps[2]).toBe('The upgrade point adds upgrades at the end of the round: 2 on the first Mine, 3 on the second, and 4 on the third Mine. It also lets you claim one building. Apart from Leverage cards, this is the only way to claim another building.');
   });
 
   it('up to 3 Control Modules on one building, right after the upgrade point: each is the claim of a round, any of the numbers runs it, a fourth is refused', () => {

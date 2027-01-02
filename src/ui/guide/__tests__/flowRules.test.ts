@@ -29,7 +29,7 @@ describe('a teleporter cuts its buffer off from belts and direct contact (#53)',
   it('Teleporters says so, and the change is listed', () => {
     const t = text('teleporters');
     expect(t).toContain('never down a belt or into a touching input, even while it waits because you are at your limit');
-    expect(t).toContain('An input with a teleporter takes nothing from a Mine, a belt or a touching output');
+    expect(t).toContain('An input with a teleporter takes nothing from a Mine, a belt, or a touching output');
     expect(titles()).toContain('A teleporter cuts its input or output off');
   });
 });

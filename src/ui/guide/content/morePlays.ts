@@ -40,7 +40,7 @@ export const PRODUCTION_PLAY: PlayExample = {
       ],
     },
     {
-      caption: `Blue runs the Plate Factory: ${FACTORY_POWER_COST.plate} Power Token, the Ore is used up and a Plate comes out. The Mine fills the input with Ore again.`,
+      caption: `Blue runs the Plate Factory: ${FACTORY_POWER_COST.plate} Power Token, the Ore is used up, and a Plate comes out. The Mine fills the input with Ore again.`,
       moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pf', ownerId: 0 } }],
     },
     {
@@ -86,7 +86,7 @@ export const POWER_PLANTS_PLAY: PlayExample = {
 };
 
 export const POWER_PLANTS_PLAY_FIGURE = play(
-  'Four Power Plants with Control Module 3, one empty and the others holding an Ore, a Plate and a Sphere. A 3 is rolled: each runs, uses what it holds, and its owner\'s Power Tokens go up by what that material gives.',
+  'Four Power Plants with Control Module 3, one empty and the others holding an Ore, a Plate, and a Sphere. A 3 is rolled: each runs, uses what it holds, and its owner\'s Power Tokens go up by what that material gives.',
   'The more valuable the material in its input, the more Power Tokens a Power Plant gives.',
   POWER_PLANTS_PLAY,
 );

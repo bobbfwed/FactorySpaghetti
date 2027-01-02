@@ -1,6 +1,6 @@
 # Piece models (milestone N4)
 
-The game's 3D pieces are made from the designer's own print file, so they have the same shapes and colours as the printed set. A script reads the print file (`.3mf`), simplifies each piece and writes small web models (`.glb`) to `public/models/`, plus `public/models/manifest.json` describing them.
+The game's 3D pieces are made from the designer's own print file, so they have the same shapes and colours as the printed set. A script reads the print file (`.3mf`), simplifies each piece, and writes small web models (`.glb`) to `public/models/`, plus `public/models/manifest.json` describing them.
 
 ![All pieces](gallery.png)
 
@@ -28,10 +28,10 @@ To see the result: `npx vite`, then open `/tools/gallery/index.html` (views: `?v
 | `tools/convert-3mf.mjs` | The converter (Node, no browser). |
 | `tools/pieces.config.json` | Which pieces to export: source file, which item on the print plate, triangle budget, special handling. |
 | `tools/piece-theme.json` | Colour of every material name, taken from the print file's filament list. |
-| `tools/lib/threemf.mjs` | Reads `.3mf` zips: model XML (including Bambu Studio's multi-file layout), transforms, part names and filament numbers from `Metadata/model_settings.config`, filament colours from `Metadata/project_settings.config`. |
+| `tools/lib/threemf.mjs` | Reads `.3mf` zips: model XML (including Bambu Studio's multi-file layout), transforms, part names, and filament numbers from `Metadata/model_settings.config`, filament colours from `Metadata/project_settings.config`. |
 | `tools/lib/paint.mjs` | Decodes Bambu Studio per-triangle colour painting (`paint_color`). |
 | `tools/lib/mesh.mjs` | Welding, simplification (meshoptimizer), normals, winding check. |
-| `tools/inspect-3mf.mjs` | Lists the items, parts, sizes and colours inside a `.3mf`. |
+| `tools/inspect-3mf.mjs` | Lists the items, parts, sizes, and colours inside a `.3mf`. |
 | `tools/gallery/` | The gallery page used for the screenshots above. |
 
 ## What the models look like to the game
@@ -41,7 +41,7 @@ To see the result: `npx vite`, then open `/tools/gallery/index.html` (views: `?v
 - **Hex tiles** lie in the XZ plane, pointy-top: flat sides face ±X (68.8 mm across flats), corners at ±Z. **Mines** are two hexes side by side along X; the hex centres are at x = −34.4 (the rayed hex) and x = +34.4.
 - **One mesh primitive per colour**, each with a named material. Normals are split at edges sharper than 35°, so flat faces and engraved edges stay crisp.
 - **Belt:** the file has it as printed: a flat chain 1.5 mm thick along Z (arrowhead at −Z, notched tail at +Z), with a D-shaped peg 3.8 mm tall standing *up* from each end (peg centres at z ≈ −31.9 and +31.7). On the table the game turns it over (a rotation about its length, not a mirror), so the pegs point down into the D-shaped holes of the tile it lies on and the chain face is up. Each end (peg and tab) stays rigid with its peg centred on the hole; only the chain between the pegs bends along the curve. The tabs are drawn reaching 1.6 mm past the tile edge (the print reaches about 0.5 mm) so belts meeting at a shared edge overlap and read as one chain (`scene.ts` `bendBeltItems`, `layout.ts` `BELT_SPILL`).
-- **`player` material:** belts, meeple, Control Module tile and teleporter. The game tints it with the owner's colour; the file holds a neutral grey placeholder.
+- **`player` material:** belts, meeple, Control Module tile, and teleporter. The game tints it with the owner's colour; the file holds a neutral grey placeholder.
 - **Teleporter:** an arched block lying along X, with the round swirl-shaped portal recessed into its +X end and a 0.7 mm foot (11.7 × 6.4 mm) under the portal end, kept as printed. The recess is centred 5.084 mm up on the end face (x = 7.5), radius 4.384 mm (`layout.ts` `PORTAL`, checked against the geometry by `teleporter.test.ts`). The table draws the piece at 0.75 scale on its own stub, its nearest back corner 1.2 mm in from the tile edge, lying along the stub's printed black line (`layout.ts` `STUB_LINES`: the slanted stubs measured from the `inlay-black` part of the tile models) with the portal facing the building, and the stub's material beside it (`layout.ts` `teleporterPlacement`, `teleportedMaterialWorld`); when a Teleporter lands on a stub that holds material, the material slides aside (`transition.ts` `slide`). Over the recess the game draws a glowing, slowly swirling rainbow disc that the print does not have (`src/table/portal.ts`, the owner's decision of 2026-11-27); still pictures (the guide, the gallery) show one fixed frame of it, and the game menu's "Moving Teleporter portals" switch (`src/ui/portalPref.ts`) keeps it still on the table. The gallery's isometric views turn the piece 60° so the portal faces their camera.
 - No compression extensions are used, so `GLTFLoader` loads the files with no extra decoders.
 
@@ -112,6 +112,6 @@ Nothing was guessed by eye. Some choices were made on top of the file's data:
 
 ## How it was checked
 
-- The tiles were rendered top-down and compared with `docs/reference/current-*.png`. The input stubs are on the left and the output on the right. Plate, Sphere and Tesseract Factories have 1, 2 and 3 inputs and 1, 2 and 3 bolts. The power plant has a bolt with "+". Mine 1 has the two curved tracks. Mines 2 and 3 have the parallelogram and circle icons, with three and four stacked squares. The layout matches the renders exactly, so nothing is mirrored.
+- The tiles were rendered top-down and compared with `docs/reference/current-*.png`. The input stubs are on the left and the output on the right. Plate, Sphere, and Tesseract Factories have 1, 2, and 3 inputs and 1, 2, and 3 bolts. The power plant has a bolt with "+". Mine 1 has the two curved tracks. Mines 2 and 3 have the parallelogram and circle icons, with three and four stacked squares. The layout matches the renders exactly, so nothing is mirrored.
 - The tiles show their 12 half-round holes. Nothing is inside-out or lying on its side.
 - Sizes are in proportion: the meeple is 18 mm against a 68.8 mm tile, about a quarter.

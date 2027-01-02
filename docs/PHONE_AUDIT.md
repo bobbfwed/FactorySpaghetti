@@ -1,7 +1,7 @@
 # Phone audit (Android, from the browser)
 
 Done 28 Nov 2026 on branch `wp/phone`. How it was checked: headless Chrome (Playwright) with touch emulation and an Android user agent, at
-360 x 640, 390 x 844 and 412 x 915 (device pixel ratio 2 to 3), landscape 844 x 390, and desktop
+360 x 640, 390 x 844, and 412 x 915 (device pixel ratio 2 to 3), landscape 844 x 390, and desktop
 1440 x 900. Every tappable thing was measured with `getBoundingClientRect`, checked for being
 covered with `elementFromPoint` at its centre, the page for horizontal scroll, and visible text for
 sizes under 12 px. Deep game states were built by playing with bots and then editing the room and
@@ -10,7 +10,7 @@ loading it as a save (scripts kept outside the repo). Safe-area insets were emul
 field had focus.
 
 Severity: **High** = a phone player cannot do or read something important; **Medium** = hard,
-hidden, cut off or misleading; **Low** = small, cosmetic, or desktop-only. Screenshot names are
+hidden, cut off, or misleading; **Low** = small, cosmetic, or desktop-only. Screenshot names are
 `<name>-<viewport>-before.png` / `-after.png` in `.claude/reports/screenshots/phone/`.
 
 | # | Screen / state | Viewport | What was wrong | Severity | Status | Screenshots |
@@ -19,7 +19,7 @@ hidden, cut off or misleading; **Low** = small, cosmetic, or desktop-only. Scree
 | F2 | Game, toast | phones | The toast (fixed at 122 px from the top) covered the "Rolled" chip for 4.5 s. | Medium | fixed: placed below the top-left stack | `toast-roll` |
 | F3 | Game, taking back belts | all | The button said "Undo belts"; the bank entry and the guide say "Take back this turn's belts". | Medium | fixed: one name (the bank entry's) | `undo-belts-sheet` |
 | F4 | Game, a route that cannot be laid now | all | The route's key still said "N from your supply" and the route was drawn in the player's colour. | Medium | fixed: all of it is "for a later turn"; test | (view test `routeCancel.test.ts`) |
-| F5 | Game, phone sheet, actions step | phones | "Lay a belt", Teleporters and the bank lived only in the pulled-up sheet; the collapsed sheet gave no hint. Pulled up, the bank was the last thing in the Tray tab, below the fold. | Medium | fixed: "Lay a belt" and "Tray & bank" buttons in the collapsed sheet during my actions step; bank moved right under the components | `turn-actions`, `sheet-tray`, `sheet-tray-bank` |
+| F5 | Game, phone sheet, actions step | phones | "Lay a belt", Teleporters, and the bank lived only in the pulled-up sheet; the collapsed sheet gave no hint. Pulled up, the bank was the last thing in the Tray tab, below the fold. | Medium | fixed: "Lay a belt" and "Tray & bank" buttons in the collapsed sheet during my actions step; bank moved right under the components | `turn-actions`, `sheet-tray`, `sheet-tray-bank` |
 | F6 | Game, Remove a belt | all | With two of my belts crossing on one tile, both kept glowing after one was chosen, so it was not clear which one would go. | Medium | fixed: only the chosen belt glows; the other still answers a tap; test | `remove-belt-chosen-390` |
 | F7 | Game, opponent's details | landscape | The panel ran off the bottom and could not be scrolled. | Medium | fixed: scrolls inside the screen | `seat-details-land` |
 | F8 | Game, sheet Tray tab | 360 | "Lay a belt 5": the count spilled over the Remove button; "Place a telepor…" cut. | Low | fixed: the labels wrap | `sheet-tray-360` |
@@ -59,13 +59,13 @@ hidden, cut off or misleading; **Low** = small, cosmetic, or desktop-only. Scree
 ## Installed-app checks
 
 - Manifest (`public/manifest.webmanifest`): name, short name, `display: standalone`, `orientation: any`,
-  theme and background `#141416`, icons 192, 512 and a 512 maskable icon. Nothing wrong found.
+  theme and background `#141416`, icons 192, 512, and a 512 maskable icon. Nothing wrong found.
 - Viewport meta: `width=device-width, initial-scale=1, viewport-fit=cover`; page zoom is not blocked
   (good for reading the menu), and the game screen stops browser zoom and pull-to-refresh by itself
   (`touch-action: none`, `overscroll-behavior: none`); the lobby and replay screens also stop
   pull-to-refresh.
 - Safe areas: with a 47 px notch and 34 px gesture bar emulated (portrait) and 47 px side insets
-  (landscape), the menu, lobby and game keep every control inside the safe area.
+  (landscape), the menu, lobby, and game keep every control inside the safe area.
 - Text selection: the game screen is not selectable except the log and rules text, which can be copied.
 - Keyboard: the room-code field moves focus to "Join a game" after the fifth letter, so the keyboard
   closes by itself; the menu page scrolls, so the browser can bring the field into view.

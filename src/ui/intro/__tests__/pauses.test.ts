@@ -14,7 +14,7 @@ describe('the pauses in a caption', () => {
     expect(said('One. Two! {0.7}Three.')).toBe('One. {0.6}Two! {0.7}Three.');
     expect(said('One sentence.')).toBeNull();
     for (const n of [1, 2, 3, 4]) { const xs = ['a', 'b', 'c', 'd'].slice(0, n); expect(shown(spokenList(xs))).toBe(listWords(xs)); }
-    expect(spokenList(['a', 'b', 'c'])).toBe(`a, ${BRIEF}b ${BRIEF}and c`);
+    expect(spokenList(['a', 'b', 'c'])).toBe(`a, ${BRIEF}b, ${BRIEF}and c`);
   });
 
   it('no version of the introduction shows a mark, in its captions or its descriptions', () => {

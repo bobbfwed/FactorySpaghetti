@@ -55,7 +55,7 @@ export const FIRST_CLAIMS_PLAY: PlayExample = {
 
 export const FIRST_CLAIMS_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: 'A starting board for three players. In turn, Green, Blue and Red each put Control Module 3 on a Plate Factory; then Red, Blue and Green each put Control Module 2 on a Power Plant.',
+  alt: 'A starting board for three players. In turn, Green, Blue, and Red each put Control Module 3 on a Plate Factory; then Red, Blue, and Green each put Control Module 2 on a Power Plant.',
   caption: 'The first claims on a starting board for three players: Plate Factories in turn order, then Power Plants in the reverse order.',
   show: { kind: 'play', play: FIRST_CLAIMS_PLAY },
 };
@@ -97,7 +97,7 @@ export const PLACE_PLAY: PlayExample = {
 
 export const PLACE_PLAY_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: 'A starting board for three players with stack 1 beside it. Green\'s piece, a Sphere Factory, is turned over, travels to a free space and is placed; then Blue places a Plate Factory on another free space.',
+  alt: 'A starting board for three players with stack 1 beside it. Green\'s piece, a Sphere Factory, is turned over, travels to a free space, and is placed; then Blue places a Plate Factory on another free space.',
   caption: 'Two turns\' pieces: each is turned over, may go on any glowing space, and is placed.',
   show: { kind: 'play', play: PLACE_PLAY },
 };
@@ -129,11 +129,11 @@ export const ROLL_PLAY: PlayExample = {
   side: { player: 0, roll: true, holdings: [0, 1] },
   steps: [
     {
-      caption: '**Blue** rolls two dice, one for each Mine: 3 and 4 make **7**. Red\'s Power Plant has Control Module 7: it runs at once, uses its Ore and gives Red ' + `${POWER_PLANT_MATERIAL_YIELD.ore} Power Tokens.`,
+      caption: '**Blue** rolls two dice, one for each Mine: 3 and 4 make **7**. Red\'s Power Plant has Control Module 7: it runs at once, uses its Ore, and gives Red ' + `${POWER_PLANT_MATERIAL_YIELD.ore} Power Tokens.`,
       moves: [{ act: { type: 'ROLL_DICE', rolls: [3, 4] } }],
     },
     {
-      caption: `Blue's Plate Factory has a 7 too. Blue runs it: ${PLATE_COST} Power Token, the Ore is used up and a Plate comes out. Blue's Power Plant (5) and Red's Sphere Factory (9) do nothing.`,
+      caption: `Blue's Plate Factory has a 7 too. Blue runs it: ${PLATE_COST} Power Token, the Ore is used up, and a Plate comes out. Blue's Power Plant (5) and Red's Sphere Factory (9) do nothing.`,
       moves: [{ act: { type: 'OPERATE_BUILDING', pieceId: 'pf', ownerId: 0 } }],
       callouts: [
         { mark: '✗', at: { piece: 'bpp', centre: true, dx: 20, dz: 14 }, text: 'Control Module 5: nothing on a 7' },
@@ -225,7 +225,7 @@ export const CLAIM_PLAY: PlayExample = {
 
 export const CLAIM_PLAY_FIGURE: FigureBlock = {
   k: 'figure',
-  alt: 'Blue\'s meeple goes on the first Mine\'s upgrade point and the round ends. Blue has 3 upgrades: Blue claims a Sphere Factory with Control Module 2 for 2 of them and upgrades a Power Plant from 4 to 5 with the last. Later, with two Mines, Blue has 5 upgrades, claims a Tesseract Factory with module 2 for 1 and upgrades the Sphere Factory from 4 to 6 for 2; module 1 is grayed in the tray.',
+  alt: 'Blue\'s meeple goes on the first Mine\'s upgrade point and the round ends. Blue has 3 upgrades: Blue claims a Sphere Factory with Control Module 2 for 2 of them and upgrades a Power Plant from 4 to 5 with the last. Later, with two Mines, Blue has 5 upgrades, claims a Tesseract Factory with module 2 for 1, and upgrades the Sphere Factory from 4 to 6 for 2; module 1 is grayed in the tray.',
   caption: 'Where upgrades come from and what they buy: Control Modules travel from the tray to the buildings, and an upgraded module comes back.',
   show: { kind: 'play', play: CLAIM_PLAY },
 };

@@ -100,7 +100,7 @@ export const production: Topic = {
       ],
     },
     { k: 'table', head: ['Factory', 'Power Tokens to run'], rows: FACTORY_TYPES.map(t => [BUILDING_NAME[t], String(FACTORY_POWER_COST[FACTORY_RECIPES[t]!.product as Exclude<Material, 'ore'>])]) },
-    { k: 'p', t: 'The product **stays in the output**, which holds one material. From there it moves on to another of your buildings by direct contact or belt, or you collect it with your meeple, an output teleporter or Personal Jet Pack. A factory with a full output cannot run again. See [[moving|Moving material]].' },
+    { k: 'p', t: 'The product **stays in the output**, which holds one material. From there it moves on to another of your buildings by direct contact or belt, or you collect it with your meeple, an output teleporter, or Personal Jet Pack. A factory with a full output cannot run again. See [[moving|Moving material]].' },
     PRODUCTION_PLAY_FIGURE,
     { k: 'h', t: 'Answering on someone else\'s turn', id: 'off-turn' },
     { k: 'p', t: `Your factories can activate on other players' turns. The question appears on your own device. Online, if you do not answer within the operate timer (${Math.round(FACTORY_OP_TIMEOUT_MS / 1000)} seconds unless the host changed it), the game runs the building only if it can run without your materials (from what is already in its input; a Power Plant as it is), and skips it otherwise — it never hands over anything from your inventory. On your own turn there is no timer: the game waits for your answer, and you must answer before doing anything else.` },
@@ -144,7 +144,7 @@ export const factories: Topic = {
     },
     {
       k: 'details', blocks: [
-        { k: 'p', t: 'An input accepts a material only if a valid recipe is still possible afterward. A Sphere Factory holding an Ore will not take a second Ore, because there is no Ore + Ore recipe — whether that Ore comes from a Mine, a belt or your hand. Refused material stays where it was.' },
+        { k: 'p', t: 'An input accepts a material only if a valid recipe is still possible afterward. A Sphere Factory holding an Ore will not take a second Ore, because there is no Ore + Ore recipe — whether that Ore comes from a Mine, a belt, or your hand. Refused material stays where it was.' },
         { k: 'note', tone: 'example', t: 'A Tesseract Factory holding Ore + Plate can only take a Sphere next. One holding Ore can take a Plate or a Sphere, but never a second Ore.' },
         { k: 'p', t: 'Material in an input cannot be taken out again. A factory empties its input only by running.' },
         { k: 'p', t: 'Only claimed buildings receive material. An unclaimed building holds nothing: its inputs and output stay empty, and it feeds nothing.' },
@@ -158,7 +158,7 @@ export const factories: Topic = {
 export const moving: Topic = {
   id: 'moving',
   title: 'Moving material',
-  summary: 'Direct contact, belts, your meeple and teleporters.',
+  summary: 'Direct contact, belts, your meeple, and teleporters.',
   blocks: [
     { k: 'p', t: 'Material moves by itself between pieces. There are four ways to get it where you want it:' },
     {
@@ -171,7 +171,7 @@ export const moving: Topic = {
     },
     MOVING_PLAY_FIGURE,
     PRODUCTION_FIGURE,
-    { k: 'p', t: `With the looks ${looks3D()}, a white barrier stands at every input, output and belt end that connects to nothing: no material can pass there. It also stands between two buildings that line up when the second cannot use what the first makes, such as Spheres against the input of a Plate Factory. A building nobody has claimed yet counts as one you can connect to.` },
+    { k: 'p', t: `With the looks ${looks3D()}, a white barrier stands at every input, output, and belt end that connects to nothing: no material can pass there. It also stands between two buildings that line up when the second cannot use what the first makes, such as Spheres against the input of a Plate Factory. A building nobody has claimed yet counts as one you can connect to.` },
     { k: 'p', t: 'Mines never run out. An input connected to an ore exit is filled again whenever material moves.' },
     { k: 'h', t: 'When material moves', id: 'when' },
     {
@@ -275,7 +275,7 @@ export const teleporters: Topic = {
     { k: 'p', t: `Each player has ${count(TELEPORTER_COUNT, 'teleporter')}. A teleporter goes on **one input** or on the **output** of one of your buildings. It connects that input or output with your materials, wherever the building is. A Plate Factory and a Power Plant have one input; a Sphere Factory has two and a Tesseract Factory three, and each input can carry its own teleporter (one per input, and one on the output).` },
     {
       k: 'list', items: [
-        '**On an input**: when the building runs, you may hand over a material of your own for that input if it is empty — on any player\'s turn. You choose it; nothing is ever taken on its own. That input no longer takes anything from belts, touching buildings or Mines; the building\'s other inputs still do.',
+        '**On an input**: when the building runs, you may hand over a material of your own for that input if it is empty — on any player\'s turn. You choose it; nothing is ever taken on its own. That input no longer takes anything from belts, touching buildings, or Mines; the building\'s other inputs still do.',
         '**On an output**: whatever the building makes goes straight into your materials. Anything sitting in that output is sent to you as soon as you have room.',
       ],
     },
@@ -288,7 +288,7 @@ export const teleporters: Topic = {
     { k: 'p', t: 'You can never remove a teleporter yourself. It comes back only if you lose your last claim on its building (for example through Changing Priorities): it then returns to your supply and the price drops by one for everyone. The building\'s material goes to the bank.' },
     { k: 'h', t: 'Supplying through a teleporter', id: 'supply' },
     TELEPORTER_IN_PLAY_FIGURE,
-    { k: 'p', t: 'Each teleporter supplies only its own input. A Sphere or Tesseract Factory with a teleporter on some inputs runs only once its other inputs hold their material (by belt, from a touching building or a Mine); until then a roll of its number asks nothing. With a teleporter of yours on every input, you can run it entirely from your materials.' },
+    { k: 'p', t: 'Each teleporter supplies only its own input. A Sphere or Tesseract Factory with a teleporter on some inputs runs only once its other inputs hold their material (by belt, from a touching building, or a Mine); until then a roll of its number asks nothing. With a teleporter of yours on every input, you can run it entirely from your materials.' },
     { k: 'p', t: 'When a building runs and an input with your teleporter is empty, the game shows what the building needs ("The Tesseract Factory needs a Sphere and a Plate to run", or "needs one of these" when several recipes fit), its input slots, and your materials. Below are one button for each way it can run:' },
     {
       k: 'list', items: [
@@ -298,7 +298,7 @@ export const teleporters: Topic = {
       ],
     },
     { k: 'p', t: 'If you do not hold the materials it needs (or lack the Power Tokens), the game says so and offers only Skip.' },
-    { k: 'p', t: 'A **Power Plant** with your teleporter on its empty input asks too: **Run it as it is** (+1 Power Token) or provide one Ore, Plate or Sphere for more tokens. It always runs, so there is no Skip unless you are already at the Power Token limit.' },
+    { k: 'p', t: 'A **Power Plant** with your teleporter on its empty input asks too: **Run it as it is** (+1 Power Token) or provide one Ore, Plate, or Sphere for more tokens. It always runs, so there is no Skip unless you are already at the Power Token limit.' },
     { k: 'p', t: 'The same choice appears in your round-end steps for the building your meeple stands on.' },
     {
       k: 'details', blocks: [
@@ -306,7 +306,7 @@ export const teleporters: Topic = {
         { k: 'p', t: `If an activation on someone else\'s turn is not answered within the operate timer (${Math.round(FACTORY_OP_TIMEOUT_MS / 1000)} seconds unless the host changed it), the building runs only if it can without your materials, and is skipped otherwise. Nothing is ever taken from your inventory without your choice.` },
         { k: 'p', t: 'A teleporter works for its owner only, and only on a building of theirs: another player\'s teleporter is never on your building.' },
         { k: 'p', t: `An output teleporter respects your limit of ${INVENTORY_CAP}: if you already hold ${INVENTORY_CAP} of that material, the product stays in the output (so the factory cannot run again) until you have room.` },
-        { k: 'p', t: 'A teleporter cuts its input or output off from belts and touching pieces. Material in a teleported output goes only to you, never down a belt or into a touching input, even while it waits because you are at your limit. An input with a teleporter takes nothing from a Mine, a belt or a touching output: you supply it. Only that input: the other inputs of a Sphere or Tesseract Factory keep receiving. What already lay in the input when the teleporter came stays and is used. For [[bonuses|Belt Weaver]] a teleporter breaks the chain there: belts leading into a teleported input, or out of a teleported output, do not count.' },
+        { k: 'p', t: 'A teleporter cuts its input or output off from belts and touching pieces. Material in a teleported output goes only to you, never down a belt or into a touching input, even while it waits because you are at your limit. An input with a teleporter takes nothing from a Mine, a belt, or a touching output: you supply it. Only that input: the other inputs of a Sphere or Tesseract Factory keep receiving. What already lay in the input when the teleporter came stays and is used. For [[bonuses|Belt Weaver]] a teleporter breaks the chain there: belts leading into a teleported input, or out of a teleported output, do not count.' },
         { k: 'p', t: 'R&D Tax Write-Off places a teleporter for free — on one input or the output, like any teleporter — but it still uses one of yours and raises the price like a bought one.' },
       ],
     },
@@ -320,7 +320,7 @@ function exchangeRows(): string[][] {
 
 export const bank: Topic = {
   id: 'bank',
-  title: 'The bank: prices, paying and exchanging',
+  title: 'The bank: prices, paying, and exchanging',
   summary: 'What things cost, how the game pays, and breaking materials down.',
   blocks: [
     {
@@ -341,19 +341,19 @@ export const bank: Topic = {
     {
       k: 'details', title: 'Change and the limit of 6', blocks: [
         { k: 'p', t: `Change still has to fit under your limit of ${INVENTORY_CAP} of each material. Change that fits nowhere is lost. When there is more than one way to pay, the game picks the one that loses the least to the limit, and then the one that leaves you the most Tesseracts, then Spheres, then Plates, then Ore.` },
-        { k: 'note', tone: 'example', t: `You hold ${amount(INVENTORY_CAP, 'plate')} and a Sphere, and buy a belt for ${BELT_COST}. The game hands in a Plate rather than the Sphere and gives 2 Ore back, so you keep ${amount(INVENTORY_CAP - 1, 'plate')}, the Sphere and 2 Ore.` },
+        { k: 'note', tone: 'example', t: `You hold ${amount(INVENTORY_CAP, 'plate')} and a Sphere, and buy a belt for ${BELT_COST}. The game hands in a Plate rather than the Sphere and gives 2 Ore back, so you keep ${amount(INVENTORY_CAP - 1, 'plate')}, the Sphere, and 2 Ore.` },
         { k: 'p', t: 'A purchase is possible whenever the total value of your materials is at least the price, teleporters included.' },
       ],
     },
     { k: 'h', t: 'Exchanging down', id: 'exchange' },
-    { k: 'p', t: 'You can break a material into smaller ones whenever it is your actions step or your round-end steps: press a Plate, Sphere or Tesseract in your materials, or the bank\'s **Exchange**.' },
+    { k: 'p', t: 'You can break a material into smaller ones whenever it is your actions step or your round-end steps: press a Plate, Sphere, or Tesseract in your materials, or the bank\'s **Exchange**.' },
     { k: 'table', head: ['Give', 'Get'], rows: exchangeRows() },
     exchangeFigure(),
     { k: 'p', t: 'There is no exchanging up, and no trading between players.' },
     {
       k: 'details', blocks: [
         { k: 'p', t: `The limit of ${INVENTORY_CAP} per material still holds: if an exchange would take you above ${INVENTORY_CAP}, the extra is lost. The game warns you before you confirm.` },
-        { k: 'p', t: 'Power Tokens cannot be bought, sold or exchanged.' },
+        { k: 'p', t: 'Power Tokens cannot be bought, sold, or exchanged.' },
         { k: 'p', t: 'Exchanging is free and as frequent as you like.' },
         { k: 'p', t: `Example of the limit: with ${amount(INVENTORY_CAP - 1, 'ore')}, exchanging a Plate leaves you with ${amount(INVENTORY_CAP, 'ore')}, and ${exchangeDown('plate')!.ore! - 1} are lost.` },
       ],

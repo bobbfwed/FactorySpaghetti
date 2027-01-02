@@ -239,7 +239,7 @@ function powerYield(mp: MaterialPictures, rowsAt?: readonly number[]): HTMLEleme
 export const TURN_STEPS: readonly { readonly name: string; readonly words: string }[] = [
   { name: 'Place a piece', words: 'Add a board piece to the board.' },
   { name: 'Roll', words: 'One die for each Mine.' },
-  { name: 'Actions', words: 'Buy and lay belts. Buy Leverage cards, Mines and Teleporters. Exchange materials.' },
+  { name: 'Actions', words: 'Buy and lay belts. Buy Leverage cards, Mines, and Teleporters. Exchange materials.' },
   { name: 'Place meeple', words: 'On a Mine or one of your buildings.' },
 ];
 

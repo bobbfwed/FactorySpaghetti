@@ -57,7 +57,7 @@ export class ReplayError extends Error {
 const REPLAY_ERROR_TEXT: Record<ReplayErrorKind, string> = {
   empty: 'Paste the text of a replay file first, or choose the file.',
   'too-large': 'This file is too large to be a Factory Spaghetti replay.',
-  'not-replay': 'This is not a Factory Spaghetti replay, report or save file.',
+  'not-replay': 'This is not a Factory Spaghetti replay, report, or save file.',
   'unsupported-version': 'This file was made by a newer version of the game. Reload the page to update, then try again.',
   damaged: 'This replay is damaged and cannot be opened.',
   // The old-saves statement (see SAVES_BROKEN_THROUGH). A shared building (#57) is a safety check and says the same.

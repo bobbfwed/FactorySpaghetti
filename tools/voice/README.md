@@ -37,7 +37,7 @@ before the words that follow; the introduction writes them in its captions, see
 `src/ui/intro/pauses.ts`) and `cues` (words whose time in the clip a picture waits for). A line with
 pauses is spoken in one go and its own pauses are made longer, so that a lone number sounds like the
 rest of the sentence; the tool stops when the voice does not pause at a mark. Run
-`node generate.mjs`: it renders only new or changed lines, deletes clips no longer used and rewrites
+`node generate.mjs`: it renders only new or changed lines, deletes clips no longer used, and rewrites
 the index (with the time of each cue). Commit
 `public/voice/` and `src/ui/voice/voice-index.json` together. `node generate.mjs --check` renders
 nothing and fails when the clips do not match `lines.json`.

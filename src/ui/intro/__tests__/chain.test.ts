@@ -63,7 +63,7 @@ describe('from Ore to Tesseract', () => {
     }
     expect(CHAIN_CAPTION).toContain('Plate Factory takes Ore');
     expect(CHAIN_CAPTION).toContain('Sphere Factory takes Ore and a Plate');
-    expect(CHAIN_CAPTION).toContain('Tesseract Factory takes Ore, a Plate and a Sphere');
+    expect(CHAIN_CAPTION).toContain('Tesseract Factory takes Ore, a Plate, and a Sphere');
     expect(STAND_IN_CAPTION).toContain('Two Plates also make a Sphere');
     expect(STAND_IN_CAPTION).toContain('Ore with two Spheres makes a Tesseract');
   });

@@ -26,7 +26,7 @@ const INTRO_BLOCK: Block = {
 const makes = (type: 'plateFact' | 'sphereFact' | 'tesseractFact'): string => {
   const r = FACTORY_RECIPES[type]!;
   const ins = recipesInOrder(type).map(recipeWords);
-  return `Turns ${ins.length === 1 ? ins[0] : `${ins.slice(0, -1).join(', ')} or ${ins[ins.length - 1]}`} into 1 ${MATERIAL_NAME[r.product]}.`;
+  return `Turns ${listWords(ins, 'or')} into 1 ${MATERIAL_NAME[r.product]}.`;
 };
 
 export const goal: Topic = {
@@ -117,44 +117,44 @@ export const table: Topic = {
 export const screen: Topic = {
   id: 'screen',
   title: 'Finding your way around the screen',
-  summary: 'The turn bar, your area, the bank, the reference tabs and the buttons.',
+  summary: 'The turn bar, your area, the bank, the reference tabs, and the buttons.',
   blocks: [
     { k: 'p', t: 'Whatever you can do right now **glows**. Tap it and the game shows what will happen; then press **Confirm** (the tick) or **Cancel** (the cross). A piece you are placing can be turned with the turn button before you confirm. If you tap something that is not possible right now, the game tells you why.' },
     { k: 'h', t: 'Along the top' },
     {
       k: 'list', items: [
         '**The turn bar** shows whose turn it is, the four steps of a turn with the current one marked, the round number, and any countdown.',
-        '**Other players**: a chip for each opponent with their materials, Power Tokens, cards and belts. Tap one for everything about that player.',
+        '**Other players**: a chip for each opponent with their materials, Power Tokens, cards, and belts. Tap one for everything about that player.',
         '**The round buttons** at the top right: the bulb, which turns [[screen#tutorial|Tutorial mode]] on and off, **Turn the table counterclockwise** and **Turn the table clockwise** (the two curved arrows), **Re-center**, **Top-down view** (a view from straight above), and the book, which opens this **Game guide**. Turning the table keeps the board in the part of the screen your panels leave free.',
-        '**The game menu** (the ☰ button): **Copy save link**, **Download save file**, **Share save…**, **Save replay**, **Watch this game again**, **Report a rules problem**, **Autoplay my seat** (a bot plays for you), **Switch to the text view**, **Game guide**, the animation, sound, [[screen#voice|voice]] and vibration settings, and **Leave game**. The version of the game is shown at its foot.',
+        '**The game menu** (the ☰ button): **Copy save link**, **Download save file**, **Share save…**, **Save replay**, **Watch this game again**, **Report a rules problem**, **Autoplay my seat** (a bot plays for you), **Switch to the text view**, **Game guide**, the animation, sound, [[screen#voice|voice]], and vibration settings, and **Leave game**. The version of the game is shown at its foot.',
       ],
     },
     { k: 'h', t: 'Your area' },
-    { k: 'p', t: 'Your area holds your Control Module tray, your meeple, your Power Tokens, belts, teleporters, your materials with their **Total Value** (for example "Total Value: 11"), and the Leverage cards in your hand. On a phone it is the sheet at the bottom of the screen; pulled down, it shows your materials with their total after an equals sign ("= 11"). Pull it up for the tabs **Tray**, **Cards**, **Log** and **Rules**.' },
+    { k: 'p', t: 'Your area holds your Control Module tray, your meeple, your Power Tokens, belts, teleporters, your materials with their **Total Value** (for example "Total Value: 11"), and the Leverage cards in your hand. On a phone it is the sheet at the bottom of the screen; pulled down, it shows your materials with their total after an equals sign ("= 11"). Pull it up for the tabs **Tray**, **Cards**, **Log**, and **Rules**.' },
     PLAYER_AREA_FIGURE,
     {
       k: 'list', items: [
         'The **Belts** tile reads **Lay a belt** and glows when you can lay belts: press it to start. **Remove** beside it takes one of your belts back. See [[belts|Belts]].',
         'The **Teleporters** tile reads **Place a teleporter** and glows when you can place one. When you cannot, pressing it tells you why: none left, too little material value, or no free input or output on your buildings. See [[teleporters|Teleporters]].',
-        'Pressing a **Plate**, **Sphere** or **Tesseract** in your materials offers to exchange it for smaller materials: the game asks, for example, "Exchange 1 Sphere for 2 Plates and 1 Ore?", and **Exchange** confirms. See [[bank#exchange|Exchanging]].',
+        'Pressing a **Plate**, **Sphere**, or **Tesseract** in your materials offers to exchange it for smaller materials: the game asks, for example, "Exchange 1 Sphere for 2 Plates and 1 Ore?", and **Exchange** confirms. See [[bank#exchange|Exchanging]].',
         'Your **Leverage cards**: tap one to read it and play it.',
       ],
     },
     { k: 'h', t: 'The bank' },
-    { k: 'p', t: 'The bank sells a **Belt**, a **Leverage card**, a **Mine** and a **Teleporter**, each with its price in material value, and has **Exchange** for breaking materials down. On a desktop the bank sits at the top right; on a phone it is in the **Tray** tab. A grayed item tells you why when you tap it. See [[bank|The bank]].' },
+    { k: 'p', t: 'The bank sells a **Belt**, a **Leverage card**, a **Mine**, and a **Teleporter**, each with its price in material value, and has **Exchange** for breaking materials down. On a desktop the bank sits at the top right; on a phone it is in the **Tray** tab. A grayed item tells you why when you tap it. See [[bank|The bank]].' },
     { k: 'h', t: 'The reference tabs' },
     { k: 'p', t: 'On a desktop, the tabs on the right edge open the **Log** (everything that has happened), the **Rules** reference (one page with the current prices), and **Bonuses** (who holds each bonus card). On a phone they are in the sheet.' },
     { k: 'h', t: 'Using the table' },
     {
       k: 'list', items: [
         'Tap a **building** to see its Control Modules, what is in its input and output, and what you can do with it right now: claim it, upgrade a Control Module, load material, run it, or collect its output.',
-        'Tap any part of the board that offers you nothing to do — a building, a Mine or one of its meeple points, a blank tile, a belt, a teleporter, a stack or the Leverage deck — for a short **information card**: what it is doing right now, how it works, and a link to the page of this guide about it. It works on anyone\'s turn, also when you are watching. A building\'s menu has the same card as its last entry, **About the …**. **Don\'t show these again** on a card turns them off for this game; **Information cards** in the game menu turns them back on.',
+        'Tap any part of the board that offers you nothing to do — a building, a Mine or one of its meeple points, a blank tile, a belt, a teleporter, a stack, or the Leverage deck — for a short **information card**: what it is doing right now, how it works, and a link to the page of this guide about it. It works on anyone\'s turn, also when you are watching. A building\'s menu has the same card as its last entry, **About the …**. **Don\'t show these again** on a card turns them off for this game; **Information cards** in the game menu turns them back on.',
         'Drag to move around the table; pinch, or use the mouse wheel, to zoom.',
         'Each player first sees the table from their own side, as if sitting around it. The two turn buttons turn it 30° at a time, one each way: from a seat at the side of the table, three presses give the straight-on view the first player has, and twelve go all the way round.',
       ],
     },
     { k: 'h', t: 'Voice', id: 'voice' },
-    { k: 'p', t: 'A recorded voice speaks at a few moments: it reads the introduction aloud, and says **Your turn**, the end of a round, the last round and game over, when the other players are waiting for you, when **ten seconds** are left on a time limit of yours, and when another player\'s Leverage card takes something of yours. One line is spoken at a time, with a short pause between two. **Voice** in the game menu, beside **Sound**, switches it on and off, and the switches under it turn each kind of line on and off. While a line is spoken a small notice shows its words; **Don\'t say this again** on it switches that kind off, and **Voice** in the game menu switches it back on. In the introduction, the speaker button at the top switches the reading on and off. Like Sound, it is a setting of your own device.' },
+    { k: 'p', t: 'A recorded voice speaks at a few moments: it reads the introduction aloud, and says **Your turn**, the end of a round, the last round, and game over, when the other players are waiting for you, when **ten seconds** are left on a time limit of yours, and when another player\'s Leverage card takes something of yours. One line is spoken at a time, with a short pause between two. **Voice** in the game menu, beside **Sound**, switches it on and off, and the switches under it turn each kind of line on and off. While a line is spoken a small notice shows its words; **Don\'t say this again** on it switches that kind off, and **Voice** in the game menu switches it back on. In the introduction, the speaker button at the top switches the reading on and off. Like Sound, it is a setting of your own device.' },
     { k: 'note', tone: 'tip', t: 'Prefer a list to a 3D table? **Switch to the text view** in the game menu shows every move you can make as a button. It has its own menu, with this guide in it too.' },
     { k: 'h', t: 'Tutorial mode', id: 'tutorial' },
     { k: 'p', t: '**Tutorial mode** suggests a good move whenever you have a decision to make, and says why: the dice odds of a Control Module, what a building makes and what reaches it, a Bonus Tesseract within reach, or what you are saving your materials for. The **Tip** card shows the suggestion, and the next thing to tap for it carries a **Tip** label with a dashed ring, unlike the glow of everything you may tap. You still make every move yourself, and you may do something else: the tip then follows the new situation. The fold button shrinks the card to one line.' },
@@ -177,12 +177,12 @@ export const starting: Topic = {
         '**Play solo vs bots**: a game on this device only, against bots. It needs no network; once the app is installed it also works offline.',
       ],
     },
-    { k: 'p', t: 'The start menu also lists your saved games (**Resume**), and has **Introduction for new players**, **Game guide**, **Load a save (link or file)** and **Watch a replay**. The lobby has **Watch the introduction**: it plays on your device only, and you stay in the room.' },
+    { k: 'p', t: 'The start menu also lists your saved games (**Resume**), and has **Introduction for new players**, **Game guide**, **Load a save (link or file)**, and **Watch a replay**. The lobby has **Watch the introduction**: it plays on your device only, and you stay in the room.' },
     INTRO_BLOCK,
     { k: 'h', t: 'The lobby' },
     {
       k: 'list', items: [
-        `The host chooses the number of players (${listWords(PLAYER_COUNTS.map(String), 'or')}) and fills empty seats with bots (**Add bot**). Each bot seat has buttons for its level (**Easy**, **Medium** or **Hard**); everyone sees the level on the seat. See [[online#bots|Bots]].`,
+        `The host chooses the number of players (${listWords(PLAYER_COUNTS.map(String), 'or')}) and fills empty seats with bots (**Add bot**). Each bot seat has buttons for its level (**Easy**, **Medium**, or **Hard**); everyone sees the level on the seat. See [[online#bots|Bots]].`,
         'A bot seat is named after its level ("Medium Bot", "Medium Bot 2"), and is renamed when the host changes its level. A player\'s seat handed to a bot keeps the player\'s name.',
         'Everyone picks a color.',
         'Players press **Ready**; the host presses **Start** once everyone is ready.',
@@ -190,15 +190,15 @@ export const starting: Topic = {
         '**Start with the introduction** (the host\'s switch): every player watches the introduction for new players before the first move, and the game waits until all have finished or skipped it; the host can press **Start without waiting**. In a solo game it is on to begin with until you have seen the introduction once.',
       ],
     },
-    { k: 'p', t: 'A solo game opens on its **Game set-up** screen instead: the number of players, the bot speed, the three timers (all off to begin with), your color, and the level of each opponent (Easy, Medium or Hard; Medium to begin with), then **Start**. During a solo game, **Pause game** in the game menu stops everything until you press **Resume**.' },
+    { k: 'p', t: 'A solo game opens on its **Game set-up** screen instead: the number of players, the bot speed, the three timers (all off to begin with), your color, and the level of each opponent (Easy, Medium, or Hard; Medium to begin with), then **Start**. During a solo game, **Pause game** in the game menu stops everything until you press **Resume**.' },
     { k: 'h', t: 'What the game sets up for you', id: 'setup' },
     {
       k: 'steps', items: [
-        `Every player gets ${CONTROL_MODULE_MAX} Control Modules, 1 meeple, ${STARTING_POWER_TOKENS} Power Tokens, ${count(BELT_COUNT, 'belt')} and ${count(TELEPORTER_COUNT, 'teleporter')}.`,
+        `Every player gets ${CONTROL_MODULE_MAX} Control Modules, 1 meeple, ${STARTING_POWER_TOKENS} Power Tokens, ${count(BELT_COUNT, 'belt')}, and ${count(TELEPORTER_COUNT, 'teleporter')}.`,
         'The Leverage card deck is shuffled.',
         'The board pieces are dealt into three stacks for your number of players, and each stack is shuffled. Stacks 2 and 3 are covered by the second and third Mines.',
         'The first Mine is put in the middle of the table.',
-        `From stack 1, ${startingPiecesWords()} per player are taken out, shuffled, turned at random and laid clockwise around the first Mine.`,
+        `From stack 1, ${startingPiecesWords()} per player are taken out, shuffled, turned at random, and laid clockwise around the first Mine.`,
         'A starting player is chosen at random.',
       ],
     },

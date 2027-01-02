@@ -45,7 +45,7 @@ describe('a Control Module that cannot be rolled: can it be upgraded now?', () =
 
   it('no (a): the upgrades do not reach a module in the tray', () => {
     const s = caseSkippedOutOfReach();
-    expect(note(s)).toBe(`${HEAD} Your 3 upgrades can raise it to a 5 at most, and your 3, 4 and 5 are on other buildings.`);
+    expect(note(s)).toBe(`${HEAD} Your 3 upgrades can raise it to a 5 at most, and your 3, 4, and 5 are on other buildings.`);
     // Not lit (nothing to do there): a tap says it.
     const c = ctl(s);
     expect(c.view.notes.some(n => n.includes('you can upgrade it now'))).toBe(false);

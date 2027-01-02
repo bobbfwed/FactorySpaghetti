@@ -21,6 +21,7 @@ import type { Target } from '../table/types';
 import { BUILDING_NAME, MATERIAL_NAME } from '../session/describe';
 import { mineLabel } from '../session/mineDrop';
 import { BELT_LEAD, STACK_LEAD, deckLead, minePointLead, pieceLead, teleporterLead } from './leadLines';
+import { listWords } from '../text/listWords';
 
 /** A place in the game guide: a topic, and a heading in it (or null for the top). */
 export interface GuideLink { readonly topic: string; readonly anchor: string | null; readonly label: string }
@@ -82,10 +83,6 @@ const DIE_FACES = 6;
 const cnt = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const article = (name: string): string => (/^[AEIOU]/i.test(name) ? `an ${name}` : `a ${name}`);
 
-/** "a, b and c" (or "a, b or c"). */
-function listWords(items: readonly string[], last = 'and'): string {
-  return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} ${last} ${items[items.length - 1]!}`;
-}
 
 /** "2 Ore", "1 Plate", "3 Spheres". */
 function matCount(m: Material, n: number): string {
@@ -442,7 +439,7 @@ function teleporterCard(g: GameState, piece: BoardPiece, buffer: 'input' | 'outp
     how: [
       buffer === 'output'
         ? `Whatever the building makes goes straight to its owner (up to ${INVENTORY_CAP} of each material).`
-        : 'Its owner may hand over a material of their own for this input when the building runs; this input takes nothing from belts, touching pieces or Mines.',
+        : 'Its owner may hand over a material of their own for this input when the building runs; this input takes nothing from belts, touching pieces, or Mines.',
       `Never taken back; the price is the teleporters on the board + 1 (now ${teleporterCost(g.globalTeleporterCount)}).`,
     ],
     diagram: [],
